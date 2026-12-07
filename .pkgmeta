@@ -1,0 +1,9 @@
+package-as: InCharacter
+
+ignore:
+  - docs
+  - tests
+  - node_modules
+  - package.json
+  - .github
+  - .superpowers

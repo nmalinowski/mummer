@@ -19,14 +19,17 @@ function truthy(v, msg)
   if not v then error(msg or "expected a truthy value", 2) end
 end
 
-function fresh()
+-- The premade scenes are left out unless asked for (fresh(true)): they would crowd every other test's
+-- voice with scenes named Combat, Greeting and so on.
+function fresh(withPremades)
   MOCK.install()
   local ns = {}
   local toc = READ_FILE("InCharacter.toc")
   if not toc then error("InCharacter.toc is missing", 2) end
   for line in toc:gmatch("[^\r\n]+") do
     line = line:match("^%s*(.-)%s*$")
-    if line ~= "" and line:sub(1, 1) ~= "#" and line:match("%.lua$") then
+    if line ~= "" and line:sub(1, 1) ~= "#" and line:match("%.lua$")
+        and (withPremades or line ~= "Core/Premades.lua") then
       local src = READ_FILE(line)
       if not src then error("TOC lists " .. line .. " but it is missing on disk", 2) end
       local chunk, err = loadstring(src, "@" .. line)

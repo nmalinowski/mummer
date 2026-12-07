@@ -32,6 +32,9 @@ Moments/World.lua
 Moments/Progress.lua
 Core/Suggest.lua
 Core/Pack.lua
+Data/Starter.lua
+Data/Classes.lua
+Core/Premades.lua
 Integrations/MyRolePlay.lua
 Core/Slash.lua
 Core/Init.lua

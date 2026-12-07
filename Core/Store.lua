@@ -20,6 +20,8 @@ local db, charDb, charKey
 
 local function L(key) return ns.L(key) end
 local function trim(s) return ns.Schema.trim(s) end
+-- Any edit to a premade scene or its lines makes it the player's own.
+local function touched(scene) scene.premade = nil end
 local function emit(what, voiceKey, id) ns.Bus.emit("store.changed", what, voiceKey, id) end
 local function clampNumber(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
 local function isNumber(v) return type(v) == "number" and v == v end
@@ -292,6 +294,7 @@ function Store.updateScene(id, fields)
   if isNumber(fields.cooldown) then scene.cooldown = clampNumber(fields.cooldown, 0, MAX_COOLDOWN) end
   if type(fields.enabled) == "boolean" then scene.enabled = fields.enabled end
   if type(fields.tags) == "table" then scene.tags = copyTable(fields.tags) end
+  touched(scene)
   emit("scene", voice.key, id)
   return true
 end
@@ -322,6 +325,7 @@ function Store.addLine(sceneId, text)
   if not scene then return nil, L("SCENE_MISSING") end
   local line = { id = newId(), text = cutText(trim(text)), enabled = true }
   scene.lines[#scene.lines + 1] = line
+  touched(scene)
   emit("lines", voice.key, sceneId)
   return line
 end
@@ -338,7 +342,7 @@ function Store.addLines(sceneId, pastedText)
       count = count + 1
     end
   end
-  if count > 0 then emit("lines", voice.key, sceneId) end
+  if count > 0 then touched(scene); emit("lines", voice.key, sceneId) end
   return count
 end
 
@@ -359,6 +363,7 @@ function Store.updateLine(sceneId, lineId, fields)
     line.emote = (type(fields.emote) == "string" and fields.emote ~= "") and fields.emote or nil
   end
   if type(fields.enabled) == "boolean" then line.enabled = fields.enabled end
+  touched(scene)
   emit("lines", voice.key, sceneId)
   return true
 end
@@ -370,6 +375,7 @@ function Store.deleteLine(sceneId, lineId)
   local line, index = findLine(scene, lineId)
   if not line then return false end
   table.remove(scene.lines, index)
+  touched(scene)
   emit("lines", voice.key, sceneId)
   return true
 end
@@ -383,6 +389,7 @@ function Store.moveLine(sceneId, lineId, toIndex)
   toIndex = clampNumber(math.floor(toIndex), 1, #scene.lines)
   table.remove(scene.lines, index)
   table.insert(scene.lines, toIndex, line)
+  touched(scene)
   emit("lines", voice.key, sceneId)
   return true
 end
