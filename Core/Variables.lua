@@ -1,0 +1,133 @@
+local _, ns = ...
+
+-- Variable registry, tokeniser and resolver. Stored text uses {key}. Lua 5.1 only.
+local Variables = {}
+
+local MAX_TEXT = 255
+
+local function L(key) return ns.L(key) end
+
+local function targetUnit(ctx) return (ctx and ctx.targetUnit) or "target" end
+
+local function about(ctx)
+  local unit = targetUnit(ctx)
+  if not UnitExists(unit) then return nil end
+  return ns.Persona.about(unit)
+end
+
+local function unitText(unit, fn, index)
+  if not UnitExists(unit) then return nil end
+  local a, b = fn(unit)
+  if index == 2 then return b end
+  return a
+end
+
+local function className(unit) return (UnitClass(unit)) end
+local function raceName(unit) return (UnitRace(unit)) end
+
+local function nonEmpty(v)
+  if v == nil or v == "" then return nil end
+  return v
+end
+
+local function pronoun(ctx, field, fallback)
+  local a = about(ctx)
+  local p = ns.Persona.pronouns(a and a.pronouns)
+  return p and p[field] or fallback
+end
+
+local function timeOfDay()
+  local hour = GetGameTime()
+  if hour >= 5 and hour <= 11 then return L("TIME_MORNING") end
+  if hour >= 12 and hour <= 16 then return L("TIME_AFTERNOON") end
+  if hour >= 17 and hour <= 20 then return L("TIME_EVENING") end
+  return L("TIME_NIGHT")
+end
+
+local function healthText()
+  if ns.Client.healthHidden() then return "" end
+  local max = UnitHealthMax("player")
+  if not max or max <= 0 then return "" end
+  return math.floor(UnitHealth("player") / max * 100) .. "%"
+end
+
+-- Menu order. Each get(ctx) returns a string or nil (nil resolves to blank).
+local DEFS = {
+  { "player.name", "PLAYER", function() return ns.Persona.myName() or UnitName("player") end },
+  { "player.title", "PLAYER", function() return ns.Persona.myTitle() end },
+  { "player.gameName", "PLAYER", function() return UnitName("player") end },
+  { "player.class", "PLAYER", function() return className("player") end },
+  { "player.race", "PLAYER", function() return raceName("player") end },
+  { "player.level", "PLAYER", function() return tostring(UnitLevel("player")) end },
+  { "player.guild", "PLAYER", function() return (GetGuildInfo("player")) end },
+  { "player.health", "PLAYER", healthText },
+  { "target.name", "TARGET", function(ctx)
+      local a = about(ctx)
+      return nonEmpty(a and a.name) or nonEmpty(ctx and ctx.targetName)
+        or nonEmpty(unitText(targetUnit(ctx), UnitName)) or ns.Store.voice().fallbackTarget
+    end },
+  { "target.gameName", "TARGET", function(ctx) return unitText(targetUnit(ctx), UnitName) end },
+  { "target.class", "TARGET", function(ctx)
+      local a = about(ctx)
+      return nonEmpty(a and a.class) or unitText(targetUnit(ctx), UnitClass)
+    end },
+  { "target.race", "TARGET", function(ctx)
+      local a = about(ctx)
+      return nonEmpty(a and a.race) or unitText(targetUnit(ctx), UnitRace)
+    end },
+  { "target.they", "TARGET", function(ctx) return pronoun(ctx, "they", "they") end },
+  { "target.them", "TARGET", function(ctx) return pronoun(ctx, "them", "them") end },
+  { "target.their", "TARGET", function(ctx) return pronoun(ctx, "their", "their") end },
+  { "target.honorific", "TARGET", function(ctx)
+      return pronoun(ctx, "honorific", ns.Store.voice().neutralHonorific)
+    end },
+  { "mouseover.name", "TARGET", function() return unitText("mouseover", UnitName) end },
+  { "zone", "PLACE", function() return GetRealZoneText() end },
+  { "subzone", "PLACE", function()
+      return nonEmpty(GetSubZoneText()) or GetRealZoneText()
+    end },
+  { "time", "WORLD", timeOfDay },
+  { "spell", "WORLD", function(ctx) return ctx and ctx.spellName end },
+  { "steps", "WORLD", function() return tostring(math.floor(ns.Store.char().steps or 0)) end },
+}
+
+local BY_KEY = {}
+for _, def in ipairs(DEFS) do BY_KEY[def[1]] = def end
+
+function Variables.list()
+  local out = {}
+  for _, def in ipairs(DEFS) do
+    out[#out + 1] = { key = def[1], label = L("VAR_" .. def[1]), group = L("VARGROUP_" .. def[2]) }
+  end
+  return out
+end
+
+function Variables.tokens(text)
+  local out = {}
+  text = tostring(text or "")
+  local pos = 1
+  while true do
+    local a, b, key = text:find("{([%w%.]+)}", pos)
+    if not a then break end
+    if a > pos then out[#out + 1] = { text = text:sub(pos, a - 1) } end
+    out[#out + 1] = { var = key, known = BY_KEY[key] ~= nil }
+    pos = b + 1
+  end
+  if pos <= #text then out[#out + 1] = { text = text:sub(pos) } end
+  return out
+end
+
+function Variables.resolve(text, ctx)
+  text = tostring(text or "")
+  text = text:gsub("{([%w%.]+)}", function(key)
+    local def = BY_KEY[key]
+    if not def then return nil end   -- unknown: left as typed
+    local ok, value = pcall(def[3], ctx)
+    if not ok or value == nil then return "" end
+    return tostring(value)
+  end)
+  text = text:gsub("[\r\n]+", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")
+  return ns.Schema.cut(text, MAX_TEXT)
+end
+
+ns.Variables = Variables

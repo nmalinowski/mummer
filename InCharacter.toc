@@ -13,3 +13,5 @@ Core/Client.lua
 Core/Schema.lua
 Core/Store.lua
 Core/Rotation.lua
+Core/Persona.lua
+Core/Variables.lua

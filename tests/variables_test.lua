@@ -1,0 +1,159 @@
+local function setup()
+  local ns = fresh()
+  ns.Store.load({}, {}, "Aria-Realm")
+  WORLD.target = { name = "Bob", sex = 3, class = "MAGE", classLocal = "Mage", race = "Elf", raceLocal = "Night Elf", level = 12, guid = "Player-1-0002" }
+  WORLD.mouseover = { name = "Mousey", guid = "Player-1-0003" }
+  return ns, ns.Variables, ns.Persona
+end
+
+local function r(V, text, ctx) return V.resolve(text, ctx) end
+
+test("each key resolves from the world", function()
+  local ns, V = setup()
+  WORLD.subzone = "Goldshire"
+  WORLD.hour = 9
+  ns.Store.char().steps = 1234.9
+  local ctx = { spellName = "Fireball" }
+  eq(r(V, "{player.name}", ctx), "Tester")
+  eq(r(V, "{player.title}", ctx), "")
+  eq(r(V, "{player.gameName}", ctx), "Tester")
+  eq(r(V, "{player.class}", ctx), "Warrior")
+  eq(r(V, "{player.race}", ctx), "Human")
+  eq(r(V, "{player.level}", ctx), "60")
+  eq(r(V, "{player.guild}", ctx), "The Order")
+  eq(r(V, "{player.health}", ctx), "27%")
+  eq(r(V, "{target.name}", ctx), "Bob")
+  eq(r(V, "{target.gameName}", ctx), "Bob")
+  eq(r(V, "{target.class}", ctx), "Mage")
+  eq(r(V, "{target.race}", ctx), "Night Elf")
+  eq(r(V, "{target.they} {target.them} {target.their}", ctx), "they them their")
+  eq(r(V, "{target.honorific}", ctx), "friend")
+  eq(r(V, "{mouseover.name}", ctx), "Mousey")
+  eq(r(V, "{zone}", ctx), "Elwynn Forest")
+  eq(r(V, "{subzone}", ctx), "Goldshire")
+  eq(r(V, "{time}", ctx), "morning")
+  eq(r(V, "{spell}", ctx), "Fireball")
+  eq(r(V, "{steps}", ctx), "1234")
+end)
+
+test("fallbacks: no guild, no subzone, no spell, no steps, no mouseover", function()
+  local _, V = setup()
+  WORLD.player.guild = nil
+  WORLD.mouseover = nil
+  eq(r(V, "[{player.guild}]"), "[]")
+  eq(r(V, "{subzone}"), "Elwynn Forest")
+  eq(r(V, "[{spell}]"), "[]")
+  eq(r(V, "{steps}"), "0")
+  eq(r(V, "[{mouseover.name}]"), "[]")
+end)
+
+test("time of day buckets", function()
+  local _, V = setup()
+  local cases = { [5] = "morning", [11] = "morning", [12] = "afternoon", [16] = "afternoon",
+                  [17] = "evening", [20] = "evening", [21] = "night", [0] = "night", [4] = "night" }
+  for hour, want in pairs(cases) do
+    WORLD.hour = hour
+    eq(r(V, "{time}"), want, "hour " .. hour)
+  end
+end)
+
+test("health is blank when the client hides it and shown otherwise", function()
+  local _, V = setup()
+  WORLD.combat = true
+  eq(r(V, "[{player.health}]"), "[]")
+  WORLD.combat = false
+  eq(r(V, "[{player.health}]"), "[27%]")
+  MOCK.flavor = "era"
+  local _, V2 = setup()
+  WORLD.combat = true
+  eq(r(V2, "[{player.health}]"), "[27%]")
+end)
+
+test("the provider's name wins for the player and the target", function()
+  local _, V, Persona = setup()
+  Persona.setProvider({
+    myName = function() return "Aria the Bold" end,
+    myTitle = function() return "Captain" end,
+    about = function() return { name = "Sir Bob", race = "Elf", class = "Ranger", pronouns = "he/him" } end,
+  })
+  eq(r(V, "{player.name} {player.title}"), "Aria the Bold Captain")
+  eq(r(V, "{target.name} {target.race} {target.class}"), "Sir Bob Elf Ranger")
+  eq(r(V, "{target.they} {target.them} {target.their} {target.honorific}"), "he him his sir")
+  eq(r(V, "{target.gameName}"), "Bob")
+end)
+
+test("target name prefers ctx.targetName over the unit and then the voice fallback", function()
+  local _, V = setup()
+  eq(r(V, "{target.name}", { targetName = "Cast Target" }), "Cast Target")
+  WORLD.target = nil
+  eq(r(V, "{target.name}"), "friend")
+  eq(r(V, "[{target.class}] [{target.race}] [{target.gameName}]"), "[] [] []")
+end)
+
+test("a target with no provider data and a female model stays neutral", function()
+  local _, V = setup()
+  WORLD.target.sex = 3
+  eq(r(V, "{target.honorific} {target.they} {target.them} {target.their}"), "friend they them their")
+end)
+
+test("the voice's own fallbacks are used", function()
+  local ns, V = setup()
+  ns.Store.voice().fallbackTarget = "stranger"
+  ns.Store.voice().neutralHonorific = "traveller"
+  WORLD.target = nil
+  eq(r(V, "{target.name}/{target.honorific}"), "stranger/traveller")
+end)
+
+test("a throwing provider does not break the line", function()
+  local _, V, Persona = setup()
+  Persona.setProvider({ about = function() error("boom") end, myName = function() error("boom") end })
+  eq(r(V, "Hi {target.name}, I am {player.name} in {zone}"), "Hi Bob, I am Tester in Elwynn Forest")
+  eq(#printed(), 0)
+end)
+
+test("a failing variable blanks only itself", function()
+  local _, V = setup()
+  GetRealZoneText = function() error("boom") end
+  eq(r(V, "a {zone} b {player.name}"), "a b Tester")
+end)
+
+test("unknown variables are left as typed and marked unknown", function()
+  local _, V = setup()
+  eq(r(V, "hi {nope}!"), "hi {nope}!")
+  local t = V.tokens("hi {nope} {zone}.")
+  eq(#t, 5)
+  eq(t[1].text, "hi ")
+  eq(t[2].var, "nope"); eq(t[2].known, false)
+  eq(t[3].text, " ")
+  eq(t[4].var, "zone"); eq(t[4].known, true)
+  eq(t[5].text, ".")
+  eq(#V.tokens(""), 0)
+end)
+
+test("every listed variable has a label, a group and is known", function()
+  local _, V = setup()
+  local list = V.list()
+  eq(#list, 22)
+  for _, v in ipairs(list) do
+    truthy(not v.label:find("^VAR_"), "label for " .. v.key)
+    truthy(not v.group:find("^VARGROUP_"), "group for " .. v.key)
+    eq(V.tokens("{" .. v.key .. "}")[1].known, true)
+  end
+  eq(list[1].key, "player.name")
+end)
+
+test("a long line is cut to 255 bytes on a character boundary", function()
+  local _, V = setup()
+  local long = string.rep("a", 254) .. "\195\169\195\169\195\169" .. string.rep("b", 100)
+  eq(#r(V, long), 254)
+  eq(#r(V, string.rep("x", 400)), 255)
+  local cut = r(V, string.rep("\195\169", 200))
+  truthy(#cut <= 255); eq(#cut % 2, 0)
+end)
+
+test("newlines and runs of spaces are tidied, pipes are untouched", function()
+  local _, V = setup()
+  eq(r(V, "a\nb"), "a b")
+  eq(r(V, "  a \r\n  b   c  "), "a b c")
+  eq(r(V, "x||y |cffff0000z"), "x||y |cffff0000z")
+end)

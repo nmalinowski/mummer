@@ -62,7 +62,7 @@ function MOCK.install()
 
   -- world state
   local WORLD = {
-    player = { name = "Tester", sex = 2, class = "WARRIOR", classLocal = "Warrior", race = "Human", raceLocal = "Human", level = 60, guid = "Player-1-0001" },
+    player = { name = "Tester", sex = 2, class = "WARRIOR", classLocal = "Warrior", race = "Human", raceLocal = "Human", level = 60, guid = "Player-1-0001", health = 27, healthMax = 100, guild = "The Order" },
     zone = "Elwynn Forest", subzone = "", realm = "TestRealm",
     chatRestricted = true, group = false, raid = false, instance = false, combat = false, mounted = false, resting = false,
   }
@@ -176,6 +176,11 @@ function MOCK.install()
   set("UnitIsDead", function(u) local d = unit(u); return d ~= nil and d.dead == true end)
   set("UnitAffectingCombat", function() return WORLD.combat end)
   set("UnitIsUnit", function(a, b) return unit(a) ~= nil and unit(a) == unit(b) end)
+  set("UnitHealth", function(u) local d = unit(u); return d and d.health or 0 end)
+  set("UnitHealthMax", function(u) local d = unit(u); return d and d.healthMax or 0 end)
+  set("GetGuildInfo", function(u) local d = unit(u); if d and d.guild then return d.guild, "Member", 1 end end)
+  set("GetGameTime", function() return WORLD.hour or 12, WORLD.minute or 0 end)
+  set("GetRealZoneText", function() return WORLD.zone end)
   set("GetZoneText", function() return WORLD.zone end)
   set("GetSubZoneText", function() return WORLD.subzone end)
   set("GetRealmName", function() return WORLD.realm end)
