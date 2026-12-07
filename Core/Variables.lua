@@ -17,7 +17,8 @@ end
 local function targetUnit(ctx)
   if ctx and ctx.targetUnit then return ctx.targetUnit end
   if ctx and ctx.targetName then
-    if UnitExists("target") and bareName((UnitName("target"))) == bareName(ctx.targetName) then
+    local name = ns.Client.readString((UnitName("target")))
+    if name and UnitExists("target") and bareName(name) == bareName(ns.Client.readString(ctx.targetName)) then
       return "target"
     end
     return nil
@@ -44,8 +45,8 @@ end
 local function unitText(unit, fn, index)
   if not unit or not UnitExists(unit) then return nil end
   local a, b = fn(unit)
-  if index == 2 then return b end
-  return a
+  if index == 2 then return ns.Client.readString(b) end
+  return ns.Client.readString(a)
 end
 
 local function className(unit) return (UnitClass(unit)) end
@@ -72,9 +73,11 @@ end
 
 local function healthText()
   if ns.Client.healthHidden() then return "" end
-  local max = UnitHealthMax("player")
-  if not max or max <= 0 then return "" end
-  return math.floor(UnitHealth("player") / max * 100) .. "%"
+  -- A hidden (secret) value is unknown: the variable is blank.
+  local max = ns.Client.readNumber(UnitHealthMax("player"))
+  local health = ns.Client.readNumber(UnitHealth("player"))
+  if not max or not health or max <= 0 then return "" end
+  return math.floor(health / max * 100) .. "%"
 end
 
 -- Menu order. Each get(ctx) returns a string or nil (nil resolves to blank).

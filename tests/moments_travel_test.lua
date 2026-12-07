@@ -120,9 +120,65 @@ test("travel.zone sets nothing for the place the world was entered in", function
   fire("ZONE_CHANGED_NEW_AREA")
   eq(#calls, 0)
   WORLD.zone = "Westfall"
-  fire("PLAYER_ENTERING_WORLD", false, false)   -- a loading screen into a new zone is a baseline too
+  fire("PLAYER_ENTERING_WORLD", false, true)   -- a reload takes the place as it is
   fire("ZONE_CHANGED_NEW_AREA")
+  advance(10)
   eq(#calls, 0)
+end)
+
+test("a portal from Elwynn to Stormwind fires once, six seconds after the world entry", function()
+  local ns, scene, calls = zoneSetup()
+  add(ns, scene, "travel.zone", { zone = "Stormwind" })
+  WORLD.zone, WORLD.subzone = "Stormwind City", "Trade District"
+  fire("ZONE_CHANGED_NEW_AREA")   -- the zone events of the loading screen itself
+  eq(#calls, 1, "a plain zone change still arrives")
+  local ns2, scene2, calls2 = zoneSetup()
+  add(ns2, scene2, "travel.zone", { zone = "Stormwind" })
+  WORLD.zone, WORLD.subzone = "Stormwind City", "Trade District"
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  fire("ZONE_CHANGED_NEW_AREA"); fire("ZONE_CHANGED")
+  advance(5.9)
+  eq(#calls2, 0, "nothing during the loading screen or the settling")
+  advance(0.1)
+  eq(#calls2, 1); eq(calls2[1].ctx.zone, "Stormwind City")
+  eq(#sent(), 1, "the line is said, not swallowed by the settling rule")
+  advance(10); fire("ZONE_CHANGED_NEW_AREA")
+  eq(#calls2, 1, "once")
+end)
+
+test("a reload or a login in Stormwind does not fire arrival", function()
+  for _, flags in ipairs({ { true, false }, { false, true } }) do
+    local ns, scene, calls = setup("travel.zone")
+    add(ns, scene, "travel.zone", { zone = "Stormwind" })
+    WORLD.zone, WORLD.subzone = "Stormwind City", "Trade District"
+    fire("PLAYER_ENTERING_WORLD", flags[1], flags[2])
+    fire("ZONE_CHANGED_NEW_AREA")
+    advance(10)
+    eq(#calls, 0)
+    -- a reload after having been elsewhere is still silent
+    WORLD.zone = "Elwynn Forest"; fire("ZONE_CHANGED_NEW_AREA")
+    WORLD.zone = "Stormwind City"
+    fire("PLAYER_ENTERING_WORLD", false, true)
+    advance(10)
+    eq(#calls, 0)
+  end
+end)
+
+test("a hearth into an inn fires travel.rest once settled; a reload in an inn does not", function()
+  local ns, scene, calls = setup("travel.rest")
+  add(ns, scene, "travel.rest")
+  WORLD.resting = false
+  enter(true)
+  WORLD.resting = true
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  fire("PLAYER_UPDATE_RESTING")
+  advance(5)
+  eq(#calls, 0)
+  advance(1)
+  eq(#calls, 1)
+  fire("PLAYER_ENTERING_WORLD", false, true)
+  advance(10)
+  eq(#calls, 1)
 end)
 
 test("a district change inside a zone is not an arrival under custom pacing", function()
@@ -622,7 +678,8 @@ test("the range API is never called in combat", function()
   add(ns, scene, "target.npc", { maxYards = 10 })
   enter()
   local asked = 0
-  UnitDistanceSquared = function() asked = asked + 1; return 25, true end
+  UnitDistanceSquared = function() asked = asked + 1; return 0, false end
+  CheckInteractDistance = function() asked = asked + 1; return true end
   target({ distance = 5 })
   WORLD.combat = true
   fire("PLAYER_TARGET_CHANGED")
@@ -640,7 +697,7 @@ test("without a range API the band filters are hidden, treated as no limit, and 
   for _, f in ipairs(ns.Moments.def("target.npc").filters) do keys[f.key] = true end
   eq(keys.minYards, true); eq(keys.maxYards, true); eq(keys.name, true); eq(keys.rank, true)
 
-  MOCK.missingApis = { UnitDistanceSquared = true }
+  MOCK.missingApis = { UnitDistanceSquared = true, CheckInteractDistance = true }
   local ns2, scene, calls = setup("target.npc")
   local def = ns2.Moments.def("target.npc")
   eq(def.bandsAvailable, false)
@@ -652,6 +709,55 @@ test("without a range API the band filters are hidden, treated as no limit, and 
   target({ distance = 30 })
   fire("PLAYER_TARGET_CHANGED")
   eq(#calls, 1, "the stored band is ignored")
+end)
+
+test("an NPC's band is read from CheckInteractDistance when UnitDistanceSquared does not answer", function()
+  local ns, scene, calls = setup("target.npc")
+  local near = add(ns, scene, "target.npc", { maxYards = 10 })
+  local mid = add(ns, scene, "target.npc", { minYards = 10, maxYards = 30 })
+  local far = add(ns, scene, "target.npc", { minYards = 20 })
+  enter()
+  local t = target({ interactYards = 8 })   -- no distance field: UnitDistanceSquared cannot say
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 1)
+  eq(calls[1].match(near.filters), true, "0-10 lies inside 0-10")
+  eq(calls[1].match(mid.filters), false); eq(calls[1].match(far.filters), false)
+  t.interactYards = 20
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 2)
+  eq(calls[2].match(mid.filters), true, "11-28 lies inside 10-30")
+  eq(calls[2].match(near.filters), false)
+  eq(calls[2].match(far.filters), false, "11-28 is not all beyond 20")
+  t.interactYards = 50
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 3)
+  eq(calls[3].match(far.filters), true, "beyond 28 lies beyond 20")
+end)
+
+test("with only CheckInteractDistance the bands are still offered", function()
+  MOCK.missingApis = { UnitDistanceSquared = true }
+  local ns, scene, calls = setup("target.npc")
+  eq(ns.Moments.def("target.npc").bandsAvailable, true)
+  local near = add(ns, scene, "target.npc", { maxYards = 10 })
+  enter()
+  target({ interactYards = 5 })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 1); eq(calls[1].match(near.filters), true)
+end)
+
+test("a target whose name or GUID is a secret value never fires and nothing errors", function()
+  local ns, scene, calls = setup("target.npc")
+  add(ns, scene, "target.npc", { name = "wolf" })
+  add(ns, scene, "target.npc")
+  enter()
+  local t = target()
+  t.name = MOCK.secret()
+  fire("PLAYER_TARGET_CHANGED"); advance(1)
+  t.name = "Wolf"; t.guid = MOCK.secret()
+  fire("PLAYER_TARGET_CHANGED"); advance(1)
+  local out = printed()
+  eq(#calls, 0); eq(#out, 0, out[1])
+  eq(ns.Moments.def("target.npc").holds({}), false)
 end)
 
 -- target.rpFirst

@@ -58,6 +58,10 @@ local function watch(read, onChange)
   end)
 end
 
+-- A world entry that is not a login or reload (a portal, the hearthstone, a boat) is judged once it
+-- has settled: after the 5 second settling rule, like travel.instance.
+local ARRIVAL_DELAY = 6
+
 -- travel.zone ------------------------------------------------------------------------------
 
 local function readPlace()
@@ -113,13 +117,28 @@ zoneDef = {
   start = function(fire)
     local here              -- where the player is; nil until the world is entered
     local waiting = {}      -- [momentId] = token of the delayed arrival still pending
+    local settling          -- token of a world entry still settling; zone events wait for it
+    local changed
 
-    Client.listen("PLAYER_ENTERING_WORLD", function()
-      here = readPlace()
+    -- A login or reload takes the place as it is and says nothing. Any other world entry keeps the
+    -- place from before the loading screen and, once settled, compares: a portal to a new city is an arrival.
+    Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
       wipe(waiting)
+      if isInitialLogin or isReloadingUi or not here then
+        here, settling = readPlace(), nil
+        return
+      end
+      local mine = {}
+      settling = mine
+      Client.after(ARRIVAL_DELAY, function()
+        if settling ~= mine then return end
+        settling = nil
+        changed()
+      end)
     end)
 
-    local function changed()
+    changed = function()
+      if settling then return end
       local after = readPlace()
       local before = here
       if not before or after.zone == "" then return end
@@ -170,14 +189,28 @@ Moments.define({
   holds = function() return IsResting and IsResting() and true or false end,
   available = function() return Client.supports("PLAYER_UPDATE_RESTING") and Client.has("IsResting") end,
   start = function(fire)
-    local resting
-    Client.listen("PLAYER_ENTERING_WORLD", function() resting = IsResting() and true or false end)
-    Client.listen("PLAYER_UPDATE_RESTING", function()
+    local resting, settling
+    local function look()
       local now = IsResting() and true or false
       local before = resting
       resting = now
       if now and before == false then fire({}) end
+    end
+    -- As travel.zone: a login or reload is silent; a hearth into an inn is judged once settled.
+    Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
+      if isInitialLogin or isReloadingUi or resting == nil then
+        resting, settling = IsResting() and true or false, nil
+        return
+      end
+      local mine = {}
+      settling = mine
+      Client.after(ARRIVAL_DELAY, function()
+        if settling ~= mine then return end
+        settling = nil
+        look()
+      end)
     end)
+    Client.listen("PLAYER_UPDATE_RESTING", function() if not settling then look() end end)
   end,
 })
 

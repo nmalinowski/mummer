@@ -7,18 +7,8 @@ local Client, Moments = ns.Client, ns.Moments
 
 local LOGIN_DELAY = 6
 
-local function readable(value)
-  if _G.issecretvalue and _G.issecretvalue(value) then return false end
-  return true
-end
-
-local function readString(value)
-  local ok, text = pcall(function()
-    if type(value) ~= "string" or not readable(value) then return nil end
-    return value
-  end)
-  return ok and text or nil
-end
+-- A string the addon may read, or nil (Client.readString: a hidden value reads as nil).
+local readString = Client.readString
 
 -- A value that is on or off at world entry and changes later; fires on the change into "wanted".
 -- read() gives the current boolean. Returns the listener to call on the changing event.
@@ -125,7 +115,7 @@ Moments.define({
   start = function(fire)
     local present   -- whether a pet was there at the last look; nil before the world is entered
     Client.listen("PLAYER_ENTERING_WORLD", function() present = UnitExists("pet") and true or false end)
-    Client.listen("UNIT_PET", function(unit)
+    Client.listenUnit("UNIT_PET", "player", function(unit)
       if unit ~= "player" then return end
       local now = UnitExists("pet") and true or false
       local before = present
@@ -181,7 +171,7 @@ Moments.define({
   available = function() return Client.supports("PLAYER_FLAGS_CHANGED") and Client.has("UnitIsAFK") end,
   start = function(fire)
     local look = transition(function() return UnitIsAFK("player") and true or false end, false, fire)
-    Client.listen("PLAYER_FLAGS_CHANGED", function(unit) if unit == "player" then look() end end)
+    Client.listenUnit("PLAYER_FLAGS_CHANGED", "player", function(unit) if unit == "player" then look() end end)
   end,
 })
 
@@ -223,22 +213,25 @@ local function kindOf(name, icon)
   end
 end
 
+-- Aura i's name (false when hidden) and icon, or nil past the last aura.
+local function readAura(modern, i)
+  if modern then
+    local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+    if not data then return nil end
+    return readString(data.name) or false, data.icon
+  end
+  local auraName, auraIcon = UnitAura("player", i, "HELPFUL")
+  if not auraName then return nil end
+  return readString(auraName) or false, auraIcon
+end
+
 -- Which of food and drink the player's helpful auras show, or nil when the auras cannot be read.
 local function eating()
   local state = { food = false, drink = false }
   local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
   if not modern and not UnitAura then return nil end
   for i = 1, 255 do
-    local ok, name, icon = pcall(function()
-      if modern then
-        local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
-        if not data then return nil end
-        return readString(data.name) or false, data.icon
-      end
-      local auraName, auraIcon = UnitAura("player", i, "HELPFUL")
-      if not auraName then return nil end
-      return readString(auraName) or false, auraIcon
-    end)
+    local ok, name, icon = pcall(readAura, modern, i)
     if not ok then return nil end
     if name == nil then break end
     if name == false then return nil end   -- restricted: skip silently
@@ -262,8 +255,9 @@ Moments.define({
     local previous   -- the state at the last good look; nil until one is read
     local entered = false
     Client.listen("PLAYER_ENTERING_WORLD", function() entered, previous = true, eating() end)
-    Client.listen("UNIT_AURA", function(unit)
-      if unit ~= "player" or not entered then return end
+    -- Nobody eats in combat, where auras change most: the scan waits until combat ends.
+    Client.listenUnit("UNIT_AURA", "player", function(unit)
+      if unit ~= "player" or not entered or UnitAffectingCombat("player") then return end
       local now = eating()
       if not now then return end
       local before = previous

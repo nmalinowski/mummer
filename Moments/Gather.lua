@@ -69,10 +69,10 @@ Moments.define({
       end)
     end
 
-    Client.listen("UNIT_SPELLCAST_SENT", function(unit, _, castGUID, spellID)
+    Client.listenUnit("UNIT_SPELLCAST_SENT", "player", function(unit, _, castGUID, spellID)
       if unit == "player" and type(spellID) == "number" then gathered(castGUID, spellID) end
     end)
-    Client.listen("UNIT_SPELLCAST_SUCCEEDED", function(unit, castGUID, spellID)
+    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, castGUID, spellID)
       if unit == "player" and type(spellID) == "number" then gathered(castGUID, spellID) end
     end)
   end,

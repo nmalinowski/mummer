@@ -119,3 +119,43 @@ test("spellName reads C_Spell on retail and the global function elsewhere", func
     eq(ns.Client.spellName(nil), nil, flavor)
   end
 end)
+
+test("listenUnit hears only its unit, with and without RegisterUnitEvent", function()
+  for _, noUnitEvents in ipairs({ false, true }) do
+    MOCK.noUnitEvents = noUnitEvents or nil
+    local ns = fresh()
+    local heard = {}
+    eq(ns.Client.listenUnit("UNIT_HEALTH", "player", function(unit, extra) heard[#heard + 1] = unit .. (extra or "") end), true)
+    fire("UNIT_HEALTH", "raid7"); fire("UNIT_HEALTH", "party2")
+    fire("UNIT_HEALTH", "player", "!")
+    eq(#heard, 1); eq(heard[1], "player!")
+    eq(ns.Client.listenUnit("NOT_AN_EVENT", "player", function() end), false, "a rejected event registers nothing")
+  end
+end)
+
+test("no detector hears another unit's UNIT_HEALTH, UNIT_AURA, casts, pets or flags", function()
+  fresh()
+  local watched = { UNIT_HEALTH = true, UNIT_AURA = true, UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_SUCCEEDED = true,
+    UNIT_PET = true, PLAYER_FLAGS_CHANGED = true }
+  local seen = {}
+  for _, f in ipairs(MOCK.frames) do
+    for event in pairs(f.events) do
+      if watched[event] then
+        seen[event] = true
+        truthy(f.units and f.units[event] and f.units[event][1] == "player", event .. " is registered for the player only")
+      end
+    end
+  end
+  for event in pairs(watched) do truthy(seen[event], event .. " is listened to") end
+end)
+
+test("readable turns a secret value into nil and leaves others alone", function()
+  local ns = fresh()
+  eq(ns.Client.readable(MOCK.secret()), nil)
+  eq(ns.Client.readString(MOCK.secret()), nil)
+  eq(ns.Client.readNumber(MOCK.secret()), nil)
+  eq(ns.Client.readable(5), 5); eq(ns.Client.readString("a"), "a"); eq(ns.Client.readNumber(2), 2)
+  eq(ns.Client.readString(5), nil); eq(ns.Client.readNumber("5"), nil)
+  issecretvalue = nil
+  eq(ns.Client.readable(false), false, "a client without secrets reads everything")
+end)

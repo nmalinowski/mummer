@@ -8,19 +8,8 @@ local Client, Moments = ns.Client, ns.Moments
 local LOGIN_DELAY = 6
 local POLL_SECONDS = 30
 
-local function readable(value)
-  if _G.issecretvalue and _G.issecretvalue(value) then return false end
-  return true
-end
-
--- A string the addon may read, or nil.
-local function readString(value)
-  local ok, text = pcall(function()
-    if type(value) ~= "string" or not readable(value) then return nil end
-    return value
-  end)
-  return ok and text or nil
-end
+-- A string the addon may read, or nil (Client.readString: a hidden value reads as nil).
+local readString = Client.readString
 
 local function containsName(name, wanted)
   if type(wanted) ~= "string" or wanted == "" then return true end

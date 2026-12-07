@@ -8,8 +8,10 @@ local KEEP_SECONDS = 60
 
 local sent = {}   -- [castGUID or spell name] = { target, spellID, name, at }
 
+-- A name without its realm; nil for a missing or hidden (secret) name.
 local function bare(name)
-  if type(name) ~= "string" then return nil end
+  name = Client.readString(name)
+  if not name then return nil end
   return (name:gsub("%-.*$", ""))
 end
 
@@ -62,11 +64,14 @@ local function remember(key, entry)
   sent[key] = entry
 end
 
+local CAST_UNITS = { "player", "target", "mouseover" }
+
 -- The unit token a cast target name stands for, or nil.
 local function unitFor(name)
   local wanted = bare(name)
   if not wanted or wanted == "" then return nil end
-  for _, unit in ipairs({ "player", "target", "mouseover" }) do
+  for i = 1, #CAST_UNITS do
+    local unit = CAST_UNITS[i]
     if UnitExists(unit) and bare((UnitName(unit))) == wanted then return unit end
   end
 end
@@ -116,6 +121,7 @@ Moments.define({
     -- Who the cast is aimed at is settled here, at the send: by the time it lands the target
     -- may have changed, died or been cleared.
     local function aim(target, spellID, name)
+      target = Client.readString(target)
       if target == "" then target = nil end
       local unit = unitFor(target)
       local helpful, harmful = helpfulOrHarmful(spellID, name)
@@ -129,7 +135,7 @@ Moments.define({
     end
 
     -- Modern: (unit, target, castGUID, spellID). Older clients: (unit, spell, rank, target).
-    Client.listen("UNIT_SPELLCAST_SENT", function(unit, a, b, c)
+    Client.listenUnit("UNIT_SPELLCAST_SENT", "player", function(unit, a, b, c)
       if unit ~= "player" then return end
       if type(c) == "number" then
         remember(b, aim(a, c, Client.spellName(c)))
@@ -139,7 +145,7 @@ Moments.define({
     end)
 
     -- Modern: (unit, castGUID, spellID). Older clients: (unit, spell, rank, lineID, spellID).
-    Client.listen("UNIT_SPELLCAST_SUCCEEDED", function(unit, a, b, c, d)
+    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, a, b, c, d)
       if unit ~= "player" then return end
       local spellID = type(b) == "number" and b or (type(d) == "number" and d or nil)
       local entry = sent[a]
@@ -152,7 +158,8 @@ Moments.define({
       cast.plain = plain(name)   -- once per cast, whatever the number of moments
       -- The unit token is only passed on while that unit is still the one the cast was sent to.
       local unit2 = cast.unit
-      if unit2 and not (UnitExists(unit2) and bare((UnitName(unit2))) == bare(cast.target)) then unit2 = nil end
+      local still = unit2 and UnitExists(unit2) and bare((UnitName(unit2)))
+      if unit2 and not (still and still == bare(cast.target)) then unit2 = nil end
       fire({ spellName = name, targetName = cast.target, targetUnit = unit2 }, function(filters) return fits(filters, cast) end)
     end)
   end,

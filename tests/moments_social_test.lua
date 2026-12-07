@@ -541,6 +541,23 @@ test("eat fires once when a Food aura appears, not on every UNIT_AURA", function
   eq(#calls, 2, "eating again")
 end)
 
+test("eat skips the aura scan in combat and never hears another unit's auras", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  enter()
+  local scans, real = 0, C_UnitAuras.GetAuraDataByIndex
+  C_UnitAuras.GetAuraDataByIndex = function(...) scans = scans + 1 return real(...) end
+  fire("UNIT_AURA", "raid4"); fire("UNIT_AURA", "party1")
+  eq(scans, 0, "other units' auras are not scanned")
+  WORLD.combat = true
+  WORLD.auras = { { name = "Food", icon = "x" } }
+  fire("UNIT_AURA", "player")
+  eq(scans, 0, "no scan in combat"); eq(#calls, 0)
+  WORLD.combat = false
+  fire("UNIT_AURA", "player")
+  truthy(scans > 0); eq(#calls, 1)
+end)
+
 test("eat seeds silently from the first readable look when the entry look was unreadable", function()
   local ns, scene, calls = eatSetup()
   add(ns, scene, "self.eat")

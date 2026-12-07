@@ -46,10 +46,12 @@ local function threshold(filters)
   return math.max(5, math.min(90, value))
 end
 
+-- Health may be a hidden (secret) value: then it is unknown and nothing fires.
 local function healthPercent()
-  local max = UnitHealthMax("player")
-  if type(max) ~= "number" or max <= 0 then return nil end
-  return UnitHealth("player") / max * 100
+  local max = Client.readNumber(UnitHealthMax("player"))
+  local health = Client.readNumber(UnitHealth("player"))
+  if not max or not health or max <= 0 then return nil end
+  return health / max * 100
 end
 
 Moments.define({
@@ -71,7 +73,7 @@ Moments.define({
     end
     Client.listen("PLAYER_ENTERING_WORLD", baseline)
 
-    Client.listen("UNIT_HEALTH", function(unit)
+    Client.listenUnit("UNIT_HEALTH", "player", function(unit)
       if unit ~= "player" then return end
       if Client.healthHidden() then previous = nil return end
       local now = healthPercent()
@@ -110,27 +112,25 @@ Moments.define({
   end,
 })
 
--- The combat log values we read. A value the client hides from addons is never touched.
-local function readable(value)
-  if _G.issecretvalue and _G.issecretvalue(value) then return false end
-  return true
-end
+local LOOK_UNITS = { "target", "mouseover" }
 
 local function classificationOf(guid)
-  for _, unit in ipairs({ "target", "mouseover" }) do
-    if UnitExists(unit) and UnitGUID(unit) == guid then return UnitClassification(unit), unit end
+  for i = 1, #LOOK_UNITS do
+    local unit = LOOK_UNITS[i]
+    if UnitExists(unit) and Client.readString(UnitGUID(unit)) == guid then return UnitClassification(unit), unit end
   end
 end
 
+-- A kill's details, read only once the subevent says PARTY_KILL. Values the client hides are never touched.
 local function partyKill()
-  -- Read the subevent alone first; most combat-log events are not kills.
-  local ok, _, subevent = pcall(CombatLogGetCurrentEventInfo)
-  if not ok or not readable(subevent) or subevent ~= "PARTY_KILL" then return nil end
-  local ok2, _, _, _, sourceGuid, _, _, _, destGuid, destName = pcall(CombatLogGetCurrentEventInfo)
-  if not ok2 or not (readable(sourceGuid) and readable(destGuid) and readable(destName)) then return nil end
-  if type(sourceGuid) ~= "string" or sourceGuid ~= UnitGUID("player") or type(destName) ~= "string" then return nil end
+  local ok, _, _, _, sourceGuid, _, _, _, destGuid, destName = pcall(CombatLogGetCurrentEventInfo)
+  if not ok then return nil end
+  sourceGuid, destGuid, destName = Client.readString(sourceGuid), Client.readString(destGuid), Client.readString(destName)
+  if not (sourceGuid and destGuid and destName) or sourceGuid ~= Client.readString(UnitGUID("player")) then return nil end
   return destGuid, destName
 end
+
+local KILL = "PARTY_KILL"
 
 Moments.define({
   type = "combat.kill", group = "combat", family = "routine", label = "MOMENT_combat.kill",
@@ -146,7 +146,11 @@ Moments.define({
   -- The combat log is unreadable in combat on some clients; there the moment does not exist.
   available = function() return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo") end,
   start = function(fire)
+    -- Runs for every combat-log event in a raid: the subevent alone is read (a hidden one is never
+    -- compared), and anything but a kill returns at once.
     Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function()
+      local ok, _, subevent = pcall(CombatLogGetCurrentEventInfo)   -- a restricted log reads as nothing
+      if not ok or Client.readable(subevent) ~= KILL then return end
       local guid, name = partyKill()
       if not guid then return end
       local classification, unit = classificationOf(guid)

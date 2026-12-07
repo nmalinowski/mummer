@@ -538,3 +538,52 @@ test("spell names normalise without backtracking, and the old forms still match"
   plain(string.rep(" ", 8000) .. "x" .. string.rep(" ", 8000))
   truthy(os.clock() - started < 5, "finishes quickly")
 end)
+
+test("a secret health value never fires low health and never errors", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  WORLD.player.health = 80
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  health(MOCK.secret())
+  health(10)
+  eq(#calls, 0, "the secret reading leaves the previous reading unknown")
+  WORLD.player.healthMax = MOCK.secret()
+  health(5)
+  eq(#calls, 0)
+  eq(#printed(), 0)
+  eq(ns.Variables.resolve("[{player.health}]", {}), "[]", "the variable is blank")
+  WORLD.player.healthMax = 100
+  health(MOCK.secret())
+  eq(ns.Variables.resolve("[{player.health}]", {}), "[]")
+  eq(#printed(), 0)
+end)
+
+test("a raid member's health never reaches the low-health detector", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  WORLD.player.health = 80
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  WORLD.player.health = 10
+  fire("UNIT_HEALTH", "raid3")
+  eq(#calls, 0)
+  fire("UNIT_HEALTH", "player")
+  eq(#calls, 1)
+end)
+
+test("spell.cast treats a secret target name as no target and never errors", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  add(ns, scene, "spell.cast", { on = "enemy" })
+  add(ns, scene, "spell.cast")
+  WORLD.target = { name = MOCK.secret(), hostile = true }
+  fire("UNIT_SPELLCAST_SENT", "player", MOCK.secret(), "Cast-9", 133)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-9", 133)
+  eq(#calls, 1)
+  eq(calls[1].ctx.targetName, nil); eq(calls[1].ctx.targetUnit, nil)
+  eq(calls[1].match({ on = "enemy" }), false)
+  WORLD.target = { name = MOCK.secret(), hostile = true }
+  fire("UNIT_SPELLCAST_SENT", "player", "Defias Thug", "Cast-10", 133)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-10", 133)
+  eq(#calls, 2); eq(calls[2].ctx.targetUnit, nil, "a secret unit name never matches")
+  eq(#printed(), 0)
+end)

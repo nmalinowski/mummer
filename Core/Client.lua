@@ -74,6 +74,52 @@ function Client.listen(event, fn)
   return true
 end
 
+-- Register fn for a unit event of one unit only, so other units' events (a raid's UNIT_AURA, say)
+-- never reach it. fn gets the same arguments as with listen, the unit first. Uses RegisterUnitEvent
+-- where the frame has it; elsewhere a plain registration with the unit checked first.
+local unitLists = {}   -- [event .. "|" .. unit] = handlers
+
+function Client.listenUnit(event, unit, fn)
+  local key = event .. "|" .. unit
+  local list = unitLists[key]
+  if not list then
+    local f = CreateFrame("Frame")
+    if not (f.RegisterUnitEvent and pcall(f.RegisterUnitEvent, f, event, unit)) then
+      return Client.listen(event, function(u, ...)
+        if u == unit then return fn(u, ...) end
+      end)
+    end
+    list = {}
+    unitLists[key] = list
+    f:SetScript("OnEvent", function(_, _, ...)
+      for i = 1, #list do list[i](...) end
+    end)
+  end
+  list[#list + 1] = ns.Guard.wrap(fn, "Client:" .. tostring(event))
+  return true
+end
+
+-- A value the client hides from addons (a secret value on Retail and the Forever client) reads as
+-- nil, "unknown": callers neither compare, change nor do arithmetic on it.
+function Client.readable(value)
+  if value == nil then return nil end
+  local secret = _G.issecretvalue
+  if secret and secret(value) then return nil end
+  return value
+end
+
+-- A readable string, or nil.
+function Client.readString(value)
+  if type(value) ~= "string" then return nil end
+  return Client.readable(value)
+end
+
+-- A readable number, or nil.
+function Client.readNumber(value)
+  if type(value) ~= "number" then return nil end
+  return Client.readable(value)
+end
+
 function Client.after(seconds, fn)
   return C_Timer.After(seconds, ns.Guard.wrap(fn, "Client.after"))
 end
@@ -113,15 +159,18 @@ function Client.spellName(id)
   if type(id) ~= "number" then return nil end
   if Client.has("C_Spell.GetSpellName") then
     local ok, name = pcall(C_Spell.GetSpellName, id)
-    if ok and type(name) == "string" and name ~= "" then return name end
+    name = ok and Client.readString(name)
+    if name and name ~= "" then return name end
   end
   if Client.has("C_Spell.GetSpellInfo") then
     local ok, info = pcall(C_Spell.GetSpellInfo, id)
-    if ok and type(info) == "table" and type(info.name) == "string" and info.name ~= "" then return info.name end
+    local name = ok and type(info) == "table" and Client.readString(info.name)
+    if name and name ~= "" then return name end
   end
   if GetSpellInfo then
     local ok, name = pcall(GetSpellInfo, id)
-    if ok and type(name) == "string" and name ~= "" then return name end
+    name = ok and Client.readString(name)
+    if name and name ~= "" then return name end
   end
 end
 

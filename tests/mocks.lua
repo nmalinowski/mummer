@@ -20,10 +20,13 @@ local MISSING = {
 
 local function set(name, value) installed[#installed + 1] = name; _G[name] = value end
 
+local SECRET_MT = { __index = function() error("attempt to read a secret value") end }
+function MOCK.secret() return setmetatable({ secret = true }, SECRET_MT) end
+
 function MOCK.reset()
   MOCK.flavor = "retail"
   MOCK.noKeyboardApi, MOCK.propagateCalls, MOCK.propagateInCombat, MOCK.startInCombat = nil, nil, nil, nil
-  MOCK.rejected, MOCK.missingApis, MOCK.globals = nil, nil, nil
+  MOCK.rejected, MOCK.missingApis, MOCK.globals, MOCK.noUnitEvents = nil, nil, nil, nil
   MOCK.install()
 end
 
@@ -107,7 +110,13 @@ function MOCK.install()
           or (MOCK.flavor == "forever" and e == "COMBAT_LOG_EVENT_UNFILTERED") then error("Frame:RegisterEvent(): Unknown event: " .. tostring(e)) end
       self.events[e] = true
     end
-    function f:RegisterUnitEvent(e) self.events[e] = true end
+    if not MOCK.noUnitEvents then
+      function f:RegisterUnitEvent(e, ...)
+        self:RegisterEvent(e)
+        self.units = self.units or {}
+        self.units[e] = { ... }
+      end
+    end
     function f:UnregisterEvent(e) self.events[e] = nil end
     function f:UnregisterAllEvents() self.events = {} end
     function f:SetScript(k, fn) self.scripts[k] = fn end
@@ -170,7 +179,13 @@ function MOCK.install()
   function MOCK.fire(event, ...)
     for _, f in ipairs(frames) do
       local handler = f.scripts.OnEvent
-      if f.events[event] and handler then handler(f, event, ...) end
+      local units = f.units and f.units[event]
+      local wanted = not units
+      if units then
+        local first = ...
+        for _, u in ipairs(units) do if u == first then wanted = true end end
+      end
+      if f.events[event] and handler and wanted then handler(f, event, ...) end
     end
   end
 
@@ -191,7 +206,7 @@ function MOCK.install()
   set("UnitRace", function(u) local d = unit(u); if d then return d.raceLocal, d.race end end)
   set("UnitLevel", function(u) local d = unit(u); return d and d.level or 0 end)
   set("UnitGUID", function(u) local d = unit(u); return d and d.guid end)
-  set("UnitIsPlayer", function(u) local d = unit(u); return d ~= nil and d.guid ~= nil and d.guid:find("^Player") ~= nil end)
+  set("UnitIsPlayer", function(u) local d = unit(u); return d ~= nil and type(d.guid) == "string" and d.guid:find("^Player") ~= nil end)
   set("UnitIsDead", function(u) local d = unit(u); return d ~= nil and d.dead == true end)
   set("UnitAffectingCombat", function() return WORLD.combat end)
   set("UnitIsUnit", function(a, b) return unit(a) ~= nil and unit(a) == unit(b) end)
@@ -222,6 +237,12 @@ function MOCK.install()
   set("GetBindLocation", function() return WORLD.bind or "Stormwind City" end)
   -- Range: a unit table's distance field is yards; no field means the client cannot say.
   set("UnitDistanceSquared", function(u) local d = unit(u); if d and d.distance then return d.distance * d.distance, true end return 0, false end)
+  -- CheckInteractDistance answers for anyone: a unit's interactYards field is its distance for it.
+  local INTERACT_YARDS = { [1] = 28, [2] = 11, [3] = 10, [4] = 28 }
+  set("CheckInteractDistance", function(u, i)
+    local d = unit(u)
+    return d ~= nil and d.interactYards ~= nil and d.interactYards <= INTERACT_YARDS[i]
+  end)
   set("IsResting", function() return WORLD.resting end)
   -- Self state a test sets on WORLD or WORLD.player: afk, ghost, stealthed, form, forms, pet, auras.
   set("UnitIsAFK", function(u) local d = unit(u); return d ~= nil and d.afk == true end)
@@ -279,6 +300,9 @@ function MOCK.install()
   set("UnitClassification", function(u) local d = unit(u); return d and d.classification or "normal" end)
   set("UnitCanAttack", function(_, u) local d = unit(u); return d ~= nil and d.hostile == true end)
   set("UnitIsFriend", function(_, u) local d = unit(u); return d ~= nil and d.hostile ~= true end)
+  -- A hidden (secret) value: MOCK.secret() makes one; issecretvalue tells it apart. Arithmetic,
+  -- string methods and ordering on it raise, as on the real clients.
+  set("issecretvalue", function(v) return type(v) == "table" and rawget(v, "secret") == true end)
   set("LowHealthFrame", { IsShown = function() return WORLD.lowHealth == true end })
   -- Combat log: a test sets WORLD.cleu = { timestamp, subevent, hideCaster, srcGUID, srcName, ... }.
   set("CombatLogGetCurrentEventInfo", function() return unpack(WORLD.cleu or {}) end)

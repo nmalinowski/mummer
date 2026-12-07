@@ -1,6 +1,5 @@
 local _, ns = ...
 
-local unpack = unpack or table.unpack
 local REPORT_INTERVAL = 10
 
 local Guard = {}
@@ -16,17 +15,16 @@ local function report(label, message)
   print(ns.L("ERROR", tostring(label), message))
 end
 
+local function finish(label, ok, ...)
+  if ok then return ... end
+  report(label, (...))
+  return nil
+end
+
 -- Wrap fn so an error is reported (throttled) instead of thrown; returns nil on error.
+-- The call allocates nothing: pcall takes the arguments as they are and one shared finish reads the result.
 function Guard.wrap(fn, label)
-  return function(...)
-    local args = { n = select("#", ...), ... }
-    local function finish(ok, ...)
-      if ok then return ... end
-      report(label, (...))
-      return nil
-    end
-    return finish(xpcall(function() return fn(unpack(args, 1, args.n)) end, tostring))
-  end
+  return function(...) return finish(label, pcall(fn, ...)) end
 end
 
 ns.Guard = Guard

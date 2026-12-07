@@ -21,24 +21,37 @@ local function savedMoments()
   return ns.Store.voice().moments
 end
 
-local function bare(name)
-  if type(name) ~= "string" then return nil end
-  return (name:gsub("%-.*$", ""))
-end
-
 -- Distance ----------------------------------------------------------------------------------------
 
--- Bands need a range API that works out of combat. Only UnitDistanceSquared is used; where it is
--- missing the band filters are not offered and read as no limit.
-local bandsAvailable = Client.has("UnitDistanceSquared")
+-- UnitDistanceSquared answers only for group members. For anyone else (an NPC), CheckInteractDistance
+-- brackets the distance coarsely. Neither is ever called in combat. Where the client has neither,
+-- the band filters are not offered and read as no limit.
+local hasSquared, hasInteract = Client.has("UnitDistanceSquared"), Client.has("CheckInteractDistance")
+local bandsAvailable = hasSquared or hasInteract
 
--- Yards to the target, or nil when unknown. The range API is never called in combat.
-local function yardsToTarget()
+-- CheckInteractDistance indexes, nearest first, with the yards each reaches.
+local INTERACT = { { 3, 10 }, { 2, 11 }, { 4, 28 } }
+
+-- The distance to the target as low, high yards (equal when exact), or nil when unknown.
+local function rangeToTarget()
   if not bandsAvailable or InCombatLockdown() then return nil end
-  local ok, squared, checked = pcall(UnitDistanceSquared, "target")
-  if not ok or type(squared) ~= "number" or checked == false then return nil end
-  if _G.issecretvalue and _G.issecretvalue(squared) then return nil end
-  return math.sqrt(squared)
+  if hasSquared then
+    local ok, squared, checked = pcall(UnitDistanceSquared, "target")
+    squared = ok and checked ~= false and Client.readNumber(squared)
+    if squared then
+      local yards = math.sqrt(squared)
+      return yards, yards
+    end
+  end
+  if not hasInteract then return nil end
+  local low = 0
+  for i = 1, #INTERACT do
+    local ok, near = pcall(CheckInteractDistance, "target", INTERACT[i][1])
+    if not ok or (near ~= nil and Client.readable(near) == nil) then return nil end
+    if near then return low, INTERACT[i][2] end
+    low = INTERACT[i][2]
+  end
+  return low, math.huge
 end
 
 local function bandOf(filters)
@@ -58,12 +71,13 @@ local RANKS = {
 local function npcTarget()
   if not UnitExists("target") or UnitIsPlayer("target") then return nil end
   if UnitExists("pet") and UnitIsUnit("target", "pet") then return nil end
-  local name = UnitName("target")
-  if not name then return nil end
+  -- A hidden (secret) name or GUID is unknown: such a target never fires.
+  local name, guid = Client.readString((UnitName("target"))), Client.readString(UnitGUID("target"))
+  if not name or not guid then return nil end
   return {
     name = name,
-    guid = UnitGUID("target"),
-    classification = UnitClassification("target") or "normal",
+    guid = guid,
+    classification = Client.readString(UnitClassification("target")) or "normal",
     hostile = UnitCanAttack("player", "target") and true or false,
   }
 end
@@ -74,10 +88,11 @@ local function fits(filters, npc, distance)
   if type(wanted) == "string" and wanted ~= "" and not npc.name:lower():find(wanted:lower(), 1, true) then return false end
   local rank = RANKS[filters.rank]
   if rank and not rank[npc.classification] then return false end
+  -- The band matches only when the whole known range lies inside it.
   local low, high = bandOf(filters)
   if low > 0 or high > 0 then
-    local yards = distance()
-    if not yards or (low > 0 and yards < low) or (high > 0 and yards > high) then return false end
+    local near, far = distance()
+    if not near or (low > 0 and near < low) or (high > 0 and far > high) then return false end
   end
   return true
 end
@@ -106,7 +121,7 @@ Moments.define({
   -- Read-only: whether the NPC targeted now fits these filters. The wheel asks; nothing is fired.
   holds = function(filters)
     local npc = npcTarget()
-    return npc ~= nil and fits(filters, npc, yardsToTarget)
+    return npc ~= nil and fits(filters, npc, rangeToTarget)
   end,
   filters = npcFilters,
   available = function() return Client.supports("PLAYER_TARGET_CHANGED") and Client.has("UnitClassification") end,
@@ -118,10 +133,10 @@ Moments.define({
       if not npc then approach = nil return end
       if changed or not approach or approach.guid ~= npc.guid then approach = { guid = npc.guid, fired = {} } end
       if approach.silent then return end
-      local known, distance
+      local known, near, far
       local function yards()
-        if not known then known, distance = true, yardsToTarget() end
-        return distance
+        if not known then known, near, far = true, rangeToTarget() end
+        return near, far
       end
       local wanted, any = {}, false
       for _, moment in ipairs(savedMoments()) do
@@ -149,6 +164,7 @@ Moments.define({
 local function playerTarget()
   if not UnitExists("target") or not UnitIsPlayer("target") or UnitIsUnit("target", "player") then return nil end
   local name, realm = UnitName("target")
+  name, realm = Client.readString(name), Client.readString(realm)
   if not name then return nil end
   return name, (type(realm) == "string" and realm ~= "") and (name .. "-" .. realm) or name
 end
