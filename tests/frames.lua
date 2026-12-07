@@ -38,6 +38,8 @@
 --     game (tick, drag) and on StopMovingOrSizing; afterwards the frame is held by its TOPLEFT to
 --     the screen. A clamped frame stays on the screen while moved; sizing keeps to SetResizeBounds.
 --   * Escape that no keyboard frame keeps hides the shown frames named in UISpecialFrames.
+--   * A drag (drag()) on a frame RegisterForDrag("LeftButton") made runs OnDragStart and OnDragStop
+--     and no OnClick; on any other Button it ends in an OnClick only when let go of over the button.
 --   * A box full to SetMaxBytes refuses more: typed characters and an Insert go in only as far as
 --     there is room, and what is there already is never cut.
 local F = { helpers = {} }
@@ -1356,13 +1358,26 @@ function H.key(key)
   return nil
 end
 
+-- Whether a frame said RegisterForDrag for this mouse button.
+local function dragsWith(f, button)
+  for _, name in ipairs(f.dragButtons or {}) do
+    if name == button or name == button .. "Down" or name == button .. "Up" then return true end
+  end
+  return false
+end
+
 -- Press the left button on o (the mouse over its middle), move the mouse to x, y in screen units
 -- while a frame of the game passes, and let go. The press lands on the nearest frame above o that
--- takes the mouse and listens for it.
+-- takes the mouse and listens for it. As in the game: a frame registered for drag with the left
+-- button gets OnMouseDown, OnDragStart, the frame passing, OnDragStop and OnMouseUp, and never an
+-- OnClick; any other gets OnMouseDown, the frame passing and OnMouseUp, and then, when it is a
+-- Button let go of over itself, its OnClick.
 function H.drag(o, x, y)
   local target = o
   while target do
-    if isFrame(target) and target.mouse == true and (target.scripts.OnMouseDown or target.scripts.OnMouseUp) then break end
+    if isFrame(target) and target.mouse == true and (target.scripts.OnMouseDown or target.scripts.OnMouseUp
+        or (dragsWith(target, "LeftButton") and (target.scripts.OnDragStart or target.scripts.OnDragStop))
+        or target.scripts.OnClick) then break end
     target = target.parent
   end
   if not target then error("drag: nothing there takes a mouse press", 2) end
@@ -1372,10 +1387,17 @@ function H.drag(o, x, y)
   MOCK.cursorX, MOCK.cursorY = l + w / 2, b + h / 2
   MOCK.mouseDown = true
   run(target, "OnMouseDown", "LeftButton")
+  local dragging = dragsWith(target, "LeftButton")
   MOCK.cursorX, MOCK.cursorY = x, y
+  if dragging then run(target, "OnDragStart", "LeftButton") end
   F.update(0.01)
   MOCK.mouseDown = false
+  if dragging then run(target, "OnDragStop") end
   run(target, "OnMouseUp", "LeftButton")
+  if not dragging and target.objectType == "Button" and target.enabled ~= false and registeredFor(target, "LeftButton") then
+    local tl, tb, tw, th = resolve(target)
+    if tl and x >= tl and x <= tl + tw and y >= tb and y <= tb + th then target:Click("LeftButton", false) end
+  end
   return target
 end
 

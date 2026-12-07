@@ -108,7 +108,7 @@ end
 local function build()
   popup = {}
   -- An invisible button over the screen under the popup: a click anywhere else closes it.
-  local catcher = CreateFrame("Button", nil, UIParent)
+  local catcher = CreateFrame("Button", "MummerPickerCatcher", UIParent)
   popup.catcher = catcher
   catcher:SetAllPoints(UIParent)
   catcher:SetFrameStrata(STRATA)
@@ -151,6 +151,7 @@ local function build()
     empty = L.EMOTE_NO_MATCH,
   })
   UI.onEscape(frame, function() Pickers.close() end)
+  UI.escapePopup(catcher, function() Pickers.close() end)
   UI.restyle(layout)
 end
 

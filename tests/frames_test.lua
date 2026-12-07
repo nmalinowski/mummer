@@ -465,6 +465,30 @@ test("drag presses, moves the mouse for one frame and lets go; wheel finds the l
   eq(pcall(wheel, plain, 1), false)
 end)
 
+test("a drag on a frame registered for drag starts and stops a drag and is never a click", function()
+  fresh()
+  local b = CreateFrame("Button", nil, UIParent); b:SetSize(40, 40); b:SetPoint("BOTTOMLEFT", 100, 100)
+  local log = {}
+  for _, name in ipairs({ "OnMouseDown", "OnDragStart", "OnUpdate", "OnDragStop", "OnMouseUp", "OnClick" }) do
+    b:SetScript(name, function() log[#log + 1] = name end)
+  end
+  drag(b, 125, 125)   -- let go over the button itself
+  eq(table.concat(log, " "), "OnMouseDown OnUpdate OnMouseUp OnClick", "not registered: a press let go over it is a click")
+  log = {}
+  drag(b, 500, 500)
+  eq(table.concat(log, " "), "OnMouseDown OnUpdate OnMouseUp", "let go elsewhere: no click")
+  b:RegisterForDrag("LeftButton")
+  log = {}
+  drag(b, 125, 125)
+  eq(table.concat(log, " "), "OnMouseDown OnDragStart OnUpdate OnDragStop OnMouseUp", "registered: a drag, no click")
+  local only = CreateFrame("Button", nil, UIParent); only:SetSize(40, 40); only:SetPoint("BOTTOMLEFT", 300, 300)
+  only:RegisterForDrag("LeftButton")
+  local started
+  only:SetScript("OnDragStart", function() started = true end)
+  drag(only, 0, 0)
+  eq(started, true, "a frame with drag scripts alone takes the drag")
+end)
+
 test("a click fires OnClick only for the buttons RegisterForClicks named (left up by default)", function()
   fresh()
   local heard = {}

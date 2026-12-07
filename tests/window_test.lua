@@ -136,6 +136,7 @@ test("Escape closes the window, but an edit with the focus or an open menu takes
   eq(ns.UI.Menu.isOpen(), true)
   key("ESCAPE")
   eq(ns.UI.Menu.isOpen(), false); eq(W.isOpen(), true, "the menu took it")
+  tick(0.01)   -- a frame of the game passes between two key presses
   key("ESCAPE")
   eq(W.isOpen(), false)
   eq(#printed(), 0)
@@ -435,10 +436,100 @@ test("the status dot toggles in and out of character and shows Paused", function
   ns.Window.close(); ns.Window.open()
   truthy(findText(S.status, ns.L.STATUS_PAUSED))
   ns.Moments.setPaused(false)
+  ns.Window.close(); ns.Window.open()
   eq(findText(S.frame, ns.L.FOLLOWS_MRP), nil)
   ns.Store.linkProfile(ns.Store.voice().key, "Aria")
   truthy(findText(S.frame, ns.L.FOLLOWS_MRP), "follows MyRolePlay once a profile is linked")
   eq(#printed(), 0)
+end)
+
+test("a click on Paused does what its line says: unmute when muted, the In character settings when link-paused", function()
+  local ns, db = loaded()
+  local settings = fakeView(ns, "settings")
+  local S, P = ns.Sidebar, ns.Persona
+  ns.Window.open()
+  local function tipText()
+    S.status:GetScript("OnEnter")(S.status)
+    local text = GameTooltip.lines[1] and GameTooltip.lines[1].text or ""
+    S.status:GetScript("OnLeave")(S.status)
+    return text
+  end
+  ns.Store.setMuted(true)
+  truthy(findText(S.status, ns.L.STATUS_PAUSED))
+  eq(tipText(), ns.L.STATUS_TIP_MUTED)
+  click(S.status)
+  eq(db.settings.muted, false, "unmuted"); eq(P.isIC(), true, "still in character"); eq(P.manual() and true or false, false)
+  truthy(findText(S.status, ns.L.STATUS_IC))
+  ns.Moments.setPaused(true)
+  ns.Store.setMuted(false)   -- any settings change redraws
+  truthy(findText(S.status, ns.L.STATUS_PAUSED))
+  eq(tipText(), ns.L.STATUS_TIP_PAUSED)
+  click(S.status)
+  eq(ns.Window.current(), "settings"); eq(settings.shown[#settings.shown].arg, "incharacter")
+  eq(P.isIC(), true); eq(P.manual() and true or false, false, "the click did not flip in or out of character")
+  eq(ns.Moments.paused(), true, "nor did it unpause")
+  truthy(ns.L.STATUS_TIP_MUTED:find("Click", 1, true) and ns.L.STATUS_TIP_PAUSED:find("Click", 1, true), "the tips say what a click does")
+  eq(#printed(), 0)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Escape in combat, scale
+----------------------------------------------------------------------------------------------------
+
+local function special()
+  for _, name in ipairs(UISpecialFrames) do if name == "MummerWindow" then return true end end
+  return false
+end
+
+test("in combat, Escape closes an open menu, picker or question and not the window", function()
+  local ns = loaded()
+  local W, S = ns.Window, ns.Sidebar
+  W.open()
+  -- A menu opened out of combat, then the fight starts.
+  click(S.voiceButton)
+  eq(ns.UI.Menu.isOpen(), true); eq(special(), false, "not closed by Escape while a popup is open")
+  WORLD.combat = true
+  key("ESCAPE")
+  eq(ns.UI.Menu.isOpen(), false, "the menu closed"); eq(W.isOpen(), true, "the window did not")
+  tick(0.1)
+  eq(special(), true, "back once the popup is gone")
+  -- A menu opened in the fight: it cannot take the keyboard, the game's Escape closes it.
+  click(S.voiceButton)
+  eq(ns.UI.Menu.isOpen(), true)
+  key("ESCAPE")
+  eq(ns.UI.Menu.isOpen(), false); eq(W.isOpen(), true)
+  tick(0.1)
+  -- The emote picker and a question, opened in the fight.
+  ns.Pickers.emote(S.voiceButton, nil, function() end)
+  eq(ns.Pickers.isOpen(), true)
+  key("ESCAPE")
+  eq(ns.Pickers.isOpen(), false); eq(W.isOpen(), true)
+  tick(0.1)
+  local asked = ns.UI.Confirm("Sure?", "Yes", function() error("not this") end)
+  truthy(visible(asked.shade))
+  key("ESCAPE")
+  eq(visible(asked.shade), false); eq(W.isOpen(), true)
+  tick(0.1)
+  key("ESCAPE")
+  eq(W.isOpen(), false, "with nothing open, Escape closes the window in combat too")
+  eq(#printed(), 0)
+end)
+
+test("setScale keeps the window's top left corner where it is on the screen", function()
+  local ns, db = loaded({ settings = { window = { x = 10, y = 700, w = 720, h = 460, scale = 1 } } })
+  local W = ns.Window
+  W.open()
+  local l, b, _, h = rect(W.frame)
+  local top = b + h
+  W.setScale(1.2)
+  local l2, b2, _, h2 = rect(W.frame)
+  truthy(math.abs(l2 - l) < 0.01, "left: " .. l .. " -> " .. l2)
+  truthy(math.abs(b2 + h2 - top) < 0.01, "top: " .. top .. " -> " .. (b2 + h2))
+  W.setScale(0.8)
+  local l3, b3, _, h3 = rect(W.frame)
+  truthy(math.abs(l3 - l) < 0.01 and math.abs(b3 + h3 - top) < 0.01, "and on the way down")
+  eq(db.settings.window.scale, 0.8)
+  truthy(math.abs(db.settings.window.x - W.frame:GetLeft()) < 0.001, "the saved place is in the window's own units")
 end)
 
 ----------------------------------------------------------------------------------------------------
@@ -453,18 +544,43 @@ test("the minimap button: left click toggles the window, right click toggles mut
   eq(ns.Window.isOpen(), true)
   click(b)
   eq(ns.Window.isOpen(), false)
+  local changed = 0
+  ns.Bus.on("settings.changed", function() changed = changed + 1 end)
   click(b, "RightButton")
-  eq(db.settings.muted, true); eq(printed()[1], ns.L.SLASH_MUTED)
+  eq(db.settings.muted, true); eq(changed, 1, "settings.changed")
+  eq(#printed(), 0, "nothing in chat")
   eq(ns.Window.isOpen(), false, "a right click does not open the window")
   b:GetScript("OnEnter")(b)
-  local text = {}
-  for _, line in ipairs(GameTooltip.lines) do text[#text + 1] = line.text end
-  text = table.concat(text, "|")
-  truthy(text:find(ns.L.LAUNCHER_LEFT, 1, true), text)
-  truthy(text:find(ns.L.LAUNCHER_UNMUTE, 1, true), text)
+  local function tipText()
+    local text = {}
+    for _, line in ipairs(GameTooltip.lines) do text[#text + 1] = line.text end
+    return table.concat(text, "\n")
+  end
+  eq(tipText(), ns.L("LAUNCHER_TOOLTIP", ns.L.LAUNCHER_UNMUTE), "one format string, the state in it")
+  click(b, "RightButton")
+  eq(db.settings.muted, false); eq(#printed(), 0)
+  eq(tipText(), ns.L("LAUNCHER_TOOLTIP", ns.L.LAUNCHER_MUTE), "the open tooltip follows the new state")
   b:GetScript("OnLeave")(b)
   click(b, "RightButton")
-  eq(db.settings.muted, false); eq(printed()[1], ns.L.SLASH_UNMUTED)
+  ns.Window.open()
+  truthy(findText(ns.Sidebar.status, ns.L.STATUS_PAUSED), "the sidebar shows it")
+  eq(#printed(), 0)
+end)
+
+test("Store.setMuted saves, clears a held line and announces it; /mum mute uses it and says so", function()
+  local ns, db = loaded()
+  local topics = {}
+  ns.Bus.on("settings.changed", function(what) topics[#topics + 1] = what end)
+  local cleared = 0
+  local clear = ns.Prime.clear
+  ns.Prime.clear = function(...) cleared = cleared + 1 return clear(...) end
+  ns.Store.setMuted(true)
+  eq(db.settings.muted, true); eq(topics[1], "muted"); eq(cleared, 1)
+  ns.Store.setMuted(false)
+  eq(db.settings.muted, false); eq(topics[2], "muted")
+  eq(#printed(), 0, "the Store says nothing in chat")
+  SlashCmdList.MUMMER("mute")
+  eq(db.settings.muted, true); eq(printed()[1], ns.L.SLASH_MUTED); eq(topics[3], "muted")
 end)
 
 test("the minimap button drags around the edge, saves its angle and can be hidden", function()
@@ -476,6 +592,10 @@ test("the minimap button drags around the edge, saves its angle and can be hidde
   local bx, by = b:GetCenter()
   truthy(math.abs(bx - mx) < 0.5 and by > my + 70, "the button sits on the edge above the middle")
   eq(ns.Window.isOpen(), false, "a drag is not a click")
+  eq(b:GetScript("OnUpdate"), nil, "nothing runs each frame once the drag is over")
+  bx, by = b:GetCenter()
+  drag(b, bx, by + 3)   -- a short drag, straight up let go over the button itself
+  eq(ns.Window.isOpen(), false, "a drag never toggles the window")
   click(b)
   eq(ns.Window.isOpen(), true, "the next click is one")
   ns.Launcher.setHidden(true)
@@ -496,7 +616,7 @@ test("the addon compartment entry toggles the window and mute where the client h
   entry.func(nil, { buttonName = "LeftButton" })
   eq(ns.Window.isOpen(), true)
   entry.func(nil, { buttonName = "RightButton" })
-  eq(db.settings.muted, true); eq(printed()[1], ns.L.SLASH_MUTED)
+  eq(db.settings.muted, true); eq(#printed(), 0, "nothing in chat")
   entry.func("Mummer", "LeftButton")   -- the older form
   eq(ns.Window.isOpen(), false)
   MOCK.flavor = "era"
@@ -515,6 +635,16 @@ test("Schema keeps the minimap angle a number from 0 to 360 and hidden a boolean
   eq(db.settings.minimapAngle, 90)
   db = ns.Store.load({ settings = { minimapAngle = -90 } }, {}, "Aria-Realm")
   eq(db.settings.minimapAngle, 270)
+  for _, bad in ipairs({ math.huge, -math.huge }) do
+    db = ns.Store.load({ settings = { minimapAngle = bad, primeExpiry = bad, window = { w = bad, h = bad, scale = bad, x = bad, y = 10 } },
+                         voices = {} }, {}, "Aria-Realm")
+    eq(db.settings.minimapAngle, 225, "a number that is not finite is not an angle")
+    eq(db.settings.primeExpiry, 8); eq(db.settings.window.w, 820); eq(db.settings.window.h, 520)
+    eq(db.settings.window.scale, 1); eq(db.settings.window.x, nil)
+  end
+  printed()
+  ns.Store.setMinimap({ angle = math.huge })
+  eq(ns.Store.settings().minimapAngle, 225, "nor is it saved")
 end)
 
 test("the window and the launcher work on all six clients", function()

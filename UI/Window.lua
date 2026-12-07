@@ -175,7 +175,7 @@ local function build()
     if f.SetMaxResize then f:SetMaxResize(MAX_W, MAX_H) end
   end
   Window.border = UI.border(f, "line", "bg", "bg")
-  if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, NAME) end
+  if type(UISpecialFrames) == "table" and not UI.popupOpen() then table.insert(UISpecialFrames, NAME) end
 
   -- The title bar: drag it to move the window.
   local title = CreateFrame("Frame", nil, f)
@@ -293,16 +293,19 @@ function Window.toggle()
   if Window.isOpen() then Window.close() else Window.open() end
 end
 
--- The window's own scale (0.6 to 1.5), saved, the window kept on the screen.
+-- The window's own scale (0.6 to 1.5), saved. The top left corner stays where it is on the
+-- screen (its offsets are converted to the new scale), the window kept on the screen.
 function Window.setScale(scale)
   scale = clamp(scale, MIN_SCALE, MAX_SCALE)
   ns.Store.setWindow({ scale = scale })
   local f = Window.frame
   if not f then return end
-  f:SetScale(scale)
+  local before = f:GetEffectiveScale()
   local x, y = f:GetLeft(), f:GetTop()
+  f:SetScale(scale)
   if x and y then
-    x, y = onScreen(f, x, y)
+    local ratio = before / f:GetEffectiveScale()
+    x, y = onScreen(f, x * ratio, y * ratio)
     pin(f, x, y)
     ns.Store.setWindow({ x = x, y = y })
   end
@@ -313,6 +316,27 @@ for _, topic in ipairs({ "store.changed", "persona.changed", "theme.changed", "s
   ns.Bus.on(topic, render)
 end
 ns.Bus.on("ui.toggle", Window.toggle)
+
+-- While a menu, picker or question is open the window is not in UISpecialFrames: in combat the
+-- popup cannot keep the Escape from the game, and that Escape must close the popup, not the window.
+-- It goes back a frame later, never while the game is going through the list.
+local function listed()
+  for i, name in ipairs(UISpecialFrames) do if name == NAME then return i end end
+  return nil
+end
+local function restore()
+  if not Window.frame or UI.popupOpen() or type(UISpecialFrames) ~= "table" then return end
+  if not listed() then table.insert(UISpecialFrames, NAME) end
+end
+ns.Bus.on("ui.popup", function(open)
+  if not Window.frame or type(UISpecialFrames) ~= "table" then return end
+  if open then
+    local i = listed()
+    if i then table.remove(UISpecialFrames, i) end
+  else
+    ns.Client.after(0, restore)
+  end
+end)
 
 -- The key binding (Bindings.xml).
 Mummer_Toggle = Guard.wrap(function() Window.toggle() end, "Mummer_Toggle")

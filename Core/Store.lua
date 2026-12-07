@@ -24,7 +24,8 @@ local function trim(s) return ns.Schema.trim(s) end
 local function touched(scene) scene.premade = nil end
 local function emit(what, voiceKey, id) ns.Bus.emit("store.changed", what, voiceKey, id) end
 local function clampNumber(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
-local function isNumber(v) return type(v) == "number" and v == v end
+-- A finite number: not NaN and not infinite.
+local function isNumber(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
 local function newId()
   local id = db.settings.nextId
@@ -125,6 +126,14 @@ function Store.setMinimap(fields)
   if isNumber(fields.angle) then s.minimapAngle = fields.angle % 360 end
   if type(fields.hidden) == "boolean" then s.minimapHidden = fields.hidden end
 end
+-- Mute or unmute (saved). Muting drops a line held for the speak key, so it is not sent later.
+-- Says nothing in chat; announces settings.changed ("muted").
+function Store.setMuted(muted)
+  db.settings.muted = muted and true or false
+  if db.settings.muted and ns.Prime then ns.Prime.clear() end
+  ns.Bus.emit("settings.changed", "muted")
+end
+
 function Store.char() return charDb end
 function Store.voice() return db.voices[db.chars[charKey]] end
 

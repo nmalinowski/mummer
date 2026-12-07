@@ -95,7 +95,8 @@ function Schema.stripEscapes(text, lone)
   return table.concat(out)
 end
 
-local function isNumber(v) return type(v) == "number" and v == v end
+-- A finite number: not NaN and not infinite.
+local function isNumber(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 local function isString(v) return type(v) == "string" end
 local function isBoolean(v) return type(v) == "boolean" end
 local function isTable(v) return type(v) == "table" end

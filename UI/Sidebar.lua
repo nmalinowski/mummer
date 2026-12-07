@@ -1,7 +1,8 @@
 local _, ns = ...
 
 -- The window's left side: the active voice (its name opens a menu of voices; a dot and a word
--- for in character, out of character or paused, a click on it switching the first two), a filter,
+-- for in character, out of character or paused, a click on it switching in and out of character,
+-- unmuting, or opening the In character settings), a filter,
 -- the scene list, "+ New scene", and the way to the Wheel, Activity and Settings views. Built by
 -- the window when it is first opened. Lua 5.1 only.
 local Sidebar = {}
@@ -59,7 +60,7 @@ local function rowTip(row)
   if not scene then return nil end
   local n = enabledLines(scene)
   local text = n == 0 and L.SCENE_NO_LINES_TIP or L("SCENE_LINES_TIP", n)
-  if scene.enabled == false then text = text .. "\n" .. L.SCENE_OFF_TIP end
+  if scene.enabled == false then text = L("SCENE_OFF_TIP", text) end
   return text
 end
 
@@ -307,7 +308,8 @@ function Sidebar.build(parent)
   UI.Tooltip.attach(voiceButton, L.VOICE_MENU_TIP)
   script(voiceButton, "OnClick", voiceMenu, "Sidebar.voices")
 
-  -- In character, out of character or paused: a click switches in and out of character.
+  -- In character, out of character or paused: a click switches in and out of character, unmutes,
+  -- or opens the In character settings, as the tooltip says.
   local status = CreateFrame("Button", nil, frame)
   S.status = status
   S.dot = status:CreateTexture(nil, "ARTWORK")
@@ -323,8 +325,16 @@ function Sidebar.build(parent)
     if S.statusWhy == "link" then return L.STATUS_TIP_PAUSED end
     return ns.Persona.isIC() and L.STATUS_TIP_IC or L.STATUS_TIP_OOC
   end)
+  -- The click does what the line says: unmute, open the In character settings, or switch.
   script(status, "OnClick", function()
-    ns.Persona.setManual(ns.Persona.isIC())   -- in character: go out; out: come back
+    local _, why = state()
+    if why == "muted" then
+      ns.Store.setMuted(false)
+    elseif why == "link" then
+      ns.Window.open("settings", "incharacter")
+    else
+      ns.Persona.setManual(ns.Persona.isIC())   -- in character: go out; out: come back
+    end
   end, "Sidebar.status")
   S.mrp = UI.Label(frame, { text = L.FOLLOWS_MRP, font = "small", color = "muted" })
   S.mrp.frame:Hide()

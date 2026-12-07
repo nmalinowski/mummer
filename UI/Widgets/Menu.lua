@@ -83,6 +83,35 @@ function UI.onEscape(frame, fn)
   return true
 end
 
+-- The popups (menu, emote picker, question) that are open. Each popup's full-screen frame is
+-- named and listed in UISpecialFrames, so in combat, when it cannot take the keyboard, the game's
+-- own Escape closes it. While one is open, ui.popup (true) is announced, and the window takes
+-- itself out of UISpecialFrames so that same Escape does not close it too; ui.popup (false) when
+-- the last one closes.
+local popupsOpen = {}
+
+function UI.popupOpen() return next(popupsOpen) ~= nil end
+
+-- frame: a named frame shown exactly while its popup is open. close (optional) is called when the
+-- frame hides, so a popup hidden by the game's Escape closes properly.
+function UI.escapePopup(frame, close)
+  local name = frame:GetName()
+  if name and type(UISpecialFrames) == "table" then
+    local listed = false
+    for _, other in ipairs(UISpecialFrames) do if other == name then listed = true end end
+    if not listed then table.insert(UISpecialFrames, name) end
+  end
+  frame:HookScript("OnShow", Guard.wrap(function()
+    popupsOpen[frame] = true
+    ns.Bus.emit("ui.popup", true)
+  end, "UI.popup"))
+  frame:HookScript("OnHide", Guard.wrap(function()
+    popupsOpen[frame] = nil
+    if close then close() end
+    ns.Bus.emit("ui.popup", UI.popupOpen())
+  end, "UI.popup"))
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Menu
 ----------------------------------------------------------------------------------------------------
@@ -272,7 +301,7 @@ end
 
 local function ensureCatcher()
   if catcher then return end
-  catcher = CreateFrame("Button", nil, UIParent)
+  catcher = CreateFrame("Button", "MummerMenuCatcher", UIParent)
   catcher:SetAllPoints(UIParent)
   catcher:SetFrameStrata(STRATA)
   catcher:SetFrameLevel(CATCHER_LEVEL)
@@ -285,6 +314,7 @@ local function ensureCatcher()
   end, "Menu.watch")
   script(catcher, "OnHide", function() Menu.close() end, "Menu.hidden")
   UI.onEscape(catcher, function() Menu.close() end)
+  UI.escapePopup(catcher)
   measure = catcher:CreateFontString(nil, "ARTWORK")
   measure:SetWordWrap(false)
   measure:Hide()
@@ -543,7 +573,7 @@ local function buildDialog()
   dialog = {}
   -- The shade covers the screen and takes the mouse, so nothing behind the question can be
   -- clicked while it waits.
-  local shade = CreateFrame("Frame", nil, UIParent)
+  local shade = CreateFrame("Frame", "MummerConfirmShade", UIParent)
   dialog.shade = shade
   shade:SetAllPoints(UIParent)
   shade:SetFrameStrata(STRATA)
@@ -567,6 +597,7 @@ local function buildDialog()
   end })
   dialog.cancel = UI.Button(panel.frame, { kind = "plain", text = L.CANCEL, onClick = closeDialog })
   UI.onEscape(shade, closeDialog)
+  UI.escapePopup(shade, function() dialog.onYes = nil end)
   UI.restyle(layoutDialog)
 end
 

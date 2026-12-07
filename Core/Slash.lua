@@ -14,11 +14,9 @@ local function trim(s) return ns.Schema.trim(s) end
 local commands = {}
 
 function commands.mute()
-  local settings = ns.Store.settings()
-  settings.muted = not settings.muted
-  if settings.muted then ns.Prime.clear() end   -- a held line is not sent after muting
-  say(ns.L(settings.muted and "SLASH_MUTED" or "SLASH_UNMUTED"))
-  ns.Bus.emit("settings.changed", "muted")
+  local muted = not ns.Store.settings().muted
+  ns.Store.setMuted(muted)
+  say(ns.L(muted and "SLASH_MUTED" or "SLASH_UNMUTED"))
 end
 
 function commands.ooc()

@@ -14,7 +14,6 @@ local ICON = "Interface\\AddOns\\Mummer\\Media\\icon"
 local RING = "Interface\\AddOns\\Mummer\\Media\\ring"
 local SIZE = 31
 local OUTSIDE = 10          -- how far past the minimap's edge the button's middle sits
-local DRAG_START = 4        -- the mouse moves this far before a press becomes a drag
 local atan2 = math.atan2 or math.atan   -- Lua 5.1 has atan2; later ones take two arguments to atan
 
 local function script(frame, name, fn, label)
@@ -23,18 +22,19 @@ end
 
 local function settings() return ns.Store.settings() end
 
--- What a click with this mouse button does.
-local function act(button)
+local function tip()
+  return L("LAUNCHER_TOOLTIP", settings().muted and L.LAUNCHER_UNMUTE or L.LAUNCHER_MUTE)
+end
+
+-- What a click with this mouse button does. A right click mutes or unmutes quietly: the new state
+-- shows in the tooltip (redrawn if it is up) and in the window's sidebar, not in chat.
+local function act(button, owner)
   if button == "RightButton" then
-    ns.Slash.handle("mute")
+    ns.Store.setMuted(not settings().muted)
+    if owner and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(owner) then UI.Tooltip.show(owner, tip()) end
   else
     ns.Window.toggle()
   end
-end
-
-local function tip()
-  return L.WINDOW_TITLE .. "\n" .. L.LAUNCHER_LEFT .. "\n" .. (settings().muted and L.LAUNCHER_UNMUTE or L.LAUNCHER_MUTE)
-    .. "\n" .. L.LAUNCHER_DRAG
 end
 
 -- Put the button on the minimap's edge at the saved angle.
@@ -77,42 +77,29 @@ local function makeButton()
   UI.Tooltip.attach(b, tip)
   UI.restyle(paint)
 
-  -- A press that moves becomes a drag round the edge; one that does not is a click.
-  local press, dragging, dragged
-  local function stop()
-    b:SetScript("OnUpdate", nil)
-    if dragging then
-      dragged = true    -- the OnClick that follows the release is not a click
-      ns.Store.setMinimap({ angle = settings().minimapAngle })
-    end
-    press, dragging = nil, false
-  end
-  local follow = Guard.wrap(function()
-    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then stop() return end
-    if not press then return end
-    local x, y = cursor()
-    if not dragging and math.abs(x - press[1]) + math.abs(y - press[2]) < DRAG_START then return end
-    dragging = true
+  -- A left-button drag (the game tells a drag from a click) moves it round the edge, following the
+  -- mouse each frame only while the drag lasts; a drag is never a click.
+  b:RegisterForDrag("LeftButton")
+  local function follow()
     local mx, my = Minimap:GetCenter()
     if not mx then return end
+    local x, y = cursor()
     ns.Store.setMinimap({ angle = math.deg(atan2(y - my, x - mx)) })
     place()
-  end, "Launcher.drag")
-  script(b, "OnMouseDown", function(_, button)
-    dragged = false
-    if button ~= "LeftButton" then return end
-    press, dragging = { cursor() }, false
-    b:SetScript("OnUpdate", follow)
-  end, "Launcher.down")
-  script(b, "OnMouseUp", function()
-    if press then follow() end
-    stop()
-  end, "Launcher.up")
-  script(b, "OnHide", stop, "Launcher.hide")
-  script(b, "OnClick", function(_, button)
-    if dragged then dragged = false return end
-    act(button)
-  end, "Launcher.click")
+  end
+  local following = Guard.wrap(follow, "Launcher.drag")
+  local function stop()
+    if not b:GetScript("OnUpdate") then return end
+    b:SetScript("OnUpdate", nil)
+    follow()
+  end
+  script(b, "OnDragStart", function()
+    UI.Tooltip.hide(b)
+    b:SetScript("OnUpdate", following)
+  end, "Launcher.dragStart")
+  script(b, "OnDragStop", stop, "Launcher.dragStop")
+  script(b, "OnHide", function() b:SetScript("OnUpdate", nil) end, "Launcher.hide")
+  script(b, "OnClick", function(self, button) act(button, self) end, "Launcher.click")
   place()
   b:SetShown(not settings().minimapHidden)
 end
