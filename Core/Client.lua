@@ -39,6 +39,13 @@ function Client.emote(token)
   end
 end
 
+-- Whether the game has closed chat to addons for now (an encounter or a rated match on Retail 12).
+function Client.chatLocked()
+  if not Client.has("C_ChatInfo.InChatMessagingLockdown") then return false end
+  local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
+  return ok and Client.readable(locked) == true
+end
+
 -- Outdoor say and yell need a hardware event (emotes do not); instances and an unrestricted client do not.
 function Client.chatNeedsHardware()
   if IsInInstance and IsInInstance() then return false end

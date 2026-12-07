@@ -8,7 +8,7 @@ local ring, head, size = {}, 0, 0   -- ring[head] is the newest entry; size entr
 
 -- Outcomes that can repeat on every event (a cooldown in a raid); a run of the same one for the
 -- same moment is kept as one entry with a count.
-local COLLAPSE = { muted = true, ooc = true, paused = true, cooldown = true, global = true }
+local COLLAPSE = { muted = true, ooc = true, paused = true, cooldown = true, global = true, locked = true }
 
 local ARGS = {
   said = function(e, scene) return scene, tostring(e.text or "") end,
@@ -19,6 +19,7 @@ local ARGS = {
   disabled = function(_, scene) return scene end, nolines = function(_, scene) return scene end,
   muted = function() end, ooc = function() end, paused = function() end,
   noscene = function() end, settling = function() end, nogroup = function(_, scene) return scene end,
+  locked = function(_, scene) return scene end,
 }
 
 local function at(age) return ring[(head - age - 1) % MAX + 1] end   -- age 0 is the newest

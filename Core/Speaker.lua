@@ -62,6 +62,9 @@ function Speaker.play(scene, ctx, opts)
   if not scene.enabled then return "disabled" end
   if not opts.ignoreCooldown and Speaker.cooldownLeft(scene) > 0 then return "cooldown" end
   if not groupFits(scene.channel) then return "nogroup" end
+  -- Chat closed to addons for now (Retail 12, in an encounter or a match): nothing is sent, nor
+  -- a line used up.
+  if ns.Client.chatLocked() then return "locked" end
 
   local chosen, chosenText
   local line = ns.Rotation.next(scene, function(candidate)
@@ -91,6 +94,10 @@ function Speaker.play(scene, ctx, opts)
       local onResult = opts.onResult
       how = "primed"
       ns.Prime.hold(function()
+        if ns.Client.chatLocked() then
+          if onResult then onResult("locked", text) end
+          return
+        end
         send()
         if onResult then onResult("said", text) end
       end, function()

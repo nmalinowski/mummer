@@ -14,6 +14,46 @@ local function keyboardFrame()
   for _, f in ipairs(MOCK.frames) do if f.scripts.OnKeyUp then return f end end
 end
 
+test("while the game has chat closed to addons nothing is sent, no line is used and the log says why", function()
+  local ns, scene = setup({ lines = { "one", "two" }, emote = "WAVE" })
+  local next = ns.Rotation.peek(scene).text
+  WORLD.chatLockdown = true
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "locked")
+  eq(#sent(), 0)
+  eq(ns.Speaker.cooldownLeft(scene), 0)
+  eq(ns.Log.describe({ outcome = "locked", sceneId = scene.id }), ns.L("LOG_LOCKED", "Greeting"))
+  WORLD.chatLockdown = false
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  eq(sent()[1].text, next, "the next line was not used up")
+  -- A line held for a key press when chat closes is not sent, and says so.
+  ns.Store.setOutdoorWait(true)
+  WORLD.chatRestricted = true
+  local results = {}
+  eq(ns.Speaker.play(scene, {}, { onResult = function(r) results[#results + 1] = r end }), "primed")
+  WORLD.chatLockdown = true
+  ns.Prime.flush()
+  eq(#sent(), 0); eq(results[1], "locked")
+  -- A client without the call is never locked.
+  MOCK.missingApis = { C_ChatInfo = true }
+  local ns2, scene2 = setup()
+  eq(ns2.Client.chatLocked(), false)
+  eq(ns2.Speaker.play(scene2, {}, { hardware = true }), "said")
+end)
+
+test("a moment while chat is closed logs it in Activity, once per run", function()
+  local ns, scene = setup()
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  local m = ns.Store.addMoment("combat.enter", scene.id)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  WORLD.chatLockdown = true
+  fire("PLAYER_REGEN_DISABLED"); fire("PLAYER_REGEN_DISABLED")
+  eq(#sent(), 0)
+  local entry = ns.Log.entries()[1]
+  eq(entry.outcome, "locked"); eq(entry.count, 2)
+  eq(#ns.Log.entries(), 1)
+end)
+
 test("AUTO picks instance, raid, party, then say", function()
   local ns, scene = setup({ channel = "AUTO" })
   eq(ns.Speaker.channelFor(scene), "SAY")
