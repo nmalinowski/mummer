@@ -61,6 +61,7 @@ UI/When.lua
 UI/MomentEditor.lua
 UI/ActivityView.lua
 UI/SettingsView.lua
+UI/WheelView.lua
 UI/Transfer.lua
 UI/Launcher.lua
 UI/Wheel.lua

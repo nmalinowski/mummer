@@ -2,7 +2,8 @@ local _, ns = ...
 
 -- The way in from outside the window: a button on the minimap's edge (drag it round the edge; its
 -- place is saved, and Settings can hide it) and, where the client has the addon compartment, an
--- entry there. Left click opens or closes the window, right click mutes or unmutes. Made when the
+-- entry there. Left click opens or closes the window, right click mutes or unmutes; the tooltip
+-- also names the key held for the wheel. Made when the
 -- saved data has loaded. Lua 5.1 only.
 local Launcher = {}
 local UI = ns.UI
@@ -23,7 +24,9 @@ end
 local function settings() return ns.Store.settings() end
 
 local function tip()
-  return L("LAUNCHER_TOOLTIP", settings().muted and L.LAUNCHER_UNMUTE or L.LAUNCHER_MUTE)
+  local key = ns.Client.bindingText("MUMMER_WHEEL")
+  return L("LAUNCHER_TOOLTIP", settings().muted and L.LAUNCHER_UNMUTE or L.LAUNCHER_MUTE,
+    key and L("LAUNCHER_WHEEL", key) or L.LAUNCHER_NO_WHEEL)
 end
 
 -- What a click with this mouse button does. A right click mutes or unmutes quietly: the new state

@@ -557,10 +557,10 @@ test("the minimap button: left click toggles the window, right click toggles mut
     for _, line in ipairs(GameTooltip.lines) do text[#text + 1] = line.text end
     return table.concat(text, "\n")
   end
-  eq(tipText(), ns.L("LAUNCHER_TOOLTIP", ns.L.LAUNCHER_UNMUTE), "one format string, the state in it")
+  eq(tipText(), ns.L("LAUNCHER_TOOLTIP", ns.L.LAUNCHER_UNMUTE, ns.L.LAUNCHER_NO_WHEEL), "one format string, the state in it")
   click(b, "RightButton")
   eq(db.settings.muted, false); eq(#printed(), 0)
-  eq(tipText(), ns.L("LAUNCHER_TOOLTIP", ns.L.LAUNCHER_MUTE), "the open tooltip follows the new state")
+  eq(tipText(), ns.L("LAUNCHER_TOOLTIP", ns.L.LAUNCHER_MUTE, ns.L.LAUNCHER_NO_WHEEL), "the open tooltip follows the new state")
   b:GetScript("OnLeave")(b)
   click(b, "RightButton")
   ns.Window.open()

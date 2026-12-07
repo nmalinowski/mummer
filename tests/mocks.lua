@@ -475,6 +475,36 @@ function MOCK.install()
   -- writes it (here the key itself).
   set("GetBindingKey", function(command) return (WORLD.bindings or {})[command] end)
   set("GetBindingText", function(key) return key end)
+  -- The action a key does ("" for none), as GetBindingAction has it.
+  set("GetBindingAction", function(key)
+    for command, bound in pairs(WORLD.bindings or {}) do if bound == key then return command end end
+    return ""
+  end)
+  -- SetBinding(key, command) binds the key (a key does one thing: what it did before is let go);
+  -- SetBinding(key) unbinds it. The game refuses it in combat lockdown: a call made then is
+  -- recorded in MOCK.bindingInCombat and changes nothing. Bindings changing fire UPDATE_BINDINGS.
+  -- SaveBindings(set) is recorded in MOCK.savedBindings; GetCurrentBindingSet() is WORLD.bindingSet
+  -- (2, the character's own, by default).
+  MOCK.bindingInCombat, MOCK.savedBindings = nil, nil
+  set("SetBinding", function(key, command)
+    if WORLD.combat then MOCK.bindingInCombat = true return false end
+    if type(key) ~= "string" or key == "" then error("SetBinding: bad key", 2) end
+    WORLD.bindings = WORLD.bindings or {}
+    for c, bound in pairs(WORLD.bindings) do if bound == key then WORLD.bindings[c] = nil end end
+    if command ~= nil and command ~= "" then WORLD.bindings[command] = key end
+    MOCK.fire("UPDATE_BINDINGS")
+    return true
+  end)
+  set("SaveBindings", function(which)
+    if which ~= 1 and which ~= 2 then error("SaveBindings: bad binding set", 2) end
+    MOCK.savedBindings = which
+    MOCK.fire("UPDATE_BINDINGS")
+  end)
+  set("GetCurrentBindingSet", function() return WORLD.bindingSet or 2 end)
+  -- Modifier keys held: WORLD.shift, WORLD.ctrl, WORLD.alt.
+  set("IsShiftKeyDown", function() return WORLD.shift == true end)
+  set("IsControlKeyDown", function() return WORLD.ctrl == true end)
+  set("IsAltKeyDown", function() return WORLD.alt == true end)
   -- The game's date(): os.date.
   set("date", function(fmt, t) return os.date(fmt, t) end)
 
