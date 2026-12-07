@@ -69,7 +69,6 @@ test("a forbidden keyboard call is recorded, said once in chat, and left off on 
   eq(#MOCK.forbids, 0, "not tried again")
   eq(MOCK.propagateCalls, nil); eq(keyboardFrame(), nil)
   eq(#printed(), 0)
-  ns2.Store.setOutdoorWait(true)
   WORLD.chatRestricted = true
   local scene = ns2.Store.addScene("S"); ns2.Store.addLine(scene.id, "hi")
   eq(ns2.Speaker.play(ns2.Store.scene(scene.id), {}), "primed")
@@ -277,11 +276,13 @@ test("with debug on each moment says what became of it and each line how it was 
   advance(2)
   fire("PLAYER_REGEN_DISABLED")
   eq(#printed(), 1)
-  -- Outdoors with chat restricted: sent as an emote.
+  -- Outdoors with chat restricted: held, then sent on the key press.
   advance(70)
   WORLD.chatRestricted = true
   fire("PLAYER_REGEN_DISABLED")
-  truthy(has(printed(), ns.L("DEBUG_SEND", "EMOTE", ns.L.DEBUG_NO_HARDWARE, ns.L.DEBUG_AS_EMOTE)))
+  truthy(has(printed(), ns.L("LOG_PRIMED", "Greeting")))
+  ns.Prime.flush()
+  truthy(has(printed(), ns.L("DEBUG_SEND", "SAY", ns.L.DEBUG_HARDWARE, ns.L.DEBUG_PRIMED)))
   ns.Store.setDebug(false)
   advance(70)
   fire("PLAYER_REGEN_DISABLED")

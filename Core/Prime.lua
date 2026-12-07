@@ -1,7 +1,9 @@
 local _, ns = ...
 
--- Holds one line until the next hardware event (key press or click), because outdoor Say and Yell
--- may only be sent from one. Used only with the outdoor wait setting on. Lua 5.1 only.
+-- Holds one line until the next hardware event (key press or click), because outdoors Say, Yell and
+-- Emote may only be sent from one. Prime.flush is called only straight from the hardware handlers
+-- below (a key release, a click on the world, the Speak binding), never through a timer or an
+-- event, so the send stays inside the key press or click the game allows it from. Lua 5.1 only.
 local Prime = {}
 
 local pending   -- { send = fn, onExpire = fn|nil }

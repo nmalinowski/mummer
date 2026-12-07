@@ -14,7 +14,7 @@ local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = t
 local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
   export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
-  wait = true, debug = true,
+  debug = true,
 }
 
 local db, charDb, charKey
@@ -157,15 +157,6 @@ function Store.setPrimeExpiry(seconds)
   db.settings.primeExpiry = clampNumber(math.floor(seconds + 0.5), 1, 30)
   ns.Bus.emit("settings.changed", "primeExpiry")
   return true
-end
-
--- Whether a triggered Say or Yell line outdoors waits for a key press and is said aloud (else it
--- is sent at once as an emote), saved. Turning it off drops a line already waiting.
--- Announces settings.changed ("outdoorWait").
-function Store.setOutdoorWait(on)
-  db.settings.outdoorWait = on and true or false
-  if not db.settings.outdoorWait and ns.Prime then ns.Prime.clear() end
-  ns.Bus.emit("settings.changed", "outdoorWait")
 end
 
 -- Whether only the Speak key binding sends a waiting line (else any key press or click does), saved.

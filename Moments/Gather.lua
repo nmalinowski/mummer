@@ -1,7 +1,7 @@
 local _, ns = ...
 
--- The gather moment: fires once per gathering cast, at the send, so a primed Say or Yell line
--- (outdoor wait on) goes out on the release of the key or click that started the cast. Lua 5.1 only.
+-- The gather moment: fires once per gathering cast, at the send, so a line primed outdoors goes out
+-- on the release of the key or click that started the cast. Lua 5.1 only.
 local Client, Moments = ns.Client, ns.Moments
 
 -- Gathering cast spell ids by skill, every rank and expansion, from the game's public spell data.

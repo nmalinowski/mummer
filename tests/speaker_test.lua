@@ -1,9 +1,8 @@
--- opts.wait sets the outdoor wait (default off, as in the game: lines go out as emotes).
+-- Outdoors with chat restricted, as in the game: a triggered Say, Yell or Emote line waits for a key press.
 local function setup(opts)
   opts = opts or {}
   local ns = fresh()
   ns.Store.load({}, {}, "Aria-Realm")
-  if opts.wait then ns.Store.setOutdoorWait(true) end
   local scene = ns.Store.addScene("Greeting")
   ns.Store.updateScene(scene.id, { channel = opts.channel or "SAY", emote = opts.emote, cooldown = opts.cooldown or 0 })
   for _, text in ipairs(opts.lines or { "Hello there" }) do ns.Store.addLine(scene.id, text) end
@@ -26,7 +25,6 @@ test("while the game has chat closed to addons nothing is sent, no line is used 
   eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
   eq(sent()[1].text, next, "the next line was not used up")
   -- A line held for a key press when chat closes is not sent, and says so.
-  ns.Store.setOutdoorWait(true)
   WORLD.chatRestricted = true
   local results = {}
   eq(ns.Speaker.play(scene, {}, { onResult = function(r) results[#results + 1] = r end }), "primed")
@@ -69,67 +67,69 @@ test("AUTO picks instance, raid, party, then say", function()
   eq(ns.Speaker.channelFor(yell), "YELL")
 end)
 
-test("outdoors a triggered say line goes out at once as an emote, with its emote token", function()
+test("outdoors a triggered say line waits for a key press, then goes out as /say with its emote token", function()
   local ns, scene = setup({ emote = "WAVE" })
   local outcome, text, emote, channel = ns.Speaker.play(scene, {})
-  eq(outcome, "said"); eq(text, "Hello there"); eq(emote, "WAVE"); eq(channel, "EMOTE")
+  eq(outcome, "primed"); eq(text, "Hello there"); eq(emote, "WAVE"); eq(channel, "SAY")
+  eq(#sent(), 0); truthy(ns.Prime.pending())
+  ns.Prime.flush()
   local list = sent()
   eq(#list, 2)
-  eq(list[1].kind, "chat"); eq(list[1].text, 'says, "Hello there"'); eq(list[1].channel, "EMOTE")
+  eq(list[1].kind, "chat"); eq(list[1].text, "Hello there"); eq(list[1].channel, "SAY")
   eq(list[2].kind, "emote"); eq(list[2].token, "WAVE")
 end)
 
-test("outdoors a triggered yell line goes out as a yelling emote", function()
+test("outdoors a triggered yell line waits and goes out as /yell", function()
   local ns, scene = setup({ channel = "YELL" })
-  local outcome, _, _, channel = ns.Speaker.play(scene, {})
-  eq(outcome, "said"); eq(channel, "EMOTE")
+  eq(ns.Speaker.play(scene, {}), "primed")
+  eq(#sent(), 0)
+  ns.Prime.flush()
   local list = sent()
-  eq(#list, 1); eq(list[1].text, 'yells, "Hello there"'); eq(list[1].channel, "EMOTE")
+  eq(#list, 1); eq(list[1].text, "Hello there"); eq(list[1].channel, "YELL")
 end)
 
-test("outdoors an AUTO scene that falls back to say goes out as an emote", function()
+test("outdoors an AUTO scene that falls back to say waits and goes out as /say", function()
   local ns, scene = setup({ channel = "AUTO" })
-  ns.Speaker.play(scene, {})
+  eq(ns.Speaker.play(scene, {}), "primed")
+  ns.Prime.flush()
   local list = sent()
-  eq(#list, 1); eq(list[1].text, 'says, "Hello there"'); eq(list[1].channel, "EMOTE")
+  eq(#list, 1); eq(list[1].text, "Hello there"); eq(list[1].channel, "SAY")
 end)
 
-test("outdoors an emote-channel line and an emote token go out at once, unwrapped", function()
+test("outdoors an emote-channel line and its emote token wait, then go out as /e as they are", function()
   local ns, scene = setup({ channel = "EMOTE", emote = "BOW" })
   local outcome, _, _, channel = ns.Speaker.play(scene, {})
-  eq(outcome, "said"); eq(channel, "EMOTE")
+  eq(outcome, "primed"); eq(channel, "EMOTE")
+  eq(#sent(), 0)
+  ns.Prime.flush()
   local list = sent()
   eq(#list, 2); eq(list[1].text, "Hello there"); eq(list[1].channel, "EMOTE"); eq(list[2].token, "BOW")
 end)
 
-test("outdoors an empty say line with an emote token only does the emote", function()
+test("outdoors a line that is only an emote token waits too, then does the emote alone", function()
   local ns, scene = setup({ lines = { "{spell}" }, emote = "WAVE" })
-  eq(ns.Speaker.play(scene, {}), "said")
+  eq(ns.Speaker.play(scene, {}), "primed")
+  eq(#sent(), 0); truthy(ns.Prime.pending())
+  ns.Prime.flush()
   local list = sent()
   eq(#list, 1); eq(list[1].kind, "emote"); eq(list[1].token, "WAVE")
 end)
 
-test("a long say line sent as an emote is cut to fit the chat limit with its words around it", function()
+test("a long line is held and sent whole, with no words added around it", function()
   local ns, scene = setup({ lines = { string.rep("a", 255) } })
-  local _, text = ns.Speaker.play(scene, {})
-  eq(#text, 255, "the line itself is reported whole")
-  local message = sent()[1].text
-  eq(#message, 255)
-  truthy(message:find('^says, "a+"$'), message)
+  eq(ns.Speaker.play(scene, {}), "primed")
+  ns.Prime.flush()
+  eq(sent()[1].text, string.rep("a", 255))
 end)
 
-test("a cut emote line never ends inside a character or a pipe pair", function()
-  -- 'says, ""' leaves 247 bytes for the line: these cuts fall inside the "||" and inside the é.
-  for _, tail in ipairs({ "||bbbbbbbb", "\195\169bbbbbbbb" }) do
-    local ns, scene = setup({ lines = { string.rep("a", 246) .. tail } })
-    ns.Speaker.play(scene, {})
-    local message = sent()[1].text
-    eq(message, 'says, "' .. string.rep("a", 246) .. '"', tail)
-  end
+test("there is no outdoor wait setting to turn off", function()
+  local ns = setup()
+  eq(ns.Store.setOutdoorWait, nil)
+  eq(ns.Store.settings().outdoorWait, nil)
 end)
 
-test("with the outdoor wait on a say line waits for a hardware event, then sends one chat and one emote", function()
-  local ns, scene = setup({ emote = "WAVE", wait = true })
+test("a held say line sends one chat and one emote on the hardware event, and only once", function()
+  local ns, scene = setup({ emote = "WAVE" })
   local outcome, text = ns.Speaker.play(scene, {})
   eq(outcome, "primed"); eq(text, "Hello there")
   eq(#sent(), 0); truthy(ns.Prime.pending())
@@ -193,37 +193,8 @@ test("with chat unrestricted outdoors a say line is said aloud", function()
   eq(sent()[1].channel, "SAY")
 end)
 
-test("with the outdoor wait on an emote-channel line and a lone emote token go out at once", function()
-  local ns, scene = setup({ channel = "EMOTE", emote = "BOW", wait = true })
-  eq(ns.Speaker.play(scene, {}), "said")
-  eq(#sent(), 2); eq(ns.Prime.pending(), false)
-end)
-
-test("with the outdoor wait on a say line with only an emote token does the emote at once", function()
-  local ns, scene = setup({ lines = { "{spell}" }, emote = "WAVE", wait = true })
-  eq(ns.Speaker.play(scene, {}), "said")
-  local list = sent()
-  eq(#list, 1); eq(list[1].kind, "emote"); eq(ns.Prime.pending(), false)
-end)
-
-test("Store.setOutdoorWait saves, announces it and drops a waiting line when turned off", function()
-  local ns, scene = setup({ wait = true })
-  local topics = {}
-  ns.Bus.on("settings.changed", function(what) topics[#topics + 1] = what end)
-  local results = {}
-  eq(ns.Speaker.play(scene, {}, { onResult = function(r) results[#results + 1] = r end }), "primed")
-  ns.Store.setOutdoorWait(true)
-  truthy(ns.Prime.pending(), "turning it on again keeps the line")
-  ns.Store.setOutdoorWait(false)
-  eq(ns.Store.settings().outdoorWait, false); eq(topics[2], "outdoorWait")
-  eq(ns.Prime.pending(), false); eq(results[1], "expired")
-  ns.Prime.flush(); eq(#sent(), 0)
-  eq(ns.Speaker.play(scene, {}), "said", "now an emote")
-  eq(sent()[1].channel, "EMOTE")
-end)
-
 test("a held line is dropped after the expiry and reported", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local results = {}
   eq(ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end }), "primed")
   advance(9)
@@ -233,7 +204,7 @@ test("a held line is dropped after the expiry and reported", function()
 end)
 
 test("a flushed line reports said", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local results = {}
   ns.Speaker.play(scene, {}, { onResult = function(o, t) results[#results + 1] = o .. ":" .. t end })
   ns.Prime.flush()
@@ -242,7 +213,7 @@ test("a flushed line reports said", function()
 end)
 
 test("a second hold expires the first and only the second sends", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local other = ns.Store.addScene("Other")
   ns.Store.updateScene(other.id, { channel = "SAY" })
   ns.Store.addLine(other.id, "Second")
@@ -257,7 +228,7 @@ test("a second hold expires the first and only the second sends", function()
 end)
 
 test("the first hold's timer does not expire a later hold early", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local results = {}
   ns.Speaker.play(scene, {})
   advance(5)
@@ -269,7 +240,7 @@ test("the first hold's timer does not expire a later hold early", function()
 end)
 
 test("death expires a held line", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local results = {}
   ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end })
   fire("PLAYER_DEAD")
@@ -319,7 +290,7 @@ test("preview twice gives the same text and does not advance the rotation", func
 end)
 
 test("the hardware hooks flush a held line", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local frame = keyboardFrame()
   truthy(frame, "a keyboard frame exists")
   eq(frame.keyboard, true); eq(frame.propagate, true)
@@ -332,7 +303,7 @@ test("the hardware hooks flush a held line", function()
 end)
 
 test("with the speak key on only the binding flushes", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   ns.Store.settings().speakKey = true
   ns.Speaker.play(scene, {})
   keyboardFrame().scripts.OnKeyUp(keyboardFrame(), "A")
@@ -353,7 +324,7 @@ test("the speak binding is declared and labelled", function()
 end)
 
 test("an error in the speak binding is reported, not thrown", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   ns.Speaker.play(scene, {})
   ns.Client.chat = function() error("boom") end
   Mummer_Speak()
@@ -377,7 +348,6 @@ test("a client without keyboard methods skips that hook and keeps the mouse hook
   MOCK.noKeyboardApi = true
   local ns = fresh()
   ns.Store.load({}, {}, "Aria-Realm")
-  ns.Store.setOutdoorWait(true)
   eq(keyboardFrame(), nil)
   eq(#printed(), 0)
   local scene = ns.Store.addScene("S"); ns.Store.addLine(scene.id, "hi")
@@ -406,15 +376,14 @@ test("describe builds a sentence for every outcome", function()
   eq(d({ outcome = "chance", roll = 80, chance = 25 }), "Greeting did not fire (rolled 80, needed 25 or less).")
   eq(d({ outcome = "cooldown", wait = 12.2 }), "Greeting is cooling down (13 s left).")
   eq(d({ outcome = "global", wait = 4 }), "Held back to avoid chatter (4 s left).")
-  eq(d({ outcome = "said", text = "Hi", asEmote = true }), "Said a line from Greeting: Hi" .. ns.L.LOG_AS_EMOTE)
-  for _, o in ipairs({ "primed", "expired", "muted", "ooc", "paused", "disabled", "nolines", "noscene", "settling" }) do
+  for _, o in ipairs({ "primed", "expired", "blocked", "muted", "ooc", "paused", "disabled", "nolines", "noscene", "settling" }) do
     local text = d({ outcome = o })
     truthy(not text:find("^LOG_"), o .. " has a sentence")
   end
 end)
 
 test("a primed line that expires leaves no cooldown behind", function()
-  local ns, scene = setup({ cooldown = 30, wait = true })
+  local ns, scene = setup({ cooldown = 30 })
   local results = {}
   eq(ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end }), "primed")
   advance(9)
@@ -423,7 +392,7 @@ test("a primed line that expires leaves no cooldown behind", function()
 end)
 
 test("the cooldown starts when a primed line is sent", function()
-  local ns, scene = setup({ cooldown = 30, wait = true })
+  local ns, scene = setup({ cooldown = 30 })
   eq(ns.Speaker.play(scene, {}), "primed")
   advance(5)
   ns.Prime.flush()
@@ -456,7 +425,7 @@ local function holdOne(ns, scene)
 end
 
 test("Prime.clear drops the held line without sending and reports it expired", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local results = holdOne(ns, scene)
   ns.Prime.clear()
   eq(ns.Prime.pending(), false); eq(results[1], "expired")
@@ -465,7 +434,7 @@ test("Prime.clear drops the held line without sending and reports it expired", f
 end)
 
 test("muting drops a held line; unmuting does not", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local results = holdOne(ns, scene)
   SlashCmdList.MUMMER("mute")
   eq(ns.Prime.pending(), false); eq(results[1], "expired")
@@ -475,7 +444,7 @@ test("muting drops a held line; unmuting does not", function()
 end)
 
 test("going out of character drops a held line; going in character does not", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local results = holdOne(ns, scene)
   ns.Persona.setManual(false)
   truthy(ns.Prime.pending(), "still in character")
@@ -485,7 +454,7 @@ test("going out of character drops a held line; going in character does not", fu
 end)
 
 test("pausing moments drops a held line", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local results = holdOne(ns, scene)
   ns.Moments.setPaused(false)
   truthy(ns.Prime.pending())
@@ -494,7 +463,7 @@ test("pausing moments drops a held line", function()
 end)
 
 test("switching voice drops a held line; other store changes do not", function()
-  local ns, scene = setup({ wait = true })
+  local ns, scene = setup()
   local results = holdOne(ns, scene)
   ns.Store.addScene("Another")
   truthy(ns.Prime.pending(), "a scene edit keeps it")
@@ -550,7 +519,7 @@ test("a line the game blocks reports blocked, starts no cooldown and is not trac
 end)
 
 test("a held line the game blocks when sent reports blocked and starts no cooldown", function()
-  local ns, scene = setup({ cooldown = 60, wait = true })
+  local ns, scene = setup({ cooldown = 60 })
   local results = {}
   eq(ns.Speaker.play(scene, {}, { onResult = function(r) results[#results + 1] = r end }), "primed")
   blockChat()

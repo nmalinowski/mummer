@@ -20,7 +20,7 @@ local function validDb()
       wheel = { pages = { { { kind = "scene", id = 1 }, { kind = "emote", token = "WAVE" }, false, false, false, false, false, false } } },
     } },
     chars = { ["Aria-Realm"] = "v1" },
-    settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, outdoorWait = false, nextId = 4, nextVoice = 2,
+    settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, nextId = 4, nextVoice = 2,
                  theme = "auto", window = { w = 820, h = 520, scale = 1 }, minimapAngle = 225, minimapHidden = false,
                  seenWelcome = false, wheelScale = 1, debug = false },
     diagnostics = { { event = "ADDON_ACTION_FORBIDDEN", func = "SetBinding()", during = "SetBinding", at = 1700000000,
@@ -40,7 +40,7 @@ test("repair of nil gives a valid empty db with no notes", function()
   local db, charDb, notes = ns.Schema.repair(nil, nil)
   eq(db.version, 1); eq(next(db.voices), nil); eq(next(db.chars), nil)
   eq(db.settings.muted, false); eq(db.settings.pacing, "moderate"); eq(db.settings.primeExpiry, 8)
-  eq(db.settings.speakKey, false); eq(db.settings.outdoorWait, false); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
+  eq(db.settings.speakKey, false); eq(db.settings.outdoorWait, nil); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
   eq(charDb.steps, 0); eq(charDb.classPremades, nil, "no longer filled in"); eq(type(charDb.metRP), "table")
   eq(#notes, 0)
 end)
@@ -298,11 +298,10 @@ end)
 test("settings fields are repaired", function()
   local ns = fresh()
   local db = validDb()
-  db.settings = { muted = "x", manualOOC = "maybe", primeExpiry = "x", speakKey = 1, outdoorWait = "yes", nextId = "z" }
+  db.settings = { muted = "x", manualOOC = "maybe", primeExpiry = "x", speakKey = 1, nextId = "z" }
   local out = ns.Schema.repair(db)
   local s = out.settings
   eq(s.muted, false); eq(s.manualOOC, nil); eq(s.primeExpiry, 8); eq(s.speakKey, false)
-  eq(s.outdoorWait, false)
   truthy(s.nextId >= 4)
   db = validDb(); db.settings.manualOOC = true
   eq(ns.Schema.repair(db).settings.manualOOC, nil, "a saved override from an older build is dropped")
@@ -346,11 +345,11 @@ test("nextVoice is repaired to a positive integer", function()
   eq(ns.Schema.repair({}, {}).settings.nextVoice, 1)
 end)
 
-test("outdoorWait is kept when saved on, and off by default", function()
+test("an old saved outdoorWait is dropped, on or off: outdoors a line always waits", function()
   local ns = fresh()
-  eq(ns.Schema.repair({ settings = { outdoorWait = true } }).settings.outdoorWait, true)
-  eq(ns.Schema.repair({ settings = {} }).settings.outdoorWait, false)
-  eq(ns.Schema.repair(nil).settings.outdoorWait, false)
+  eq(ns.Schema.repair({ settings = { outdoorWait = true } }).settings.outdoorWait, nil)
+  eq(ns.Schema.repair({ settings = { outdoorWait = false } }).settings.outdoorWait, nil)
+  eq(ns.Schema.repair(nil).settings.outdoorWait, nil)
 end)
 
 test("primeExpiry is kept between 1 and 30 seconds, 8 by default", function()

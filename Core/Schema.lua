@@ -370,8 +370,7 @@ local function repairSettings(ctx, db)
   field(ctx, s, "primeExpiry", isNumber, 8)
   clamp(ctx, s, "primeExpiry", 1, 30)
   field(ctx, s, "speakKey", isBoolean, false)
-  -- Outdoors, hold a triggered Say or Yell line for a key press and say it aloud (else: an emote).
-  field(ctx, s, "outdoorWait", isBoolean, false)
+  s.outdoorWait = nil   -- the outdoor wait is no longer a choice: outdoors a line always waits
   if not isId(s.nextId) then
     if s.nextId ~= nil then note(ctx, "type") end
     s.nextId = 1

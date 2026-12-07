@@ -1,23 +1,17 @@
 local _, ns = ...
 
--- Chooses the channel, resolves a line and sends it. Outdoors the game lets an addon /say and /yell
--- only from a key press or click (since 8.2.5; emotes are free), so a triggered Say or Yell line
--- goes out there as an emote, Thrall says, "For the Horde!", or, with the outdoor wait setting on,
--- is primed: held for the next key press or click and said aloud then. Lua 5.1 only.
+-- Chooses the channel, resolves a line and sends it. Outdoors the game lets an addon /say, /yell
+-- and /e only from a key press or click (an event handler does not count, even one during a click),
+-- so a triggered Say, Yell or Emote line, its emote token with it, is primed there: held for the
+-- next key press or click and sent on its own channel from that handler. Lua 5.1 only.
 local Speaker = {}
 
 local lastPlayed = {}   -- [sceneId] = GetTime() of the last said or primed line
 
-local MAX_TEXT = 255   -- bytes in one chat message
-local RESTRICTED = { SAY = true, YELL = true }   -- the channels that need a key press outdoors
+-- The channels that need a key press outdoors; a group channel goes at once.
+local RESTRICTED = { SAY = true, YELL = true, EMOTE = true }
 -- How a line went, in the debug message.
-local HOW = { aloud = "DEBUG_ALOUD", emote = "DEBUG_AS_EMOTE", primed = "DEBUG_PRIMED" }
-
--- A Say or Yell line as the text of an emote: says, "text".
-local function asEmote(channel, text)
-  if channel == "YELL" then return ns.L("YELLED_AS_EMOTE", text) end
-  return ns.L("SAID_AS_EMOTE", text)
-end
+local HOW = { aloud = "DEBUG_ALOUD", primed = "DEBUG_PRIMED" }
 
 local function inGroup(category)
   if not IsInGroup then return false end
@@ -78,48 +72,38 @@ function Speaker.play(scene, ctx, opts)
   if not line then return "nolines" end
 
   local text, emote, channel = chosenText, emoteFor(scene, chosen), Speaker.channelFor(scene)
-  local message = text
   local how = "aloud"
   -- "said", or "blocked" when the game stopped the send: it raises no error then, only
   -- ADDON_ACTION_BLOCKED (or FORBIDDEN) during the call, which Debug counts.
   local function send()
     local blocks = ns.Debug.blocks()
-    if message ~= "" then ns.Client.chat(message, channel) end
+    if text ~= "" then ns.Client.chat(text, channel) end
     if emote then ns.Client.emote(emote) end
     if ns.Debug.blocks() ~= blocks then
       ns.Debug.trace(ns.L("DEBUG_SEND_BLOCKED", channel))
       return "blocked"
     end
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through
-    ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L(opts.hardware and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
+    ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L((opts.hardware or how == "primed") and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
     return "said"
   end
 
   if RESTRICTED[channel] and not opts.hardware and ns.Client.chatNeedsHardware() then
-    if ns.Store.settings().outdoorWait and text ~= "" then
-      -- Held, with its emote, for the next key press or click, and said aloud then. A line that is
-      -- only an emote token has nothing restricted to wait for.
-      local onResult = opts.onResult
-      how = "primed"
-      ns.Prime.hold(function()
-        if ns.Client.chatLocked() then
-          if onResult then onResult("locked", text) end
-          return
-        end
-        local result = send()
-        if onResult then onResult(result, text) end
-      end, function()
-        if onResult then onResult("expired", text) end
-      end)
-      return "primed", text, emote, channel
-    end
-    if text ~= "" then
-      -- The words around the line count towards the chat limit too: the line is cut to fit.
-      local room = MAX_TEXT - #asEmote(channel, "")
-      message = asEmote(channel, ns.Variables.fit(text, room))
-    end
-    channel = "EMOTE"
-    how = "emote"
+    -- Held, with its emote token (or as that token alone), for the next key press or click, and
+    -- sent from that handler (Prime), while the game counts it as the player's own action.
+    local onResult = opts.onResult
+    how = "primed"
+    ns.Prime.hold(function()
+      if ns.Client.chatLocked() then
+        if onResult then onResult("locked", text) end
+        return
+      end
+      local result = send()
+      if onResult then onResult(result, text) end
+    end, function()
+      if onResult then onResult("expired", text) end
+    end)
+    return "primed", text, emote, channel
   end
   return send(), text, emote, channel
 end
