@@ -1,6 +1,6 @@
 -- Test harness: test(), eq(), truthy(), fresh(), fire(), advance(), tick(), sent(), printed(), and the frame
--- helpers of tests/frames.lua: click(), typeInto(), press(), focused(), rect(), visible(), within(),
--- overlap(), descendants(), textOf(), findText().
+-- helpers of tests/frames.lua: click(), typeInto(), press(), key(), drag(), wheel(), focused(), rect(),
+-- visible(), within(), overlap(), descendants(), textOf(), findText().
 local out = print
 loadstring = loadstring or load   -- Fengari is Lua 5.3
 unpack = unpack or table.unpack

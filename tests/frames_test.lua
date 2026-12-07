@@ -413,3 +413,54 @@ test("the event frames the engine makes still work under the frame model", funct
   ns.Client.listen("PLAYER_REGEN_DISABLED", function() hit = true end)
   fire("PLAYER_REGEN_DISABLED"); eq(hit, true)
 end)
+
+test("a multi-line edit box is as tall as its text and scrolls in its scroll frame", function()
+  fresh()
+  local scroll = CreateFrame("ScrollFrame", nil, UIParent); scroll:SetSize(60, 24); scroll:SetPoint("CENTER")
+  local edit = CreateFrame("EditBox", nil, scroll)
+  edit:SetMultiLine(true); edit:SetFont("Fonts\\FRIZQT__.TTF", 12, ""); edit:SetWidth(60)
+  scroll:SetScrollChild(edit)
+  eq(select(4, rect(edit)), 12, "one line when empty")
+  eq(scroll:GetVerticalScrollRange(), 0)
+  edit:SetText("one\ntwo\nthree\nfour")
+  eq(select(4, rect(edit)), 48); eq(scroll:GetVerticalScrollRange(), 24)
+  edit:SetText("aaaaaaaaaa bbbbbbbbbb"); eq(select(4, rect(edit)), 24, "wrapped in its width")
+end)
+
+test("a key goes to the focused edit box, else down the keyboard frames until one keeps it", function()
+  fresh()
+  local seen = {}
+  local low = CreateFrame("Frame", nil, UIParent); low:EnableKeyboard(true)
+  low:SetScript("OnKeyDown", function(_, k) seen[#seen + 1] = "low:" .. k end)
+  local high = CreateFrame("Frame", nil, UIParent); high:SetFrameStrata("FULLSCREEN_DIALOG"); high:EnableKeyboard(true)
+  high:SetScript("OnKeyDown", function(self, k) seen[#seen + 1] = "high:" .. k; self:SetPropagateKeyboardInput(k ~= "ESCAPE") end)
+  eq(key("ESCAPE"), high); eq(table.concat(seen, " "), "high:ESCAPE")
+  seen = {}
+  eq(key("W"), low); eq(table.concat(seen, " "), "high:W low:W")
+  high:Hide(); seen = {}
+  key("ESCAPE"); eq(table.concat(seen, " "), "low:ESCAPE")
+  local edit = CreateFrame("EditBox", nil, UIParent); edit:SetSize(50, 20); edit:SetPoint("CENTER")
+  local escaped = 0
+  edit:SetScript("OnEscapePressed", function() escaped = escaped + 1 end)
+  edit:SetFocus(); seen = {}
+  eq(key("ESCAPE"), edit); eq(escaped, 1); eq(#seen, 0, "the focus keeps the key from the frames")
+end)
+
+test("drag presses, moves the mouse for one frame and lets go; wheel finds the listening frame", function()
+  fresh()
+  local f = CreateFrame("Frame", nil, UIParent); f:SetSize(100, 20); f:SetPoint("BOTTOMLEFT", 100, 100)
+  local log = {}
+  f:EnableMouse(true)
+  f:SetScript("OnMouseDown", function() log[#log + 1] = "down@" .. GetCursorPosition() .. (IsMouseButtonDown("LeftButton") and "+" or "-") end)
+  f:SetScript("OnUpdate", function() log[#log + 1] = "move@" .. GetCursorPosition() end)
+  f:SetScript("OnMouseUp", function() log[#log + 1] = "up" .. (IsMouseButtonDown("LeftButton") and "+" or "-") end)
+  drag(f, 400, 110)
+  eq(table.concat(log, " "), "down@150.0+ move@400 up-")
+  local plain = CreateFrame("Frame", nil, UIParent); plain:SetSize(10, 10); plain:SetPoint("CENTER")
+  eq(pcall(drag, plain, 1, 1), false, "a frame that takes no mouse cannot be dragged")
+  local turned
+  f:EnableMouseWheel(true); f:SetScript("OnMouseWheel", function(_, d) turned = d end)
+  local kid = CreateFrame("Button", nil, f); kid:SetAllPoints(f)
+  eq(wheel(kid, -1), f); eq(turned, -1)
+  eq(pcall(wheel, plain, 1), false)
+end)

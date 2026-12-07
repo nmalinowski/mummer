@@ -1,0 +1,572 @@
+local _, ns = ...
+
+-- Menu (one shared popup, with submenus), Dropdown (a button that opens a menu of options) and
+-- Confirm (one shared modal question). All three sit at the FULLSCREEN_DIALOG strata under
+-- UIParent, are built on first use and used again after, and take the Escape key before the game
+-- does. Plain frames, textures and font strings only. Lua 5.1 only.
+local UI = ns.UI
+local Theme = ns.Theme
+local Guard = ns.Guard
+local L = ns.L
+
+local STRATA = "FULLSCREEN_DIALOG"
+local CATCHER_LEVEL, MENU_LEVEL, CONFIRM_LEVEL = 5, 10, 200
+local MAX_ROWS = 16            -- a longer menu scrolls
+local PAD = 4                  -- around a menu's rows, and inside a row
+local RULE_H = 7               -- a divider's row
+local MARK = 8                 -- the check mark's side
+local MIN_W, MAX_W = 120, 320
+local BAR_ROOM = 8             -- the list keeps this much on the right for its scrollbar
+local DROPDOWN_WIDTH = 160
+local CONFIRM_WIDTH = 340
+local DISABLED_ALPHA = 0.4
+local SHADE_ALPHA = 0.35
+
+local function script(frame, name, fn, label)
+  frame:SetScript(name, Guard.wrap(fn, label))
+end
+
+local function textWidth(fontString)
+  if fontString.GetUnboundedStringWidth then return fontString:GetUnboundedStringWidth() end
+  return fontString:GetStringWidth()
+end
+
+local function inCombat()
+  return InCombatLockdown ~= nil and InCombatLockdown() and true or false
+end
+
+----------------------------------------------------------------------------------------------------
+-- Escape
+----------------------------------------------------------------------------------------------------
+
+-- While frame is shown, the Escape key calls fn and goes no further (the game's own Escape, which
+-- would close windows or open the game menu, does not see it); every other key passes through
+-- untouched. Whether a key passes is said with SetPropagateKeyboardInput, which the game forbids
+-- in combat. So in combat nothing is said: the frame goes on passing keys as it last did, fn is
+-- still called for Escape, and the Escape also reaches the game. A frame first shown in combat,
+-- or shown in combat straight after it kept an Escape, takes no keys at all until it is next
+-- shown out of combat: better no Escape than a player whose keys are eaten in a fight.
+-- Returns false on a client whose frames have no keyboard calls (nothing is hooked).
+function UI.onEscape(frame, fn)
+  if not (frame.EnableKeyboard and frame.SetPropagateKeyboardInput) then return false end
+  local passing   -- what SetPropagateKeyboardInput was last told; nil: nothing yet
+  local function pass(on)
+    if passing == on then return true end
+    if inCombat() then return false end
+    frame:SetPropagateKeyboardInput(on)
+    passing = on
+    return true
+  end
+  script(frame, "OnKeyDown", function(_, key)
+    if key == "ESCAPE" then
+      pass(false)
+      fn()
+    else
+      pass(true)
+    end
+  end, "UI.onEscape")
+  frame:HookScript("OnShow", Guard.wrap(function() frame:EnableKeyboard(pass(true)) end, "UI.onEscape"))
+  frame:HookScript("OnHide", Guard.wrap(function() frame:EnableKeyboard(false) end, "UI.onEscape"))
+  frame:EnableKeyboard(false)
+  return true
+end
+
+----------------------------------------------------------------------------------------------------
+-- Menu
+----------------------------------------------------------------------------------------------------
+
+local Menu = {}
+local levels = {}     -- the popups, by depth: 1 is the menu, 2 its submenu, and so on
+local catcher         -- the invisible full-screen button under the popups: a click on it closes
+local measure         -- a font string to measure item texts with
+local anchor          -- the frame the open menu hangs from
+local open = false
+
+local function selectable(item)
+  return not (item.disabled or item.header or item.divider)
+end
+
+local function closeFrom(depth)
+  for i = #levels, depth, -1 do
+    local level = levels[i]
+    level.openIndex, level.hotIndex = nil, nil
+    if level.frame:IsShown() then level.frame:Hide() end
+  end
+end
+
+-- Close the menu and its submenus. Nothing is called.
+function Menu.close()
+  if not open then return end
+  open, anchor = false, nil
+  closeFrom(1)
+  catcher:Hide()
+end
+
+function Menu.isOpen() return open end
+
+-- The popup at depth (1: the menu itself; 2: its submenu), as { frame, panel, list }, or nil
+-- before it was ever shown. For tests and for a caller that must know where the menu is.
+function Menu.popup(depth)
+  return levels[depth or 1]
+end
+
+-- The size of the screen in the units of a frame under UIParent with this scale.
+local function screenSize(scale)
+  return UIParent:GetWidth() / scale, UIParent:GetHeight() / scale
+end
+
+-- x, y of a popup's top left kept on the screen.
+local function onScreen(x, y, w, h, sw, sh)
+  if x + w > sw then x = sw - w end
+  if x < 0 then x = 0 end
+  if y > sh then y = sh end
+  if y - h < 0 then y = h end
+  return x, y
+end
+
+-- Where a menu of w by h goes for its anchor: under it with left edges in line; above it when
+-- there is no room below; right edges in line when it would leave the screen on the right.
+local function placeByAnchor(frame, w, h, sw, sh)
+  local l, b, r, t
+  if frame then l, b, r, t = frame:GetLeft(), frame:GetBottom(), frame:GetRight(), frame:GetTop() end
+  if not (l and b and r and t) then return (sw - w) / 2, (sh + h) / 2 end
+  local x, y = l, b
+  if y - h < 0 and t + h <= sh then y = t + h end
+  if x + w > sw and r - w >= 0 then x = r - w end
+  return onScreen(x, y, w, h, sw, sh)
+end
+
+-- Where a submenu goes: beside its parent popup, level with the row that opened it; on the
+-- left when there is no room on the right.
+local function placeBySide(parentFrame, row, w, h, sw, sh)
+  local l, r, t = parentFrame:GetLeft(), parentFrame:GetRight(), row:GetTop()
+  if not (l and r and t) then return (sw - w) / 2, (sh + h) / 2 end
+  local x, y = r, t + PAD
+  if x + w > sw and l - w >= 0 then x = l - w end
+  return onScreen(x, y, w, h, sw, sh)
+end
+
+local function paintRow(level, row)
+  local item = row.item
+  if not item or item.divider then row.hl:Hide() return end
+  local lit = selectable(item) and (level.hotIndex == row.index or level.openIndex == row.index)
+  if lit then
+    UI.fillColor(row.hl, "sel")
+    row.hl:Show()
+  else
+    row.hl:Hide()
+  end
+  local ink = lit and "selInk" or ((item.header or item.disabled) and "muted" or "ink")
+  row.text:SetTextColor(Theme.color(ink))
+  row.arrow:SetTextColor(Theme.color(lit and "selInk" or "muted"))
+end
+
+local function renderRow(level, row, item)
+  UI.font(row.text, item.header and "small" or "body")
+  UI.font(row.arrow, "body")
+  if item.divider then
+    row.text:SetText(""); row.arrow:SetText("")
+    row.mark:Hide(); row.hl:Hide()
+    UI.fillColor(row.rule, "line")
+    row.rule:SetHeight(UI.px(1, row))
+    row.rule:Show()
+    return
+  end
+  row.rule:Hide()
+  local hasSub = type(item.submenu) == "table"
+  row.arrow:SetText(hasSub and ">" or "")
+  row.text:ClearAllPoints()
+  row.text:SetPoint("LEFT", row, "LEFT", level.gutter, 0)
+  row.text:SetPoint("RIGHT", row, "RIGHT", -(PAD + (hasSub and (textWidth(row.arrow) + PAD) or 0)), 0)
+  row.text:SetText(item.text == nil and "" or tostring(item.text))
+  if item.checked then
+    UI.fillColor(row.mark, "accent")
+    row.mark:Show()
+  else
+    row.mark:Hide()
+  end
+  paintRow(level, row)
+end
+
+local show
+
+local function openSub(level, row)
+  local deeper = levels[level.depth + 1]
+  if level.openIndex == row.index and deeper and deeper.frame:IsShown() then return end
+  closeFrom(level.depth + 1)
+  level.openIndex = row.index
+  show(level.depth + 1, row.item.submenu, level, row)
+  paintRow(level, row)
+end
+
+-- The mouse came onto a row: light it; open its submenu, or close another row's.
+local function enterRow(level, row)
+  local item = row.item
+  if not item then return end
+  local was = level.openIndex
+  if selectable(item) then level.hotIndex = row.index end
+  if selectable(item) and type(item.submenu) == "table" then
+    openSub(level, row)
+  elseif was then
+    closeFrom(level.depth + 1)
+    level.openIndex = nil
+  end
+  if was and was ~= level.openIndex then
+    for _, other in ipairs(level.list.rows) do
+      if other.index == was then paintRow(level, other) end
+    end
+  end
+  paintRow(level, row)
+end
+
+local function leaveRow(level, row)
+  if level.hotIndex == row.index then level.hotIndex = nil end
+  paintRow(level, row)
+end
+
+local function clickRow(level, item, _, row)
+  if type(item) ~= "table" or not selectable(item) then return end
+  if type(item.submenu) == "table" then
+    openSub(level, row)
+    return
+  end
+  local fn = item.onClick
+  Menu.close()   -- first: the item may open a menu or a question of its own
+  if fn then fn(item) end
+end
+
+local function createRow(level, row)
+  row.hl = row:CreateTexture(nil, "BACKGROUND")
+  row.hl:SetAllPoints(row)
+  row.hl:Hide()
+  row.mark = row:CreateTexture(nil, "ARTWORK")
+  row.mark:SetSize(MARK, MARK)
+  row.mark:SetPoint("LEFT", row, "LEFT", PAD + 2, 0)
+  row.mark:Hide()
+  row.rule = row:CreateTexture(nil, "ARTWORK")
+  row.rule:SetPoint("LEFT", row, "LEFT", PAD, 0)
+  row.rule:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+  row.rule:SetHeight(1)
+  row.rule:Hide()
+  row.text = row:CreateFontString(nil, "OVERLAY")
+  row.text:SetWordWrap(false)
+  row.text:SetJustifyH("LEFT")
+  row.text:SetJustifyV("MIDDLE")
+  row.arrow = row:CreateFontString(nil, "OVERLAY")
+  row.arrow:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+  script(row, "OnEnter", function(r) enterRow(level, r) end, "Menu.enter")
+  script(row, "OnLeave", function(r) leaveRow(level, r) end, "Menu.leave")
+end
+
+local function ensureCatcher()
+  if catcher then return end
+  catcher = CreateFrame("Button", nil, UIParent)
+  catcher:SetAllPoints(UIParent)
+  catcher:SetFrameStrata(STRATA)
+  catcher:SetFrameLevel(CATCHER_LEVEL)
+  catcher:Hide()
+  script(catcher, "OnMouseDown", function() Menu.close() end, "Menu.outside")
+  -- The anchor went away (its window closed): so does the menu.
+  script(catcher, "OnUpdate", function()
+    if open and anchor and not anchor:IsVisible() then Menu.close() end
+  end, "Menu.watch")
+  script(catcher, "OnHide", function() Menu.close() end, "Menu.hidden")
+  UI.onEscape(catcher, function() Menu.close() end)
+  measure = catcher:CreateFontString(nil, "ARTWORK")
+  measure:SetWordWrap(false)
+  measure:Hide()
+  Menu.catcher = catcher
+end
+
+local function newLevel(depth)
+  local level = { depth = depth, gutter = PAD + 2 }
+  local panel = UI.Panel(UIParent, { kind = "popup" })
+  local frame = panel.frame
+  frame:SetFrameStrata(STRATA)
+  frame:SetFrameLevel(MENU_LEVEL + depth * 10)
+  if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
+  frame:Hide()
+  level.frame, level.panel = frame, panel
+  level.list = UI.List(frame, {
+    rowHeight = function(item) return item.divider and RULE_H or Theme.metric("row") end,
+    create = function(row) createRow(level, row) end,
+    render = function(row, item) renderRow(level, row, item) end,
+    onClick = function(item, index, row) clickRow(level, item, index, row) end,
+  })
+  level.list.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -PAD)
+  level.list.frame:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, PAD)
+  levels[depth] = level
+  return level
+end
+
+-- Show items in the popup at depth: sized to them, placed by the anchor (depth 1) or beside the
+-- parent level's row.
+show = function(depth, items, parentLevel, parentRow, minWidth)
+  local level = levels[depth] or newLevel(depth)
+  local frame = level.frame
+  level.openIndex, level.hotIndex = nil, nil
+
+  local marks, widest = false, 0
+  UI.font(measure, "body")
+  for _, item in ipairs(items) do
+    if item.checked ~= nil then marks = true end
+    if not item.divider then
+      measure:SetText(item.text == nil and "" or tostring(item.text))
+      local w = textWidth(measure)
+      if type(item.submenu) == "table" then w = w + 2 * PAD + 8 end
+      if w > widest then widest = w end
+    end
+  end
+  level.gutter = marks and (PAD + 2 + MARK + PAD) or (PAD + 2)
+  local width = 2 * PAD + level.gutter + widest + PAD + BAR_ROOM
+  if width > MAX_W then width = MAX_W end
+  if width < MIN_W then width = MIN_W end
+  if minWidth and width < minWidth then width = minWidth end
+  local row, height = Theme.metric("row"), 2 * PAD
+  for i = 1, math.min(#items, MAX_ROWS) do height = height + (items[i].divider and RULE_H or row) end
+
+  -- The menu is drawn at its anchor's scale, so it matches the window it belongs to.
+  local scale = 1
+  local uiScale = UIParent:GetEffectiveScale()
+  if parentLevel then
+    scale = parentLevel.frame:GetScale()
+  elseif anchor and uiScale > 0 then
+    local s = anchor:GetEffectiveScale() / uiScale
+    if s > 0 then scale = s end
+  end
+  if frame:GetScale() ~= scale then
+    frame:SetScale(scale)
+    level.panel.border:paint()   -- its edges are snapped to pixels for the scale
+  end
+  local sw, sh = screenSize(scale)
+  if width > sw then width = sw end
+  if height > sh then height = sh end
+  frame:SetSize(width, height)
+  local x, y
+  if parentLevel then
+    x, y = placeBySide(parentLevel.frame, parentRow, width, height, sw, sh)
+  else
+    x, y = placeByAnchor(anchor, width, height, sw, sh)
+  end
+  frame:ClearAllPoints()
+  frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+  frame:Show()
+  level.list:setItems(items)
+  level.list:scrollTo(1)
+end
+
+-- Open a menu at anchorFrame (nil: the middle of the screen). items is an array of
+--   { text, onClick = function(item), checked, disabled, header, divider, submenu = items }:
+-- a click on an item closes the menu and then calls its onClick; a disabled item, a header and
+-- a divider do nothing; checked (true or false) draws a mark or leaves room for one; an item
+-- with a submenu opens it to the side on a hover or a click. More than 16 items scroll.
+-- opts.width: the least width (a dropdown passes its own).
+-- The menu closes on a click anywhere else, on Escape, when its anchor is hidden, and when
+-- another menu opens. Returns true when a menu was opened (false: no items).
+function Menu.open(anchorFrame, items, opts)
+  ensureCatcher()
+  Menu.close()
+  local clean = {}
+  if type(items) == "table" then
+    for _, item in ipairs(items) do
+      if type(item) == "table" then clean[#clean + 1] = item end
+    end
+  end
+  if #clean == 0 then return false end
+  open, anchor = true, anchorFrame
+  catcher:Show()
+  show(1, clean, nil, nil, type(opts) == "table" and opts.width or nil)
+  return true
+end
+
+UI.Menu = Menu
+
+----------------------------------------------------------------------------------------------------
+-- Dropdown
+----------------------------------------------------------------------------------------------------
+
+local Dropdown = {}
+Dropdown.__index = Dropdown
+
+-- The options as { { value, text }, ... } whatever shape they were given in.
+function Dropdown:list()
+  local options = self.options
+  if type(options) == "function" then options = options(self) end
+  local out = {}
+  if type(options) ~= "table" then return out end
+  for _, option in ipairs(options) do
+    if type(option) == "table" then
+      local value = option.value
+      if value == nil then value = option[1] end
+      local text = option.text
+      if text == nil then text = option[2] end
+      out[#out + 1] = { value = value, text = text == nil and tostring(value) or tostring(text) }
+    end
+  end
+  return out
+end
+
+function Dropdown:paintState()
+  self.border:tint(self.enabled and self.hover and "accent" or "line")
+end
+
+function Dropdown:paint()
+  local frame, label, arrow = self.frame, self.label, self.arrow
+  local gap = Theme.metric("gap")
+  frame:SetSize(self.width, Theme.metric("row"))
+  UI.font(label, "body"); UI.font(arrow, "body")
+  label:SetTextColor(Theme.color("ink"))
+  arrow:SetTextColor(Theme.color("muted"))
+  arrow:SetText("v")
+  arrow:ClearAllPoints()
+  arrow:SetPoint("RIGHT", frame, "RIGHT", -gap, 0)
+  label:ClearAllPoints()
+  label:SetPoint("LEFT", frame, "LEFT", gap, 0)
+  label:SetPoint("RIGHT", arrow, "LEFT", -gap, 0)
+  local text = ""
+  for _, option in ipairs(self:list()) do
+    if option.value == self.value then text = option.text break end
+  end
+  label:SetText(text)
+  self:paintState()
+end
+
+function Dropdown:get() return self.value end
+
+-- Set the value from code; onChange is not called. A value no option has shows no text.
+function Dropdown:set(value)
+  self.value = value
+  self:paint()
+end
+
+-- Replace the options (a table, or a function asked each time).
+function Dropdown:setOptions(options)
+  self.options = options
+  self:paint()
+end
+
+function Dropdown:setEnabled(on)
+  on = on and true or false
+  self.enabled = on
+  if on then self.frame:Enable() else self.frame:Disable() end
+  if not on then self.hover = false end
+  self.frame:SetAlpha(on and 1 or DISABLED_ALPHA)
+  self:paintState()
+end
+
+function Dropdown:openMenu()
+  local items = {}
+  for i, option in ipairs(self:list()) do
+    items[i] = {
+      text = option.text,
+      checked = option.value == self.value,
+      onClick = function()
+        if option.value == self.value then return end
+        self.value = option.value
+        self:paint()
+        if self.onChange then self.onChange(option.value, self) end
+      end,
+    }
+  end
+  Menu.open(self.frame, items, { width = self.frame:GetWidth() })
+end
+
+-- A button showing the chosen option's text; a click opens a menu of the options, the chosen
+-- one marked. opts: value, options ({ { value = v, text = s }, ... }, or { { v, s }, ... }, or a
+-- function returning either, asked whenever the dropdown paints or opens), onChange(value,
+-- widget) (a choice from the menu that changes the value, not set), width (160).
+-- Returns { frame, label, arrow, border, get(), set(v), setOptions(o), setEnabled(b) }.
+function UI.Dropdown(parent, opts)
+  opts = opts or {}
+  local self = setmetatable({}, Dropdown)
+  self.value, self.options, self.onChange = opts.value, opts.options, opts.onChange
+  self.width = opts.width or DROPDOWN_WIDTH
+  self.enabled, self.hover = true, false
+  local frame = CreateFrame("Button", nil, parent)
+  self.frame = frame
+  self.border = UI.border(frame, "line", "page", nil, 1)
+  self.label = frame:CreateFontString(nil, "OVERLAY")
+  self.label:SetWordWrap(false)
+  self.label:SetJustifyH("LEFT")
+  self.label:SetJustifyV("MIDDLE")
+  self.arrow = frame:CreateFontString(nil, "OVERLAY")
+  UI.restyle(function() self:paint() end)
+  script(frame, "OnEnter", function() self.hover = true; self:paintState() end, "Dropdown")
+  script(frame, "OnLeave", function() self.hover = false; self:paintState() end, "Dropdown")
+  script(frame, "OnHide", function() self.hover = false; self:paintState() end, "Dropdown")
+  script(frame, "OnClick", function() if self.enabled then self:openMenu() end end, "Dropdown.click")
+  if opts.tooltip ~= nil then UI.Tooltip.attach(frame, opts.tooltip) end
+  return self
+end
+
+----------------------------------------------------------------------------------------------------
+-- Confirm
+----------------------------------------------------------------------------------------------------
+
+local dialog
+
+local function closeDialog()
+  dialog.onYes = nil
+  dialog.shade:Hide()
+end
+
+local function layoutDialog()
+  local pad, gap, row = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
+  local frame = dialog.frame
+  dialog.text:setWidth(CONFIRM_WIDTH - 2 * pad)
+  dialog.text.frame:ClearAllPoints()
+  dialog.text.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", pad, -pad)
+  dialog.cancel.frame:ClearAllPoints()
+  dialog.cancel.frame:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -pad, pad)
+  dialog.yes.frame:ClearAllPoints()
+  dialog.yes.frame:SetPoint("BOTTOMRIGHT", dialog.cancel.frame, "BOTTOMLEFT", -gap, 0)
+  frame:SetSize(CONFIRM_WIDTH, pad + dialog.text.frame:GetHeight() + pad + row + pad)
+  local r, g, b = Theme.color("shadow")
+  UI.fill(dialog.dim, r, g, b, SHADE_ALPHA)
+end
+
+local function buildDialog()
+  dialog = {}
+  -- The shade covers the screen and takes the mouse, so nothing behind the question can be
+  -- clicked while it waits.
+  local shade = CreateFrame("Frame", nil, UIParent)
+  dialog.shade = shade
+  shade:SetAllPoints(UIParent)
+  shade:SetFrameStrata(STRATA)
+  shade:SetFrameLevel(CONFIRM_LEVEL)
+  shade:EnableMouse(true)
+  script(shade, "OnMouseDown", function() end, "Confirm.shade")
+  shade:Hide()
+  dialog.dim = shade:CreateTexture(nil, "BACKGROUND")
+  dialog.dim:SetAllPoints(shade)
+  local panel = UI.Panel(shade, { kind = "popup" })
+  dialog.panel, dialog.frame = panel, panel.frame
+  panel.frame:SetFrameStrata(STRATA)
+  panel.frame:SetFrameLevel(CONFIRM_LEVEL + 10)
+  panel.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  dialog.text = UI.Label(panel.frame, { wrap = true, width = CONFIRM_WIDTH - 2 * Theme.metric("pad") })
+  dialog.yes = UI.Button(panel.frame, { kind = "danger", onClick = function()
+    local fn = dialog.onYes
+    closeDialog()   -- first: onYes may ask another question
+    if fn then fn() end
+  end })
+  dialog.cancel = UI.Button(panel.frame, { kind = "plain", text = L.CANCEL, onClick = closeDialog })
+  UI.onEscape(shade, closeDialog)
+  UI.restyle(layoutDialog)
+end
+
+-- Ask a question in a small window over everything else: text, a danger button reading yesText
+-- and a Cancel button. onYes is called for the danger button only; Cancel and Escape just close.
+-- Nothing behind the question takes a click while it is up. There is one such window: asking
+-- again replaces the question that was waiting. An open menu is closed.
+-- Returns the shared dialog { frame, shade, text, yes, cancel } (for tests).
+function UI.Confirm(text, yesText, onYes)
+  if not dialog then buildDialog() end
+  Menu.close()
+  dialog.onYes = onYes
+  dialog.text:setText(text)
+  dialog.yes:setText(yesText == nil and L.OKAY or yesText)
+  layoutDialog()
+  dialog.shade:Show()
+  return dialog
+end

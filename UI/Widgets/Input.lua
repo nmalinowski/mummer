@@ -1,0 +1,484 @@
+local _, ns = ...
+
+-- The input widgets: Edit (one line), TextArea (several lines, scrolling, with a byte counter) and
+-- Slider (a track and thumb made of plain frames). Each constructor returns a table with .frame
+-- and its methods, and repaints itself on a theme change. onChange is called for what the player
+-- does (typing, an insert, a drag, the wheel), never for a set from code. Every script the game
+-- calls is guarded. Plain frames, textures and font strings only. Lua 5.1 only.
+local UI = ns.UI
+local Theme = ns.Theme
+local Guard = ns.Guard
+local Schema = ns.Schema
+
+local DISABLED_ALPHA = 0.4
+local INSET = 5                    -- between a field's edge and its text
+local EDIT_WIDTH, AREA_WIDTH, SLIDER_WIDTH = 160, 300, 180
+local LINE_GAP = 2                 -- between a text area's lines
+local WHEEL_LINES = 2              -- lines a text area scrolls for one turn of the wheel
+local THUMB_W, THUMB_H, TRACK_H = 10, 16, 4
+local VALUE_W = 44                 -- room for a slider's value
+
+local function script(frame, name, fn, label)
+  frame:SetScript(name, Guard.wrap(fn, label))
+end
+
+local function fontSize(object)
+  local _, size = object:GetFont()
+  return size or 12
+end
+
+----------------------------------------------------------------------------------------------------
+-- What Edit and TextArea share: the text held to its rules, and telling of a change
+----------------------------------------------------------------------------------------------------
+
+-- text as the field allows it: digits only when numeric, and at most maxBytes, cut between
+-- characters, never inside one.
+local function admit(field, text)
+  text = text == nil and "" or tostring(text)
+  if field.numeric then text = (text:gsub("%D", "")) end
+  if field.maxBytes and #text > field.maxBytes then text = Schema.cut(text, field.maxBytes) end
+  return text
+end
+
+-- The box's text may have changed: put it right if it breaks the rules, show what depends on it,
+-- and tell onChange when the player did it (user) and the text is not the one last known.
+local function settle(field, user)
+  if field.settling then return end
+  local edit = field.edit
+  local text = edit:GetText() or ""
+  local fixed = admit(field, text)
+  if fixed ~= text then
+    local cursor = edit:GetCursorPosition()
+    field.settling = true
+    edit:SetText(fixed)
+    field.settling = nil
+    edit:SetCursorPosition(math.min(cursor, #fixed))
+    text = fixed
+  end
+  field:textShown(text)
+  if text ~= field.value then
+    field.value = text
+    if user and field.onChange then field.onChange(text, field) end
+  end
+end
+
+-- Put text in the box from code: no onChange.
+local function setText(field, text)
+  text = admit(field, text)
+  field.value = text
+  field.settling = true
+  field.edit:SetText(text)
+  field.settling = nil
+  field:textShown(text)
+end
+
+local function setFieldEnabled(field, on)
+  on = on and true or false
+  field.enabled = on
+  local edit = field.edit
+  if not on then edit:ClearFocus() end
+  if edit.SetEnabled then edit:SetEnabled(on) elseif on and edit.Enable then edit:Enable() elseif edit.Disable then edit:Disable() end
+  field.frame:SetAlpha(on and 1 or DISABLED_ALPHA)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Edit
+----------------------------------------------------------------------------------------------------
+
+local Edit = {}
+Edit.__index = Edit
+
+function Edit:textShown(text)
+  self.placeholder:SetShown(text == "" and not self.focused and self.hint ~= "")
+end
+
+function Edit:paint()
+  local edit, placeholder = self.edit, self.placeholder
+  self.frame:SetSize(self.width, Theme.metric("row"))
+  UI.font(edit, "body")
+  edit:SetTextColor(Theme.color("ink"))
+  UI.font(placeholder, "body")
+  placeholder:SetTextColor(Theme.color("muted"))
+  placeholder:SetText(self.hint)
+end
+
+function Edit:get() return admit(self, self.edit:GetText()) end
+
+-- Set the text from code; onChange is not called. The text is held to maxBytes and numeric.
+function Edit:set(text) setText(self, text) end
+
+function Edit:focus() self.edit:SetFocus() end
+
+function Edit:setPlaceholder(text)
+  self.hint = text == nil and "" or tostring(text)
+  self.placeholder:SetText(self.hint)
+  self:textShown(self.edit:GetText() or "")
+end
+
+function Edit:setEnabled(on) setFieldEnabled(self, on) end
+
+-- A one-line text box, one row high. opts: text, placeholder (shown while empty and unfocused),
+-- maxBytes (longer text is cut on a character boundary), numeric (digits only), onChange(text,
+-- widget) (typing, not set), onEnter(text, widget), onEscape(widget), width (160).
+-- Enter lets the focus go and calls onEnter. Escape puts back the text from before the focus,
+-- lets the focus go and calls onEscape. The focus is also let go when the box hides, and the box
+-- never takes it by itself.
+-- Returns { frame, edit (the EditBox), placeholder, border, get(), set(s), focus(),
+-- setPlaceholder(s), setEnabled(b) }.
+function UI.Edit(parent, opts)
+  opts = opts or {}
+  local self = setmetatable({}, Edit)
+  self.maxBytes = type(opts.maxBytes) == "number" and opts.maxBytes > 0 and math.floor(opts.maxBytes) or nil
+  self.numeric = opts.numeric and true or false
+  self.onChange, self.onEnter, self.onEscape = opts.onChange, opts.onEnter, opts.onEscape
+  self.width = opts.width or EDIT_WIDTH
+  self.hint = opts.placeholder == nil and "" or tostring(opts.placeholder)
+  self.enabled, self.focused = true, false
+
+  local frame = CreateFrame("Frame", nil, parent)
+  self.frame = frame
+  self.border = UI.border(frame, "line", "page", nil, 1)
+  local edit = CreateFrame("EditBox", nil, frame)
+  self.edit = edit
+  edit:SetAutoFocus(false)
+  edit:SetMultiLine(false)
+  if self.numeric and edit.SetNumeric then edit:SetNumeric(true) end
+  edit:SetPoint("TOPLEFT", frame, "TOPLEFT", INSET, 0)
+  edit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -INSET, 0)
+  local placeholder = frame:CreateFontString(nil, "OVERLAY")
+  self.placeholder = placeholder
+  placeholder:SetWordWrap(false)
+  placeholder:SetJustifyH("LEFT")
+  placeholder:SetJustifyV("MIDDLE")
+  placeholder:SetPoint("LEFT", frame, "LEFT", INSET, 0)
+  placeholder:SetPoint("RIGHT", frame, "RIGHT", -INSET, 0)
+  UI.restyle(function() self:paint() end)
+  setText(self, opts.text)
+
+  script(edit, "OnTextChanged", function(_, user) settle(self, user and true or false) end, "Edit.changed")
+  script(edit, "OnEditFocusGained", function()
+    self.focused, self.before = true, edit:GetText() or ""
+    self.border:tint("accent")
+    self:textShown(self.before)
+  end, "Edit.focus")
+  script(edit, "OnEditFocusLost", function()
+    self.focused, self.before = false, nil
+    self.border:tint("line")
+    edit:HighlightText(0, 0)
+    self:textShown(edit:GetText() or "")
+  end, "Edit.blur")
+  script(edit, "OnEnterPressed", function()
+    local text = self:get()
+    edit:ClearFocus()   -- first, so the focus is let go whatever onEnter does
+    if self.onEnter then self.onEnter(text, self) end
+  end, "Edit.enter")
+  script(edit, "OnEscapePressed", function()
+    local before = self.before
+    edit:ClearFocus()
+    if before ~= nil and before ~= (edit:GetText() or "") then
+      self.settling = true
+      edit:SetText(before)
+      self.settling = nil
+      settle(self, true)   -- the caller heard the typing, so it hears the text go back
+    end
+    if self.onEscape then self.onEscape(self) end
+  end, "Edit.escape")
+  script(edit, "OnHide", function() edit:ClearFocus() end, "Edit.hide")
+  -- A click on the edge around the text is a click on the text.
+  frame:EnableMouse(true)
+  script(frame, "OnMouseDown", function() if self.enabled then edit:SetFocus() end end, "Edit.click")
+  return self
+end
+
+----------------------------------------------------------------------------------------------------
+-- TextArea
+----------------------------------------------------------------------------------------------------
+
+local TextArea = {}
+TextArea.__index = TextArea
+
+-- "123 / 255" with a limit, "123" without.
+function TextArea:counter()
+  local used = #self:get()
+  if self.maxBytes then return ns.L("BYTE_COUNT", used, self.maxBytes) end
+  return tostring(used)
+end
+
+-- Keep the scroll inside what there is to scroll.
+function TextArea:clampScroll()
+  local scroll = self.scroll
+  local at, range = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange()
+  if at > range then scroll:SetVerticalScroll(range) elseif at < 0 then scroll:SetVerticalScroll(0) end
+end
+
+function TextArea:textShown(text)
+  if self.maxBytes then
+    local used = #text
+    self.counterText:SetText(ns.L("BYTE_COUNT", used, self.maxBytes))
+    self.counterText:SetTextColor(Theme.color(used >= self.maxBytes and "danger" or "muted"))
+  end
+  self:clampScroll()
+end
+
+function TextArea:lineHeight() return fontSize(self.edit) + LINE_GAP end
+
+function TextArea:paint()
+  local edit, counter, scroll, frame = self.edit, self.counterText, self.scroll, self.frame
+  UI.font(edit, "body")
+  if edit.SetSpacing then edit:SetSpacing(LINE_GAP) end
+  edit:SetTextColor(Theme.color("ink"))
+  UI.font(counter, "small")
+  local foot = self.maxBytes and (fontSize(counter) + INSET) or 0
+  scroll:ClearAllPoints()
+  scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", INSET, -INSET)
+  scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -INSET, INSET + foot)
+  frame:SetSize(self.width, self.lines * self:lineHeight() + 2 * INSET + foot)
+  self:fitWidth()
+  self:textShown(edit:GetText() or "")
+end
+
+-- The text is as wide as its view; the game makes it as tall as its lines.
+function TextArea:fitWidth()
+  local width = self.scroll:GetWidth()
+  if width and width > 0 then self.edit:SetWidth(width) end
+end
+
+function TextArea:get() return admit(self, self.edit:GetText()) end
+
+-- Set the text from code; onChange is not called.
+function TextArea:set(text) setText(self, text) end
+
+-- Put text in at the cursor, as the player's own doing: onChange is called. What does not fit
+-- maxBytes is cut off the end.
+function TextArea:insert(text)
+  if text == nil or text == "" then return end
+  self.settling = true
+  self.edit:Insert(tostring(text))
+  self.settling = nil
+  settle(self, true)
+end
+
+function TextArea:focus() self.edit:SetFocus() end
+
+function TextArea:setEnabled(on) setFieldEnabled(self, on) end
+
+-- A text box of several lines that scrolls. opts: text, maxBytes (longer text is cut on a
+-- character boundary, and a counter "123 / 255" is shown under the text), onChange(text, widget)
+-- (typing and insert, not set), lines (4: how many lines high), width (300; or anchor the frame
+-- on both sides).
+-- Returns { frame, scroll (the ScrollFrame), edit (the EditBox), counterText, border, get(),
+-- set(s), insert(s), focus(), counter(), setEnabled(b) }.
+function UI.TextArea(parent, opts)
+  opts = opts or {}
+  local self = setmetatable({}, TextArea)
+  self.maxBytes = type(opts.maxBytes) == "number" and opts.maxBytes > 0 and math.floor(opts.maxBytes) or nil
+  self.onChange = opts.onChange
+  self.lines = type(opts.lines) == "number" and opts.lines >= 1 and math.floor(opts.lines) or 4
+  self.width = opts.width or AREA_WIDTH
+  self.enabled, self.value = true, ""
+
+  local frame = CreateFrame("Frame", nil, parent)
+  self.frame = frame
+  self.border = UI.border(frame, "line", "page", nil, 1)
+  local scroll = CreateFrame("ScrollFrame", nil, frame)
+  self.scroll = scroll
+  local edit = CreateFrame("EditBox", nil, scroll)
+  self.edit = edit
+  edit:SetAutoFocus(false)
+  edit:SetMultiLine(true)
+  scroll:SetScrollChild(edit)
+  local counter = frame:CreateFontString(nil, "OVERLAY")
+  self.counterText = counter
+  counter:SetWordWrap(false)
+  counter:SetJustifyH("RIGHT")
+  counter:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -INSET, INSET - 1)
+  counter:SetShown(self.maxBytes ~= nil)
+  UI.restyle(function() self:paint() end)
+  setText(self, opts.text)
+
+  script(edit, "OnTextChanged", function(_, user) settle(self, user and true or false) end, "TextArea.changed")
+  script(edit, "OnEditFocusGained", function() self.border:tint("accent") end, "TextArea.focus")
+  script(edit, "OnEditFocusLost", function() self.border:tint("line"); edit:HighlightText(0, 0) end, "TextArea.blur")
+  script(edit, "OnEscapePressed", function() edit:ClearFocus() end, "TextArea.escape")
+  script(edit, "OnHide", function() edit:ClearFocus() end, "TextArea.hide")
+  -- Keep the cursor in view: y is how far its top is below the text's top, as a negative number.
+  script(edit, "OnCursorChanged", function(_, _, y, _, height)
+    local top = -(y or 0)
+    local bottom = top + (height or self:lineHeight())
+    local at, view = scroll:GetVerticalScroll(), scroll:GetHeight()
+    if top < at then
+      scroll:SetVerticalScroll(math.max(0, top))
+    elseif bottom > at + view then
+      scroll:SetVerticalScroll(math.max(0, bottom - view))
+    end
+  end, "TextArea.cursor")
+  script(scroll, "OnSizeChanged", function() self:fitWidth(); self:clampScroll() end, "TextArea.size")
+  script(scroll, "OnScrollRangeChanged", function() self:clampScroll() end, "TextArea.range")
+  scroll:EnableMouseWheel(true)
+  script(scroll, "OnMouseWheel", function(_, delta)
+    local range = scroll:GetVerticalScrollRange()
+    local to = scroll:GetVerticalScroll() - delta * WHEEL_LINES * self:lineHeight()
+    if to > range then to = range end
+    if to < 0 then to = 0 end
+    scroll:SetVerticalScroll(to)
+  end, "TextArea.wheel")
+  -- A click below the last line is a click on the text.
+  scroll:EnableMouse(true)
+  script(scroll, "OnMouseDown", function() if self.enabled then edit:SetFocus() end end, "TextArea.click")
+  return self
+end
+
+----------------------------------------------------------------------------------------------------
+-- Slider
+----------------------------------------------------------------------------------------------------
+
+local Slider = {}
+Slider.__index = Slider
+
+-- v as the slider allows it: on a step counted from min, inside min and max.
+local function snap(self, v)
+  local lo, hi, step = self.min, self.max, self.step
+  if type(v) ~= "number" or v ~= v then v = lo end
+  if step > 0 then v = lo + math.floor((v - lo) / step + 0.5) * step end
+  v = math.floor(v * 1000000 + 0.5) / 1000000   -- 0.6 + 8 * 0.1 is to read 1.4
+  if v > hi then v = hi end
+  if v < lo then v = lo end
+  return v
+end
+
+-- Put the thumb where the value is and write the value.
+function Slider:place()
+  local usable = self.track:GetWidth() - THUMB_W
+  if usable < 0 then usable = 0 end
+  local span = self.max - self.min
+  local frac = span > 0 and (self.value - self.min) / span or 0
+  self.thumb:ClearAllPoints()
+  self.thumb:SetPoint("CENTER", self.track, "LEFT", THUMB_W / 2 + frac * usable, 0)
+  self.fill:SetPoint("RIGHT", self.thumb, "CENTER", 0, 0)
+  self.valueText:SetText(string.format(self.format, self.value))
+end
+
+function Slider:paint()
+  local frame, track, text = self.frame, self.track, self.valueText
+  local gap = Theme.metric("gap")
+  frame:SetSize(self.width, Theme.metric("row"))
+  UI.font(text, "body")
+  text:SetTextColor(Theme.color("ink"))
+  track:ClearAllPoints()
+  track:SetPoint("LEFT", frame, "LEFT", 0, 0)
+  track:SetPoint("RIGHT", frame, "RIGHT", -(VALUE_W + gap), 0)
+  UI.fillColor(self.trackTexture, "line")
+  UI.fillColor(self.fill, "accent")
+  UI.fillColor(self.thumbTexture, "accent")
+  self:place()
+end
+
+-- Take a value from the player: snapped, shown, and told to onChange when it is a new one.
+function Slider:take(v)
+  v = snap(self, v)
+  if v == self.value then return end
+  self.value = v
+  self:place()
+  if self.onChange then self.onChange(v, self) end
+end
+
+-- The value under the mouse.
+function Slider:follow()
+  local track = self.track
+  local left, width = track:GetLeft(), track:GetWidth()
+  if not left then return end
+  local scale = track:GetEffectiveScale()
+  local x = GetCursorPosition()
+  x = x / (scale > 0 and scale or 1)
+  local usable = width - THUMB_W
+  local frac = usable > 0 and (x - left - THUMB_W / 2) / usable or 0
+  if frac < 0 then frac = 0 elseif frac > 1 then frac = 1 end
+  if frac == 1 then self:take(self.max) else self:take(self.min + frac * (self.max - self.min)) end
+end
+
+function Slider:stopDrag()
+  if not self.dragging then return end
+  self.dragging = false
+  self.frame:SetScript("OnUpdate", nil)
+end
+
+function Slider:get() return self.value end
+
+-- Set the value from code (snapped and clamped); onChange is not called.
+function Slider:set(v)
+  self.value = snap(self, v)
+  self:place()
+end
+
+function Slider:setEnabled(on)
+  on = on and true or false
+  self.enabled = on
+  if not on then self:stopDrag() end
+  self.frame:SetAlpha(on and 1 or DISABLED_ALPHA)
+end
+
+-- A value on a track, one row high: drag the thumb (or press anywhere on the track) or turn the
+-- mouse wheel over it. opts: min (0), max (100), step (1; 0 for any value), value (min),
+-- format ("%d": how the value is written beside the track), onChange(value, widget) (a drag or
+-- the wheel, not set), width (180, the value's text included).
+-- Returns { frame, track, thumb, valueText, get(), set(v), setEnabled(b) }.
+function UI.Slider(parent, opts)
+  opts = opts or {}
+  local self = setmetatable({}, Slider)
+  local lo = type(opts.min) == "number" and opts.min or 0
+  local hi = type(opts.max) == "number" and opts.max or 100
+  if hi < lo then lo, hi = hi, lo end
+  self.min, self.max = lo, hi
+  self.step = type(opts.step) == "number" and opts.step >= 0 and opts.step or 1
+  self.format = type(opts.format) == "string" and opts.format or "%d"
+  self.onChange, self.width = opts.onChange, opts.width or SLIDER_WIDTH
+  self.enabled, self.dragging = true, false
+  self.value = snap(self, type(opts.value) == "number" and opts.value or lo)
+
+  local frame = CreateFrame("Frame", nil, parent)
+  self.frame = frame
+  local track = CreateFrame("Frame", nil, frame)
+  self.track = track
+  track:SetHeight(TRACK_H)
+  self.trackTexture = track:CreateTexture(nil, "BACKGROUND")
+  self.trackTexture:SetAllPoints(track)
+  self.fill = track:CreateTexture(nil, "BORDER")
+  self.fill:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0)
+  self.fill:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT", 0, 0)
+  local thumb = CreateFrame("Frame", nil, track)   -- takes no mouse: the press lands on the slider
+  self.thumb = thumb
+  thumb:SetSize(THUMB_W, THUMB_H)
+  self.thumbTexture = thumb:CreateTexture(nil, "ARTWORK")
+  self.thumbTexture:SetAllPoints(thumb)
+  local text = frame:CreateFontString(nil, "OVERLAY")
+  self.valueText = text
+  text:SetWordWrap(false)
+  text:SetJustifyH("RIGHT")
+  text:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
+  text:SetWidth(VALUE_W)
+  UI.restyle(function() self:paint() end)
+
+  -- While the button is held the thumb follows the mouse each frame. Should the release be
+  -- missed, the first frame that finds the button up ends it.
+  local dragStep = Guard.wrap(function()
+    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then self:stopDrag() return end
+    self:follow()
+  end, "Slider.drag")
+  script(track, "OnSizeChanged", function() self:place() end, "Slider.size")
+  frame:EnableMouse(true)
+  script(frame, "OnMouseDown", function(_, button)
+    if button ~= "LeftButton" or not self.enabled then return end
+    self.dragging = true
+    frame:SetScript("OnUpdate", dragStep)
+    self:follow()
+  end, "Slider.down")
+  script(frame, "OnMouseUp", function() self:stopDrag() end, "Slider.up")
+  script(frame, "OnHide", function() self:stopDrag() end, "Slider.hide")
+  frame:EnableMouseWheel(true)
+  script(frame, "OnMouseWheel", function(_, delta)
+    if not self.enabled then return end
+    local step = self.step > 0 and self.step or (self.max - self.min) / 20
+    self:take(self.value + delta * step)
+  end, "Slider.wheel")
+  return self
+end

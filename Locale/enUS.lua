@@ -333,6 +333,11 @@ L.THEME_STORYBOOK = "Storybook"
 L.THEME_MODERN = "Modern Dark"
 L.THEME_BLIZZARD = "Blizzard"
 
+-- Widgets.
+L.CANCEL = "Cancel"
+L.OKAY = "Okay"
+L.BYTE_COUNT = "%d / %d"
+
 -- Key bindings.
 L.BINDING_HEADER = "Mummer"
 L.BINDING_SPEAK = "Say the waiting line"

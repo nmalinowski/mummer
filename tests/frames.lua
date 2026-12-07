@@ -28,6 +28,9 @@
 --     no click script between the thing clicked and the frame listening swallows the click.
 --   * EnableMouseMotion(true) makes a frame hear OnEnter and OnLeave without taking clicks; with
 --     MOCK.noMouseMotion the client has no such call (nor IsMouseMotionEnabled and the like).
+--   * A multi-line EditBox is as tall as its text (wrapped in its width), at least one line.
+--   * A key goes to the edit box with the focus, else to the keyboard-enabled frames from the top
+--     strata down, stopping at the first that has not said SetPropagateKeyboardInput(true).
 --   * CreateFrame with a template raises (the addon uses none) unless MOCK.allowTemplates is set.
 local F = { helpers = {} }
 local MOCK
@@ -174,6 +177,11 @@ local function fontLines(o, widthUnits)
 end
 
 local function ownHeight(o, widthUnits, constrained)
+  -- A multi-line edit box is as tall as its text, whatever height it was given.
+  if o.objectType == "EditBox" and o.multiLine and o.fontSize then
+    local maxChars = widthUnits and widthUnits > 0 and math.max(1, math.floor(widthUnits / (o.fontSize * 0.5) + 0.0001)) or nil
+    return #wrapLines(o.text or "", maxChars, true) * (o.fontSize + (o.spacing or 0))
+  end
   if o.height and o.height > 0 then return o.height end
   if o.kind == "fontstring" then
     if not o.fontSize then return 0 end
@@ -192,8 +200,10 @@ resolve = function(o)
     local owner = o.scrollOwner
     if owner then
       local sl, sb, sw, sh = resolve(owner)
-      if not sl or not (o.width and o.width > 0 and o.height and o.height > 0) then return nil end
-      local cw, ch = o.width * s, o.height * s
+      if not sl or not (o.width and o.width > 0) then return nil end
+      local own = ownHeight(o, o.width, true)
+      if not (own and own > 0) then return nil end
+      local cw, ch = o.width * s, own * s
       return sl - (owner.hscroll or 0) * s, sb + sh + (owner.vscroll or 0) * s - ch, cw, ch
     end
     if #o.points == 0 then return nil end
@@ -946,7 +956,7 @@ function ScrollFrame:GetHorizontalScroll() return self.hscroll or 0 end
 function ScrollFrame:GetVerticalScrollRange()
   local child = self.scrollChild
   if not child then return 0 end
-  return math.max(0, (child.height or 0) - self:GetHeight())
+  return math.max(0, (ownHeight(child, child.width, true) or 0) - self:GetHeight())
 end
 function ScrollFrame:GetHorizontalScrollRange()
   local child = self.scrollChild
@@ -1008,6 +1018,7 @@ function F.install(set, mock)
   set("GetScreenHeight", function() return SCREEN_H end)
   set("GetPhysicalScreenSize", function() return MOCK.physicalWidth or SCREEN_W, MOCK.physicalHeight or SCREEN_H end)
   set("GetCursorPosition", function() return MOCK.cursorX or 0, MOCK.cursorY or 0 end)
+  set("IsMouseButtonDown", function() return MOCK.mouseDown == true end)
   set("UISpecialFrames", {})
   -- The font the client draws its own text in: FRIZQT on a Latin client, another file elsewhere.
   set("STANDARD_TEXT_FONT", MOCK.standardFont or "Fonts\\FRIZQT__.TTF")
@@ -1206,5 +1217,76 @@ function H.press(key, o)
 end
 
 function H.focused() return focus end
+
+local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
+
+-- A key press as the game hands it out. The edit box with the focus takes it (ENTER, ESCAPE and
+-- TAB run its scripts). Otherwise every visible keyboard-enabled frame gets OnKeyDown, top strata
+-- and level first, until one keeps the key (it has not set SetPropagateKeyboardInput(true)).
+-- Returns the frame that kept the key, or nil when it went on to the game's own bindings.
+function H.key(key)
+  if focus then
+    if key == "ENTER" then run(focus, "OnEnterPressed")
+    elseif key == "ESCAPE" then run(focus, "OnEscapePressed")
+    elseif key == "TAB" then run(focus, "OnTabPressed") end
+    return focus
+  end
+  local list = {}
+  for i, f in ipairs(MOCK.frames) do
+    if f.kind == "frame" and f.keyboard and isVisible(f) then
+      list[#list + 1] = { frame = f, strata = STRATA[f:GetFrameStrata()] or 3, level = f:GetFrameLevel(), order = i }
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.strata ~= b.strata then return a.strata > b.strata end
+    if a.level ~= b.level then return a.level > b.level end
+    return a.order > b.order
+  end)
+  for _, entry in ipairs(list) do
+    local f = entry.frame
+    if f.keyboard and isVisible(f) then
+      run(f, "OnKeyDown", key)
+      if f.propagate ~= true then return f end
+    end
+  end
+  return nil
+end
+
+-- Press the left button on o (the mouse over its middle), move the mouse to x, y in screen units
+-- while a frame of the game passes, and let go. The press lands on the nearest frame above o that
+-- takes the mouse and listens for it.
+function H.drag(o, x, y)
+  local target = o
+  while target do
+    if isFrame(target) and target.mouse == true and (target.scripts.OnMouseDown or target.scripts.OnMouseUp) then break end
+    target = target.parent
+  end
+  if not target then error("drag: nothing there takes a mouse press", 2) end
+  if not onScreen(target) or not onScreen(o) then error("drag: the frame is not visible", 2) end
+  if target.enabled == false then error("drag: the frame is disabled", 2) end
+  local l, b, w, h = need(o, "drag")
+  MOCK.cursorX, MOCK.cursorY = l + w / 2, b + h / 2
+  MOCK.mouseDown = true
+  run(target, "OnMouseDown", "LeftButton")
+  MOCK.cursorX, MOCK.cursorY = x, y
+  F.update(0.01)
+  MOCK.mouseDown = false
+  run(target, "OnMouseUp", "LeftButton")
+  return target
+end
+
+-- Turn the mouse wheel over o: delta 1 is away from the player (up), -1 toward. It reaches the
+-- nearest frame above o that has the wheel enabled and listens.
+function H.wheel(o, delta)
+  local target = o
+  while target do
+    if isFrame(target) and target.mouseWheel and target.scripts.OnMouseWheel then break end
+    target = target.parent
+  end
+  if not target then error("wheel: nothing there listens to the mouse wheel (EnableMouseWheel(true) and OnMouseWheel)", 2) end
+  if not onScreen(o) then error("wheel: the frame is not visible", 2) end
+  run(target, "OnMouseWheel", delta)
+  return target
+end
 
 return F
