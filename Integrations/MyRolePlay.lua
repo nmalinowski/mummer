@@ -43,6 +43,8 @@ local function otherFields(unit)
   if type(realm) ~= "string" or realm == "" then
     realm = GetNormalizedRealmName and GetNormalizedRealmName() or nil
   end
+  -- MSP keys are "Name-Realm" with spaces, dots and hyphens removed from the realm.
+  if type(realm) == "string" then realm = realm:gsub("[%s%.%-]", "") end
   local char = realm and rawget(chars, name .. "-" .. realm) or rawget(chars, name)
   if type(char) ~= "table" then return nil end
   local fields = rawget(char, "field")
@@ -77,6 +79,7 @@ end
 -- Colour codes and the other | escapes never reach chat: links keep their text, textures go.
 local function clean(text)
   if type(text) ~= "string" then return nil end
+  text = text:gsub("|K.-|k", ""):gsub("|n", " ")
   text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", "")
   text = text:gsub("|T.-|t", ""):gsub("|H.-|h", ""):gsub("|h", ""):gsub("|", "")
   text = ns.Schema.trim(text)
@@ -127,6 +130,13 @@ MRP.profiles = profileNames
 
 -- Following the selected profile and status ------------------------------------------------------
 
+local function anyLink()
+  for _, voice in ipairs(ns.Store.voices()) do
+    if #voice.rpProfiles > 0 then return true end
+  end
+  return false
+end
+
 local ready, started
 local lastStatus, lastProfile
 local warned = {}
@@ -167,9 +177,9 @@ local function trySetup()
   started = true
   ns.Persona.setProvider(provider)
   lastStatus, lastProfile = statusOf(), selectedProfile()
-  local key = lastProfile and ns.Store.voiceForProfile(lastProfile)
-  local active = ns.Store.voice()
-  if key and active and active.key ~= key then ns.Store.useVoice(key) end
+  -- A linked profile selects its voice. An unlinked one is treated like a switch to an unlinked
+  -- profile, but only once the player has linked something: a player who never has is not paused.
+  if lastProfile and (ns.Store.voiceForProfile(lastProfile) or anyLink()) then profileChanged(lastProfile) end
   ns.Client.every(POLL_SECONDS, poll)
 end
 

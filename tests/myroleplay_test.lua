@@ -249,3 +249,63 @@ test("profiles lists the profile names sorted", function()
   w.mrp.Profiles = nil
   eq(#ns.MyRolePlay.profiles(), 0)
 end)
+
+test("at login an unlinked profile pauses once something is linked, like a switch", function()
+  MOCK.globals = nil
+  local ns = fresh()
+  fire("ADDON_LOADED", "InCharacter")
+  local home = ns.Store.voice().key
+  ns.Store.linkProfile(home, "Knight")
+  local unlinked
+  ns.Bus.on("persona.unlinked", function(name) unlinked = name end)
+  _G.mrpSaved = { SelectedProfile = "Rogue", Profiles = { Rogue = {}, Knight = {} } }
+  _G.msp = { my = { FC = "2" }, char = {} }
+  printed()
+  fire("PLAYER_LOGIN")
+  eq(ns.Store.voice().key, home)
+  eq(ns.Moments.paused(), true)
+  eq(unlinked, "Rogue")
+  eq(printed()[1], ns.L("MRP_UNLINKED", "Rogue"))
+  SlashCmdList.INCHARACTER("link dismiss")
+  eq(ns.Moments.paused(), false)
+  ns.Moments.setPaused(true)
+  SlashCmdList.INCHARACTER("link")
+  eq(ns.Moments.paused(), false)
+  eq(ns.Store.voiceForProfile("Rogue"), home)
+  _G.mrpSaved, _G.msp = nil, nil
+end)
+
+test("at login with nothing linked anywhere nothing is paused or printed", function()
+  local ns = setup()
+  eq(ns.Moments.paused(), false)
+  eq(#printed(), 0)
+end)
+
+test("switching from an unlinked paused profile to a linked one unpauses and selects its voice", function()
+  local ns, w = setup()
+  local knight = ns.Store.newVoice("Knight")
+  ns.Store.linkProfile(knight.key, "Knight")
+  w.mrp.SelectedProfile = "Rogue"; advance(1)
+  eq(ns.Moments.paused(), true)
+  w.mrp.SelectedProfile = "Knight"; advance(1)
+  eq(ns.Moments.paused(), false)
+  eq(ns.Store.voice().key, knight.key)
+end)
+
+test("a target on another realm with spaces in its name is found under the MSP key", function()
+  local ns, w = setup()
+  target("Vex")
+  local realUnitName = UnitName
+  _G.UnitName = function(u) if u == "target" then return "Vex", "Burning Blade-Two" end return realUnitName(u) end
+  w.chars["Vex-BurningBladeTwo"] = { field = { NA = "Lady Vex" } }
+  eq(ns.Persona.about("target").name, "Lady Vex")
+  _G.UnitName = realUnitName
+end)
+
+test("|n becomes a space and |K...|k is removed from names", function()
+  local ns, w = setup()
+  w.my.NA = "Ser|nBob"
+  eq(ns.Persona.myName(), "Ser Bob")
+  w.my.NA = "|Kq1|kHidden Ser"
+  eq(ns.Persona.myName(), "Hidden Ser")
+end)
