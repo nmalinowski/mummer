@@ -12,3 +12,4 @@ Core/Bus.lua
 Core/Client.lua
 Core/Schema.lua
 Core/Store.lua
+Core/Rotation.lua
