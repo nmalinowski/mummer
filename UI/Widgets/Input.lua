@@ -72,6 +72,11 @@ local function setText(field, text)
   field:textShown(text)
 end
 
+-- The box itself refuses what would not fit: the game lets one byte fewer in than SetMaxBytes says.
+local function limitBox(field)
+  if field.maxBytes then field.edit:SetMaxBytes(field.maxBytes + 1) end
+end
+
 local function setFieldEnabled(field, on)
   on = on and true or false
   field.enabled = on
@@ -143,6 +148,7 @@ function UI.Edit(parent, opts)
   edit:SetAutoFocus(false)
   edit:SetMultiLine(false)
   if self.numeric and edit.SetNumeric then edit:SetNumeric(true) end
+  limitBox(self)
   edit:SetPoint("TOPLEFT", frame, "TOPLEFT", INSET, 0)
   edit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -INSET, 0)
   local placeholder = frame:CreateFontString(nil, "OVERLAY")
@@ -248,12 +254,15 @@ function TextArea:get() return admit(self, self.edit:GetText()) end
 -- Set the text from code; onChange is not called.
 function TextArea:set(text) setText(self, text) end
 
--- Put text in at the cursor, as the player's own doing: onChange is called. What does not fit
--- maxBytes is cut off the end.
+-- Put text in at the cursor, as the player's own doing: onChange is called. Only as much of text
+-- as there is room for goes in (cut between characters); the text already there is kept whole.
 function TextArea:insert(text)
-  if text == nil or text == "" then return end
+  if text == nil then return end
+  text = tostring(text)
+  if self.maxBytes then text = Schema.cut(text, self.maxBytes - #(self.edit:GetText() or "")) end
+  if text == "" then return end
   self.settling = true
-  self.edit:Insert(tostring(text))
+  self.edit:Insert(text)
   self.settling = nil
   settle(self, true)
 end
@@ -286,6 +295,7 @@ function UI.TextArea(parent, opts)
   self.edit = edit
   edit:SetAutoFocus(false)
   edit:SetMultiLine(true)
+  limitBox(self)
   scroll:SetScrollChild(edit)
   local counter = frame:CreateFontString(nil, "OVERLAY")
   self.counterText = counter

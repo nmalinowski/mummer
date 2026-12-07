@@ -388,6 +388,8 @@ L.GALLERY_ROW = "Row %d"
 L.CANCEL = "Cancel"
 L.OKAY = "Okay"
 L.BYTE_COUNT = "%d / %d"
+L.GLYPH_SUBMENU = ">"
+L.GLYPH_DROPDOWN = "v"
 
 -- Key bindings.
 L.BINDING_HEADER = "Mummer"

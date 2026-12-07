@@ -31,6 +31,18 @@ local function textWidth(fontString)
   return fontString:GetStringWidth()
 end
 
+-- Let go of the keyboard focus an edit box holds, so Escape and the keys reach what opens next.
+local function dropFocus()
+  local f = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+  if f and f.ClearFocus then f:ClearFocus() end
+end
+
+-- A frame that takes the mouse wheel and does nothing with it, so what lies behind never scrolls.
+local function swallowWheel(frame)
+  frame:EnableMouseWheel(true)
+  script(frame, "OnMouseWheel", function() end, "UI.wheel")
+end
+
 local function inCombat()
   return InCombatLockdown ~= nil and InCombatLockdown() and true or false
 end
@@ -174,7 +186,7 @@ local function renderRow(level, row, item)
   end
   row.rule:Hide()
   local hasSub = type(item.submenu) == "table"
-  row.arrow:SetText(hasSub and ">" or "")
+  row.arrow:SetText(hasSub and L.GLYPH_SUBMENU or "")
   row.text:ClearAllPoints()
   row.text:SetPoint("LEFT", row, "LEFT", level.gutter, 0)
   row.text:SetPoint("RIGHT", row, "RIGHT", -(PAD + (hasSub and (textWidth(row.arrow) + PAD) or 0)), 0)
@@ -266,6 +278,7 @@ local function ensureCatcher()
   catcher:SetFrameLevel(CATCHER_LEVEL)
   catcher:Hide()
   script(catcher, "OnMouseDown", function() Menu.close() end, "Menu.outside")
+  swallowWheel(catcher)
   -- The anchor went away (its window closed): so does the menu.
   script(catcher, "OnUpdate", function()
     if open and anchor and not anchor:IsVisible() then Menu.close() end
@@ -365,6 +378,7 @@ end
 -- another menu opens. Returns true when a menu was opened (false: no items).
 function Menu.open(anchorFrame, items, opts)
   ensureCatcher()
+  dropFocus()
   Menu.close()
   local clean = {}
   if type(items) == "table" then
@@ -417,7 +431,7 @@ function Dropdown:paint()
   UI.font(label, "body"); UI.font(arrow, "body")
   label:SetTextColor(Theme.color("ink"))
   arrow:SetTextColor(Theme.color("muted"))
-  arrow:SetText("v")
+  arrow:SetText(L.GLYPH_DROPDOWN)
   arrow:ClearAllPoints()
   arrow:SetPoint("RIGHT", frame, "RIGHT", -gap, 0)
   label:ClearAllPoints()
@@ -536,6 +550,7 @@ local function buildDialog()
   shade:SetFrameLevel(CONFIRM_LEVEL)
   shade:EnableMouse(true)
   script(shade, "OnMouseDown", function() end, "Confirm.shade")
+  swallowWheel(shade)
   shade:Hide()
   dialog.dim = shade:CreateTexture(nil, "BACKGROUND")
   dialog.dim:SetAllPoints(shade)
@@ -563,6 +578,7 @@ end
 function UI.Confirm(text, yesText, onYes)
   if not dialog then buildDialog() end
   Menu.close()
+  dropFocus()
   dialog.onYes = onYes
   dialog.text:setText(text)
   dialog.yes:setText(yesText == nil and L.OKAY or yesText)

@@ -32,6 +32,10 @@
 --   * A key goes to the edit box with the focus, else to the keyboard-enabled frames from the top
 --     strata down, stopping at the first that has not said SetPropagateKeyboardInput(true).
 --   * CreateFrame with a template raises (the addon uses none) unless MOCK.allowTemplates is set.
+--   * A player's click runs a Button's OnClick only for a mouse button RegisterForClicks named
+--     ("LeftButtonUp" until it is called; "AnyUp" for all). Button:Click() from code is not filtered.
+--   * A box full to SetMaxBytes refuses more: typed characters and an Insert go in only as far as
+--     there is room, and what is there already is never cut.
 local F = { helpers = {} }
 local MOCK
 local SCREEN_W, SCREEN_H = 1024, 768
@@ -852,14 +856,26 @@ function EditBox:SetText(text) setEditText(self, text, false) end
 function EditBox:GetText() return self.text end
 function EditBox:GetNumber() return tonumber(self.text) or 0 end
 function EditBox:SetNumber(n) setEditText(self, tostring(n), false) end
-function EditBox:Insert(text)
-  local at = self.cursor or #self.text
-  local before = self.text
-  local joined = admitted(self, before:sub(1, at) .. tostring(text) .. before:sub(at + 1))
-  self.text = joined
-  self.cursor = math.min(#joined, at + #tostring(text))
-  if joined ~= before then run(self, "OnTextChanged", false) end
+-- text as it may go in at the cursor: what the box takes, cut to the bytes left before it is full.
+local function fitting(self, text)
+  text = tostring(text or "")
+  if self.numeric then text = text:gsub("%D", "") end
+  if not self.multiLine then text = text:gsub("[\r\n]", "") end
+  if self.maxBytes and self.maxBytes > 0 then
+    text = cutBytes(text, math.max(0, self.maxBytes - 1 - #self.text))
+  end
+  return text
 end
+local function insertAt(self, text, userInput)
+  local at = math.min(self.cursor or #self.text, #self.text)
+  local before = self.text
+  text = fitting(self, text)
+  local joined = admitted(self, before:sub(1, at) .. text .. before:sub(at + 1))
+  self.text = joined
+  self.cursor = math.min(#joined, at + #text)
+  if joined ~= before then run(self, "OnTextChanged", userInput) end
+end
+function EditBox:Insert(text) insertAt(self, text, false) end
 function EditBox:SetCursorPosition(n) self.cursor = math.max(0, math.min(#self.text, n)) end
 function EditBox:GetCursorPosition() return self.cursor or 0 end
 function EditBox:HighlightText(from, to) self.highlight = { from or 0, to or #self.text } end
@@ -1020,6 +1036,7 @@ function F.install(set, mock)
   set("GetCursorPosition", function() return MOCK.cursorX or 0, MOCK.cursorY or 0 end)
   set("IsMouseButtonDown", function() return MOCK.mouseDown == true end)
   set("UISpecialFrames", {})
+  set("GetCurrentKeyBoardFocus", function() return focus end)
   -- The font the client draws its own text in: FRIZQT on a Latin client, another file elsewhere.
   set("STANDARD_TEXT_FONT", MOCK.standardFont or "Fonts\\FRIZQT__.TTF")
 
@@ -1161,6 +1178,15 @@ function H.findText(root, text)
   return nil
 end
 
+-- Whether a player's click with this mouse button reaches the button's OnClick.
+local function registeredFor(b, button)
+  local list = b.clicks or { "LeftButtonUp" }
+  for _, name in ipairs(list) do
+    if name == "AnyUp" or name == "AnyDown" or name == button .. "Up" or name == button .. "Down" then return true end
+  end
+  return false
+end
+
 -- A left click as a player makes it: on a label or texture it lands on the nearest frame above it
 -- that listens for clicks. Clicking what a player could not (hidden, clipped away, disabled, not
 -- taking the mouse, behind a mouse-enabled frame that does not listen, nothing listening) is an error.
@@ -1186,7 +1212,7 @@ function H.click(o, button)
   if target.enabled == false then error("click: the frame is disabled", 2) end
   run(target, "OnMouseDown", button)
   run(target, "OnMouseUp", button)
-  if target.objectType == "Button" then target:Click(button, false) end
+  if target.objectType == "Button" and registeredFor(target, button) then target:Click(button, false) end
   return target
 end
 
@@ -1217,6 +1243,24 @@ function H.press(key, o)
 end
 
 function H.focused() return focus end
+
+-- Type text at the cursor of the focused (or given) edit box one character at a time, as a player
+-- does; a character the box has no room for is refused, and so are the ones after it.
+function H.typeKeys(edit, text)
+  if edit.objectType ~= "EditBox" then error("typeKeys: not an EditBox", 2) end
+  if not onScreen(edit) then error("typeKeys: the edit box is not visible", 2) end
+  if edit.enabled == false then error("typeKeys: the edit box is disabled", 2) end
+  edit:SetFocus()
+  local i = 1
+  while i <= #text do
+    local j = i + 1
+    while j <= #text and text:byte(j) >= 128 and text:byte(j) < 192 do j = j + 1 end
+    local char = text:sub(i, j - 1)
+    if #fitting(edit, char) < #char then break end
+    insertAt(edit, char, true)
+    i = j
+  end
+end
 
 local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
 

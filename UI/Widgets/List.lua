@@ -30,6 +30,7 @@ local function rowAt(self, i)
   if row then return row end
   row = CreateFrame("Button", nil, self.frame)
   row:Hide()
+  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   row:SetScript("OnClick", Guard.wrap(function(r, button)
     if self.onClick and r.index then self.onClick(r.item, r.index, r, button) end
   end, "List.click"))
