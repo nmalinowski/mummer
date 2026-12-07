@@ -370,3 +370,66 @@ test("smallest size, each theme: a moment row and the editor have no overlaps an
   end
   eq(#printed(), 0)
 end)
+
+----------------------------------------------------------------------------------------------------
+-- Review fixes (Task 7)
+----------------------------------------------------------------------------------------------------
+
+test("a pacing change while the page is open redraws the rows' timing and tag", function()
+  local ns, scene, W = page()
+  local m = moment(ns, scene, "spell.cast", { spell = "", on = "any", kind = "any" })
+  eq(W.rowFor(m.id).timing:GetText(), "25% · once per 90s")
+  ns.Pacing.set("chatty")
+  local row = W.rowFor(m.id)
+  eq(row.timing:GetText(), "40% · once per 45s")
+  truthy(visible(row.tag.frame)); truthy(findText(row.tag.frame, ns.L.PACING_NAME_chatty))
+  ns.Log.add({ outcome = "said", sceneId = scene.id, text = "Hi" })
+  truthy(findText(ns.ScenePage.part("justnow").frame, "Hi"))
+  ns.Log.clear()
+  truthy(findText(ns.ScenePage.part("justnow").frame, ns.L.JUST_NOW_NONE), "a cleared log clears the strip")
+end)
+
+test("the moment editor closes unsaved when its row scrolls out of the page's view", function()
+  local ns, scene, W, E = page({ settings = { window = { w = 720, h = 460, scale = 1 } } })
+  local first = moment(ns, scene, "spell.cast", { spell = "Old", on = "any", kind = "any" })
+  for _ = 1, 14 do moment(ns, scene, "combat.enter", {}) end
+  ns.ScenePage.scrollTo(0)
+  local row = W.rowFor(first.id)
+  ns.ScenePage.reveal(W.part, row.top or 0, row:GetHeight())
+  click(row.sentence)
+  truthy(E.isOpen())
+  typeInto(E.controls.spell.widget.edit, "Draft")
+  ns.ScenePage.scrollTo(ns.ScenePage.scroll:GetVerticalScroll() + 2)
+  truthy(E.isOpen(), "a little scroll keeps it, the row still in view")
+  ns.ScenePage.scrollTo(100000)
+  eq(E.isOpen(), false, "closed once the row left the view")
+  eq(ns.Store.voice().moments[1].filters.spell, "Old", "nothing saved")
+end)
+
+test("a moment added low on a long page is scrolled into view, so its editor stays open", function()
+  local ns, scene, W, E = page({ settings = { window = { w = 720, h = 460, scale = 1 } } })
+  for _ = 1, 14 do moment(ns, scene, "combat.enter", {}) end
+  ns.ScenePage.scrollTo(0)
+  local m = W.addMoment("spell.cast")
+  truthy(m)
+  truthy(E.isOpen()); eq(E.momentId(), m.id)
+end)
+
+test("the dots are checked without copying the whole log", function()
+  local ns, scene, W = page()
+  local m = moment(ns, scene, "combat.enter", {})
+  for i = 1, 150 do ns.Log.add({ outcome = "said", sceneId = scene.id, momentId = 999, text = "x" .. i }) end
+  ns.Log.add({ outcome = "said", sceneId = scene.id, momentId = m.id, text = "Hi" })
+  local copies = 0
+  local entries = ns.Log.entries
+  ns.Log.entries = function() copies = copies + 1 return entries() end
+  tick(1)
+  W.updateDots()
+  truthy(visible(W.rowFor(m.id).dot.fill))
+  eq(copies, 0, "no copy of the log")
+  ns.Log.entries = entries
+  -- newest first, stopping when asked
+  local seen = {}
+  ns.Log.newest(function(entry) seen[#seen + 1] = entry; return #seen == 3 end)
+  eq(#seen, 3); eq(seen[1].momentId, m.id); eq(seen[2].text, "x150")
+end)

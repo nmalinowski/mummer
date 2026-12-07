@@ -183,6 +183,49 @@ function Client.spellName(id)
   end
 end
 
+-- The name of the spell or item on the cursor (dragged from the spellbook or the bags), or nil.
+-- GetCursorInfo gives "spell", slot, book, spellID (the id on Retail and the Classic clients
+-- since 1.13; the slot elsewhere) or "item", itemID, link. A spell by its id (C_Spell on Retail,
+-- GetSpellInfo on Classic), else by its slot (C_SpellBook on Retail 11+, GetSpellBookItemName on
+-- Classic); an item by its link, else C_Item.GetItemNameByID, else GetItemInfo.
+local function named(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, name = pcall(fn, ...)
+  name = ok and Client.readString(name) or nil
+  if name and name ~= "" then return name end
+  return nil
+end
+
+function Client.cursorSpellOrItem()
+  if type(GetCursorInfo) ~= "function" then return nil end
+  local ok, kind, a, b, c = pcall(GetCursorInfo)
+  if not ok then return nil end
+  kind = Client.readString(kind)
+  a, b, c = Client.readable(a), Client.readable(b), Client.readable(c)
+  if kind == "spell" then
+    local name = Client.spellName(tonumber(c))
+    if name then return name end
+    local slot = tonumber(a)
+    if not slot then return nil end
+    if Client.has("C_SpellBook.GetSpellBookItemName") then
+      local banks = type(Enum) == "table" and type(Enum.SpellBookSpellBank) == "table" and Enum.SpellBookSpellBank or nil
+      local bank = (b == "pet" or b == 1) and (banks and banks.Pet or 1) or (banks and banks.Player or 0)
+      name = named(C_SpellBook.GetSpellBookItemName, slot, bank)
+      if name then return name end
+    end
+    return named(_G.GetSpellBookItemName, slot, b)
+  elseif kind == "item" then
+    local name = type(b) == "string" and b:match("%[(.-)%]") or nil
+    if name and name ~= "" then return name end
+    if Client.has("C_Item.GetItemNameByID") then
+      name = named(C_Item.GetItemNameByID, a)
+      if name then return name end
+    end
+    return named(_G.GetItemInfo, a)
+  end
+  return nil
+end
+
 -- A field of an addon's TOC ("Version"), or nil. C_AddOns.GetAddOnMetadata where the client has it
 -- (Retail removed the old global), else the old global GetAddOnMetadata.
 function Client.addonMetadata(addon, field)

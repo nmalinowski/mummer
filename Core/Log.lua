@@ -47,6 +47,13 @@ function Log.entries()
   return out
 end
 
+-- Call fn(entry) for each entry, newest first, until fn returns true. Nothing is copied.
+function Log.newest(fn)
+  for age = 0, size - 1 do
+    if fn(at(age)) then return end
+  end
+end
+
 -- Forget every entry. Announces log.cleared.
 function Log.clear()
   ring, head, size = {}, 0, 0

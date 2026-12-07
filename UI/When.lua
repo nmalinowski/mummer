@@ -78,10 +78,10 @@ end
 -- The ids of the moments that said (or readied) a line in the last SPOKE_SECONDS, as a set.
 local function spokeRecently()
   local set, now = {}, GetTime()
-  for _, entry in ipairs(ns.Log.entries()) do
-    if now - (entry.at or 0) >= SPOKE_SECONDS then break end
+  ns.Log.newest(function(entry)
+    if now - (entry.at or 0) >= SPOKE_SECONDS then return true end
     if entry.momentId and SPOKE[entry.outcome] then set[entry.momentId] = true end
-  end
+  end)
   return set
 end
 
@@ -363,10 +363,11 @@ local function build(parent)
     end
   end, "When.tick")
   script(frame, "OnHide", function() if ns.MomentEditor then ns.MomentEditor.close() end end, "When.hide")
-  -- The editor hangs beside its row: it follows when the page scrolls.
+  -- The editor hangs beside its row: it follows when the page scrolls, and closes (unsaved) once
+  -- the row has left the page's view.
   if P.scroll then
     P.scroll:HookScript("OnVerticalScroll", Guard.wrap(function()
-      if ns.MomentEditor then ns.MomentEditor.place() end
+      if ns.MomentEditor then ns.MomentEditor.scrolled() end
     end, "When.scroll"))
   end
   When.part = { frame = frame, refresh = refresh, layout = layout }

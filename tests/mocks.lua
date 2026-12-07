@@ -10,12 +10,12 @@ local NO_EVENT = { era = { ACHIEVEMENT_EARNED = true }, tbc = { ACHIEVEMENT_EARN
 local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
 -- APIs a flavour lacks, removed after install.
 local MISSING = {
-  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle" },
-  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog" },
-  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog" },
-  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog" },
-  mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras" },
-  forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura", "GetQuestLogTitle" },
+  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName" },
+  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook" },
+  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook" },
+  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook" },
+  mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_SpellBook" },
+  forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName" },
 }
 
 local function set(name, value) installed[#installed + 1] = name; _G[name] = value end
@@ -375,10 +375,21 @@ function MOCK.install()
   set("C_QuestLog", { GetTitleForQuestID = function(id) return WORLD.quests and WORLD.quests[id] end })
   set("GetQuestLogTitle", function(i) return WORLD.questLog and WORLD.questLog[i] end)
   -- WORLD.itemQuality[link] = quality, for a link whose colour code says nothing.
+  -- WORLD.items[itemID] = name: an item the client knows by id.
   set("GetItemInfo", function(link)
     local q = WORLD.itemQuality and WORLD.itemQuality[link]
     if q then return "Item", link, q end
+    local name = WORLD.items and WORLD.items[link]
+    if name then return name, "[" .. name .. "]", 1 end
   end)
+  set("C_Item", { GetItemNameByID = function(id) return WORLD.items and WORLD.items[id] or nil end })
+  -- WORLD.spellBook[slot] = name: the spellbook as GetSpellBookItemName (Classic) and
+  -- C_SpellBook.GetSpellBookItemName (Retail 11+, which takes Enum.SpellBookSpellBank) read it.
+  set("GetSpellBookItemName", function(slot) return WORLD.spellBook and WORLD.spellBook[slot] or nil end)
+  set("C_SpellBook", { GetSpellBookItemName = function(slot, bank)
+    if type(bank) ~= "number" then error("C_SpellBook.GetSpellBookItemName: bank must be a number", 2) end
+    return WORLD.spellBook and WORLD.spellBook[slot] or nil
+  end })
   set("LOOT_ITEM_SELF", "You receive loot: %s.")
   set("LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d.")
   set("LOOT_ITEM_PUSHED_SELF", "You receive item: %s.")

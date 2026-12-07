@@ -178,3 +178,40 @@ test("the mock secret raises on every use, and the readers never touch it", func
   eq(ns.Client.isSecret(s), true)
   eq(MOCK.secretChecks, 4, "each reader asked issecretvalue first")
 end)
+
+test("cursorSpellOrItem names the spell or item on the cursor on each client", function()
+  -- Retail: the spell id through C_Spell; without one, the spellbook slot through C_SpellBook.
+  local ns = fresh()
+  WORLD.spells[133] = { name = "Fireball" }
+  WORLD.spellBook = { [12] = "Frostbolt" }
+  WORLD.items = { [6948] = "Hearthstone" }
+  eq(ns.Client.cursorSpellOrItem(), nil, "nothing held")
+  WORLD.cursor = { "spell", 12, "spell", 133 }
+  eq(ns.Client.cursorSpellOrItem(), "Fireball")
+  WORLD.cursor = { "spell", 12, "spell" }
+  eq(ns.Client.cursorSpellOrItem(), "Frostbolt")
+  WORLD.cursor = { "item", 6948, "|cffffffff|Hitem:6948::::::::60:::::|h[Hearthstone]|h|r" }
+  eq(ns.Client.cursorSpellOrItem(), "Hearthstone", "from the link")
+  WORLD.cursor = { "item", 6948, "" }
+  eq(ns.Client.cursorSpellOrItem(), "Hearthstone", "C_Item.GetItemNameByID")
+  WORLD.cursor = { "money", 100 }
+  eq(ns.Client.cursorSpellOrItem(), nil)
+  -- Classic: GetSpellInfo for the id, GetSpellBookItemName for the slot, GetItemInfo for an item.
+  for _, flavor in ipairs({ "era", "tbc", "wrath", "mop" }) do
+    MOCK.flavor = flavor
+    MOCK.missingApis = { C_Item = true }
+    ns = fresh()
+    WORLD.spells[133] = { name = "Fireball" }
+    WORLD.spellBook = { [12] = "Frostbolt" }
+    WORLD.items = { [6948] = "Hearthstone" }
+    WORLD.cursor = { "spell", 12, "spell", 133 }
+    eq(ns.Client.cursorSpellOrItem(), "Fireball", flavor)
+    WORLD.cursor = { "spell", 12, "spell" }
+    eq(ns.Client.cursorSpellOrItem(), "Frostbolt", flavor .. " spellbook")
+    WORLD.cursor = { "item", 6948, "" }
+    eq(ns.Client.cursorSpellOrItem(), "Hearthstone", flavor .. " GetItemInfo")
+  end
+  MOCK.missingApis = { GetCursorInfo = true }
+  ns = fresh()
+  eq(ns.Client.cursorSpellOrItem(), nil, "no GetCursorInfo")
+end)

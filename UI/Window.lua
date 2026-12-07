@@ -312,7 +312,11 @@ function Window.setScale(scale)
   UI.repaint()   -- edges are snapped to pixels for the scale
 end
 
-for _, topic in ipairs({ "store.changed", "persona.changed", "theme.changed", "settings.changed" }) do
+-- Everything that changes what the sidebar or the view in front shows: the saved data, the
+-- in-character state, the theme, settings, the pacing preset (a moment's timing and tag), a
+-- profile pausing moments, and the log being cleared (the "just now" strip).
+for _, topic in ipairs({ "store.changed", "persona.changed", "theme.changed", "settings.changed", "pacing.changed",
+                         "persona.unlinked", "log.cleared" }) do
   ns.Bus.on(topic, render)
 end
 ns.Bus.on("ui.toggle", Window.toggle)

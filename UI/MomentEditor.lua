@@ -61,33 +61,8 @@ function MomentEditor.lastTest() return lastResult end
 -- What the cursor holds
 ----------------------------------------------------------------------------------------------------
 
--- The name of the spell or item on the cursor (dragged from the spellbook or the bags), or nil.
--- Only where the client has GetCursorInfo.
-local function cursorName()
-  if type(GetCursorInfo) ~= "function" then return nil end
-  local ok, kind, a, b, c = pcall(GetCursorInfo)
-  if not ok then return nil end
-  if kind == "spell" then
-    local name = ns.Client.spellName(tonumber(c))
-    if not name and type(GetSpellBookItemName) == "function" and a then
-      local got, n = pcall(GetSpellBookItemName, a, b)
-      if got and type(n) == "string" and n ~= "" then name = n end
-    end
-    return name
-  elseif kind == "item" then
-    local name = type(b) == "string" and b:match("%[(.-)%]") or nil
-    if (not name or name == "") and type(C_Item) == "table" and type(C_Item.GetItemNameByID) == "function" then
-      local got, n = pcall(C_Item.GetItemNameByID, a)
-      if got and type(n) == "string" and n ~= "" then name = n end
-    end
-    if (not name or name == "") and type(GetItemInfo) == "function" then
-      local got, n = pcall(GetItemInfo, a)
-      if got and type(n) == "string" and n ~= "" then name = n end
-    end
-    if name and name ~= "" then return name end
-  end
-  return nil
-end
+-- The name of the spell or item on the cursor, or nil (Client.cursorSpellOrItem).
+local function cursorName() return ns.Client.cursorSpellOrItem() end
 
 ----------------------------------------------------------------------------------------------------
 -- The draft
@@ -324,6 +299,23 @@ function MomentEditor.place()
   f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, top)
 end
 
+-- The page scrolled: close (unsaved, as Escape) when the moment's row is wholly out of the page's
+-- view, else follow it.
+function MomentEditor.scrolled()
+  if not editing then return end
+  local row = ns.When and ns.When.rowFor(editing.id)
+  local view = P.scroll
+  if row and view then
+    local top, bottom = row:GetTop(), row:GetBottom()
+    local vtop, vbottom = view:GetTop(), view:GetBottom()
+    if top and bottom and vtop and vbottom and (bottom >= vtop or top <= vbottom) then
+      MomentEditor.close()
+      return
+    end
+  end
+  MomentEditor.place()
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Open, close, save
 ----------------------------------------------------------------------------------------------------
@@ -390,6 +382,9 @@ function MomentEditor.open(momentId)
   if not def or not ns.Window.frame then return false end
   if editing then MomentEditor.close() end
   if not E.frame then build() end
+  -- Its row in view first: the editor hangs from it, and a row scrolled out of view closes it.
+  local row = ns.When and ns.When.rowFor(momentId)
+  if row and ns.When.part then P.reveal(ns.When.part, row.top or 0, row:GetHeight()) end
   editing = {
     id = moment.id, voice = ns.Store.voice().key, sceneId = moment.sceneId, def = def,
     draft = { filters = copy(moment.filters), chance = moment.chance, cooldown = moment.cooldown,
