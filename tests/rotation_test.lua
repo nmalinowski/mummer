@@ -7,6 +7,9 @@ local function setup(texts)
     seed = (seed * 1103515245 + 12345) % 2147483648
     return (math.floor(seed / 65536) % n) + 1
   end
+  ns.randomCalls = 0
+  local plain = ns.random
+  ns.random = function(n) ns.randomCalls = ns.randomCalls + 1; return plain(n) end
   local scene = ns.Store.addScene("Test")
   for _, text in ipairs(texts or {}) do ns.Store.addLine(scene.id, text) end
   return ns, ns.Store, ns.Rotation, ns.Store.scene(scene.id)
@@ -69,13 +72,13 @@ end)
 
 test("editing a line resets the bag", function()
   local ns, Store, Rotation, scene = setup({ "a", "b", "c" })
-  Rotation.next(scene)
+  Rotation.peek(scene)
+  local before = ns.randomCalls
+  Rotation.peek(scene)
+  eq(ns.randomCalls, before, "peek alone does not reshuffle")
   Store.updateLine(scene.id, scene.lines[1].id, { text = "changed" })
-  local seen = {}
-  for _ = 1, 3 do seen[Rotation.next(scene).id] = true end
-  local n = 0
-  for _ in pairs(seen) do n = n + 1 end
-  eq(n, 3, "a full fresh bag of three after the edit")
+  Rotation.peek(scene)
+  truthy(ns.randomCalls > before, "the bag was refilled after the edit")
 end)
 
 test("a deleted line is never drawn from a stale bag", function()
@@ -86,18 +89,50 @@ test("a deleted line is never drawn from a stale bag", function()
   for _ = 1, 10 do truthy(Rotation.next(scene).id ~= gone.id) end
 end)
 
-test("changing the scene or the voice drops the bags", function()
-  local ns, Store, Rotation, scene = setup({ "a", "b" })
-  Rotation.next(scene)
+test("changing the scene drops the bag", function()
+  local ns, Store, Rotation, scene = setup({ "a", "b", "c" })
+  Rotation.peek(scene)
+  local before = ns.randomCalls
   Store.updateScene(scene.id, { name = "Renamed" })
-  eq(Rotation.next(scene) ~= nil, true)
+  Rotation.peek(scene)
+  truthy(ns.randomCalls > before, "refilled after the scene change")
+end)
+
+test("switching voice drops the bags", function()
+  local ns, Store, Rotation, scene = setup({ "a", "b", "c" })
+  Rotation.peek(scene)
   local home = Store.voice().key
   Store.useVoice(Store.newVoice("Other").key)
   Store.useVoice(home)
-  local seen, n = {}, 0
-  for _ = 1, 2 do seen[Rotation.next(scene).id] = true end
-  for _ in pairs(seen) do n = n + 1 end
-  eq(n, 2, "a fresh bag after the voice switch")
+  local before = ns.randomCalls
+  Rotation.peek(scene)
+  truthy(ns.randomCalls > before, "refilled after the voice switch")
+end)
+
+test("no repeat across an edit when more than one line is enabled", function()
+  for round = 1, 30 do
+    local _, Store, Rotation, scene = setup({ "a", "b", "c" })
+    for _ = 1, round do Rotation.next(scene) end
+    local last = Rotation.next(scene)
+    Store.updateLine(scene.id, scene.lines[1].id, { text = "edited" .. round })
+    truthy(Rotation.next(scene).id ~= last.id, "repeat after edit, round " .. round)
+  end
+end)
+
+test("a lone acceptable line is always found, wherever the bag stands", function()
+  for lines = 2, 4 do
+    for consumed = 0, lines - 1 do
+      for target = 1, lines do
+        local texts = {}
+        for i = 1, lines do texts[i] = "line" .. i end
+        local _, _, Rotation, scene = setup(texts)
+        for _ = 1, consumed do Rotation.next(scene) end
+        local want = scene.lines[target].id
+        local line = Rotation.next(scene, function(l) return l.id == want end)
+        truthy(line and line.id == want, "lines " .. lines .. " consumed " .. consumed .. " target " .. target)
+      end
+    end
+  end
 end)
 
 test("accept rejecting every line gives nil without looping", function()
@@ -115,11 +150,10 @@ test("accept skips a rejected line and returns the next", function()
 end)
 
 test("reset starts a fresh bag", function()
-  local _, _, Rotation, scene = setup({ "a", "b", "c" })
-  Rotation.next(scene)
+  local ns, _, Rotation, scene = setup({ "a", "b", "c" })
+  Rotation.peek(scene)
+  local before = ns.randomCalls
   Rotation.reset(scene.id)
-  local seen, n = {}, 0
-  for _ = 1, 3 do seen[Rotation.next(scene).id] = true end
-  for _ in pairs(seen) do n = n + 1 end
-  eq(n, 3)
+  Rotation.peek(scene)
+  truthy(ns.randomCalls > before, "refilled after reset")
 end)
