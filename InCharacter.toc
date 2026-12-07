@@ -10,3 +10,4 @@ Locale/enUS.lua
 Core/Guard.lua
 Core/Bus.lua
 Core/Client.lua
+Core/Schema.lua

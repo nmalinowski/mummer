@@ -12,4 +12,16 @@ local L = setmetatable({}, {
 
 L.ERROR = "In Character: error in %s: %s"
 
+-- Saved-data repair notes; each takes a count.
+L.SCHEMA_RESET = "Saved data was unreadable and was reset (%d)."
+L.SCHEMA_TYPE = "Saved data: %d field(s) of the wrong type were reset to their defaults."
+L.SCHEMA_CHANNEL = "Saved data: %d unknown channel(s) were changed to Say."
+L.SCHEMA_RANGE = "Saved data: %d value(s) outside their allowed range were adjusted."
+L.SCHEMA_CUT = "Saved data: %d line(s) over 255 bytes were shortened."
+L.SCHEMA_IDS = "Saved data: %d duplicate or invalid id(s) were re-issued."
+L.SCHEMA_NAMES = "Saved data: %d duplicate scene name(s) were renamed."
+L.SCHEMA_WHEEL = "Saved data: %d wheel slot(s) or page(s) were repaired."
+L.SCHEMA_CHARS = "Saved data: %d character(s) pointing at a missing voice were unmapped."
+L.SCHEMA_DROPPED = "Saved data: %d unusable entr(ies) were removed."
+
 ns.L = L

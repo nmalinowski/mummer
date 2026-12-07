@@ -1,0 +1,310 @@
+local function deepeq(a, b)
+  if type(a) ~= type(b) then return false end
+  if type(a) ~= "table" then return a == b end
+  for k, v in pairs(a) do if not deepeq(v, b[k]) then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+
+local function emptyPage() return { false, false, false, false, false, false, false, false } end
+
+local function validDb()
+  return {
+    version = 1,
+    voices = { v1 = {
+      key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend", rpProfiles = { "Aria" },
+      scenes = { { id = 1, name = "Combat", channel = "SAY", emote = "ROAR", cooldown = 10, enabled = true,
+                   tags = {}, lines = { { id = 2, text = "Hello", emote = "WAVE", enabled = true } } } },
+      moments = { { id = 3, type = "combat.enter", sceneId = 1, chance = 30, cooldown = 60, enabled = true,
+                    icOnly = true, pinned = false, filters = {} } },
+      wheel = { pages = { { { kind = "scene", id = 1 }, { kind = "emote", token = "WAVE" }, false, false, false, false, false, false } } },
+    } },
+    chars = { ["Aria-Realm"] = "v1" },
+    settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, nextId = 4 },
+  }
+end
+
+local function voiceWith(db, patch)
+  db = db or validDb()
+  patch(db.voices.v1)
+  return db
+end
+
+test("repair of nil gives a valid empty db with no notes", function()
+  local ns = fresh()
+  local db, charDb, notes = ns.Schema.repair(nil, nil)
+  eq(db.version, 1); eq(next(db.voices), nil); eq(next(db.chars), nil)
+  eq(db.settings.muted, false); eq(db.settings.pacing, "moderate"); eq(db.settings.primeExpiry, 8)
+  eq(db.settings.speakKey, false); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
+  eq(charDb.steps, 0); eq(charDb.classPremades, false); eq(type(charDb.metRP), "table")
+  eq(#notes, 0)
+end)
+
+test("repair of junk gives the same valid shape and reports it", function()
+  local ns = fresh()
+  local db, charDb, notes = ns.Schema.repair("junk", 5)
+  local db2, charDb2 = ns.Schema.repair(nil, nil)
+  truthy(deepeq(db, db2)); truthy(deepeq(charDb, charDb2))
+  eq(#notes, 1); eq(type(notes[1]), "string")
+end)
+
+test("repairing a valid db returns zero notes and an equal table", function()
+  local ns = fresh()
+  local db, charDb, notes = ns.Schema.repair(validDb(), { steps = 5, classPremades = true, metRP = { a = true } })
+  eq(#notes, 0)
+  truthy(deepeq(db, validDb()))
+  truthy(deepeq(charDb, { steps = 5, classPremades = true, metRP = { a = true } }))
+end)
+
+test("scenes that is not a table becomes empty with one note", function()
+  local ns = fresh()
+  local db, _, notes = ns.Schema.repair(voiceWith(nil, function(v)
+    v.scenes = "x"; v.wheel.pages[1] = emptyPage()
+  end))
+  eq(#db.voices.v1.scenes, 0); eq(#notes, 1)
+end)
+
+test("scene names are made unique within a voice", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v)
+    v.scenes = { { id = 1, name = "Combat", lines = {} }, { id = 5, name = "Combat", lines = {} }, { id = 6, name = "Combat", lines = {} } }
+    v.moments = {}; v.wheel = nil
+  end)
+  local out = ns.Schema.repair(db)
+  local s = out.voices.v1.scenes
+  eq(s[1].name, "Combat"); eq(s[2].name, "Combat 2"); eq(s[3].name, "Combat 3")
+end)
+
+test("the same scene name in two voices is left alone", function()
+  local ns = fresh()
+  local db = validDb()
+  db.voices.v2 = { key = "v2", name = "B", scenes = { { id = 9, name = "Combat", lines = {} } } }
+  local out, _, notes = ns.Schema.repair(db)
+  eq(out.voices.v2.scenes[1].name, "Combat"); eq(#notes, 0)
+end)
+
+test("Schema.cut never splits a multi-byte character", function()
+  local ns = fresh()
+  local cut = ns.Schema.cut
+  eq(cut("hello", 10), "hello"); eq(cut("hello", 3), "hel"); eq(cut("hello", 0), "")
+  local text = "a" .. string.rep("\226\130\172", 3)   -- a + three 3-byte euro signs, 10 bytes
+  eq(cut(text, 10), text)
+  eq(cut(text, 9), "a\226\130\172\226\130\172")      -- would split the third euro: back up
+  eq(cut(text, 5), "a\226\130\172")
+  eq(cut(text, 4), "a\226\130\172")
+  eq(cut(text, 3), "a")
+  eq(cut(text, 1), "a")
+  eq(cut("\240\159\152\128x", 3), "")                -- 4-byte emoji does not fit
+  eq(cut("\240\159\152\128x", 4), "\240\159\152\128")
+end)
+
+test("a line of 300 bytes is cut to 255, on a character boundary", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v) v.scenes[1].lines[1].text = string.rep("x", 300) end)
+  local out, _, notes = ns.Schema.repair(db)
+  eq(#out.voices.v1.scenes[1].lines[1].text, 255); eq(#notes, 1)
+  db = voiceWith(nil, function(v) v.scenes[1].lines[1].text = "x" .. string.rep("\226\130\172", 100) end)
+  out = ns.Schema.repair(db)
+  local text = out.voices.v1.scenes[1].lines[1].text
+  truthy(#text <= 255); eq(#text, 1 + 3 * 84)
+end)
+
+test("a char mapped to a missing voice is unmapped", function()
+  local ns = fresh()
+  local db = validDb(); db.chars["Bob-Realm"] = "v9"; db.chars["Bad-Realm"] = 7
+  local out, _, notes = ns.Schema.repair(db)
+  eq(out.chars["Bob-Realm"], nil); eq(out.chars["Bad-Realm"], nil); eq(out.chars["Aria-Realm"], "v1")
+  eq(#notes, 1)
+end)
+
+test("an 11-page wheel becomes 10 pages and short pages are padded", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v)
+    local pages = {}
+    for i = 1, 11 do pages[i] = emptyPage() end
+    pages[2] = { false, false }
+    v.wheel = { pages = pages }
+  end)
+  local out = ns.Schema.repair(db)
+  local pages = out.voices.v1.wheel.pages
+  eq(#pages, 10)
+  for i = 1, 10 do eq(#pages[i], 8, "page " .. i) end
+  eq(pages[2][8], false)
+end)
+
+test("an empty or missing wheel gets one page", function()
+  local ns = fresh()
+  local out = ns.Schema.repair(voiceWith(nil, function(v) v.wheel = { pages = {} } end))
+  eq(#out.voices.v1.wheel.pages, 1)
+  out = ns.Schema.repair(voiceWith(nil, function(v) v.wheel = nil end))
+  eq(#out.voices.v1.wheel.pages, 1); eq(#out.voices.v1.wheel.pages[1], 8)
+end)
+
+test("a wheel slot pointing at a missing scene becomes false", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v) v.wheel.pages[1][3] = { kind = "scene", id = 99 } end)
+  local out, _, notes = ns.Schema.repair(db)
+  eq(out.voices.v1.wheel.pages[1][3], false)
+  truthy(out.voices.v1.wheel.pages[1][1] ~= false)
+  eq(#notes, 1)
+end)
+
+test("a moment of an unknown type survives untouched", function()
+  local ns = fresh()
+  local future = { id = 3, type = "future.thing", sceneId = 1, chance = 30, cooldown = 60, enabled = true,
+                   icOnly = true, pinned = false, filters = { zone = "x" }, extra = "kept" }
+  local db = voiceWith(nil, function(v) v.moments = { future } end)
+  local out, _, notes = ns.Schema.repair(db)
+  truthy(deepeq(out.voices.v1.moments[1], { id = 3, type = "future.thing", sceneId = 1, chance = 30, cooldown = 60,
+    enabled = true, icOnly = true, pinned = false, filters = { zone = "x" }, extra = "kept" }))
+  eq(#notes, 0)
+end)
+
+test("a moment whose scene is missing is kept for the evaluator", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v) v.moments[1].sceneId = 77 end)
+  local out, _, notes = ns.Schema.repair(db)
+  eq(out.voices.v1.moments[1].sceneId, 77); eq(#notes, 0)
+end)
+
+test("moment defaults fill in and chance and cooldown are clamped", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v) v.moments = { { id = 3, type = "a.b", chance = 250, cooldown = -5 } } end)
+  local out = ns.Schema.repair(db)
+  local m = out.voices.v1.moments[1]
+  eq(m.chance, 100); eq(m.cooldown, 0); eq(m.enabled, true); eq(m.icOnly, true); eq(m.pinned, false)
+  eq(type(m.filters), "table")
+  db = voiceWith(nil, function(v) v.moments = { { id = 3, type = "a.b", chance = "x", cooldown = 99999 } } end)
+  m = ns.Schema.repair(db).voices.v1.moments[1]
+  eq(m.chance, 30); eq(m.cooldown, 3600)
+end)
+
+test("moment pinned must be a boolean", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v) v.moments[1].pinned = "yes" end)
+  local out, _, notes = ns.Schema.repair(db)
+  eq(out.voices.v1.moments[1].pinned, false); eq(#notes, 1)
+  out = ns.Schema.repair(voiceWith(nil, function(v) v.moments[1].pinned = true end))
+  eq(out.voices.v1.moments[1].pinned, true)
+end)
+
+test("settings.pacing keeps known values and repairs the rest to moderate", function()
+  local ns = fresh()
+  for _, p in ipairs({ "quiet", "moderate", "chatty", "custom" }) do
+    local db = validDb(); db.settings.pacing = p
+    local out, _, notes = ns.Schema.repair(db)
+    eq(out.settings.pacing, p); eq(#notes, 0)
+  end
+  for _, bad in ipairs({ "loud", 5, true }) do
+    local db = validDb(); db.settings.pacing = bad
+    local out, _, notes = ns.Schema.repair(db)
+    eq(out.settings.pacing, "moderate"); eq(#notes, 1)
+  end
+end)
+
+test("an unknown channel becomes SAY and every known channel is kept", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v) v.scenes[1].channel = "WHISPER" end)
+  local out, _, notes = ns.Schema.repair(db)
+  eq(out.voices.v1.scenes[1].channel, "SAY"); eq(#notes, 1)
+  for _, c in ipairs({ "SAY", "YELL", "EMOTE", "PARTY", "RAID", "INSTANCE", "AUTO" }) do
+    out = ns.Schema.repair(voiceWith(nil, function(v) v.scenes[1].channel = c end))
+    eq(out.voices.v1.scenes[1].channel, c)
+  end
+end)
+
+test("scene cooldown is clamped 0 to 3600", function()
+  local ns = fresh()
+  local out = ns.Schema.repair(voiceWith(nil, function(v) v.scenes[1].cooldown = 5000 end))
+  eq(out.voices.v1.scenes[1].cooldown, 3600)
+  out = ns.Schema.repair(voiceWith(nil, function(v) v.scenes[1].cooldown = -1 end))
+  eq(out.voices.v1.scenes[1].cooldown, 0)
+end)
+
+test("duplicate ids are re-issued and nextId rises above the highest", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v)
+    v.scenes[1].id = 10
+    v.scenes[1].lines[1].id = 10
+    v.moments[1].id = 10
+    v.moments[1].sceneId = 10
+    v.wheel.pages[1][1] = { kind = "scene", id = 10 }
+  end)
+  db.settings.nextId = 2
+  local out, _, notes = ns.Schema.repair(db)
+  local v = out.voices.v1
+  local ids = { v.scenes[1].id, v.scenes[1].lines[1].id, v.moments[1].id }
+  eq(ids[1], 10)
+  truthy(ids[2] ~= ids[1] and ids[3] ~= ids[1] and ids[2] ~= ids[3], "ids are unique")
+  truthy(out.settings.nextId > math.max(ids[1], ids[2], ids[3]))
+  eq(#notes, 1)
+end)
+
+test("ids are unique across voices and invalid ids are issued", function()
+  local ns = fresh()
+  local db = validDb()
+  db.voices.v2 = { key = "v2", name = "B", scenes = { { id = 1, name = "X", lines = { { id = "no", text = "hi" } } } } }
+  local out = ns.Schema.repair(db)
+  local seen, count = {}, 0
+  local function add(id) truthy(not seen[id], "duplicate id " .. tostring(id)); seen[id] = true; count = count + 1 end
+  for _, v in pairs(out.voices) do
+    for _, s in ipairs(v.scenes) do add(s.id); for _, l in ipairs(s.lines) do add(l.id) end end
+    for _, m in ipairs(v.moments) do add(m.id) end
+  end
+  eq(count, 5)
+  for id in pairs(seen) do truthy(id < out.settings.nextId) end
+end)
+
+test("unusable entries are removed and wrong-typed fields take defaults", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v)
+    v.name = 5; v.rpProfiles = { "ok", 7 }
+    v.scenes[2] = "junk"; v.scenes[1].enabled = "yes"; v.scenes[1].lines[2] = 4
+    v.moments[2] = { id = 50, type = 3 }
+  end)
+  local out, _, notes = ns.Schema.repair(db)
+  local v = out.voices.v1
+  eq(v.name, "v1"); eq(#v.rpProfiles, 1); eq(#v.scenes, 1); eq(v.scenes[1].enabled, true)
+  eq(#v.scenes[1].lines, 1); eq(#v.moments, 1)
+  truthy(#notes >= 2)
+end)
+
+test("settings fields are repaired", function()
+  local ns = fresh()
+  local db = validDb()
+  db.settings = { muted = "x", manualOOC = "maybe", primeExpiry = "x", speakKey = 1, nextId = "z" }
+  local out = ns.Schema.repair(db)
+  local s = out.settings
+  eq(s.muted, false); eq(s.manualOOC, nil); eq(s.primeExpiry, 8); eq(s.speakKey, false)
+  truthy(s.nextId >= 4)
+  db = validDb(); db.settings.manualOOC = true
+  eq(ns.Schema.repair(db).settings.manualOOC, true)
+end)
+
+test("repair never throws on odd input", function()
+  local ns = fresh()
+  local odd = { nil, true, false, 0, -1, 1 / 0, "", "x", {}, function() end,
+    { voices = 5 }, { voices = { 1, 2, v1 = 5 } }, { voices = { v1 = { scenes = { 5, { lines = 5 }, { lines = { {}, 5 } } },
+      moments = { {}, 5, { type = "x", sceneId = {} } }, wheel = 5 } } },
+    { voices = { v1 = { wheel = { pages = { 5, { 1, 2, 3, x = 1 }, {} } } } }, chars = 5, settings = 5 },
+    { settings = { nextId = 1 / 0 } }, { settings = { nextId = 0 / 0, pacing = {} } },
+    { voices = { v1 = { scenes = { { id = 2 ^ 60, name = {}, channel = {}, lines = {} } } } } } }
+  for i = 1, 17 do
+    for j = 1, 17 do
+      local ok, err = pcall(ns.Schema.repair, odd[i], odd[j])
+      truthy(ok, "repair threw for " .. i .. "," .. j .. ": " .. tostring(err))
+    end
+  end
+  local ok, err = pcall(ns.Schema.repair, nil, nil); truthy(ok, tostring(err))
+end)
+
+test("repair is idempotent", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v)
+    v.scenes[1].channel = "X"; v.scenes[1].lines[1].text = string.rep("y", 400)
+    v.wheel.pages[3] = { 1 }; v.chars = nil
+  end)
+  local once, c1 = ns.Schema.repair(db)
+  local again, _, notes = ns.Schema.repair(once, c1)
+  eq(#notes, 0); truthy(deepeq(once, again))
+end)

@@ -1,0 +1,349 @@
+local _, ns = ...
+
+-- Saved-data shape, defaults and repair. Pure data: no game APIs. Lua 5.1 only.
+local Schema = {}
+
+local MAX_TEXT = 255
+local MAX_COOLDOWN = 3600
+local WHEEL_SLOTS = 8
+local WHEEL_PAGES = 10
+local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
+local PACINGS = { quiet = true, moderate = true, chatty = true, custom = true }
+local PREMADES = { starter = true, class = true }
+
+-- Note kinds in the order they are reported; each maps to a locale key taking a count.
+local NOTE_ORDER = { "reset", "type", "channel", "range", "cut", "ids", "names", "wheel", "chars", "dropped" }
+local NOTE_KEYS = {
+  reset = "SCHEMA_RESET", type = "SCHEMA_TYPE", channel = "SCHEMA_CHANNEL", range = "SCHEMA_RANGE",
+  cut = "SCHEMA_CUT", ids = "SCHEMA_IDS", names = "SCHEMA_NAMES", wheel = "SCHEMA_WHEEL",
+  chars = "SCHEMA_CHARS", dropped = "SCHEMA_DROPPED",
+}
+
+-- Cut text to at most maxBytes without splitting a multi-byte UTF-8 character.
+function Schema.cut(text, maxBytes)
+  text = tostring(text)
+  if type(maxBytes) ~= "number" or maxBytes ~= maxBytes then return text end
+  maxBytes = math.floor(maxBytes)
+  if maxBytes <= 0 then return "" end
+  if #text <= maxBytes then return text end
+  local i = maxBytes
+  -- The byte after the cut must start a character, not continue one.
+  while i > 0 do
+    local b = string.byte(text, i + 1)
+    if b < 128 or b >= 192 then break end
+    i = i - 1
+  end
+  return string.sub(text, 1, i)
+end
+
+local function isNumber(v) return type(v) == "number" and v == v end
+local function isString(v) return type(v) == "string" end
+local function isBoolean(v) return type(v) == "boolean" end
+local function isTable(v) return type(v) == "table" end
+local function isId(v)
+  return type(v) == "number" and v == math.floor(v) and v >= 1 and v < 2 ^ 53
+end
+
+local function note(ctx, kind) ctx.counts[kind] = (ctx.counts[kind] or 0) + 1 end
+
+-- Fill t[k]: a missing value takes the default silently, a wrong-typed one is noted.
+local function field(ctx, t, k, check, default)
+  local v = t[k]
+  if v == nil then
+    if type(default) == "table" then default = {} end
+    t[k] = default
+  elseif not check(v) then
+    if type(default) == "table" then default = {} end
+    t[k] = default
+    note(ctx, "type")
+  end
+end
+
+local function clamp(ctx, t, k, lo, hi)
+  local v = t[k]
+  if v < lo then t[k] = lo; note(ctx, "range")
+  elseif v > hi then t[k] = hi; note(ctx, "range") end
+end
+
+-- The values of the positive-integer keys of t, in key order (tolerates holes).
+local function array(t)
+  local keys = {}
+  for k in pairs(t) do
+    if type(k) == "number" and k == math.floor(k) and k >= 1 then keys[#keys + 1] = k end
+  end
+  table.sort(keys)
+  local out = {}
+  for _, k in ipairs(keys) do out[#out + 1] = t[k] end
+  return out
+end
+
+local function sortedStringKeys(t)
+  local keys = {}
+  for k in pairs(t) do if isString(k) then keys[#keys + 1] = k end end
+  table.sort(keys)
+  return keys
+end
+
+-- A list field: missing or wrong-typed becomes {} (wrong-typed is noted), otherwise a clean array.
+local function list(ctx, t, k)
+  local v = t[k]
+  if v ~= nil and not isTable(v) then note(ctx, "type") end
+  t[k] = isTable(v) and array(v) or {}
+  return t[k]
+end
+
+local function repairLine(ctx, line)
+  if not isTable(line) then return nil end
+  field(ctx, line, "text", isString, "")
+  if #line.text > MAX_TEXT then line.text = Schema.cut(line.text, MAX_TEXT); note(ctx, "cut") end
+  field(ctx, line, "emote", isString, nil)
+  field(ctx, line, "enabled", isBoolean, true)
+  return line
+end
+
+local function repairScene(ctx, scene)
+  if not isTable(scene) then return nil end
+  field(ctx, scene, "name", isString, "Scene")
+  if scene.channel ~= nil and not (isString(scene.channel) and CHANNELS[scene.channel]) then
+    scene.channel = nil; note(ctx, "channel")
+  end
+  if scene.channel == nil then scene.channel = "SAY" end
+  field(ctx, scene, "emote", isString, nil)
+  field(ctx, scene, "cooldown", isNumber, 0)
+  clamp(ctx, scene, "cooldown", 0, MAX_COOLDOWN)
+  field(ctx, scene, "enabled", isBoolean, true)
+  field(ctx, scene, "tags", isTable, {})
+  if scene.premade ~= nil and not PREMADES[scene.premade] then scene.premade = nil; note(ctx, "type") end
+  local lines = list(ctx, scene, "lines")
+  local kept = {}
+  for _, line in ipairs(lines) do
+    local fixed = repairLine(ctx, line)
+    if fixed then kept[#kept + 1] = fixed else note(ctx, "dropped") end
+  end
+  scene.lines = kept
+  return scene
+end
+
+local function repairMoment(ctx, moment)
+  -- An unknown type is kept (another client may know it); only a non-string type is unusable.
+  if not isTable(moment) or not isString(moment.type) then return nil end
+  if moment.sceneId ~= nil and not isNumber(moment.sceneId) then moment.sceneId = nil; note(ctx, "type") end
+  field(ctx, moment, "chance", isNumber, 30)
+  clamp(ctx, moment, "chance", 0, 100)
+  field(ctx, moment, "cooldown", isNumber, 60)
+  clamp(ctx, moment, "cooldown", 0, MAX_COOLDOWN)
+  field(ctx, moment, "enabled", isBoolean, true)
+  field(ctx, moment, "icOnly", isBoolean, true)
+  field(ctx, moment, "pinned", isBoolean, false)
+  field(ctx, moment, "filters", isTable, {})
+  return moment
+end
+
+-- Scene names unique within a voice: later duplicates get " 2", " 3"...
+local function uniqueNames(ctx, scenes)
+  local taken = {}
+  for _, scene in ipairs(scenes) do taken[scene.name] = true end
+  local seen = {}
+  for _, scene in ipairs(scenes) do
+    if seen[scene.name] then
+      local n = 2
+      while taken[scene.name .. " " .. n] do n = n + 1 end
+      scene.name = scene.name .. " " .. n
+      taken[scene.name] = true
+      note(ctx, "names")
+    end
+    seen[scene.name] = true
+  end
+end
+
+local function emptyPage()
+  local page = {}
+  for i = 1, WHEEL_SLOTS do page[i] = false end
+  return page
+end
+
+local function repairSlot(ctx, slot, sceneIds)
+  if slot == false then return false end
+  if isTable(slot) then
+    if slot.kind == "scene" and isId(slot.id) and sceneIds[slot.id] then return slot end
+    if slot.kind == "emote" and isString(slot.token) then return slot end
+  end
+  note(ctx, "wheel")
+  return false
+end
+
+local function repairWheel(ctx, voice)
+  local sceneIds = {}
+  for _, scene in ipairs(voice.scenes) do
+    if isId(scene.id) then sceneIds[scene.id] = true end
+  end
+  if voice.wheel ~= nil and not isTable(voice.wheel) then note(ctx, "type"); voice.wheel = nil end
+  if voice.wheel == nil then voice.wheel = {} end
+  local wheel = voice.wheel
+  local pages = list(ctx, wheel, "pages")
+  local out = {}
+  for i, page in ipairs(pages) do
+    if i > WHEEL_PAGES then note(ctx, "wheel"); break end
+    local fixed = emptyPage()
+    if isTable(page) then
+      for slotIndex = 1, WHEEL_SLOTS do
+        local slot = page[slotIndex]
+        if slot == nil then
+          -- A short page is padded (an empty slot is stored as false).
+          if next(page) ~= nil then note(ctx, "wheel") end
+        else
+          fixed[slotIndex] = repairSlot(ctx, slot, sceneIds)
+        end
+      end
+      for k in pairs(page) do
+        if not (type(k) == "number" and k >= 1 and k <= WHEEL_SLOTS and k == math.floor(k)) then
+          note(ctx, "wheel"); break
+        end
+      end
+    else
+      note(ctx, "wheel")
+    end
+    out[#out + 1] = fixed
+  end
+  if #out == 0 then out[1] = emptyPage() end
+  wheel.pages = out
+end
+
+local function repairVoice(ctx, key, voice)
+  if not isTable(voice) then return nil end
+  voice.key = key
+  field(ctx, voice, "name", isString, key)
+  field(ctx, voice, "fallbackTarget", isString, "friend")
+  field(ctx, voice, "neutralHonorific", isString, "friend")
+  local profiles = list(ctx, voice, "rpProfiles")
+  local names = {}
+  for _, p in ipairs(profiles) do
+    if isString(p) then names[#names + 1] = p else note(ctx, "dropped") end
+  end
+  voice.rpProfiles = names
+
+  local scenes, kept = list(ctx, voice, "scenes"), {}
+  for _, scene in ipairs(scenes) do
+    local fixed = repairScene(ctx, scene)
+    if fixed then kept[#kept + 1] = fixed else note(ctx, "dropped") end
+  end
+  voice.scenes = kept
+
+  local moments, keptMoments = list(ctx, voice, "moments"), {}
+  for _, moment in ipairs(moments) do
+    local fixed = repairMoment(ctx, moment)
+    if fixed then keptMoments[#keptMoments + 1] = fixed else note(ctx, "dropped") end
+  end
+  voice.moments = keptMoments
+  return voice
+end
+
+-- Every id valid and unique across the database; nextId above the highest id.
+local function repairIds(ctx, db)
+  local settings = db.settings
+  local keys = sortedStringKeys(db.voices)
+  local highest = 0
+  local function scan(item) if isId(item.id) and item.id > highest then highest = item.id end end
+  for _, key in ipairs(keys) do
+    local voice = db.voices[key]
+    for _, scene in ipairs(voice.scenes) do
+      scan(scene)
+      for _, line in ipairs(scene.lines) do scan(line) end
+    end
+    for _, moment in ipairs(voice.moments) do scan(moment) end
+  end
+  if settings.nextId <= highest then settings.nextId = highest + 1 end
+
+  local seen = {}
+  local function check(item)
+    if not isId(item.id) or seen[item.id] then
+      item.id = settings.nextId
+      settings.nextId = settings.nextId + 1
+      note(ctx, "ids")
+    end
+    seen[item.id] = true
+  end
+  for _, key in ipairs(keys) do
+    local voice = db.voices[key]
+    for _, scene in ipairs(voice.scenes) do
+      check(scene)
+      for _, line in ipairs(scene.lines) do check(line) end
+    end
+    for _, moment in ipairs(voice.moments) do check(moment) end
+  end
+end
+
+local function repairSettings(ctx, db)
+  field(ctx, db, "settings", isTable, {})
+  local s = db.settings
+  field(ctx, s, "muted", isBoolean, false)
+  if not PACINGS[s.pacing] then
+    if s.pacing ~= nil then note(ctx, "type") end
+    s.pacing = "moderate"
+  end
+  if s.manualOOC ~= nil and not isBoolean(s.manualOOC) then s.manualOOC = nil; note(ctx, "type") end
+  field(ctx, s, "primeExpiry", isNumber, 8)
+  field(ctx, s, "speakKey", isBoolean, false)
+  if not isId(s.nextId) then
+    if s.nextId ~= nil then note(ctx, "type") end
+    s.nextId = 1
+  end
+end
+
+local function repairDb(ctx, db)
+  if not isTable(db) then
+    if db ~= nil then note(ctx, "reset") end
+    db = {}
+  end
+  field(ctx, db, "version", isNumber, 1)
+  repairSettings(ctx, db)
+
+  field(ctx, db, "voices", isTable, {})
+  local voices = {}
+  for _, key in ipairs(sortedStringKeys(db.voices)) do
+    local fixed = repairVoice(ctx, key, db.voices[key])
+    if fixed then voices[key] = fixed else note(ctx, "dropped") end
+  end
+  for k in pairs(db.voices) do if not isString(k) then note(ctx, "dropped") end end
+  db.voices = voices
+
+  repairIds(ctx, db)
+  for _, key in ipairs(sortedStringKeys(voices)) do
+    uniqueNames(ctx, voices[key].scenes)
+    repairWheel(ctx, voices[key])
+  end
+
+  field(ctx, db, "chars", isTable, {})
+  local chars = {}
+  for name, voiceKey in pairs(db.chars) do
+    if isString(name) and isString(voiceKey) and voices[voiceKey] then chars[name] = voiceKey
+    else note(ctx, "chars") end
+  end
+  db.chars = chars
+  return db
+end
+
+local function repairCharDb(ctx, charDb)
+  if not isTable(charDb) then
+    if charDb ~= nil then note(ctx, "reset") end
+    charDb = {}
+  end
+  field(ctx, charDb, "steps", isNumber, 0)
+  field(ctx, charDb, "classPremades", isBoolean, false)
+  field(ctx, charDb, "metRP", isTable, {})
+  return charDb
+end
+
+-- Accepts anything; returns tables of the shared shape and a list of locale-formatted notes.
+function Schema.repair(db, charDb)
+  local ctx = { counts = {} }
+  db = repairDb(ctx, db)
+  charDb = repairCharDb(ctx, charDb)
+  local notes = {}
+  for _, kind in ipairs(NOTE_ORDER) do
+    if ctx.counts[kind] then notes[#notes + 1] = ns.L(NOTE_KEYS[kind], ctx.counts[kind]) end
+  end
+  return db, charDb, notes
+end
+
+ns.Schema = Schema
