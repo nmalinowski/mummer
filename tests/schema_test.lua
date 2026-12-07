@@ -278,7 +278,7 @@ test("settings fields are repaired", function()
   eq(s.muted, false); eq(s.manualOOC, nil); eq(s.primeExpiry, 8); eq(s.speakKey, false)
   truthy(s.nextId >= 4)
   db = validDb(); db.settings.manualOOC = true
-  eq(ns.Schema.repair(db).settings.manualOOC, true)
+  eq(ns.Schema.repair(db).settings.manualOOC, nil, "a saved override from an older build is dropped")
 end)
 
 test("repair never throws on odd input", function()

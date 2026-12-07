@@ -5,6 +5,9 @@ local _, ns = ...
 local Persona = {}
 
 local provider
+-- The manual IC/OOC override: nil follows the provider; true is out of character, false in character.
+-- Run-time only, never saved: it ends with the session and never follows another character.
+local manualOOC
 
 local PRONOUNS = {
   she = { they = "she", them = "her", their = "her", key = "HONORIFIC_F" },
@@ -44,19 +47,20 @@ function Persona.about(unit)
 end
 
 function Persona.isIC()
-  local manual = ns.Store.settings().manualOOC
-  if manual ~= nil then return manual == false end
+  if manualOOC ~= nil then return manualOOC == false end
   return ask("myStatus") ~= "ooc"
 end
 
+function Persona.manual() return manualOOC end
+
 function Persona.setManual(ooc)
   if ooc ~= nil and type(ooc) ~= "boolean" then return end
-  ns.Store.settings().manualOOC = ooc
+  manualOOC = ooc
   ns.Bus.emit("persona.changed")
 end
 
 function Persona.providerStatusChanged()
-  ns.Store.settings().manualOOC = nil
+  manualOOC = nil
   ns.Bus.emit("persona.changed")
 end
 

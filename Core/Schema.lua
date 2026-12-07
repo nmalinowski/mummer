@@ -289,7 +289,7 @@ local function repairSettings(ctx, db)
     if s.pacing ~= nil then note(ctx, "type") end
     s.pacing = "moderate"
   end
-  if s.manualOOC ~= nil and not isBoolean(s.manualOOC) then s.manualOOC = nil; note(ctx, "type") end
+  s.manualOOC = nil   -- the IC/OOC override is run-time only (Persona); an old saved one is dropped
   field(ctx, s, "primeExpiry", isNumber, 8)
   field(ctx, s, "speakKey", isBoolean, false)
   if not isId(s.nextId) then

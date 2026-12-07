@@ -106,8 +106,8 @@ end)
 
 test("ooc and ic set the manual state", function()
   local ns = setup()
-  slash("ooc"); eq(ns.Persona.isIC(), false); eq(ns.Store.settings().manualOOC, true)
-  slash("ic"); eq(ns.Persona.isIC(), true); eq(ns.Store.settings().manualOOC, false)
+  slash("ooc"); eq(ns.Persona.isIC(), false); eq(ns.Persona.manual(), true)
+  slash("ic"); eq(ns.Persona.isIC(), true); eq(ns.Persona.manual(), false)
 end)
 
 test("voice switches by name ignoring case and reports an unknown name", function()
@@ -175,6 +175,27 @@ test("the character key falls back to the realm name without spaces", function()
   MummerDB = nil
   fire("ADDON_LOADED", "Mummer")
   eq(MummerDB.chars["Tester-TestRealm"], "v1")
+end)
+
+test("login (no normalised realm yet) and /reload give one key on hyphenated and spaced realms", function()
+  for _, case in ipairs({ { "Azjol-Nerub", "Tester-AzjolNerub" }, { "Area 52", "Tester-Area52" } }) do
+    fresh()
+    WORLD.realm = case[1]
+    local normalised = GetNormalizedRealmName
+    GetNormalizedRealmName = function() return nil end   -- not ready at ADDON_LOADED on login
+    fire("ADDON_LOADED", "Mummer")
+    eq(MummerDB.chars[case[2]], "v1", case[1] .. " at login")
+    local saved, savedChar = MummerDB, MummerCharDB
+    fresh()
+    WORLD.realm = case[1]
+    MummerDB, MummerCharDB = saved, savedChar
+    fire("ADDON_LOADED", "Mummer")   -- after /reload the normalised name answers
+    eq(normalised(), case[2]:sub(8))
+    eq(MummerDB.chars[case[2]], "v1", case[1] .. " after reload")
+    local count = 0
+    for _ in pairs(MummerDB.chars) do count = count + 1 end
+    eq(count, 1, "no second character key")
+  end
 end)
 
 test("the live saved tables are the ones the store mutates", function()

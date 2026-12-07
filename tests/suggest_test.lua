@@ -138,7 +138,7 @@ test("rank leaves the slots as they were and ignores out-of-character state", fu
   for i = 1, 8 do local s = ns.Store.voice().wheel.pages[1][i]; before[i] = s and (s.id or s.token) or false end
   local best, second = ns.Suggest.rank(1)
   eq(best, 3, "ties go to the lower slot"); eq(second, 6)
-  ns.Store.settings().manualOOC = true
+  ns.Persona.setManual(true)
   eq(ns.Suggest.rank(1), 3, "out of character changes nothing")
   for i = 1, 8 do local s = ns.Store.voice().wheel.pages[1][i]; eq(s and (s.id or s.token) or false, before[i], "slot " .. i) end
 end)

@@ -120,7 +120,7 @@ test("/mum ic overrides FC 1 until FC next changes", function()
   eq(ns.Persona.isIC(), true, "no change in FC, override stays")
   w.my.FC = "2"
   advance(1)
-  eq(ns.Store.settings().manualOOC, nil)
+  eq(ns.Persona.manual(), nil)
   w.my.FC = "1"
   advance(1)
   eq(ns.Persona.isIC(), false)
