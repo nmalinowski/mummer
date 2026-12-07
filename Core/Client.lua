@@ -39,7 +39,7 @@ function Client.emote(token)
   end
 end
 
--- Outdoor say/yell/emote need a hardware event; instances and an unrestricted client do not.
+-- Outdoor say and yell need a hardware event (emotes do not); instances and an unrestricted client do not.
 function Client.chatNeedsHardware()
   if IsInInstance and IsInInstance() then return false end
   if Client.has("C_ChatInfo.AreOutgoingAddonChatMessagesRestricted")

@@ -506,6 +506,7 @@ end)
 test("the gather line is primed at the send and goes out on the release that started the cast", function()
   local ns, scene, calls = setup("gather")
   WORLD.chatRestricted = true
+  ns.Store.setOutdoorWait(true)
   WORLD.spells[2366] = { name = "Herb Gathering" }
   add(ns, scene, "gather")
   fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 2366)
@@ -513,6 +514,17 @@ test("the gather line is primed at the send and goes out on the release that sta
   eq(ns.Log.entries()[1].outcome, "primed")
   ns.Prime.flush()
   eq(#sent(), 1)
+end)
+
+test("outdoors the gather line goes out at the send as an emote", function()
+  local ns, scene, calls = setup("gather")
+  WORLD.chatRestricted = true
+  WORLD.spells[2366] = { name = "Herb Gathering" }
+  add(ns, scene, "gather")
+  fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 2366)
+  local list = sent()
+  eq(#list, 1); eq(list[1].channel, "EMOTE")
+  eq(ns.Log.entries()[1].outcome, "said")
 end)
 
 test("detector state is not carried over a reload of the addon", function()

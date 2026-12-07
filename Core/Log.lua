@@ -77,6 +77,7 @@ function Log.describe(entry, count)
   local args = ARGS[outcome]
   if not args then return ns.L("LOG_UNKNOWN", outcome) end
   local text = ns.L("LOG_" .. outcome:upper(), args(entry, name))
+  if outcome == "said" and entry.asEmote then text = text .. ns.L("LOG_AS_EMOTE") end
   count = tonumber(count == nil and entry.count or count)
   if count and count > 1 then text = text .. ns.L("LOG_COUNT", count) end
   return text

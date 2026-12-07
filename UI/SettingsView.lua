@@ -3,8 +3,8 @@ local _, ns = ...
 -- The Settings view: one page that scrolls, in groups under headings. How often I speak (the
 -- pacing presets and what the active one means for each kind of moment, Mute all), In character
 -- (the switch, MyRolePlay's profiles and the voice each is linked to), Voices (use, rename,
--- duplicate, delete, a new one, the voice's own words, the class scenes), Speaking outdoors (how
--- long a line waits for a key press, the Speak key), Look (theme, window size, wheel size, minimap button),
+-- duplicate, delete, a new one, the voice's own words, the class scenes), Speaking outdoors (Say
+-- and Yell lines from moments as emotes, or waiting for a key press: how long, the Speak key), Look (theme, window size, wheel size, minimap button),
 -- Share (export, import) and About. Built on the window's first use of the view; everything is
 -- read from the saved data each time it is drawn and changed only through the Store and friends.
 -- Window.open("settings", name) scrolls to the group of that name. Lua 5.1 only.
@@ -574,6 +574,8 @@ local function buildOutdoors()
   local O = {}
   S.outdoors = O
   O.why = UI.Label(g.frame, { text = L.SETTINGS_OUTDOORS_WHY, color = "muted", wrap = true })
+  O.outdoorWait = UI.Check(g.frame, { label = L.SETTINGS_OUTDOOR_WAIT, tooltip = L.SETTINGS_OUTDOOR_WAIT_TIP,
+    onChange = function(value) ns.Store.setOutdoorWait(value) end })
   O.waitCaption = UI.Label(g.frame, { text = L.SETTINGS_WAIT, wrap = true })
   O.wait = UI.Slider(g.frame, { min = 1, max = 30, step = 1, format = L.SETTINGS_WAIT_FORMAT, width = WIDGET_W,
     value = ns.Store.settings().primeExpiry, onChange = function(value) ns.Store.setPrimeExpiry(value) end })
@@ -583,6 +585,9 @@ local function buildOutdoors()
 
   function g.refresh()
     local s = ns.Store.settings()
+    O.outdoorWait:set(s.outdoorWait)
+    -- The wait's own options are shown only while lines wait.
+    for _, part in ipairs({ O.waitCaption, O.wait, O.speakKey, O.binding }) do part.frame:SetShown(s.outdoorWait) end
     if not O.wait.dragging then O.wait:set(s.primeExpiry) end
     O.speakKey:set(s.speakKey)
     local key = ns.Client.bindingText("MUMMER_SPEAK")
@@ -592,6 +597,8 @@ local function buildOutdoors()
   function g.layout(width)
     local y = start(g)
     y = para(g, O.why, width, y)
+    y = line(g, O.outdoorWait.frame, y)
+    if not ns.Store.settings().outdoorWait then return y end
     O.wait.width = math.min(WIDGET_W, width); O.wait:paint()
     y = pair(g, O.waitCaption, O.wait.frame, width, y)
     y = line(g, O.speakKey.frame, y)

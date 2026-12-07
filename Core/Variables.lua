@@ -163,7 +163,12 @@ function Variables.resolve(text, ctx)
   -- A stray "|" makes the chat send throw; escapes go and a lone pipe is sent as a literal one.
   text = ns.Schema.stripEscapes(text, "double")
   text = text:gsub("[\r\n]+", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")
-  text = ns.Schema.cut(text, MAX_TEXT)
+  return Variables.fit(text, MAX_TEXT)
+end
+
+-- A resolved line cut to at most maxBytes, on a character boundary and without splitting a "||".
+function Variables.fit(text, maxBytes)
+  text = ns.Schema.cut(text, maxBytes)
   -- Every pipe left is one of a "||" pair; the cut may have split the last pair.
   local last = #text
   while last > 0 and text:byte(last) == 124 do last = last - 1 end

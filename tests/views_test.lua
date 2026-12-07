@@ -393,8 +393,29 @@ end)
 -- Settings: outdoors, look, share, about
 ----------------------------------------------------------------------------------------------------
 
+test("the outdoor wait check saves and shows the wait's own options only while on", function()
+  local ns = loaded()
+  local S = settings(ns)
+  local O = S.outdoors
+  eq(O.outdoorWait:get(), false)
+  eq(O.wait.frame:IsShown(), false); eq(O.speakKey.frame:IsShown(), false); eq(O.binding.frame:IsShown(), false)
+  local closed = S.groups.outdoors.frame:GetHeight()
+  reveal(S, O.outdoorWait.frame)
+  click(O.outdoorWait.frame)
+  eq(ns.Store.settings().outdoorWait, true)
+  tick(0.01)
+  eq(O.wait.frame:IsShown(), true); eq(O.speakKey.frame:IsShown(), true); eq(O.binding.frame:IsShown(), true)
+  truthy(S.groups.outdoors.frame:GetHeight() > closed, "the group grows")
+  click(O.outdoorWait.frame)
+  eq(ns.Store.settings().outdoorWait, false)
+  tick(0.01)
+  eq(O.wait.frame:IsShown(), false)
+  eq(S.groups.outdoors.frame:GetHeight(), closed)
+end)
+
 test("the wait slider is held to 1 to 30 seconds and saves", function()
   local ns = loaded()
+  ns.Store.setOutdoorWait(true)
   local S = settings(ns)
   local slider = S.outdoors.wait
   eq(slider.min, 1); eq(slider.max, 30); eq(slider:get(), 8)
@@ -411,6 +432,7 @@ end)
 
 test("the Speak key check saves and the binding is shown", function()
   local ns = loaded()
+  ns.Store.setOutdoorWait(true)
   MOCK.WORLD.bindings = { MUMMER_SPEAK = "SHIFT-F" }
   local S = settings(ns)
   reveal(S, S.outdoors.binding.frame)
@@ -545,6 +567,7 @@ end)
 
 test("the wheel over a settings slider scrolls the page unless the slider is in use", function()
   local ns = loaded(SMALL)
+  ns.Store.setOutdoorWait(true)
   local S = settings(ns)
   local slider = S.outdoors.wait
   reveal(S, slider.frame)
@@ -594,6 +617,7 @@ end)
 
 test("the binding text follows a key bound while Settings is open", function()
   local ns = loaded()
+  ns.Store.setOutdoorWait(true)
   local S = settings(ns)
   reveal(S, S.outdoors.binding.frame)
   truthy(findText(S.groups.outdoors.frame, ns.L.SETTINGS_SPEAK_UNBOUND))

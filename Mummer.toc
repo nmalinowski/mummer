@@ -10,7 +10,7 @@
 ## SavedVariables: MummerDB
 ## SavedVariablesPerCharacter: MummerCharDB
 ## OptionalDeps: MyRolePlay, EllesmereUI
-# The project ids go here once the projects exist (see README, For the maintainer):
+# The project ids go here once the projects exist:
 # ## X-Curse-Project-ID:
 # ## X-Wago-ID:
 

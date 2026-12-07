@@ -124,7 +124,9 @@ function Moments.evaluate(moment, ctx, opts)
   end
   local wait
   if outcome == "cooldown" then wait = ns.Speaker.cooldownLeft(scene) end
-  log(moment, outcome, { text = text, wait = wait })
+  -- A Say or Yell line sent as an emote outdoors says so in the Activity view.
+  local asEmote = outcome == "said" and channel == "EMOTE" and ns.Speaker.channelFor(scene) ~= "EMOTE" or nil
+  log(moment, outcome, { text = text, wait = wait, asEmote = asEmote })
   return { outcome = outcome, text = text, emote = emote, channel = channel, roll = roll, chance = chance, wait = wait }
 end
 

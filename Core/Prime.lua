@@ -1,7 +1,7 @@
 local _, ns = ...
 
--- Holds one line until the next hardware event (key press or click), because outdoor Say, Yell
--- and Emote may only be sent from one. Lua 5.1 only.
+-- Holds one line until the next hardware event (key press or click), because outdoor Say and Yell
+-- may only be sent from one. Used only with the outdoor wait setting on. Lua 5.1 only.
 local Prime = {}
 
 local pending   -- { send = fn, onExpire = fn|nil }

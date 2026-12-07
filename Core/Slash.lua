@@ -19,6 +19,18 @@ function commands.mute()
   say(ns.L(muted and "SLASH_MUTED" or "SLASH_UNMUTED"))
 end
 
+-- Outdoors, whether a Say or Yell line from a moment waits for a key press (on) or goes as an emote.
+function commands.wait(arg)
+  arg = arg:lower()
+  local on
+  if arg == "on" then on = true
+  elseif arg == "off" then on = false
+  elseif arg == "" then on = not ns.Store.settings().outdoorWait
+  else say(ns.L("SLASH_WAIT_USAGE")) return end
+  ns.Store.setOutdoorWait(on)
+  say(ns.L(on and "SLASH_WAIT_ON" or "SLASH_WAIT_OFF"))
+end
+
 function commands.ooc()
   ns.Persona.setManual(true)
   say(ns.L("SLASH_NOW_OOC"))

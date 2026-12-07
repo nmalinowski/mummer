@@ -1,12 +1,21 @@
 local _, ns = ...
 
--- Chooses the channel, resolves a line and sends it, or primes it when the client demands a
--- hardware event. Lua 5.1 only.
+-- Chooses the channel, resolves a line and sends it. Outdoors the game lets an addon /say and /yell
+-- only from a key press or click (since 8.2.5; emotes are free), so a triggered Say or Yell line
+-- goes out there as an emote, Thrall says, "For the Horde!", or, with the outdoor wait setting on,
+-- is primed: held for the next key press or click and said aloud then. Lua 5.1 only.
 local Speaker = {}
 
 local lastPlayed = {}   -- [sceneId] = GetTime() of the last said or primed line
 
-local HARDWARE_CHANNELS = { SAY = true, YELL = true, EMOTE = true }
+local MAX_TEXT = 255   -- bytes in one chat message
+local RESTRICTED = { SAY = true, YELL = true }   -- the channels that need a key press outdoors
+
+-- A Say or Yell line as the text of an emote: says, "text".
+local function asEmote(channel, text)
+  if channel == "YELL" then return ns.L("YELLED_AS_EMOTE", text) end
+  return ns.L("SAID_AS_EMOTE", text)
+end
 
 local function inGroup(category)
   if not IsInGroup then return false end
@@ -64,22 +73,32 @@ function Speaker.play(scene, ctx, opts)
   if not line then return "nolines" end
 
   local text, emote, channel = chosenText, emoteFor(scene, chosen), Speaker.channelFor(scene)
+  local message = text
   local function send()
-    if text ~= "" then ns.Client.chat(text, channel) end
+    if message ~= "" then ns.Client.chat(message, channel) end
     if emote then ns.Client.emote(emote) end
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through without error
   end
 
-  local restricted = HARDWARE_CHANNELS[channel] or emote
-  if restricted and not opts.hardware and ns.Client.chatNeedsHardware() then
-    local onResult = opts.onResult
-    ns.Prime.hold(function()
-      send()
-      if onResult then onResult("said", text) end
-    end, function()
-      if onResult then onResult("expired", text) end
-    end)
-    return "primed", text, emote, channel
+  if RESTRICTED[channel] and not opts.hardware and ns.Client.chatNeedsHardware() then
+    if ns.Store.settings().outdoorWait and text ~= "" then
+      -- Held, with its emote, for the next key press or click, and said aloud then. A line that is
+      -- only an emote token has nothing restricted to wait for.
+      local onResult = opts.onResult
+      ns.Prime.hold(function()
+        send()
+        if onResult then onResult("said", text) end
+      end, function()
+        if onResult then onResult("expired", text) end
+      end)
+      return "primed", text, emote, channel
+    end
+    if text ~= "" then
+      -- The words around the line count towards the chat limit too: the line is cut to fit.
+      local room = MAX_TEXT - #asEmote(channel, "")
+      message = asEmote(channel, ns.Variables.fit(text, room))
+    end
+    channel = "EMOTE"
   end
   send()
   return "said", text, emote, channel
