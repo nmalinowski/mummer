@@ -491,9 +491,10 @@ function Region:SetAlpha(a) self.alpha = number(a, "SetAlpha") end
 function Region:GetAlpha() return self.alpha or 1 end
 function Region:GetEffectiveScale() return effectiveScale(self) end
 -- Whether the mouse (MOCK.cursorX, MOCK.cursorY, in screen units) lies over the region's rect,
--- grown by the optional offsets as the game's IsMouseOver(top, left, bottom, right) does. The
--- mouse is nowhere until a test puts it somewhere (mouseTo, drag). A hidden region is not under it.
-function Region:IsMouseOver(top, left, bottom, right)
+-- moved by the optional offsets as the game's IsMouseOver(offsetTop, offsetBottom, offsetLeft,
+-- offsetRight) does: each is added to that edge (10, -10, -10, 10 grows the rect by 10 all round).
+-- The mouse is nowhere until a test puts it somewhere (mouseTo, drag). A hidden region is not under it.
+function Region:IsMouseOver(top, bottom, left, right)
   local x, y = MOCK.cursorX, MOCK.cursorY
   if x == nil or y == nil or not isVisible(self) then return false end
   local l, b, w, h = resolve(self)

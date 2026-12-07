@@ -420,7 +420,9 @@ local function voiceRow(g, i)
   row.delete = UI.Button(row.frame, { text = L.VOICE_DELETE, kind = "danger", onClick = function()
     local key, name = row.voiceKey, row.voiceName
     if key == ns.Store.voice().key then
-      showError(L.VOICE_IN_USE)   -- the Store's own refusal, said before asking a question it would refuse
+      -- The Store refuses the voice in use: ask it rather than a question it would refuse.
+      local ok, err = ns.Store.deleteVoice(key)
+      if not ok then showError(err) end
       return
     end
     showError(nil)
@@ -515,10 +517,10 @@ local function buildVoices()
         local nameW = width - bw
         local h = rowH
         local by, bx = 0, nameW + gap
-        if nameW < NAME_MIN_W then   -- the buttons go under the name
+        local under = nameW < NAME_MIN_W   -- the buttons go under the name, on as many lines as need be
+        if under then
           nameW, by, bx, h = width, rowH + gap / 2, 0, 2 * rowH + gap / 2
         end
-        row.frame:SetSize(width, h)
         row.nameText:ClearAllPoints()
         row.nameText:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, -(rowH - fontSize(row.nameText)) / 2)
         row.nameText:SetWidth(math.max(1, nameW - gap))
@@ -527,10 +529,15 @@ local function buildVoices()
         row.edit.frame:ClearAllPoints()
         row.edit.frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, 0)
         for _, b in ipairs(row.buttons) do
+          local w = b.frame:GetWidth()
+          if under and bx > 0 and bx + w > width then
+            bx, by, h = 0, by + rowH + gap / 2, h + rowH + gap / 2
+          end
           b.frame:ClearAllPoints()
           b.frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", bx, -by)
-          bx = bx + b.frame:GetWidth() + gap
+          bx = bx + w + gap
         end
+        row.frame:SetSize(width, h)
         y = line(g, row.frame, y)
       end
     end
@@ -604,11 +611,14 @@ local function buildLook()
       -- The window grows or shrinks under the mouse: while the thumb is held the size waits.
       if K.scale.dragging then pendingScale = value else ns.Window.setScale(value) end
     end })
-  K.scale.frame:HookScript("OnMouseUp", Guard.wrap(function()
+  -- However the drag ends (let go, the release found a frame late, the page hidden), the size
+  -- dragged to is put in force; hiding forgets anything still waiting.
+  K.scale.onDragEnd = function()
     local value = pendingScale
     pendingScale = nil
     if value then ns.Window.setScale(value) end
-  end, "Settings.scale"))
+  end
+  K.scale.frame:HookScript("OnHide", Guard.wrap(function() pendingScale = nil end, "Settings.scaleHide"))
   K.minimap = UI.Check(g.frame, { label = L.SETTINGS_MINIMAP, onChange = function(value)
     if ns.Launcher then ns.Launcher.setHidden(not value) else ns.Store.setMinimap({ hidden = not value }) end
   end })
@@ -744,7 +754,7 @@ function Settings.layout()
     g.frame:ClearAllPoints()
     g.frame:SetPoint("TOPLEFT", S.body, "TOPLEFT", pad, -y)
     g.frame:SetWidth(inner)
-    local h = math.max(1, tonumber(Guard.wrap(g.layout, "Settings." .. name)(inner)) or 1)
+    local h = math.max(1, tonumber(g.safeLayout(inner)) or 1)
     g.frame:SetHeight(h)
     g.top = y
     y = y + h + pad
@@ -763,8 +773,7 @@ end
 function Settings.refresh()
   if not S.frame then return end
   for _, name in ipairs(S.order) do
-    local g = S.groups[name]
-    Guard.wrap(g.refresh, "Settings." .. name)()
+    S.groups[name].safeRefresh()
   end
   S.layout()
 end
@@ -801,6 +810,19 @@ function Settings.build(parent)
   buildLook()
   buildShare()
   buildAbout()
+  for _, name in ipairs(S.order) do   -- wrapped once here, not on every draw
+    local g = S.groups[name]
+    g.safeLayout = Guard.wrap(g.layout, "Settings." .. name)
+    g.safeRefresh = Guard.wrap(g.refresh, "Settings." .. name)
+  end
+  -- A key bound or unbound in the game's Key Bindings while the page is up shows at once.
+  frame:RegisterEvent("UPDATE_BINDINGS")
+  script(frame, "OnEvent", function()
+    if frame:IsVisible() then
+      S.groups.outdoors.safeRefresh()
+      S.layout()
+    end
+  end, "Settings.bindings")
   UI.restyle(function() UI.fillColor(S.thumb, "line") end)
   return frame
 end

@@ -333,7 +333,13 @@ test("deleting the voice in use is refused with the Store's message", function()
   local S = settings(ns)
   local row = voiceRow(S, active.name)
   reveal(S, row.frame)
+  local asked = {}
+  local real = ns.Store.deleteVoice
+  ns.Store.deleteVoice = function(key) asked[#asked + 1] = key; return real(key) end
   click(row.delete.frame)
+  ns.Store.deleteVoice = real
+  eq(asked[1], active.key, "the Store is asked and refuses")
+  eq(S.lastConfirm, nil, "no question first")
   local _, err = ns.Store.deleteVoice(active.key)
   truthy(visible(S.voices.error.frame)); truthy(findText(S.voices.error.frame, err), textOf(S.voices.error.frame))
   eq(ns.Store.voice().key, active.key)
@@ -393,6 +399,7 @@ test("the wait slider is held to 1 to 30 seconds and saves", function()
   local slider = S.outdoors.wait
   eq(slider.min, 1); eq(slider.max, 30); eq(slider:get(), 8)
   reveal(S, slider.frame)
+  mouseTo(slider.thumb); click(slider.frame)   -- in use: the wheel is the slider's, not the page's
   for _ = 1, 40 do wheel(slider.frame, 1) end
   eq(slider:get(), 30); eq(ns.Store.settings().primeExpiry, 30)
   for _ = 1, 40 do wheel(slider.frame, -1) end
@@ -446,6 +453,7 @@ test("the scale slider changes the window's scale and saves it", function()
   local slider = S.look.scale
   eq(slider.min, 0.6); eq(slider.max, 1.5); eq(slider:get(), 1)
   reveal(S, slider.frame)
+  mouseTo(slider.thumb); click(slider.frame)
   wheel(slider.frame, 1)
   eq(ns.Window.frame:GetScale(), 1.05); eq(ns.Store.settings().window.scale, 1.05)
 end)
@@ -528,4 +536,149 @@ test("at the smallest window in each theme every group fits the page, nothing ov
     settings(ns)
   end
   eq(#printed(), 0)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- After review
+----------------------------------------------------------------------------------------------------
+
+test("the wheel over a settings slider scrolls the page unless the slider is in use", function()
+  local ns = loaded(SMALL)
+  local S = settings(ns)
+  local slider = S.outdoors.wait
+  reveal(S, slider.frame)
+  local before = S.scroll:GetVerticalScroll()
+  wheel(slider.frame, -1)
+  eq(slider:get(), 8, "the value stays"); truthy(S.scroll:GetVerticalScroll() > before, "the page scrolled")
+  reveal(S, slider.frame)
+  mouseTo(slider.thumb); click(slider.frame)
+  wheel(slider.frame, 1)
+  eq(slider:get(), 9); eq(ns.Store.settings().primeExpiry, 9)
+  advance(3)
+  local at = S.scroll:GetVerticalScroll()
+  wheel(slider.frame, 1)
+  eq(slider:get(), 9); truthy(S.scroll:GetVerticalScroll() < at, "the page scrolled up")
+end)
+
+test("a scale drag that ends by the view going away, or by a release heard late, is saved", function()
+  local ns = loaded()
+  local S = settings(ns)
+  local slider = S.look.scale
+  reveal(S, slider.frame)
+  local l, _, w = rect(slider.track)
+  -- Held and dragged to the far right, then the view is left with the button still down.
+  mouseTo(slider.thumb)
+  MOCK.mouseDown = true
+  slider.frame:GetScript("OnMouseDown")(slider.frame, "LeftButton")
+  local _, y = GetCursorPosition()
+  mouseTo(l + w + 500, y)
+  tick(0.01)
+  eq(ns.Window.frame:GetScale(), 1, "the size waits for the drag to end")
+  ns.Window.open("activity")
+  MOCK.mouseDown = false
+  eq(ns.Store.settings().window.scale, 1.5); eq(ns.Window.frame:GetScale(), 1.5)
+  S = settings(ns)
+  eq(slider:get(), 1.5, "the slider matches on reopening")
+  -- The release missed: the next frame finds the button up.
+  reveal(S, slider.frame)
+  mouseTo(slider.thumb)
+  MOCK.mouseDown = true
+  slider.frame:GetScript("OnMouseDown")(slider.frame, "LeftButton")
+  mouseTo(l - 500, y)
+  tick(0.01)
+  MOCK.mouseDown = false
+  tick(0.01)
+  eq(ns.Store.settings().window.scale, 0.6); eq(slider:get(), 0.6)
+end)
+
+test("the binding text follows a key bound while Settings is open", function()
+  local ns = loaded()
+  local S = settings(ns)
+  reveal(S, S.outdoors.binding.frame)
+  truthy(findText(S.groups.outdoors.frame, ns.L.SETTINGS_SPEAK_UNBOUND))
+  MOCK.WORLD.bindings = { MUMMER_SPEAK = "F5" }
+  fire("UPDATE_BINDINGS")
+  truthy(findText(S.groups.outdoors.frame, ns.L("SETTINGS_SPEAK_BOUND", "F5")), textOf(S.groups.outdoors.frame))
+end)
+
+test("refreshing Settings wraps nothing anew, and the activity asks Log.describe for no count", function()
+  local ns = loaded()
+  local S = settings(ns)
+  local wraps = 0
+  local real = ns.Guard.wrap
+  ns.Guard.wrap = function(...) wraps = wraps + 1; return real(...) end
+  S.refresh()
+  ns.Guard.wrap = real
+  eq(wraps, 0)
+  ns.Log.add({ outcome = "muted", momentId = 7 })
+  ns.Log.add({ outcome = "muted", momentId = 7 })
+  local entry = ns.Log.entries()[1]
+  eq(entry.count, 2)
+  truthy(ns.Log.describe(entry):find(ns.L("LOG_COUNT", 2), 1, true))
+  eq(ns.Log.describe(entry, 1):find(ns.L("LOG_COUNT", 2), 1, true), nil, "a count given is used")
+  local asked = {}
+  local describe = ns.Log.describe
+  ns.Log.describe = function(e, count) asked[#asked + 1] = count; return describe(e, count) end
+  activity(ns)
+  ns.Log.describe = describe
+  truthy(#asked > 0)
+  for _, count in ipairs(asked) do eq(count, 1) end
+end)
+
+-- Every part of every group inside its group and clear of the others.
+local function noOverlaps(S, label)
+  for _, name in ipairs(S.order) do
+    local g = S.groups[name]
+    for i, a in ipairs(g.items) do
+      truthy(within(a, g.frame), label .. ": " .. name .. " item " .. i .. " inside its group")
+      for j = i + 1, #g.items do
+        eq(overlap(a, g.items[j]), false, label .. ": " .. name .. " items " .. i .. " and " .. j)
+      end
+    end
+  end
+end
+
+test("Settings lays out with every optional part showing, a narrow voice row, and at scale 0.6 and 1.5", function()
+  MOCK.globals = { mrpSaved = { SelectedProfile = "Default", Profiles = { Default = {}, Knight = {} } },
+                   msp = { my = { FC = "2" }, char = {} } }
+  local ns = loaded(SMALL)
+  fire("PLAYER_LOGIN")
+  ns.Store.newVoice("Bard")
+  ns.Moments.setPaused(true)
+  local S = settings(ns)
+  eq(#S.ic.profiles, 2); truthy(S.ic.paused.frame:IsShown(), "the paused banner")
+  local bard = voiceRow(S, "Bard")
+  reveal(S, bard.frame)
+  click(bard.rename.frame)
+  truthy(bard.edit.frame:IsShown(), "a row being renamed")
+  local active = voiceRow(S, ns.Store.voice().name)
+  reveal(S, active.frame)
+  click(active.delete.frame)
+  truthy(S.voices.error.frame:IsShown(), "the voice error")
+  noOverlaps(S, "all parts")
+  -- A row too narrow for its buttons beside the name puts them under it.
+  local g = S.groups.voices
+  local narrow = 240
+  g.frame:SetWidth(narrow)
+  g.frame:SetHeight(g.layout(narrow))
+  local under = false
+  for _, row in ipairs(S.voices.rows) do
+    if row.frame:IsShown() and row.frame:GetHeight() > ns.Theme.metric("row") then under = true end
+  end
+  truthy(under, "the buttons went under the name")
+  for i, a in ipairs(g.items) do
+    truthy(within(a, g.frame), "narrow: item " .. i .. " inside")
+    for j = i + 1, #g.items do eq(overlap(a, g.items[j]), false, "narrow: items " .. i .. " and " .. j) end
+  end
+  for _, row in ipairs(S.voices.rows) do
+    if row.frame:IsShown() then
+      for _, b in ipairs(row.buttons) do truthy(within(b.frame, row.frame), "narrow: a button inside its row") end
+    end
+  end
+  S.layout()
+  for _, scale in ipairs({ 0.6, 1.5 }) do
+    ns.Window.setScale(scale)
+    S.layout()
+    noOverlaps(S, "scale " .. scale)
+  end
 end)

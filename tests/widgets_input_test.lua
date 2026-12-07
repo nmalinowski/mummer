@@ -1052,3 +1052,60 @@ test("the wheel over a menu's catcher or a question's shade goes nowhere", funct
   eq(visible(dialog.shade), true)
   eq(#printed(), 0)
 end)
+
+test("the wheel over a slider scrolls what it lies in, unless the slider is in use", function()
+  local _, UI = loaded()
+  local page = host()
+  local turned = {}
+  page:EnableMouseWheel(true)
+  page:SetScript("OnMouseWheel", function(_, delta) turned[#turned + 1] = delta end)
+  local mid = CreateFrame("Frame", nil, page)
+  mid:SetAllPoints(page)
+  local slider = place(UI.Slider(mid, { min = 0, max = 10, step = 1, value = 5 }), mid)
+  wheel(slider.frame, -1)
+  eq(slider:get(), 5, "untouched, the slider keeps its value"); eq(turned[1], -1, "and the page scrolls")
+  mouseTo(slider.thumb)
+  click(slider.frame)
+  wheel(slider.frame, 1)
+  eq(slider:get(), 6, "just clicked, the wheel moves it"); eq(#turned, 1)
+  advance(3)
+  wheel(slider.frame, 1)
+  eq(slider:get(), 6, "a while later the page has the wheel again"); eq(turned[2], 1)
+  -- Held down on it, it keeps the wheel however long.
+  mouseTo(slider.thumb)
+  MOCK.mouseDown = true
+  script(slider.frame, "OnMouseDown", "LeftButton")
+  advance(3)
+  wheel(slider.frame, 1)
+  eq(slider:get(), 7); eq(#turned, 2)
+  MOCK.mouseDown = false
+  script(slider.frame, "OnMouseUp", "LeftButton")
+  -- With nothing above it that scrolls, the slider always has the wheel.
+  local alone = place(UI.Slider(host(), { min = 0, max = 10, step = 1, value = 2 }), UIParent, 10, -10)
+  wheel(alone.frame, 1)
+  eq(alone:get(), 3)
+end)
+
+test("a slider tells when a drag ends, however it ends", function()
+  local _, UI = loaded()
+  local parent = host()
+  local slider = place(UI.Slider(parent, { min = 0, max = 10, step = 1, value = 5 }), parent)
+  local ended = {}
+  slider.onDragEnd = function(v) ended[#ended + 1] = v end
+  mouseTo(slider.thumb)
+  MOCK.mouseDown = true
+  script(slider.frame, "OnMouseDown", "LeftButton")
+  MOCK.mouseDown = false
+  script(slider.frame, "OnMouseUp", "LeftButton")
+  eq(#ended, 1)
+  MOCK.mouseDown = true
+  script(slider.frame, "OnMouseDown", "LeftButton")
+  MOCK.mouseDown = false
+  tick(0.05)
+  eq(#ended, 2, "the release found on the next frame")
+  MOCK.mouseDown = true
+  script(slider.frame, "OnMouseDown", "LeftButton")
+  parent:Hide()
+  eq(#ended, 3, "hidden mid-drag")
+  MOCK.mouseDown = false
+end)

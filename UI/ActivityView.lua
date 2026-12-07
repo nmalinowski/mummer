@@ -44,10 +44,7 @@ end
 
 -- What happened, without the count (the row shows that on its own).
 local function describe(entry)
-  local copy = {}
-  for k, v in pairs(entry) do copy[k] = v end
-  copy.count = nil
-  return ns.Log.describe(copy)
+  return ns.Log.describe(entry, 1)
 end
 
 local function clock(entry)

@@ -68,14 +68,16 @@ function Log.latestFor(sceneId)
   return nil
 end
 
-function Log.describe(entry)
+-- What an entry says happened. count, when given, is used in place of the entry's own (1 or 0 for
+-- no "(n times)"), so a caller that shows the count apart need not copy the entry.
+function Log.describe(entry, count)
   local outcome = tostring(entry.outcome or "")
   local scene = ns.Store.scene(entry.sceneId)
   local name = scene and scene.name or ns.L("LOG_SCENE_UNKNOWN")
   local args = ARGS[outcome]
   if not args then return ns.L("LOG_UNKNOWN", outcome) end
   local text = ns.L("LOG_" .. outcome:upper(), args(entry, name))
-  local count = tonumber(entry.count)
+  count = tonumber(count == nil and entry.count or count)
   if count and count > 1 then text = text .. ns.L("LOG_COUNT", count) end
   return text
 end

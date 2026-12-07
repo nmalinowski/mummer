@@ -15,6 +15,7 @@ local INSET = 5                    -- between a field's edge and its text
 local EDIT_WIDTH, AREA_WIDTH, SLIDER_WIDTH = 160, 300, 180
 local LINE_GAP = 2                 -- between a text area's lines
 local WHEEL_LINES = 2              -- lines a text area scrolls for one turn of the wheel
+local ENGAGED_FOR = 2              -- seconds after a press that the wheel still moves a slider
 local THUMB_W, THUMB_H, TRACK_H = 10, 16, 4
 local VALUE_W = 44                 -- room for a slider's value
 
@@ -409,7 +410,26 @@ end
 function Slider:stopDrag()
   if not self.dragging then return end
   self.dragging = false
+  self.touched = GetTime()
   self.frame:SetScript("OnUpdate", nil)
+  if self.onDragEnd then self.onDragEnd(self.value, self) end
+end
+
+-- In use: held down, or pressed a moment ago. Only then does the wheel over it move it; otherwise
+-- the wheel goes on to what it lies in, so a page scrolls past its sliders.
+function Slider:engaged()
+  if self.dragging then return true end
+  return self.touched ~= nil and GetTime() - self.touched < ENGAGED_FOR
+end
+
+-- The nearest frame above the slider that takes the mouse wheel, or nil.
+local function scroller(frame)
+  local p = frame:GetParent()
+  while p do
+    if p.IsMouseWheelEnabled and p:IsMouseWheelEnabled() and p:GetScript("OnMouseWheel") then return p end
+    p = p:GetParent()
+  end
+  return nil
 end
 
 function Slider:get() return self.value end
@@ -430,7 +450,10 @@ end
 -- A value on a track, one row high: drag the thumb (or press anywhere on the track) or turn the
 -- mouse wheel over it. opts: min (0), max (100), step (1; 0 for any value), value (min),
 -- format ("%d": how the value is written beside the track), onChange(value, widget) (a drag or
--- the wheel, not set), width (180, the value's text included).
+-- the wheel, not set), width (180, the value's text included). The wheel moves it only while it is
+-- in use (held, or pressed in the last two seconds) or when nothing above it takes the wheel;
+-- otherwise the wheel scrolls the page it lies in. Set .onDragEnd(value, widget) to hear when a
+-- drag ends, however it ends (let go, the release found a frame late, hidden, disabled).
 -- Returns { frame, track, thumb, valueText, get(), set(v), setEnabled(b) }.
 function UI.Slider(parent, opts)
   opts = opts or {}
@@ -478,6 +501,7 @@ function UI.Slider(parent, opts)
   frame:EnableMouse(true)
   script(frame, "OnMouseDown", function(_, button)
     if button ~= "LeftButton" or not self.enabled then return end
+    self.touched = GetTime()
     self.dragging = true
     frame:SetScript("OnUpdate", dragStep)
     self:follow()
@@ -486,6 +510,10 @@ function UI.Slider(parent, opts)
   script(frame, "OnHide", function() self:stopDrag() end, "Slider.hide")
   frame:EnableMouseWheel(true)
   script(frame, "OnMouseWheel", function(_, delta)
+    if not self:engaged() then
+      local outer = scroller(frame)
+      if outer then return outer:GetScript("OnMouseWheel")(outer, delta) end
+    end
     if not self.enabled then return end
     local step = self.step > 0 and self.step or (self.max - self.min) / 20
     self:take(self.value + delta * step)
