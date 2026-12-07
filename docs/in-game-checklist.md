@@ -104,3 +104,9 @@ What the headless tests cannot prove. Copy the folder to `Interface/AddOns/Mumme
 - [ ] Flat colours draw on every client (`Texture:SetColorTexture`; where it is missing the addon uses `Media/white.tga`).
 - [ ] Borders are crisp, even lines at any UI scale (`GetPhysicalScreenSize` pixel snapping; on a client without it borders may blur at odd scales).
 - [ ] Switching theme repaints everything at once with no Lua error.
+- [ ] Buttons (`/mum gallery` once it exists): hover tints the button and its edge, pressing darkens it and nudges the text, and a caption too long for its button ends in an ellipsis inside the button on every client (`FontString:GetUnboundedStringWidth`; where it is missing a fitted button may come out narrow).
+- [ ] A disabled button is faded, ignores clicks and still shows its tooltip (`Button:SetMotionScriptsWhileDisabled`; where it is missing a disabled button has no tooltip).
+- [ ] Tooltips appear to the right of the widget under the mouse, wrap long text, and go away on leaving it and when its window closes (`GameTooltip:SetOwner`, `AddLine` with wrap, `IsOwned`).
+- [ ] A tooltip on something that is not a button (a label, a row) appears without the frame swallowing clicks meant for what is under it (`Frame:EnableMouseMotion`; where it is missing the frame takes clicks too).
+- [ ] A check toggles on a click of its box and of its label, and its mark fills the box evenly.
+- [ ] A wrapped label inside a resized area re-flows and keeps its height right (`OnSizeChanged` and `FontString:GetStringHeight`).

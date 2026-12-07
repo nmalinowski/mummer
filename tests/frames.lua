@@ -11,6 +11,8 @@
 --     each character, one font size (plus spacing) for each line, wrapped at spaces inside its width.
 --   * SetScript raises for a script the frame type does not have (OnClick on a plain Frame).
 --   * EditBox:SetMaxBytes(n) lets n - 1 bytes in.
+--   * GameTooltip shows only with an owner and at least one line; SetOwner empties it and Hide
+--     releases the owner.
 local F = { helpers = {} }
 local MOCK
 local SCREEN_W, SCREEN_H = 1024, 768
@@ -668,6 +670,9 @@ function Button:SetEnabled(on)
   run(self, on and "OnEnable" or "OnDisable")
 end
 function Button:IsEnabled() return self.enabled end
+-- A disabled button gets no OnEnter or OnLeave unless this is on.
+function Button:SetMotionScriptsWhileDisabled(on) self.motionWhileDisabled = on and true or false end
+function Button:GetMotionScriptsWhileDisabled() return self.motionWhileDisabled == true end
 function Button:LockHighlight() self.highlightLocked = true end
 function Button:UnlockHighlight() self.highlightLocked = nil end
 function Button:SetButtonState(state, locked) self.buttonState, self.stateLocked = state, locked end
@@ -892,6 +897,39 @@ function F.install(set, mock)
   set("GetPhysicalScreenSize", function() return MOCK.physicalWidth or SCREEN_W, MOCK.physicalHeight or SCREEN_H end)
   set("GetCursorPosition", function() return MOCK.cursorX or 0, MOCK.cursorY or 0 end)
   set("UISpecialFrames", {})
+
+  -- The game's tooltip: hidden until it has an owner and a line; SetOwner empties it, Hide lets
+  -- the owner go. Its lines are in .lines ({ text, r, g, b, wrap }) and its anchor in .anchor.
+  local tip = CreateFrame("GameTooltip", "GameTooltip", ui)
+  tip.shown, tip.lines = false, {}
+  local function addLine(self, text, r, g, b, wrap)
+    if type(text) ~= "string" and type(text) ~= "number" then error("GameTooltip: expected text", 3) end
+    self.lines[#self.lines + 1] = { text = tostring(text), r = r, g = g, b = b, wrap = wrap and true or false }
+  end
+  function tip:SetOwner(owner, anchor, x, y)
+    if type(owner) ~= "table" or owner.kind ~= "frame" then error("GameTooltip:SetOwner(): expected a frame", 2) end
+    setShown(self, false)
+    self.lines, self.owner, self.anchor, self.anchorX, self.anchorY = {}, owner, anchor or "ANCHOR_LEFT", x or 0, y or 0
+  end
+  function tip:GetOwner() return self.owner end
+  function tip:IsOwned(frame) return self.owner ~= nil and self.owner == frame end
+  function tip:GetAnchorType() return self.anchor end
+  function tip:ClearLines() self.lines = {} end
+  function tip:NumLines() return #self.lines end
+  function tip:AddLine(text, r, g, b, wrap) addLine(self, text, r, g, b, wrap) end
+  function tip:SetText(text)
+    self.lines = {}
+    addLine(self, text)
+    if self.owner then setShown(self, true) end
+  end
+  function tip:Show()
+    if self.owner and #self.lines > 0 then setShown(self, true) end
+  end
+  function tip:Hide()
+    setShown(self, false)
+    self.owner, self.lines = nil, {}
+  end
+  function tip:SetShown(flag) if flag then self:Show() else self:Hide() end end
 end
 
 ----------------------------------------------------------------------------------------------------

@@ -115,7 +115,7 @@ function Border:paint()
     end
   end
   if self.top then
-    local e = UI.px(Theme.metric("edge"), frame)
+    local e = UI.px(self.thickness or Theme.metric("edge"), frame)
     local r, g, b, a = Theme.color(self.edgeKey)
     UI.fill(self.top, r, g, b, a); UI.fill(self.bottom, r, g, b, a)
     UI.fill(self.left, r, g, b, a); UI.fill(self.right, r, g, b, a)
@@ -144,9 +144,11 @@ end
 -- bgColorKey: colour token of the background (nil: no background).
 -- textureKey: texture token for the background; where the theme has a file for it the file is
 -- tiled and tinted with the background colour, otherwise the background is flat.
+-- thickness: the edges' own thickness (a button's hairline); nil follows the theme's "edge" metric.
 -- Returns { frame, bg, top, bottom, left, right, paint(), setColors(edgeColorKey, bgColorKey) }.
-function UI.border(frame, edgeColorKey, bgColorKey, textureKey)
-  local self = setmetatable({ frame = frame, edgeKey = edgeColorKey, bgKey = bgColorKey, texKey = textureKey }, Border)
+function UI.border(frame, edgeColorKey, bgColorKey, textureKey, thickness)
+  local self = setmetatable({ frame = frame, edgeKey = edgeColorKey, bgKey = bgColorKey, texKey = textureKey,
+                              thickness = thickness }, Border)
   if bgColorKey then
     self.bg = frame:CreateTexture(nil, "BACKGROUND")
     self.bg:SetAllPoints(frame)
