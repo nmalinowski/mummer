@@ -8,9 +8,10 @@ local lastReported = {}
 
 local function report(label, message)
   local now = GetTime()
-  local last = lastReported[message]
+  local key = tostring(label) .. "\n" .. message
+  local last = lastReported[key]
   if last and now - last < REPORT_INTERVAL then return end
-  lastReported[message] = now
+  lastReported[key] = now
   print(ns.L("ERROR", tostring(label), message))
 end
 

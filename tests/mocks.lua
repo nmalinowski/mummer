@@ -2,14 +2,16 @@
 local MOCK = { flavor = "retail" }
 local realprint = print
 local installed = {}
+-- Events the mocked client refuses to register (RegisterEvent raises, as the real one does).
+local REJECTED = { NOT_AN_EVENT = true }
 
-local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 14 }
+local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
 -- APIs a flavour lacks, removed after install.
 local MISSING = {
-  era     = { "GetSpecialization", "C_Spell" },
-  tbc     = { "GetSpecialization", "C_Spell" },
-  wrath   = { "GetSpecialization", "C_Spell" },
-  mop     = { "C_Spell" },
+  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo" },
+  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo" },
+  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo" },
+  mop     = { "C_Spell", "C_ChatInfo" },
   forever = { "C_Spell" },
 }
 
@@ -58,6 +60,14 @@ function MOCK.install()
   set("GetTime", function() return now end)
   set("time", function() return 1700000000 + math.floor(now) end)
 
+  -- world state
+  local WORLD = {
+    player = { name = "Tester", sex = 2, class = "WARRIOR", classLocal = "Warrior", race = "Human", raceLocal = "Human", level = 60, guid = "Player-1-0001" },
+    zone = "Elwynn Forest", subzone = "", realm = "TestRealm",
+    chatRestricted = true, group = false, raid = false, instance = false, combat = false, mounted = false, resting = false,
+  }
+  MOCK.WORLD = WORLD
+
   -- recorders
   set("print", function(...)
     local parts = {}
@@ -65,17 +75,29 @@ function MOCK.install()
     printedList[#printedList + 1] = table.concat(parts, " ")
   end)
   set("SendChatMessage", function(text, channel, language, target)
-    sentList[#sentList + 1] = { kind = "chat", text = text, channel = channel, target = target }
+    sentList[#sentList + 1] = { kind = "chat", text = text, channel = channel, target = target, via = "global" }
   end)
   set("DoEmote", function(token, target)
-    sentList[#sentList + 1] = { kind = "emote", token = token, target = target }
+    sentList[#sentList + 1] = { kind = "emote", token = token, target = target, via = "global" }
   end)
+  set("C_ChatInfo", {
+    SendChatMessage = function(text, channel, language, target)
+      sentList[#sentList + 1] = { kind = "chat", text = text, channel = channel, target = target, via = "C_ChatInfo" }
+    end,
+    PerformEmote = function(token, target)
+      sentList[#sentList + 1] = { kind = "emote", token = token, target = target, via = "C_ChatInfo" }
+    end,
+    AreOutgoingAddonChatMessagesRestricted = function() return WORLD.chatRestricted end,
+  })
   set("SlashCmdList", {})
 
   -- frames
   set("CreateFrame", function(frameType, name)
     local f = { frameType = frameType, name = name, events = {}, scripts = {}, shown = true }
-    function f:RegisterEvent(e) self.events[e] = true end
+    function f:RegisterEvent(e)
+      if REJECTED[e] then error("Frame:RegisterEvent(): Unknown event: " .. tostring(e)) end
+      self.events[e] = true
+    end
     function f:RegisterUnitEvent(e) self.events[e] = true end
     function f:UnregisterEvent(e) self.events[e] = nil end
     function f:UnregisterAllEvents() self.events = {} end
@@ -141,12 +163,6 @@ function MOCK.install()
   end
 
   -- world and unit API
-  local WORLD = {
-    player = { name = "Tester", sex = 2, class = "WARRIOR", classLocal = "Warrior", race = "Human", raceLocal = "Human", level = 60, guid = "Player-1-0001" },
-    zone = "Elwynn Forest", subzone = "", realm = "TestRealm",
-    group = false, raid = false, instance = false, combat = false, mounted = false, resting = false,
-  }
-  MOCK.WORLD = WORLD
   set("WORLD", WORLD)
   local function unit(u) return WORLD[u] end
   set("UnitExists", function(u) return unit(u) ~= nil end)
@@ -175,6 +191,7 @@ function MOCK.install()
   -- flavour
   local id = PROJECT[MOCK.flavor] or error("unknown flavor " .. tostring(MOCK.flavor))
   set("WOW_PROJECT_ID", id)
+  if MOCK.flavor == "forever" then set("WOW_PROJECT_CAMELOT", 18) end
   set("WOW_PROJECT_MAINLINE", 1); set("WOW_PROJECT_CLASSIC", 2)
   set("WOW_PROJECT_BURNING_CRUSADE_CLASSIC", 5); set("WOW_PROJECT_WRATH_CLASSIC", 11)
   set("WOW_PROJECT_CATACLYSM_CLASSIC", 14); set("WOW_PROJECT_MISTS_CLASSIC", 19)

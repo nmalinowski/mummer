@@ -1,0 +1,93 @@
+local FLAVORS = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
+
+test("flavor follows MOCK.flavor and changes the project id and API presence", function()
+  for name, id in pairs(FLAVORS) do
+    MOCK.flavor = name
+    local ns = fresh()
+    eq(WOW_PROJECT_ID, id, name .. " project id")
+    eq(ns.Client.flavor, name)
+    eq(WOW_PROJECT_CAMELOT, name == "forever" and 18 or nil, name .. " camelot constant")
+    eq(ns.Client.has("C_ChatInfo.SendChatMessage"), name == "retail" or name == "forever", name .. " C_ChatInfo")
+    eq(ns.Client.has("C_Spell.GetSpellInfo"), name == "retail", name .. " C_Spell")
+  end
+end)
+test("forever is recognised as 18 when the constant is absent", function()
+  MOCK.flavor = "forever"
+  local ns = fresh()
+  WOW_PROJECT_CAMELOT = nil
+  local chunk = loadstring(READ_FILE("Core/Client.lua"), "@Core/Client.lua")
+  local ns2 = { Guard = ns.Guard }
+  chunk("InCharacter", ns2)
+  eq(ns2.Client.flavor, "forever")
+end)
+test("has walks globals safely", function()
+  local ns = fresh()
+  truthy(ns.Client.has("C_Timer.After"))
+  eq(ns.Client.has("C_Nope.Thing"), false)
+  eq(ns.Client.has("WORLD.zone.deeper"), false)
+end)
+test("chat uses the namespaced API on retail", function()
+  local ns = fresh()
+  ns.Client.chat("hello", "SAY")
+  local s = sent()
+  eq(#s, 1); eq(s[1].via, "C_ChatInfo"); eq(s[1].text, "hello"); eq(s[1].channel, "SAY")
+end)
+test("chat uses the global on era", function()
+  MOCK.flavor = "era"
+  local ns = fresh()
+  ns.Client.chat("hello", "YELL")
+  local s = sent()
+  eq(#s, 1); eq(s[1].via, "global"); eq(s[1].channel, "YELL")
+end)
+test("emote picks the namespaced API when present, else DoEmote", function()
+  local ns = fresh()
+  ns.Client.emote("WAVE")
+  eq(sent()[1].via, "C_ChatInfo")
+  MOCK.flavor = "era"
+  ns = fresh()
+  ns.Client.emote("WAVE")
+  local s = sent()
+  eq(s[1].via, "global"); eq(s[1].token, "WAVE")
+end)
+test("chatNeedsHardware is true outdoors, false in an instance, false when unrestricted", function()
+  local ns = fresh()
+  eq(ns.Client.chatNeedsHardware(), true)
+  MOCK.WORLD.instance = true
+  eq(ns.Client.chatNeedsHardware(), false)
+  MOCK.WORLD.instance = false
+  MOCK.WORLD.chatRestricted = false
+  eq(ns.Client.chatNeedsHardware(), false)
+end)
+test("chatNeedsHardware is true outdoors on a client without the restriction API", function()
+  MOCK.flavor = "era"
+  eq(fresh().Client.chatNeedsHardware(), true)
+end)
+test("listen delivers event arguments and survives a failing handler", function()
+  local ns, got = fresh(), nil
+  eq(ns.Client.listen("PLAYER_LOGIN", function(a, b) got = a .. b end), true)
+  eq(ns.Client.listen("PLAYER_LOGIN", function() error("bad") end), true)
+  fire("PLAYER_LOGIN", "x", "y")
+  eq(got, "xy"); eq(#printed(), 1)
+end)
+test("listen rejects an unknown event without erroring", function()
+  local ns = fresh()
+  eq(ns.Client.listen("NOT_AN_EVENT", function() end), false)
+  fire("NOT_AN_EVENT")
+end)
+test("after and every are guarded timers", function()
+  local ns, n = fresh(), 0
+  ns.Client.after(5, function() n = n + 1; error("once") end)
+  local t = ns.Client.every(2, function() n = n + 10 end)
+  advance(5)
+  eq(n, 21); eq(#printed(), 1)
+  t:Cancel(); advance(10); eq(n, 21)
+end)
+test("healthHidden is true in combat on retail and forever only", function()
+  for name, hidden in pairs({ retail = true, forever = true, era = false, tbc = false, wrath = false, mop = false }) do
+    MOCK.flavor = name
+    local ns = fresh()
+    eq(ns.Client.healthHidden(), false, name .. " out of combat")
+    MOCK.WORLD.combat = true
+    eq(ns.Client.healthHidden(), hidden, name .. " in combat")
+  end
+end)
