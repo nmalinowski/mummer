@@ -6,7 +6,7 @@ local BUILD = "12.0.7.65000"   -- the mocked client's GetBuildInfo, as Debug.bui
 local function loaded(db, opts)
   opts = opts or {}
   local ns = fresh()
-  WORLD.chatRestricted = false
+  speakAtOnce(ns)
   ns.Store.load(db or {}, {}, "Aria-Realm")
   if opts.addon then ns.Bus.emit("addon.loaded") end
   return ns
@@ -69,7 +69,7 @@ test("a forbidden keyboard call is recorded, said once in chat, and left off on 
   eq(#MOCK.forbids, 0, "not tried again")
   eq(MOCK.propagateCalls, nil); eq(keyboardFrame(), nil)
   eq(#printed(), 0)
-  WORLD.chatRestricted = true
+  outdoors(ns2)
   local scene = ns2.Store.addScene("S"); ns2.Store.addLine(scene.id, "hi")
   eq(ns2.Speaker.play(ns2.Store.scene(scene.id), {}), "primed")
   WorldFrame.scripts.OnMouseUp(WorldFrame, "LeftButton")
@@ -278,7 +278,7 @@ test("with debug on each moment says what became of it and each line how it was 
   eq(#printed(), 1)
   -- Outdoors with chat restricted: held, then sent on the key press.
   advance(70)
-  WORLD.chatRestricted = true
+  outdoors(ns)
   fire("PLAYER_REGEN_DISABLED")
   truthy(has(printed(), ns.L("LOG_PRIMED", "Greeting")))
   ns.Prime.flush()

@@ -8,7 +8,7 @@ local function setup(opts)
     MOCK.globals = { mrpSaved = mrp, msp = { my = (not opts.noMy) and my or nil, char = chars } }
   end
   local ns = fresh()
-  WORLD.chatRestricted = false
+  speakAtOnce(ns)
   fire("ADDON_LOADED", "Mummer")
   ns.random = function() return 1 end
   ns.Pacing.set("custom")

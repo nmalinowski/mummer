@@ -4,7 +4,7 @@
 
 local function setup(only, pacing)
   local ns = fresh()
-  WORLD.chatRestricted = false
+  speakAtOnce(ns)
   ns.Store.load({}, {}, "Aria-TestRealm")
   ns.random = function() return 1 end
   ns.Pacing.set(pacing or "custom")

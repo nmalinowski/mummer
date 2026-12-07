@@ -5,7 +5,7 @@ local FLAVORS = { "retail", "era", "tbc", "wrath", "mop", "forever" }
 
 local function setup(only)
   local ns = fresh()
-  WORLD.chatRestricted = false
+  speakAtOnce(ns)
   ns.Store.load({}, {}, "Aria-TestRealm")
   ns.random = function() return 1 end
   ns.Pacing.set("custom")

@@ -46,6 +46,19 @@ function fresh(withPremades)
   return ns
 end
 
+-- Outdoors every triggered line waits for a key press. speakAtOnce(ns) makes that namespace's chat
+-- ask for none, as inside an instance, so a test can see a moment's line sent at once without
+-- entering one; outdoors(ns) puts the real rule back. A test-only stub: the addon has no such switch.
+local realNeedsHardware = setmetatable({}, { __mode = "k" })
+function speakAtOnce(ns)
+  if not realNeedsHardware[ns] then realNeedsHardware[ns] = ns.Client.chatNeedsHardware end
+  ns.Client.chatNeedsHardware = function() return false end
+end
+function outdoors(ns)
+  if realNeedsHardware[ns] then ns.Client.chatNeedsHardware = realNeedsHardware[ns] end
+  realNeedsHardware[ns] = nil
+end
+
 function fire(event, ...) return MOCK.fire(event, ...) end
 -- Let seconds pass: the clock moves, the timers due run in order, then OnUpdate(seconds) runs once
 -- on every visible frame that has one. tick is the same call under the name a UI test reads better with.

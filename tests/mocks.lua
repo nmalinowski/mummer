@@ -121,7 +121,7 @@ function MOCK.install()
     player = { name = "Tester", sex = 2, class = "WARRIOR", classLocal = "Warrior", race = "Human", raceLocal = "Human", level = 60, guid = "Player-1-0001", health = 27, healthMax = 100, guild = "The Order" },
     zone = "Elwynn Forest", subzone = "", realm = "TestRealm",
     spells = {},   -- [spellId] = { name, helpful, harmful }
-    chatRestricted = true, group = false, raid = false, instance = false, combat = false, mounted = false, resting = false,
+    group = false, raid = false, instance = false, combat = false, mounted = false, resting = false,
   }
   MOCK.WORLD = WORLD
   WORLD.combat = MOCK.startInCombat == true
@@ -147,7 +147,6 @@ function MOCK.install()
     PerformEmote = function(token, target)
       sentList[#sentList + 1] = { kind = "emote", token = token, target = target, via = "C_ChatInfo" }
     end,
-    AreOutgoingAddonChatMessagesRestricted = function() return WORLD.chatRestricted end,
     -- Chat closed to addons (an encounter or a rated match on Retail 12): WORLD.chatLockdown.
     InChatMessagingLockdown = function() return WORLD.chatLockdown == true end,
   })

@@ -25,7 +25,6 @@ test("while the game has chat closed to addons nothing is sent, no line is used 
   eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
   eq(sent()[1].text, next, "the next line was not used up")
   -- A line held for a key press when chat closes is not sent, and says so.
-  WORLD.chatRestricted = true
   local results = {}
   eq(ns.Speaker.play(scene, {}, { onResult = function(r) results[#results + 1] = r end }), "primed")
   WORLD.chatLockdown = true
@@ -184,13 +183,6 @@ test("a hardware call says and yells aloud outdoors", function()
   ns2.Speaker.play(scene2, {}, { hardware = true })
   list = sent()
   eq(#list, 1); eq(list[1].text, "Hello there"); eq(list[1].channel, "YELL")
-end)
-
-test("with chat unrestricted outdoors a say line is said aloud", function()
-  local ns, scene = setup()
-  WORLD.chatRestricted = false
-  ns.Speaker.play(scene, {})
-  eq(sent()[1].channel, "SAY")
 end)
 
 test("a held line is dropped after the expiry and reported", function()

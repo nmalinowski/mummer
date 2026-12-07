@@ -1,7 +1,7 @@
 local function setup(opts)
   opts = opts or {}
   local ns = fresh()
-  WORLD.chatRestricted = false   -- lines are sent at once unless a test primes them
+  speakAtOnce(ns)   -- lines are sent at once unless a test primes them
   ns.Store.load({}, {}, "Aria-TestRealm")
   ns.random = function() return opts.roll or 1 end
   ns.Pacing.set("custom")
@@ -141,7 +141,7 @@ end)
 
 test("the cooldown and the global window start when a line is primed", function()
   local ns, scene = setup()
-  WORLD.chatRestricted = true
+  outdoors(ns)
   add(ns, scene, "t.x", { cooldown = 60 })
   add(ns, scene, "t.y")
   ns.Moments.fire("t.x", {})   -- outdoors, nothing sent: the line is primed
@@ -156,7 +156,7 @@ end)
 
 test("a primed line logs said when sent and expired when it is not", function()
   local ns, scene = setup()
-  WORLD.chatRestricted = true
+  outdoors(ns)
   add(ns, scene, "t.x")
   ns.Moments.fire("t.x", {})
   eq(lastOutcome(ns), "primed")
@@ -171,7 +171,7 @@ end)
 
 test("outdoors an emote line waits for a key press and goes out as /e as it is", function()
   local ns, scene = setup()
-  WORLD.chatRestricted = true
+  outdoors(ns)
   ns.Store.updateScene(scene.id, { channel = "EMOTE" })
   add(ns, scene, "t.x")
   ns.Moments.fire("t.x", {})
@@ -442,7 +442,7 @@ end)
 
 test("a primed line that expires gives back the moment cooldown and the global window", function()
   local ns, scene = setup()
-  WORLD.chatRestricted = true
+  outdoors(ns)
   local x = add(ns, scene, "t.x", { cooldown = 60 })
   add(ns, scene, "t.y")
   ns.Moments.fire("t.x", {})
@@ -469,7 +469,7 @@ test("an expired line restores an earlier cooldown rather than clearing it", fun
   ns.Moments.fire("t.x", {})          -- said at once (chat unrestricted)
   eq(#sent(), 1)
   advance(61)
-  WORLD.chatRestricted = true
+  outdoors(ns)
   ns.Moments.fire("t.x", {})
   eq(lastOutcome(ns), "primed")
   ns.Prime.clear()

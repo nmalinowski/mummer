@@ -3,7 +3,7 @@
 
 local function setup(only)
   local ns = fresh()
-  WORLD.chatRestricted = false   -- lines are sent at once unless a test primes them
+  speakAtOnce(ns)   -- lines are sent at once unless a test primes them
   ns.Store.load({}, {}, "Aria-TestRealm")
   ns.random = function() return 1 end
   ns.Pacing.set("custom")
@@ -227,7 +227,6 @@ test("combat.kill fires for the player's party kill with the victim's name", fun
   eq(#calls, 1); eq(calls[1].type, "combat.kill")
   eq(calls[1].ctx.targetName, "Defias Thug")
   eq(calls[1].ctx.targetUnit, nil)
-  ns.Prime.flush()   -- outdoors on a client without the restriction call: held for a key press
   eq(#sent(), 1)
   kill("Player-1-0002", "Creature-0-2", "Wolf")
   WORLD.cleu = { 1, "SWING_DAMAGE", false, "Player-1-0001", "Tester", 0, 0, "Creature-0-3", "Wolf" }
@@ -522,7 +521,7 @@ end)
 
 test("the gather line is primed at the send and goes out on the release that started the cast", function()
   local ns, scene, calls = setup("gather")
-  WORLD.chatRestricted = true
+  outdoors(ns)
   WORLD.spells[2366] = { name = "Herb Gathering" }
   add(ns, scene, "gather")
   fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 2366)

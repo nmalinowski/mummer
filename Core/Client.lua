@@ -46,13 +46,11 @@ function Client.chatLocked()
   return ok and Client.readable(locked) == true
 end
 
--- Outdoor say and yell need a hardware event (emotes do not); instances and an unrestricted client do not.
+-- Outdoors the game lets an addon /say, /yell or /e only from a key press or click; inside an
+-- instance it does not ask for one. (AreOutgoingAddonChatMessagesRestricted is about addon messages,
+-- not chat, so it says nothing here.)
 function Client.chatNeedsHardware()
   if IsInInstance and IsInInstance() then return false end
-  if Client.has("C_ChatInfo.AreOutgoingAddonChatMessagesRestricted")
-      and not C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() then
-    return false
-  end
   return true
 end
 

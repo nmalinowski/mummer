@@ -698,7 +698,7 @@ test("a word typed for one voice is not saved to another that MyRolePlay switche
   local mrp = { SelectedProfile = "Default", Profiles = { Default = {}, Knight = {} } }
   MOCK.globals = { mrpSaved = mrp, msp = { my = { NA = "Aria" }, char = {} } }
   local ns = fresh()
-  WORLD.chatRestricted = false
+  speakAtOnce(ns)
   fire("ADDON_LOADED", "Mummer")
   fire("PLAYER_LOGIN")
   local a = ns.Store.voice()

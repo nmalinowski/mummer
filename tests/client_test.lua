@@ -49,14 +49,14 @@ test("emote picks the namespaced API when present, else DoEmote", function()
   local s = sent()
   eq(s[1].via, "global"); eq(s[1].token, "WAVE")
 end)
-test("chatNeedsHardware is true outdoors, false in an instance, false when unrestricted", function()
+test("chatNeedsHardware is true outdoors, false in an instance, and ignores the addon message restriction", function()
   local ns = fresh()
   eq(ns.Client.chatNeedsHardware(), true)
   MOCK.WORLD.instance = true
   eq(ns.Client.chatNeedsHardware(), false)
   MOCK.WORLD.instance = false
-  MOCK.WORLD.chatRestricted = false
-  eq(ns.Client.chatNeedsHardware(), false)
+  C_ChatInfo.AreOutgoingAddonChatMessagesRestricted = function() return false end
+  eq(ns.Client.chatNeedsHardware(), true, "addon messages being open does not open chat")
 end)
 test("chatNeedsHardware is true outdoors on a client without the restriction API", function()
   MOCK.flavor = "era"
