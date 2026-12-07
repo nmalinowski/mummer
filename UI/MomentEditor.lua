@@ -478,7 +478,7 @@ function MomentEditor.runTest()
   local text
   if result.outcome == "said" then
     local said = result.text and result.text ~= "" and inert(result.text) or nil
-    local emote = result.emote and inert(tostring(result.emote):lower()) or nil
+    local emote = result.emote and ns.ScenePage.emoteText(tostring(result.emote)) or nil
     if said and emote then text = L("PREVIEW_SAYS_EMOTE", said, emote)
     elseif said then text = L("PREVIEW_SAYS", said)
     elseif emote then text = L("PREVIEW_EMOTE_ONLY", emote)

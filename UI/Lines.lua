@@ -73,9 +73,9 @@ local function previewText()
     line = { text = draft(), emote = own and own.emote or nil }
   end
   local text, emote = ns.Speaker.preview(s, {}, line)
-  if text and text ~= "" and emote then return L("PREVIEW_SAYS_EMOTE", text, emote:lower()) end
+  if text and text ~= "" and emote then return L("PREVIEW_SAYS_EMOTE", text, P.emoteText(emote)) end
   if text and text ~= "" then return L("PREVIEW_SAYS", text) end
-  if emote then return L("PREVIEW_EMOTE_ONLY", emote:lower()) end
+  if emote then return L("PREVIEW_EMOTE_ONLY", P.emoteText(emote)) end
   return L.PREVIEW_NOTHING
 end
 
@@ -125,13 +125,23 @@ function Lines.hover(row)
   Lines.updatePreview()
 end
 
--- The mouse left row or one of the controls on it: unless it is still over the row, they go.
+-- The mouse left row, a part of it or one of the controls on it: unless it is still over the row
+-- or the controls, they go. (Where the client has no IsMouseOver, they go.)
 local function leave()
   local row = hoverRow
   if not row then return end
   if row.IsMouseOver and row:IsMouseOver() then return end
+  local bar = Lines.hoverBar.frame
+  if bar:IsShown() and bar.IsMouseOver and bar:IsMouseOver() then return end
   unhover()
   Lines.updatePreview()
+end
+
+-- A part of row that takes the mouse (its check, its text) counts as the row: the game sends the
+-- row OnLeave when the mouse goes onto one, and the part OnEnter.
+local function hoverWith(row, part)
+  part:HookScript("OnEnter", Guard.wrap(function() Lines.hover(row) end, "Lines.partEnter"))
+  part:HookScript("OnLeave", Guard.wrap(function() leave() end, "Lines.partLeave"))
 end
 
 local function hoveredLine()
@@ -189,14 +199,16 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function newRow(i)
-  local row = CreateFrame("Button", nil, frame)
-  row:RegisterForClicks("LeftButtonUp")
+  local row = CreateFrame("Button", nil, frame)   -- takes the mouse for hovering; no click of its own
   row.stripe = row:CreateTexture(nil, "BACKGROUND")
   row.stripe:SetAllPoints(row)
   row.check = UI.Check(row, { tooltip = L.LINE_ENABLED_TIP, onChange = function(value)
     if row.lineId then ns.Store.updateLine(sceneId, row.lineId, { enabled = value }) end
   end })
-  row.text = row:CreateFontString(nil, "OVERLAY")
+  -- Only a click on the text opens the editor: the text sits on a button the size of it.
+  row.hit = CreateFrame("Button", nil, row)
+  row.hit:RegisterForClicks("LeftButtonUp")
+  row.text = row.hit:CreateFontString(nil, "OVERLAY")
   row.text:SetJustifyH("LEFT")
   row.text:SetJustifyV("TOP")
   row.text:SetWordWrap(true)
@@ -205,9 +217,12 @@ local function newRow(i)
   row.emote = row:CreateFontString(nil, "OVERLAY")
   row.emote:SetWordWrap(false)
   row.emote:SetJustifyH("RIGHT")
-  script(row, "OnClick", function(r) if r.lineId then Lines.edit(r.lineId) end end, "Lines.row")
+  row.hit:SetAllPoints(row.text)
+  script(row.hit, "OnClick", function() if row.lineId then Lines.edit(row.lineId) end end, "Lines.row")
   script(row, "OnEnter", function(r) Lines.hover(r) end, "Lines.enter")
   script(row, "OnLeave", function() leave() end, "Lines.rowLeave")
+  hoverWith(row, row.check.frame)
+  hoverWith(row, row.hit)
   rows[i] = row
   return row
 end
@@ -247,7 +262,9 @@ local function layoutRow(row, line, index, width, y)
   row.text:SetWidth(textW)
   row.text:SetHeight(0)
   row.text:SetText(ns.Chips.display(line.text))
-  local textH = textRows(row.text) * lineH
+  -- A little slack: a font's rows can come out a pixel taller than its size and spacing, and a
+  -- height cut to the sum would lose the third.
+  local textH = textRows(row.text) * lineH + 2
   row.text:SetHeight(textH)   -- what runs over the last row ends in the client's ellipsis
   local h = math.max(rowH, textH + 2 * inset) + ROW_PAD
 

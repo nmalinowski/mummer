@@ -490,7 +490,17 @@ function Region:IsVisible() return isVisible(self) end
 function Region:SetAlpha(a) self.alpha = number(a, "SetAlpha") end
 function Region:GetAlpha() return self.alpha or 1 end
 function Region:GetEffectiveScale() return effectiveScale(self) end
-function Region:IsMouseOver() return false end
+-- Whether the mouse (MOCK.cursorX, MOCK.cursorY, in screen units) lies over the region's rect,
+-- grown by the optional offsets as the game's IsMouseOver(top, left, bottom, right) does. The
+-- mouse is nowhere until a test puts it somewhere (mouseTo, drag). A hidden region is not under it.
+function Region:IsMouseOver(top, left, bottom, right)
+  local x, y = MOCK.cursorX, MOCK.cursorY
+  if x == nil or y == nil or not isVisible(self) then return false end
+  local l, b, w, h = resolve(self)
+  if not l then return false end
+  return x >= l + (left or 0) - EPS and x <= l + w + (right or 0) + EPS
+     and y >= b + (bottom or 0) - EPS and y <= b + h + (top or 0) + EPS
+end
 
 local function copyInto(o, methods)
   for k, v in pairs(methods) do o[k] = v end
@@ -1312,6 +1322,14 @@ function H.press(key, o)
 end
 
 function H.focused() return focus end
+
+-- Put the mouse over the middle of o (or at x, y in screen units when given numbers). Only moves
+-- the cursor: the test runs the OnEnter and OnLeave the game would send.
+function H.mouseTo(o, y)
+  if type(o) == "number" then MOCK.cursorX, MOCK.cursorY = o, y return end
+  local l, b, w, h = need(o, "mouseTo")
+  MOCK.cursorX, MOCK.cursorY = l + w / 2, b + h / 2
+end
 
 -- Type text at the cursor of the focused (or given) edit box one character at a time, as a player
 -- does; a character the box has no room for is refused, and so are the ones after it.

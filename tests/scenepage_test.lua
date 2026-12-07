@@ -434,6 +434,106 @@ test("sections are stacked in the order they were added, after the lines", funct
   eq(eh, 40)
 end)
 
+----------------------------------------------------------------------------------------------------
+-- After the review
+----------------------------------------------------------------------------------------------------
+
+local function enter(f) f:GetScript("OnEnter")(f) end
+local function leaveIt(f) f:GetScript("OnLeave")(f) end
+
+test("a row's check and its text count as the row for the hover controls", function()
+  local ns, scene, _, Lines = page({ "One", "Two" })
+  local row = Lines.rowFor(ns.Store.scene(scene.id).lines[1].id)
+  local check = row.check.frame
+  local B = Lines.hoverBar
+  -- Straight onto the check from outside the row: the row hears nothing, the check does.
+  mouseTo(check); enter(check)
+  truthy(visible(B.frame), "the check shows the controls")
+  eq(B.frame:GetParent(), row)
+  -- Off the check and out of the row: they go.
+  mouseTo(0, 0); leaveIt(check)
+  eq(visible(B.frame), false, "gone when the mouse left the row")
+  -- Onto the row, then across its check, its text and onto a control of the bar: they stay.
+  mouseTo(row); enter(row)
+  mouseTo(check); leaveIt(row); enter(check)
+  truthy(visible(B.frame), "still there over the check")
+  mouseTo(row.hit); leaveIt(check); enter(row.hit)
+  truthy(visible(B.frame), "still there over the text")
+  mouseTo(B.up.frame); leaveIt(row.hit); enter(B.up.frame)
+  truthy(visible(B.frame), "still there over a control")
+  mouseTo(0, 0); leaveIt(B.up.frame)
+  eq(visible(B.frame), false)
+  -- The other row's check moves them there.
+  local row2 = Lines.rowFor(ns.Store.scene(scene.id).lines[2].id)
+  mouseTo(row2.check.frame); enter(row2.check.frame)
+  eq(B.frame:GetParent(), row2)
+end)
+
+test("only a click on a line's text opens the editor, not one on its emote", function()
+  local ns, scene, _, Lines = page({ "One" })
+  local id = ns.Store.scene(scene.id).lines[1].id
+  ns.Store.updateLine(scene.id, id, { emote = "BOW" })
+  local row = Lines.rowFor(id)
+  truthy(visible(row.emote))
+  pcall(click, row.emote)
+  eq(visible(Lines.editor.frame), false, "a click on the emote opens nothing")
+  pcall(click, row)
+  eq(visible(Lines.editor.frame), false, "nor one on the row outside its text")
+  click(row.text)
+  truthy(visible(Lines.editor.frame))
+  eq(overlap(row.hit, row.emote), false, "the text's hit area keeps off the emote")
+end)
+
+test("a line of three rows shows all three", function()
+  local ns, scene, _, Lines = page({ string.rep("word ", 200) }, { settings = { window = { w = 720, h = 460, scale = 1 } } })
+  local row = Lines.rowFor(ns.Store.scene(scene.id).lines[1].id)
+  local _, size = row.text:GetFont()
+  local _, _, _, h = rect(row.text)
+  truthy(h >= 3 * size, "three rows fit: " .. h .. " for size " .. size)
+  eq(row.text:IsTruncated() and row.text:GetNumLines() < 3, false)
+end)
+
+test("Test and the preview show the emote as the client's own command", function()
+  local ns, scene, P, Lines = page({ "Well met." })
+  local id = ns.Store.scene(scene.id).lines[1].id
+  ns.Store.updateLine(scene.id, id, { emote = "BOW" })
+  printed()
+  click(P.header.test.frame)
+  local out = printed()
+  eq(#out, 1)
+  truthy(out[1]:find(P.emoteText("BOW"), 1, true), out[1])
+  eq(out[1]:find("BOW", 1, true), nil, "not the raw token")
+  hover(Lines.rowFor(id))
+  local shown = textOf(Lines.preview.frame)
+  truthy(shown:find(P.emoteText("BOW"), 1, true), shown)
+  eq(shown:find("//", 1, true), nil, "one slash")
+end)
+
+test("Test prints a scene name with a bar in it as typed", function()
+  local ns, _, P = page({ "Hi" }, nil, "A|cffff0000red")
+  printed()
+  click(P.header.test.frame)
+  local out = printed()
+  truthy(out[1]:find("A||cffff0000red", 1, true), out[1])
+end)
+
+test("resizing the window lays the page out once on the next frame, not on every step", function()
+  local ns, _, P = page({ "One", "Two" })
+  local real, calls = P.layout, 0
+  P.layout = function(...) calls = calls + 1; return real(...) end
+  local f = ns.Window.frame
+  for i = 1, 5 do f:SetSize(760 + i * 20, 500 + i * 10) end
+  eq(calls, 0, "not while the size is changing")
+  tick(0.01)
+  eq(calls, 1, "once on the next frame")
+  tick(0.01)
+  eq(calls, 1, "and not again")
+  P.layout = real
+  local _, _, w = rect(ns.Lines.frame)
+  local _, _, sw = rect(P.scroll)
+  truthy(w > 0 and w <= sw, "laid out for the new width")
+end)
+
 test("Store.duplicateScene copies a scene with new ids and a free name", function()
   local ns = loaded()
   local a = ns.Store.addScene("Tavern")

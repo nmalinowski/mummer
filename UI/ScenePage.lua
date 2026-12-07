@@ -241,9 +241,10 @@ local function test()
   local s = scene()
   if not s then return end
   local text, emote, channel = ns.Speaker.preview(s, {})
-  if not text and not emote then print(L("SLASH_TEST_NOLINES", s.name)) return end
-  print(L("SLASH_TEST_LINE", s.name, ScenePage.channelLabel(channel), text or "")
-    .. (emote and L("SLASH_TEST_EMOTE", emote) or ""))
+  local name = inert(s.name)
+  if not text and not emote then print(L("SLASH_TEST_NOLINES", name)) return end
+  print(L("SLASH_TEST_LINE", name, ScenePage.channelLabel(channel), text or "")
+    .. (emote and L("SCENE_TEST_EMOTE", ScenePage.emoteText(emote)) or ""))
 end
 
 local function duplicate()
@@ -451,7 +452,15 @@ function ScenePage.build(parent)
   script(scroll, "OnMouseWheel", function(_, delta)
     ScenePage.scrollTo(scroll:GetVerticalScroll() - delta * WHEEL_ROWS * Theme.metric("row"))
   end, "ScenePage.wheel")
-  script(scroll, "OnSizeChanged", function() ScenePage.layout() end, "ScenePage.size")
+  -- A size change (the window being dragged bigger) lays the page out once, on the next frame of
+  -- the game, however many steps the size went through before it.
+  local function settle(f)
+    f:SetScript("OnUpdate", nil)
+    ScenePage.layout()
+  end
+  script(scroll, "OnSizeChanged", function()
+    if not frame:GetScript("OnUpdate") then script(frame, "OnUpdate", settle, "ScenePage.settle") end
+  end, "ScenePage.size")
   buildHeader(body)
   for _, entry in ipairs(sections) do instantiate(entry) end
   UI.restyle(function() UI.fillColor(P.thumb, "line") end)
