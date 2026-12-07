@@ -324,6 +324,26 @@ function Store.updateScene(id, fields)
   return true
 end
 
+-- A copy of a scene (its lines with new ids, its channel, emote, cooldown, switch and tags), named
+-- "Name (copy)", "Name (copy 2)" and so on, placed straight after it. Its moments stay with the
+-- original. Returns the copy, or nil and an error.
+function Store.duplicateScene(id)
+  local voice = Store.voice()
+  local source, index = findScene(voice, id)
+  if not source then return nil, L("SCENE_MISSING") end
+  local name, n = ns.L("SCENE_COPY_NAME", source.name), 1
+  while sceneNameTaken(voice, name) do
+    n = n + 1
+    name = ns.L("SCENE_COPY_NAME_N", source.name, n)
+  end
+  local copy = copyTable(source)
+  copy.id, copy.name, copy.premade = newId(), name, nil
+  for _, line in ipairs(copy.lines) do line.id = newId() end
+  table.insert(voice.scenes, index + 1, copy)
+  emit("scene", voice.key, copy.id)
+  return copy
+end
+
 function Store.deleteScene(id)
   local voice = Store.voice()
   local scene, index = findScene(voice, id)

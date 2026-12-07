@@ -55,4 +55,6 @@ UI/Skin_Ellesmere.lua
 UI/Gallery.lua
 UI/Window.lua
 UI/Sidebar.lua
+UI/ScenePage.lua
+UI/Lines.lua
 UI/Launcher.lua

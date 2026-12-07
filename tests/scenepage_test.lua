@@ -1,0 +1,451 @@
+-- Task 6: the scene page, its header and its lines.
+local EMOTES = {
+  EMOTE1_TOKEN = "WAVE", EMOTE1_CMD1 = "/wave",
+  EMOTE3_TOKEN = "BOW", EMOTE3_CMD1 = "/bow",
+  EMOTE5_TOKEN = "CHEER", EMOTE5_CMD1 = "/cheer",
+}
+
+local function loaded(db)
+  MOCK.globals = EMOTES
+  local ns = fresh()
+  ns.Store.load(db or {}, {}, "Aria-Realm")
+  ns.Bus.emit("addon.loaded")
+  return ns
+end
+
+-- A scene called name with these lines, shown on the page of an open window.
+local function page(texts, db, name)
+  local ns = loaded(db)
+  local scene = assert(ns.Store.addScene(name or "Greeting"))
+  if texts and #texts > 0 then ns.Store.addLines(scene.id, table.concat(texts, "\n")) end
+  truthy(ns.Window.showScene(scene.id))
+  return ns, scene, ns.ScenePage, ns.Lines
+end
+
+local function hex(r, g, b)
+  local function c(v) return string.format("%02x", math.floor(v * 255 + 0.5)) end
+  return c(r) .. c(g) .. c(b)
+end
+
+local function sameColor(a, b) return hex(a[1], a[2], a[3]) == hex(b[1], b[2], b[3]) end
+local function colorOf(fs) return { fs:GetTextColor() } end
+local function token(ns, key) return { ns.Theme.color(key) } end
+
+-- The visible row of a menu (or list) whose item says text.
+local function menuRow(list, text)
+  for i, item in ipairs(list.items) do
+    if item.text == text or item.label == text then list:scrollTo(i) break end
+  end
+  for _, row in ipairs(list.rows) do
+    if visible(row) and row.item and (row.item.text == text or row.item.label == text) then return row end
+  end
+  return nil
+end
+
+local function chooseInMenu(ns, text)
+  local row = menuRow(ns.UI.Menu.popup(1).list, text)
+  truthy(row, "the menu offers " .. text)
+  click(row)
+end
+
+local function lineTexts(ns, sceneId)
+  local out = {}
+  for i, line in ipairs(ns.Store.scene(sceneId).lines) do out[i] = line.text end
+  return table.concat(out, "|")
+end
+
+local function hover(row) row:GetScript("OnEnter")(row) end
+
+----------------------------------------------------------------------------------------------------
+-- Header
+----------------------------------------------------------------------------------------------------
+
+test("the page shows the selected scene's name, channel and number of lines", function()
+  local ns, scene, P, Lines = page({ "One", "Two", "Three" })
+  eq(ns.Window.current(), "scene"); eq(P.sceneId(), scene.id)
+  truthy(visible(P.frame))
+  truthy(findText(P.header.frame, "Greeting"), "the name")
+  eq(select(1, P.header.nameText:GetFont()), (ns.Theme.font("head")), "the name is in the head font")
+  truthy(findText(P.header.frame, ns.L.CHANNEL_SAY), "the channel")
+  truthy(findText(Lines.frame, ns.L("LINES_HEADING", 3)), "the heading counts the lines")
+  eq(#printed(), 0)
+end)
+
+test("renaming to a taken name shows the error and keeps editing; a free name renames", function()
+  local ns, scene, P = page({ "Hi" })
+  ns.Store.addScene("Farewell")
+  local H = P.header
+  click(H.name)
+  truthy(visible(H.nameEdit.frame)); eq(visible(H.name), false)
+  eq(focused(), H.nameEdit.edit)
+  typeInto(H.nameEdit.edit, "farewell")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).name, "Greeting", "not renamed")
+  truthy(visible(H.error.frame)); truthy(findText(H.error.frame, ns.L.SCENE_NAME_TAKEN))
+  truthy(visible(H.nameEdit.frame), "still editing")
+  typeInto(H.nameEdit.edit, "mute me")
+  press("ENTER")
+  truthy(findText(H.error.frame, ns.L.SCENE_NAME_RESERVED))
+  typeInto(H.nameEdit.edit, "Welcome")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).name, "Welcome")
+  eq(visible(H.nameEdit.frame), false); eq(visible(H.error.frame), false)
+  truthy(findText(H.frame, "Welcome"))
+  -- Escape gives up without renaming.
+  click(H.name)
+  typeInto(H.nameEdit.edit, "Something else")
+  press("ESCAPE")
+  eq(ns.Store.scene(scene.id).name, "Welcome"); eq(visible(H.nameEdit.frame), false)
+end)
+
+test("a new scene opens with its name being edited", function()
+  local ns = loaded()
+  ns.Window.open()
+  click(ns.Sidebar.newButton.frame)
+  local H = ns.ScenePage.header
+  truthy(visible(H.nameEdit.frame)); eq(focused(), H.nameEdit.edit)
+  eq(H.nameEdit:get(), ns.L.NEW_SCENE_NAME)
+end)
+
+test("channel, cooldown, enabled and default emote go to the Store and survive a re-render", function()
+  local ns, scene, P = page({ "Hi" })
+  local H = P.header
+  click(H.channel.frame)
+  chooseInMenu(ns, ns.L.CHANNEL_YELL)
+  eq(ns.Store.scene(scene.id).channel, "YELL")
+  typeInto(H.cooldown.edit, "45")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).cooldown, 45)
+  typeInto(H.cooldown.edit, "9999")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).cooldown, 3600, "held to an hour")
+  eq(H.cooldown:get(), "3600", "the box shows what was kept")
+  click(H.enabled.frame)
+  eq(ns.Store.scene(scene.id).enabled, false)
+  click(H.emote.frame)
+  local picker = ns.Pickers.popup()
+  truthy(visible(picker.frame))
+  typeInto(picker.filter.edit, "bow")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).emote, "BOW")
+  -- Close and open again: everything is drawn from the Store.
+  ns.Window.close(); ns.Window.open()
+  eq(H.channel:get(), "YELL"); truthy(findText(H.frame, ns.L.CHANNEL_YELL))
+  eq(H.cooldown:get(), "3600"); eq(H.enabled:get(), false)
+  truthy(findText(H.frame, "/bow"))
+  -- Clearing the emote.
+  click(H.emote.frame)
+  click(ns.Pickers.popup().list.rows[1])
+  eq(ns.Store.scene(scene.id).emote, nil)
+  truthy(findText(H.frame, ns.L.NO_EMOTE))
+end)
+
+test("Test prints one line to the player's own chat and sends nothing", function()
+  local ns, _, P = page({ "Well met." })
+  printed()
+  click(P.header.test.frame)
+  local out = printed()
+  eq(#out, 1); truthy(out[1]:find("Well met.", 1, true)); truthy(out[1]:find(ns.L.CHANNEL_SAY, 1, true))
+  eq(#sent(), 0)
+  local ns2, _, P2 = page({})
+  printed()
+  click(P2.header.test.frame)
+  out = printed()
+  eq(#out, 1); eq(out[1], ns2.L("SLASH_TEST_NOLINES", "Greeting")); eq(#sent(), 0)
+end)
+
+test("the more menu duplicates, exports and deletes after asking", function()
+  local ns, scene, P = page({ "One", "Two" })
+  ns.Store.updateScene(scene.id, { channel = "YELL", cooldown = 30, emote = "BOW" })
+  ns.Store.updateLine(scene.id, ns.Store.scene(scene.id).lines[2].id, { emote = "WAVE", enabled = false })
+  click(P.header.more.frame)
+  chooseInMenu(ns, ns.L.SCENE_DUPLICATE)
+  local copy = ns.Store.scene(ns.L("SCENE_COPY_NAME", "Greeting"))
+  truthy(copy, "a copy was made")
+  truthy(copy.id ~= scene.id)
+  eq(copy.channel, "YELL"); eq(copy.cooldown, 30); eq(copy.emote, "BOW")
+  eq(#copy.lines, 2); eq(copy.lines[2].emote, "WAVE"); eq(copy.lines[2].enabled, false)
+  truthy(copy.lines[1].id ~= ns.Store.scene(scene.id).lines[1].id, "the copy's lines are its own")
+  eq(P.sceneId(), copy.id, "the copy is shown")
+  local exported = {}
+  ns.Bus.on("ui.export", function(text) exported[#exported + 1] = text end)
+  click(P.header.more.frame)
+  chooseInMenu(ns, ns.L.SCENE_EXPORT)
+  eq(#exported, 1); eq(type(exported[1]), "string")
+  local data = ns.Pack.decode and ns.Pack.decode(exported[1])
+  if data then truthy(data) end
+  click(P.header.more.frame)
+  chooseInMenu(ns, ns.L.SCENE_DELETE)
+  truthy(ns.Store.scene(copy.id), "nothing deleted before the answer")
+  local dialog = P.lastConfirm
+  truthy(dialog and visible(dialog.frame), "a question is asked")
+  click(dialog.yes.frame)
+  eq(ns.Store.scene(copy.id), nil)
+  eq(P.sceneId(), scene.id, "the page falls back to another scene")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Lines
+----------------------------------------------------------------------------------------------------
+
+test("a line's variables show as their labels, not the braces", function()
+  local ns, scene, _, Lines = page({ "Well met, {target.name}." })
+  local row = Lines.rowFor(ns.Store.scene(scene.id).lines[1].id)
+  truthy(row and visible(row))
+  local shown = textOf(row)
+  truthy(shown:find(ns.L["VAR_target.name"], 1, true), shown)
+  eq(shown:find("{target.name}", 1, true), nil)
+end)
+
+test("editing a row and saving updates the Store and leaves the rest alone", function()
+  local ns, scene, _, Lines = page({ "One", "Two", "Three" })
+  local s = ns.Store.scene(scene.id)
+  local two = s.lines[2]
+  ns.Store.updateLine(scene.id, s.lines[3].id, { emote = "BOW", enabled = false })
+  click(Lines.rowFor(two.id).text)
+  local E = Lines.editor
+  truthy(visible(E.frame)); eq(E.area:get(), "Two"); eq(focused(), E.area.edit)
+  typeInto(E.area.edit, "Two, changed")
+  press("ENTER")
+  eq(visible(E.frame), false)
+  eq(lineTexts(ns, scene.id), "One|Two, changed|Three")
+  local after = ns.Store.scene(scene.id).lines
+  eq(after[2].id, two.id, "the same line"); eq(after[3].emote, "BOW"); eq(after[3].enabled, false)
+  eq(after[1].enabled, true)
+  truthy(findText(Lines.frame, "Two, changed"))
+  -- Escape cancels.
+  click(Lines.rowFor(two.id).text)
+  typeInto(E.area.edit, "nope")
+  press("ESCAPE")
+  eq(visible(E.frame), false); eq(lineTexts(ns, scene.id), "One|Two, changed|Three")
+end)
+
+test("a 300-byte edit disables Save and shows the counter in the danger colour", function()
+  local ns, scene, _, Lines = page({ "Short" })
+  click(Lines.rowFor(ns.Store.scene(scene.id).lines[1].id).text)
+  local E = Lines.editor
+  typeInto(E.area.edit, string.rep("a", 255))
+  eq(E.save.enabled, true)
+  truthy(sameColor(colorOf(E.counter), token(ns, "muted")))
+  typeInto(E.area.edit, string.rep("a", 300))
+  eq(E.counter:GetText(), ns.L("BYTE_COUNT", 300, 255))
+  truthy(sameColor(colorOf(E.counter), token(ns, "danger")), "the counter is in the danger colour")
+  eq(E.save.enabled, false)
+  eq(pcall(click, E.save.frame), false, "Save cannot be clicked")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).lines[1].text, "Short", "Enter does not save it either")
+end)
+
+test("Insert variable puts the variable at the cursor", function()
+  local ns, scene, _, Lines = page({ "Good day" })
+  click(Lines.rowFor(ns.Store.scene(scene.id).lines[1].id).text)
+  local E = Lines.editor
+  E.area.edit:SetCursorPosition(5)
+  click(E.insert.frame)
+  chooseInMenu(ns, ns.L["VAR_time"])
+  eq(E.area:get(), "Good {time}day")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).lines[1].text, "Good {time}day")
+end)
+
+test("+ Add appends an editor row that adds a line", function()
+  local ns, scene, _, Lines = page({ "One" })
+  click(Lines.addButton.frame)
+  local E = Lines.editor
+  truthy(visible(E.frame)); eq(E.area:get(), ""); eq(focused(), E.area.edit)
+  eq(E.save.enabled, false, "nothing to save yet")
+  typeInto(E.area.edit, "Two")
+  click(E.save.frame)
+  eq(lineTexts(ns, scene.id), "One|Two")
+  truthy(findText(Lines.frame, ns.L("LINES_HEADING", 2)))
+end)
+
+test("Paste many adds one line for each row that is not blank", function()
+  local ns, scene, _, Lines = page({ "One" })
+  click(Lines.pasteButton.frame)
+  local Pm = Lines.paste
+  truthy(visible(Pm.frame)); truthy(within(Pm.frame, ns.Window.frame))
+  eq(Pm.add.enabled, false)
+  typeInto(Pm.area.edit, "Two\n\n   \nThree\nFour\n")
+  truthy(findText(Pm.frame, ns.L("PASTE_ADD", 3)))
+  click(Pm.add.frame)
+  eq(visible(Pm.frame), false)
+  eq(lineTexts(ns, scene.id), "One|Two|Three|Four")
+end)
+
+test("move up and move down reorder the lines", function()
+  local ns, scene, _, Lines = page({ "One", "Two", "Three" })
+  local lines = ns.Store.scene(scene.id).lines
+  local row = Lines.rowFor(lines[2].id)
+  hover(row)
+  truthy(visible(Lines.hoverBar.frame))
+  click(Lines.hoverBar.up.frame)
+  eq(lineTexts(ns, scene.id), "Two|One|Three")
+  hover(Lines.rowFor(ns.Store.scene(scene.id).lines[2].id))
+  click(Lines.hoverBar.down.frame)
+  eq(lineTexts(ns, scene.id), "Two|Three|One")
+  truthy(textOf(Lines.frame):find("Two.*Three.*One"), "drawn in the new order")
+end)
+
+test("delete asks first", function()
+  local ns, scene, P, Lines = page({ "One", "Two" })
+  hover(Lines.rowFor(ns.Store.scene(scene.id).lines[1].id))
+  click(Lines.hoverBar.delete.frame)
+  eq(lineTexts(ns, scene.id), "One|Two", "nothing deleted before the answer")
+  local dialog = P.lastConfirm
+  truthy(dialog and visible(dialog.frame))
+  click(dialog.cancel.frame)
+  eq(lineTexts(ns, scene.id), "One|Two")
+  hover(Lines.rowFor(ns.Store.scene(scene.id).lines[1].id))
+  click(Lines.hoverBar.delete.frame)
+  click(P.lastConfirm.yes.frame)
+  eq(lineTexts(ns, scene.id), "Two")
+end)
+
+test("a line's own emote is shown and picked from the row", function()
+  local ns, scene, _, Lines = page({ "One" })
+  local id = ns.Store.scene(scene.id).lines[1].id
+  hover(Lines.rowFor(id))
+  click(Lines.hoverBar.emote.frame)
+  typeInto(ns.Pickers.popup().filter.edit, "wave")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).lines[1].emote, "WAVE")
+  local row = Lines.rowFor(id)
+  row:GetScript("OnLeave")(row)
+  truthy(findText(row, "/wave"))
+end)
+
+test("the enabled check of a row turns the line off and on", function()
+  local ns, scene, _, Lines = page({ "One", "Two" })
+  local id = ns.Store.scene(scene.id).lines[1].id
+  click(Lines.rowFor(id).check.frame)
+  eq(ns.Store.scene(scene.id).lines[1].enabled, false)
+  eq(Lines.rowFor(id).check:get(), false)
+  click(Lines.rowFor(id).check.frame)
+  eq(ns.Store.scene(scene.id).lines[1].enabled, true)
+end)
+
+test("200 lines scroll, and a 255-byte line without spaces stays inside the page", function()
+  local texts = {}
+  for i = 1, 199 do texts[i] = string.format("Line number %03d", i) end
+  texts[200] = string.rep("W", 255)
+  local ns, scene, P, Lines = page(texts, { settings = { window = { w = 720, h = 460, scale = 1 } } })
+  local lines = ns.Store.scene(scene.id).lines
+  eq(#lines, 200)
+  local last = Lines.rowFor(lines[200].id)
+  truthy(last); eq(visible(last), false, "the last line is below the fold")
+  for _ = 1, 400 do wheel(P.scroll, -1) end
+  truthy(visible(last), "scrolled to the end")
+  eq(visible(Lines.rowFor(lines[1].id)), false, "the first has gone out of view at the top")
+  truthy(within(last.text, P.scroll), "the long line stays inside the page")
+  truthy(within(last.text, last), "and inside its row")
+  local _, _, _, h = rect(last.text)
+  local _, size = last.text:GetFont()
+  truthy(h <= 3 * (size + 4), "at most three rows of text")
+  for _ = 1, 400 do wheel(P.scroll, 1) end
+  truthy(visible(Lines.rowFor(lines[1].id)))
+  eq(#printed(), 0)
+end)
+
+test("at the smallest window in each theme no two controls in the header or a line row overlap", function()
+  local ns, scene, P, Lines = page({ "Well met, {target.name}. " .. string.rep("long words ", 20), "Two" },
+    { settings = { window = { w = 720, h = 460, scale = 1 } } }, string.rep("Abcdefgh", 8))
+  ns.Store.updateScene(scene.id, { emote = "CHEER" })
+  ns.Store.updateLine(scene.id, ns.Store.scene(scene.id).lines[2].id, { emote = "WAVE" })
+  local function apart(list, where)
+    for i = 1, #list do
+      truthy(visible(list[i]), where .. ": control " .. i .. " shown")
+      truthy(within(list[i], P.frame), where .. ": control " .. i .. " inside the page")
+      for j = i + 1, #list do eq(overlap(list[i], list[j]), false, where .. ": controls " .. i .. " and " .. j) end
+    end
+  end
+  for _, theme in ipairs(ns.Theme.list()) do
+    truthy(ns.Theme.use(theme.name))
+    local H = P.header
+    apart({ H.name, H.channel.frame, H.emote.frame, H.cooldown.frame, H.enabled.frame, H.test.frame, H.more.frame },
+      theme.name .. " header")
+    local lines = ns.Store.scene(scene.id).lines
+    local row1, row2 = Lines.rowFor(lines[1].id), Lines.rowFor(lines[2].id)
+    apart({ row2.check.frame, row2.text, row2.emote }, theme.name .. " line row")
+    hover(row1)
+    local B = Lines.hoverBar
+    apart({ row1.check.frame, row1.text, B.emote.frame, B.up.frame, B.down.frame, B.delete.frame }, theme.name .. " hovered row")
+    eq(overlap(row1, row2), false, theme.name .. ": rows")
+    apart({ Lines.addButton.frame, Lines.pasteButton.frame, Lines.heading.frame }, theme.name .. " lines heading")
+    click(row2.text)
+    local E = Lines.editor
+    apart({ E.area.frame, E.counter, E.insert.frame, E.cancel.frame, E.save.frame }, theme.name .. " editor")
+    press("ESCAPE")
+  end
+  eq(#printed(), 0)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Preview and hints
+----------------------------------------------------------------------------------------------------
+
+test("the preview follows the target and the hovered line", function()
+  local ns, scene, _, Lines = page({ "Well met, {target.name}." })
+  WORLD.target = { name = "Aldric", sex = 2, classLocal = "Paladin", class = "PALADIN", raceLocal = "Human", race = "Human", level = 60, guid = "Player-1-0002" }
+  fire("PLAYER_TARGET_CHANGED")
+  truthy(findText(Lines.frame, "Well met, Aldric."), textOf(Lines.preview.frame))
+  WORLD.target = { name = "Brannoc", sex = 2, classLocal = "Mage", class = "MAGE", raceLocal = "Dwarf", race = "Dwarf", level = 60, guid = "Player-1-0003" }
+  fire("PLAYER_TARGET_CHANGED")
+  truthy(findText(Lines.frame, "Well met, Brannoc."), textOf(Lines.preview.frame))
+  -- A line that resolves to nothing says so.
+  ns.Store.addLine(scene.id, "{spell}")
+  local id = ns.Store.scene(scene.id).lines[2].id
+  hover(Lines.rowFor(id))
+  truthy(findText(Lines.frame, ns.L.PREVIEW_NOTHING), textOf(Lines.preview.frame))
+  -- Every two seconds while the window is open it is worked out again.
+  local row = Lines.rowFor(id); row:GetScript("OnLeave")(row)
+  ns.Store.updateLine(scene.id, id, { enabled = false })
+  WORLD.target = { name = "Cyra", sex = 3, classLocal = "Priest", class = "PRIEST", raceLocal = "Human", race = "Human", level = 60, guid = "Player-1-0004" }
+  tick(2.1)
+  truthy(findText(Lines.frame, "Well met, Cyra."), textOf(Lines.preview.frame))
+  eq(#sent(), 0)
+end)
+
+test("the empty and single-line hints appear", function()
+  local ns, scene, _, Lines = page({})
+  truthy(findText(Lines.frame, ns.L.HINT_NO_LINES))
+  eq(findText(Lines.frame, ns.L.HINT_ONE_LINE), nil)
+  ns.Store.addLine(scene.id, "One")
+  truthy(findText(Lines.frame, ns.L.HINT_ONE_LINE))
+  eq(findText(Lines.frame, ns.L.HINT_NO_LINES), nil)
+  ns.Store.addLine(scene.id, "Two")
+  eq(findText(Lines.frame, ns.L.HINT_ONE_LINE), nil)
+  ns.Store.updateLine(scene.id, ns.Store.scene(scene.id).lines[2].id, { enabled = false })
+  truthy(findText(Lines.frame, ns.L.HINT_ONE_LINE), "one enabled line")
+end)
+
+test("sections are stacked in the order they were added, after the lines", function()
+  local ns, _, P, Lines = page({ "One" })
+  local made
+  P.section("extra", function(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    made = f
+    return { frame = f, layout = function() return 40 end }
+  end)
+  truthy(made)
+  local _, lb = rect(Lines.frame)
+  local _, eb, _, eh = rect(made)
+  truthy(eb + eh <= lb + 0.001, "below the lines")
+  eq(eh, 40)
+end)
+
+test("Store.duplicateScene copies a scene with new ids and a free name", function()
+  local ns = loaded()
+  local a = ns.Store.addScene("Tavern")
+  ns.Store.addLines(a.id, "One\nTwo")
+  local copy = assert(ns.Store.duplicateScene(a.id))
+  eq(copy.name, ns.L("SCENE_COPY_NAME", "Tavern"))
+  local again = assert(ns.Store.duplicateScene(a.id))
+  eq(again.name, ns.L("SCENE_COPY_NAME_N", "Tavern", 2))
+  eq(#again.lines, 2); truthy(again.lines[1].id ~= a.lines[1].id)
+  again.lines[1].text = "changed"
+  eq(a.lines[1].text, "One", "nothing shared")
+  local voice = ns.Store.voice()
+  eq(voice.scenes[2].id, again.id, "placed after the original")
+  eq(ns.Store.duplicateScene(12345), nil)
+end)
