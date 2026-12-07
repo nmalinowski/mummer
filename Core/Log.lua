@@ -47,6 +47,12 @@ function Log.entries()
   return out
 end
 
+-- Forget every entry. Announces log.cleared.
+function Log.clear()
+  ring, head, size = {}, 0, 0
+  ns.Bus.emit("log.cleared")
+end
+
 function Log.latestFor(sceneId)
   for age = 0, size - 1 do
     local entry = at(age)

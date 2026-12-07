@@ -130,6 +130,9 @@ function provider.profiles() return profileNames() end
 
 MRP.profiles = profileNames
 
+-- Whether MyRolePlay's data is there to read (the addon is loaded and has its tables).
+MRP.present = function() return available() end
+
 -- Following the selected profile and status ------------------------------------------------------
 
 local function anyLink()

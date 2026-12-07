@@ -1,0 +1,234 @@
+local _, ns = ...
+
+-- The Activity view: the activity log, newest first. Each row: the time, the scene's name (a click
+-- opens the scene), what happened, and for a run of the same outcome how many times. A filter
+-- (All, Said, Not said) and Clear above. New entries come in at the top while the view is up; a
+-- view scrolled down keeps what it shows. Built on the window's first use of the view. Lua 5.1 only.
+local Activity = {}
+local UI = ns.UI
+local Theme = ns.Theme
+local Guard = ns.Guard
+local L = ns.L
+
+local FILTER_W = 130
+local TIME_W = 62          -- "23:59:59" in the small font, and a little room
+local SCENE_W = 110        -- the scene's name is cut to this
+local COUNT_W = 36
+local ROW_PAD = 4
+
+local filter = "all"
+local A = Activity
+
+local function script(frame, name, fn, label)
+  frame:SetScript(name, Guard.wrap(fn, label))
+end
+
+local function fontSize(object)
+  local _, size = object:GetFont()
+  return size or 12
+end
+
+local function passes(entry)
+  if filter == "said" then return entry.outcome == "said" end
+  if filter == "notsaid" then return entry.outcome ~= "said" end
+  return true
+end
+
+local function collect()
+  local out = {}
+  for _, entry in ipairs(ns.Log.entries()) do
+    if passes(entry) then out[#out + 1] = entry end
+  end
+  return out
+end
+
+-- What happened, without the count (the row shows that on its own).
+local function describe(entry)
+  local copy = {}
+  for k, v in pairs(entry) do copy[k] = v end
+  copy.count = nil
+  return ns.Log.describe(copy)
+end
+
+local function clock(entry)
+  if type(date) ~= "function" or type(entry.wall) ~= "number" then return "" end
+  local ok, text = pcall(date, L.ACTIVITY_TIME, entry.wall)
+  return ok and type(text) == "string" and text or ""
+end
+
+-- Where the description goes in a row of width w: its left and its width.
+local function descBox(w)
+  local gap = Theme.metric("gap")
+  local left = TIME_W + gap + SCENE_W + gap
+  return left, math.max(1, w - left - gap - COUNT_W)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Rows
+----------------------------------------------------------------------------------------------------
+
+local function createRow(row)
+  row.stripe = row:CreateTexture(nil, "BACKGROUND")
+  row.stripe:SetAllPoints(row)
+  row.time = row:CreateFontString(nil, "OVERLAY")
+  row.time:SetWordWrap(false)
+  row.time:SetJustifyH("LEFT")
+  row.scene = CreateFrame("Button", nil, row)
+  row.sceneText = row.scene:CreateFontString(nil, "OVERLAY")
+  row.sceneText:SetWordWrap(false)
+  row.sceneText:SetJustifyH("LEFT")
+  row.sceneText:SetPoint("TOPLEFT", row.scene, "TOPLEFT", 0, 0)
+  row.sceneText:SetPoint("BOTTOMRIGHT", row.scene, "BOTTOMRIGHT", 0, 0)
+  UI.Tooltip.attach(row.scene, L.ACTIVITY_SCENE_TIP)
+  script(row.scene, "OnClick", function(b)
+    local id = b.sceneId
+    if id and ns.Store.scene(id) then ns.Window.showScene(id) end
+  end, "Activity.scene")
+  row.desc = row:CreateFontString(nil, "OVERLAY")
+  row.desc:SetWordWrap(true)
+  row.desc:SetJustifyH("LEFT")
+  row.desc:SetJustifyV("TOP")
+  if row.desc.SetNonSpaceWrap then row.desc:SetNonSpaceWrap(true) end
+  row.count = row:CreateFontString(nil, "OVERLAY")
+  row.count:SetWordWrap(false)
+  row.count:SetJustifyH("RIGHT")
+end
+
+local function renderRow(row, entry, index)
+  local gap = Theme.metric("gap")
+  local w = row:GetWidth()
+  UI.font(row.time, "small"); UI.font(row.sceneText, "body"); UI.font(row.desc, "body"); UI.font(row.count, "small")
+  local size = fontSize(row.desc)
+  local top = ROW_PAD / 2
+  if index % 2 == 1 then UI.fillColor(row.stripe, "stripe"); row.stripe:Show() else row.stripe:Hide() end
+
+  row.time:SetTextColor(Theme.color("muted"))
+  row.time:SetText(clock(entry))
+  row.time:ClearAllPoints()
+  row.time:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -(top + (size - fontSize(row.time)) / 2))
+  row.time:SetWidth(TIME_W)
+
+  local scene = entry.sceneId ~= nil and ns.Store.scene(entry.sceneId) or nil
+  local b = row.scene
+  b.sceneId = scene and scene.id or nil
+  if scene then
+    row.sceneText:SetTextColor(Theme.color("accent"))
+    row.sceneText:SetText(ns.ScenePage.inert(scene.name))
+    local tw = math.min(SCENE_W, math.max(1, row.sceneText:GetStringWidth() or SCENE_W))
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", row, "TOPLEFT", TIME_W + gap, -top)
+    b:SetSize(tw, size)
+    b:Show()
+  else
+    b:Hide()
+  end
+
+  local left, dw = descBox(w)
+  row.desc:SetTextColor(Theme.color("ink"))
+  row.desc:ClearAllPoints()
+  row.desc:SetPoint("TOPLEFT", row, "TOPLEFT", left, -top)
+  row.desc:SetWidth(dw)
+  row.desc:SetText(describe(entry))
+
+  local n = tonumber(entry.count)
+  row.count:SetTextColor(Theme.color("muted"))
+  row.count:ClearAllPoints()
+  row.count:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -(top + (size - fontSize(row.count)) / 2))
+  row.count:SetWidth(COUNT_W)
+  if n and n > 1 then
+    row.count:SetText(L("ACTIVITY_COUNT", n))
+    row.count:Show()
+  else
+    row.count:SetText("")
+    row.count:Hide()
+  end
+end
+
+-- How tall an entry's row is in width: its description wrapped there.
+local function rowHeight(entry, _, width)
+  local m = A.measure
+  UI.font(m, "body")
+  local _, dw = descBox(width)
+  m:SetWidth(dw)
+  m:SetText(describe(entry))
+  local h = m:GetStringHeight() or fontSize(m)
+  return math.max(Theme.metric("row"), h + ROW_PAD)
+end
+
+----------------------------------------------------------------------------------------------------
+-- The view
+----------------------------------------------------------------------------------------------------
+
+-- Draw the list again from the log. A view scrolled down keeps showing the entries it showed:
+-- for each new one above them its top moves down one.
+local function reload()
+  if not A.list then return end
+  local list = A.list
+  local before = list.items[list.top]
+  local items = collect()
+  if before and list.top > 1 then
+    for i, entry in ipairs(items) do
+      if entry == before then list.top = i break end
+    end
+  end
+  list:setItems(items)
+end
+
+local function layout()
+  if not A.frame then return end
+  local pad, gap, row = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
+  local f = A.frame
+  A.heading.frame:ClearAllPoints()
+  A.heading.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(pad + (row - A.heading.frame:GetHeight()) / 2))
+  A.clear.frame:ClearAllPoints()
+  A.clear.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
+  A.filter.frame:ClearAllPoints()
+  A.filter.frame:SetPoint("TOPRIGHT", A.clear.frame, "TOPLEFT", -gap, 0)
+  A.list.frame:ClearAllPoints()
+  A.list.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(pad + row + gap))
+  A.list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad)
+end
+
+function Activity.build(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  A.frame = f
+  A.measure = f:CreateFontString(nil, "OVERLAY")
+  A.measure:SetWordWrap(true)
+  if A.measure.SetNonSpaceWrap then A.measure:SetNonSpaceWrap(true) end
+  A.measure:Hide()
+  A.heading = UI.Label(f, { text = L.ACTIVITY_HEADING, font = "head", color = "accent" })
+  A.clear = UI.Button(f, { text = L.ACTIVITY_CLEAR, kind = "plain", tooltip = L.ACTIVITY_CLEAR_TIP,
+    onClick = function() ns.Log.clear() end })
+  A.filter = UI.Dropdown(f, { width = FILTER_W, value = filter, tooltip = L.ACTIVITY_FILTER_TIP, options = {
+    { value = "all", text = L.ACTIVITY_FILTER_ALL },
+    { value = "said", text = L.ACTIVITY_FILTER_SAID },
+    { value = "notsaid", text = L.ACTIVITY_FILTER_NOT_SAID },
+  }, onChange = function(value)
+    filter = value
+    A.list.top = 1
+    reload()
+  end })
+  A.list = UI.List(f, { rowHeight = rowHeight, create = createRow, render = renderRow, empty = L.ACTIVITY_EMPTY })
+  UI.restyle(layout)
+  return f
+end
+
+function Activity.show()
+  if not A.list then return end
+  A.list.top = 1
+  reload()
+end
+
+function Activity.refresh()
+  reload()
+end
+
+local function live()
+  if A.frame and A.frame:IsVisible() then reload() end
+end
+ns.Bus.on("log.added", live)
+ns.Bus.on("log.cleared", live)
+
+ns.Window.view("activity", { build = Activity.build, show = Activity.show, refresh = Activity.refresh })
+
+ns.ActivityView = Activity

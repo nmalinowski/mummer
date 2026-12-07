@@ -59,4 +59,6 @@ UI/ScenePage.lua
 UI/Lines.lua
 UI/When.lua
 UI/MomentEditor.lua
+UI/ActivityView.lua
+UI/SettingsView.lua
 UI/Launcher.lua

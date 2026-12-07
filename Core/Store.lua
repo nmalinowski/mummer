@@ -134,6 +134,22 @@ function Store.setMuted(muted)
   ns.Bus.emit("settings.changed", "muted")
 end
 
+-- How long a line waits outdoors for a key press or a click, in whole seconds (1 to 30), saved.
+-- Announces settings.changed ("primeExpiry").
+function Store.setPrimeExpiry(seconds)
+  if not isNumber(seconds) then return false end
+  db.settings.primeExpiry = clampNumber(math.floor(seconds + 0.5), 1, 30)
+  ns.Bus.emit("settings.changed", "primeExpiry")
+  return true
+end
+
+-- Whether only the Speak key binding sends a waiting line (else any key press or click does), saved.
+-- Announces settings.changed ("speakKey").
+function Store.setSpeakKey(on)
+  db.settings.speakKey = on and true or false
+  ns.Bus.emit("settings.changed", "speakKey")
+end
+
 function Store.char() return charDb end
 function Store.voice() return db.voices[db.chars[charKey]] end
 
@@ -218,6 +234,29 @@ function Store.deleteVoice(key)
   for name, voiceKey in pairs(db.chars) do
     if voiceKey == key then db.chars[name] = nil end   -- other characters get a fresh voice at next login
   end
+  emit("voice", key)
+  return true
+end
+
+-- A voice's own words: fields = { fallbackTarget, neutralHonorific }, either or both. Each is one
+-- short word or phrase, trimmed, with no escape codes; an empty one is refused and nothing changes.
+local VOICE_WORDS = { "fallbackTarget", "neutralHonorific" }
+local MAX_WORD = 32
+
+function Store.updateVoice(key, fields)
+  local voice = db.voices[key]
+  if not voice then return false, L("VOICE_MISSING") end
+  if type(fields) ~= "table" then return false end
+  local clean = {}
+  for _, field in ipairs(VOICE_WORDS) do
+    local value = fields[field]
+    if value ~= nil then
+      local word = trim(ns.Schema.stripEscapes(ns.Schema.cut(tostring(value), MAX_WORD), "drop"))
+      if word == "" then return false, L("VOICE_WORD_EMPTY") end
+      clean[field] = word
+    end
+  end
+  for field, word in pairs(clean) do voice[field] = word end
   emit("voice", key)
   return true
 end

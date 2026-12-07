@@ -183,4 +183,34 @@ function Client.spellName(id)
   end
 end
 
+-- A field of an addon's TOC ("Version"), or nil. C_AddOns.GetAddOnMetadata where the client has it
+-- (Retail removed the old global), else the old global GetAddOnMetadata.
+function Client.addonMetadata(addon, field)
+  local value
+  if Client.has("C_AddOns.GetAddOnMetadata") then
+    local ok, v = pcall(C_AddOns.GetAddOnMetadata, addon, field)
+    if ok then value = Client.readString(v) end
+  end
+  if (value == nil or value == "") and type(GetAddOnMetadata) == "function" then
+    local ok, v = pcall(GetAddOnMetadata, addon, field)
+    if ok then value = Client.readString(v) end
+  end
+  if value == "" then return nil end
+  return value
+end
+
+-- The key bound to a binding command ("MUMMER_SPEAK") as the game writes it for the player, or nil.
+function Client.bindingText(command)
+  if type(GetBindingKey) ~= "function" then return nil end
+  local ok, key = pcall(GetBindingKey, command)
+  key = ok and Client.readString(key) or nil
+  if not key or key == "" then return nil end
+  if type(GetBindingText) == "function" then
+    local ok2, text = pcall(GetBindingText, key)
+    text = ok2 and Client.readString(text) or nil
+    if text and text ~= "" then return text end
+  end
+  return key
+end
+
 ns.Client = Client

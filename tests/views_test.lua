@@ -1,0 +1,527 @@
+-- Task 8: the Activity and Settings views.
+-- Every test here also fails on an error the guard caught and printed.
+local plainTest = test
+local function test(name, fn)
+  plainTest(name, function()
+    fn()
+    for _, text in ipairs(printed()) do
+      if text:find("error in", 1, true) then error(text) end
+    end
+  end)
+end
+
+local SMALL = { settings = { window = { w = 720, h = 460, scale = 1 } } }
+
+local function loaded(db, opts)
+  opts = opts or {}
+  local ns = fresh(opts.premades)
+  ns.Store.load(db or {}, {}, "Aria-Realm")
+  ns.Bus.emit("addon.loaded")
+  return ns
+end
+
+-- The visible row of a menu (or list) whose item says text.
+local function menuRow(list, text)
+  for i, item in ipairs(list.items) do
+    if item.text == text or item.label == text then list:scrollTo(i) break end
+  end
+  for _, row in ipairs(list.rows) do
+    if visible(row) and row.item and (row.item.text == text or row.item.label == text) then return row end
+  end
+  return nil
+end
+
+local function menuTexts(ns)
+  local out = {}
+  for i, item in ipairs(ns.UI.Menu.popup(1).list.items) do out[i] = item.text end
+  return out
+end
+
+local function chooseInMenu(ns, text)
+  local row = menuRow(ns.UI.Menu.popup(1).list, text)
+  truthy(row, "the menu offers " .. text)
+  click(row)
+end
+
+local function choose(ns, dropdown, text)
+  click(dropdown.frame)
+  chooseInMenu(ns, text)
+end
+
+local function has(list, value)
+  for _, v in ipairs(list) do if v == value then return true end end
+  return false
+end
+
+local function shownRows(list)
+  local out = {}
+  for _, row in ipairs(list.rows) do if visible(row) and row.item then out[#out + 1] = row end end
+  table.sort(out, function(a, b) return a.index < b.index end)
+  return out
+end
+
+local function activity(ns)
+  truthy(ns.Window.open("activity"))
+  eq(ns.Window.current(), "activity")
+  return ns.ActivityView
+end
+
+local function settings(ns, arg)
+  truthy(ns.Window.open("settings", arg))
+  eq(ns.Window.current(), "settings")
+  return ns.SettingsView
+end
+
+-- Bring a part of the settings page into view, as a player would by scrolling to it.
+local function reveal(S, frame)
+  S.reveal(frame)
+  truthy(visible(frame), "scrolled into view")
+end
+
+----------------------------------------------------------------------------------------------------
+-- Log.clear and the Activity view
+----------------------------------------------------------------------------------------------------
+
+test("Log.clear empties the log and announces it", function()
+  local ns = loaded()
+  local scene = ns.Store.addScene("Greeting")
+  ns.Log.add({ outcome = "said", sceneId = scene.id, text = "Hi" })
+  local cleared = 0
+  ns.Bus.on("log.cleared", function() cleared = cleared + 1 end)
+  ns.Log.clear()
+  eq(#ns.Log.entries(), 0); eq(ns.Log.latestFor(scene.id), nil); eq(cleared, 1)
+  ns.Log.add({ outcome = "said", sceneId = scene.id, text = "Again" })
+  eq(#ns.Log.entries(), 1); eq(ns.Log.entries()[1].text, "Again")
+end)
+
+test("the activity shows entries newest first with the time, the scene and what happened", function()
+  local ns = loaded()
+  local a, b = ns.Store.addScene("Greeting"), ns.Store.addScene("Tavern")
+  ns.Log.add({ outcome = "said", sceneId = a.id, text = "Well met." })
+  advance(65)
+  ns.Log.add({ outcome = "chance", sceneId = b.id, roll = 80, chance = 40 })
+  local A = activity(ns)
+  local rows = shownRows(A.list)
+  eq(#rows, 2)
+  eq(rows[1].item.outcome, "chance"); eq(rows[2].item.outcome, "said")
+  truthy(findText(rows[1], date("%H:%M:%S", rows[1].item.wall)), textOf(rows[1]))
+  truthy(findText(rows[1].scene, "Tavern")); truthy(findText(rows[2].scene, "Greeting"))
+  truthy(findText(rows[1], ns.Log.describe(rows[1].item)), textOf(rows[1]))
+  truthy(findText(rows[2], "Well met."))
+  truthy(within(rows[1].desc, A.frame), "the text stays inside the view")
+end)
+
+test("the filter shows all, only what was said, or only what was not", function()
+  local ns = loaded()
+  local a = ns.Store.addScene("Greeting")
+  ns.Log.add({ outcome = "said", sceneId = a.id, text = "One" })
+  ns.Log.add({ outcome = "cooldown", sceneId = a.id, wait = 20, momentId = 1 })
+  ns.Log.add({ outcome = "said", sceneId = a.id, text = "Two" })
+  local A = activity(ns)
+  eq(#A.list.items, 3)
+  choose(ns, A.filter, ns.L.ACTIVITY_FILTER_SAID)
+  eq(#A.list.items, 2); eq(A.list.items[1].text, "Two"); eq(A.list.items[2].text, "One")
+  choose(ns, A.filter, ns.L.ACTIVITY_FILTER_NOT_SAID)
+  eq(#A.list.items, 1); eq(A.list.items[1].outcome, "cooldown")
+  choose(ns, A.filter, ns.L.ACTIVITY_FILTER_ALL)
+  eq(#A.list.items, 3)
+end)
+
+test("a collapsed entry shows how many times it happened", function()
+  local ns = loaded()
+  ns.Log.add({ outcome = "muted", momentId = 7 })
+  ns.Log.add({ outcome = "muted", momentId = 7 })
+  ns.Log.add({ outcome = "muted", momentId = 7 })
+  local A = activity(ns)
+  eq(#A.list.items, 1)
+  local row = shownRows(A.list)[1]
+  truthy(findText(row, ns.L("ACTIVITY_COUNT", 3)), textOf(row))
+  eq(findText(row, ns.L("LOG_COUNT", 3)), nil, "the count is said once")
+  -- One more while the view is open: the row follows.
+  ns.Log.add({ outcome = "muted", momentId = 7 })
+  truthy(findText(shownRows(A.list)[1], ns.L("ACTIVITY_COUNT", 4)))
+end)
+
+test("clicking a scene's name opens that scene", function()
+  local ns = loaded()
+  local a, b = ns.Store.addScene("Greeting"), ns.Store.addScene("Tavern")
+  ns.Store.addLine(b.id, "Ale!")
+  ns.Log.add({ outcome = "said", sceneId = b.id, text = "Ale!" })
+  ns.Log.add({ outcome = "muted", momentId = 3 })
+  local A = activity(ns)
+  local rows = shownRows(A.list)
+  eq(visible(rows[1].scene), false, "an entry with no scene has no name to click")
+  click(rows[2].scene)
+  eq(ns.Window.current(), "scene"); eq(ns.ScenePage.sceneId(), b.id)
+  eq(ns.Sidebar.selected(), b.id)
+  truthy(a)
+end)
+
+test("Clear empties the log and the view", function()
+  local ns = loaded()
+  local a = ns.Store.addScene("Greeting")
+  ns.Log.add({ outcome = "said", sceneId = a.id, text = "One" })
+  local A = activity(ns)
+  click(A.clear.frame)
+  eq(#ns.Log.entries(), 0); eq(#A.list.items, 0)
+  truthy(visible(A.list.emptyLabel.frame)); truthy(findText(A.frame, ns.L.ACTIVITY_EMPTY))
+end)
+
+test("new entries come in at the top without moving a view scrolled down", function()
+  local ns = loaded(SMALL)
+  local a = ns.Store.addScene("Greeting")
+  for i = 1, 60 do ns.Log.add({ outcome = "said", sceneId = a.id, text = "Line " .. i }) end
+  local A = activity(ns)
+  eq(shownRows(A.list)[1].item.text, "Line 60")
+  -- At the top the newest shows at once.
+  ns.Log.add({ outcome = "said", sceneId = a.id, text = "Line 61" })
+  eq(shownRows(A.list)[1].item.text, "Line 61")
+  -- Scrolled down, what is in view stays in view.
+  for _ = 1, 3 do wheel(A.list.frame, -1) end
+  local first = shownRows(A.list)[1].item
+  truthy(first.text ~= "Line 61")
+  ns.Log.add({ outcome = "said", sceneId = a.id, text = "Line 62" })
+  ns.Log.add({ outcome = "chance", sceneId = a.id, roll = 90, chance = 10 })
+  eq(shownRows(A.list)[1].item, first, "the view did not move")
+  eq(A.list.items[1].outcome, "chance")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Settings: how often I speak
+----------------------------------------------------------------------------------------------------
+
+test("choosing Chatty sets the pacing and the table shows Chatty's numbers", function()
+  local ns = loaded()
+  local S = settings(ns)
+  local asked = {}
+  local real = ns.Pacing.set
+  ns.Pacing.set = function(name) asked[#asked + 1] = name; return real(name) end
+  click(S.pacing.options.chatty)
+  ns.Pacing.set = real
+  eq(asked[1], "chatty"); eq(ns.Pacing.current(), "chatty")
+  eq(S.pacing.cells.spell.value:GetText(), "40% / 45 s")
+  truthy(visible(S.pacing.cells.spell.value))
+  truthy(findText(S.pacing.cells.spell.name, ns.L.FAMILY_spell))
+  eq(S.pacing.options.chatty.selected, true); eq(S.pacing.options.moderate.selected, false)
+  -- Quiet from anywhere else (a slash command) shows too.
+  ns.Pacing.set("quiet")
+  eq(S.pacing.cells.spell.value:GetText(), "15% / 180 s")
+  -- Custom has no table: every moment keeps its own.
+  click(S.pacing.options.custom)
+  eq(ns.Pacing.current(), "custom")
+  eq(visible(S.pacing.cells.spell.value), false)
+  truthy(findText(S.groups.pacing.frame, ns.L.PACING_TABLE_CUSTOM))
+end)
+
+test("Mute all switches the saved muted setting", function()
+  local ns = loaded()
+  local S = settings(ns)
+  click(S.pacing.mute.frame)
+  eq(ns.Store.settings().muted, true)
+  click(S.pacing.mute.frame)
+  eq(ns.Store.settings().muted, false)
+  ns.Store.setMuted(true)
+  eq(S.pacing.mute:get(), true, "follows a mute from elsewhere")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Settings: in character
+----------------------------------------------------------------------------------------------------
+
+test("the in character switch goes out and back in", function()
+  local ns = loaded()
+  local S = settings(ns)
+  eq(S.ic.check:get(), true)
+  click(S.ic.check.frame)
+  eq(ns.Persona.isIC(), false)
+  click(S.ic.check.frame)
+  eq(ns.Persona.isIC(), true)
+  truthy(findText(S.groups.incharacter.frame, ns.L.SETTINGS_MRP_OPTIONAL), "without MyRolePlay it says what it adds")
+end)
+
+test("with MyRolePlay each profile is linked to a voice from a dropdown", function()
+  MOCK.globals = { mrpSaved = { SelectedProfile = "Default", Profiles = { Default = {}, Knight = {} } },
+                   msp = { my = { FC = "2" }, char = {} } }
+  local ns = loaded()
+  fire("PLAYER_LOGIN")
+  local other = ns.Store.newVoice("Bard")
+  local S = settings(ns)
+  eq(findText(S.groups.incharacter.frame, ns.L.SETTINGS_MRP_OPTIONAL), nil)
+  local rows = S.ic.profiles
+  eq(#rows, 2)
+  eq(rows[1].profile, "Default"); eq(rows[2].profile, "Knight")
+  truthy(findText(rows[2].frame, "Knight"))
+  eq(rows[2].dropdown.label:GetText(), ns.L.SETTINGS_NOT_LINKED)
+  choose(ns, rows[2].dropdown, "Bard")
+  eq(ns.Store.voiceForProfile("Knight"), other.key)
+  eq(ns.Store.voice().key ~= other.key, true, "linking another profile does not switch voices")
+  choose(ns, S.ic.profiles[2].dropdown, ns.L.SETTINGS_NOT_LINKED)
+  eq(ns.Store.voiceForProfile("Knight"), nil)
+end)
+
+test("opened from a paused sidebar the page shows In character, and Carry on lets moments speak", function()
+  local ns = loaded(SMALL)
+  for i = 1, 6 do ns.Store.newVoice("Voice " .. i) end
+  ns.Moments.setPaused(true)
+  ns.Window.open()
+  click(ns.Sidebar.status)
+  eq(ns.Window.current(), "settings")
+  local S = ns.SettingsView
+  truthy(S.scroll:GetVerticalScroll() > 0, "scrolled down to it")
+  truthy(visible(S.groups.incharacter.heading.frame), "the In character heading is in view")
+  truthy(visible(S.ic.carryOn.frame))
+  click(S.ic.carryOn.frame)
+  eq(ns.Moments.paused(), false)
+  eq(visible(S.ic.carryOn.frame), false)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Settings: voices
+----------------------------------------------------------------------------------------------------
+
+local function voiceRow(S, name)
+  for _, row in ipairs(S.voices.rows) do
+    if row.frame:IsShown() and row.voiceName == name then return row end
+  end
+  return nil
+end
+
+test("a voice is used, renamed, duplicated and deleted from its row", function()
+  local ns = loaded()
+  local first = ns.Store.voice()
+  local bard = ns.Store.newVoice("Bard")
+  local S = settings(ns)
+  local row = voiceRow(S, "Bard")
+  truthy(row)
+  reveal(S, row.frame)
+  click(row.use.frame)
+  eq(ns.Store.voice().key, bard.key)
+  row = voiceRow(S, "Bard")
+  eq(row.use.enabled, false, "the voice in use cannot be used again")
+  -- Rename.
+  click(row.rename.frame)
+  truthy(visible(row.edit.frame)); eq(focused(), row.edit.edit)
+  typeInto(row.edit.edit, first.name)
+  press("ENTER")
+  truthy(findText(S.voices.error.frame, ns.L.VOICE_NAME_TAKEN), "a taken name is refused")
+  typeInto(row.edit.edit, "Minstrel")
+  press("ENTER")
+  eq(ns.Store.voices()[1].name == "Minstrel" or ns.Store.voices()[2].name == "Minstrel", true)
+  eq(bard.name, "Minstrel")
+  row = voiceRow(S, "Minstrel")
+  truthy(row); eq(visible(row.edit.frame), false)
+  -- Duplicate.
+  local before = #ns.Store.voices()
+  click(row.duplicate.frame)
+  eq(#ns.Store.voices(), before + 1)
+  -- Delete another voice: asked first.
+  local firstRow = voiceRow(S, first.name)
+  reveal(S, firstRow.frame)
+  click(firstRow.delete.frame)
+  truthy(ns.Store.voices()[before + 1], "nothing deleted before the answer")
+  local dialog = S.lastConfirm
+  truthy(dialog and visible(dialog.frame))
+  click(dialog.yes.frame)
+  eq(#ns.Store.voices(), before)
+  for _, v in ipairs(ns.Store.voices()) do truthy(v.key ~= first.key) end
+end)
+
+test("deleting the voice in use is refused with the Store's message", function()
+  local ns = loaded()
+  ns.Store.newVoice("Bard")
+  local active = ns.Store.voice()
+  local S = settings(ns)
+  local row = voiceRow(S, active.name)
+  reveal(S, row.frame)
+  click(row.delete.frame)
+  local _, err = ns.Store.deleteVoice(active.key)
+  truthy(visible(S.voices.error.frame)); truthy(findText(S.voices.error.frame, err), textOf(S.voices.error.frame))
+  eq(ns.Store.voice().key, active.key)
+end)
+
+test("+ New voice adds one and starts renaming it", function()
+  local ns = loaded()
+  local S = settings(ns)
+  local before = #ns.Store.voices()
+  reveal(S, S.voices.add.frame)
+  click(S.voices.add.frame)
+  eq(#ns.Store.voices(), before + 1)
+  local row = voiceRow(S, ns.L.VOICE_NEW_NAME)
+  truthy(row and visible(row.edit.frame)); eq(focused(), row.edit.edit)
+end)
+
+test("the voice's own words are saved from their boxes", function()
+  local ns = loaded()
+  local S = settings(ns)
+  reveal(S, S.voices.fallback.frame)
+  typeInto(S.voices.fallback.edit, "stranger")
+  press("ENTER")
+  eq(ns.Store.voice().fallbackTarget, "stranger")
+  typeInto(S.voices.honorific.edit, "traveller")
+  press("ENTER")
+  eq(ns.Store.voice().neutralHonorific, "traveller")
+  typeInto(S.voices.honorific.edit, "   ")
+  press("ENTER")
+  eq(ns.Store.voice().neutralHonorific, "traveller", "an empty word is refused")
+  eq(S.voices.honorific:get(), "traveller", "and the box shows what is kept")
+end)
+
+test("the class scenes check installs and removes the set", function()
+  local ns = fresh(true)
+  ns.Store.load({}, {}, "Aria-Realm")
+  ns.Bus.emit("addon.loaded")
+  for _, set in ipairs(ns.Data.Classes.enUS.WARRIOR) do MOCK.WORLD.spells[set.spell] = { name = "Spell" .. set.spell } end
+  truthy(ns.Premades.classAvailable())
+  local S = settings(ns)
+  local check = S.voices.classes
+  truthy(check.frame:IsShown())
+  eq(check:get(), false)
+  reveal(S, check.frame)
+  click(check.frame)
+  eq(ns.Premades.hasClassSet(), true); eq(check:get(), true)
+  click(check.frame)
+  eq(ns.Premades.hasClassSet(), false); eq(check:get(), false)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Settings: outdoors, look, share, about
+----------------------------------------------------------------------------------------------------
+
+test("the wait slider is held to 1 to 30 seconds and saves", function()
+  local ns = loaded()
+  local S = settings(ns)
+  local slider = S.outdoors.wait
+  eq(slider.min, 1); eq(slider.max, 30); eq(slider:get(), 8)
+  reveal(S, slider.frame)
+  for _ = 1, 40 do wheel(slider.frame, 1) end
+  eq(slider:get(), 30); eq(ns.Store.settings().primeExpiry, 30)
+  for _ = 1, 40 do wheel(slider.frame, -1) end
+  eq(slider:get(), 1); eq(ns.Store.settings().primeExpiry, 1)
+  eq(ns.Store.setPrimeExpiry(99), true); eq(ns.Store.settings().primeExpiry, 30)
+  eq(ns.Store.setPrimeExpiry(0), true); eq(ns.Store.settings().primeExpiry, 1)
+  eq(ns.Store.setPrimeExpiry("x"), false)
+end)
+
+test("the Speak key check saves and the binding is shown", function()
+  local ns = loaded()
+  MOCK.WORLD.bindings = { MUMMER_SPEAK = "SHIFT-F" }
+  local S = settings(ns)
+  reveal(S, S.outdoors.binding.frame)
+  truthy(findText(S.groups.outdoors.frame, ns.L("SETTINGS_SPEAK_BOUND", "SHIFT-F")))
+  reveal(S, S.outdoors.speakKey.frame)
+  click(S.outdoors.speakKey.frame)
+  eq(ns.Store.settings().speakKey, true)
+  MOCK.WORLD.bindings = {}
+  ns.Window.open("activity"); ns.Window.open("settings")
+  reveal(S, S.outdoors.binding.frame)
+  truthy(findText(S.groups.outdoors.frame, ns.L.SETTINGS_SPEAK_UNBOUND))
+end)
+
+test("the theme dropdown switches the theme at once and offers EllesmereUI only when it is there", function()
+  local ns = loaded()
+  local S = settings(ns)
+  reveal(S, S.look.theme.frame)
+  click(S.look.theme.frame)
+  local texts = menuTexts(ns)
+  eq(texts[1], ns.L.THEME_AUTO)
+  truthy(has(texts, ns.L.THEME_MODERN)); eq(has(texts, ns.L.THEME_ELLESMERE), false)
+  chooseInMenu(ns, ns.L.THEME_MODERN)
+  eq(ns.Theme.current(), "modern"); eq(ns.Store.settings().theme, "modern")
+  local r, g, b = S.groups.pacing.heading.fontString:GetTextColor()
+  local mr, mg, mb = ns.Theme.color("accent")
+  eq(string.format("%.3f,%.3f,%.3f", r, g, b), string.format("%.3f,%.3f,%.3f", mr, mg, mb), "the page repainted")
+  -- With EllesmereUI's skin there.
+  MOCK.ellesmere = { enabled = true }
+  local ns2 = loaded()
+  fire("PLAYER_LOGIN")
+  local S2 = settings(ns2)
+  reveal(S2, S2.look.theme.frame)
+  click(S2.look.theme.frame)
+  truthy(has(menuTexts(ns2), ns2.L.THEME_ELLESMERE))
+end)
+
+test("the scale slider changes the window's scale and saves it", function()
+  local ns = loaded()
+  local S = settings(ns)
+  local slider = S.look.scale
+  eq(slider.min, 0.6); eq(slider.max, 1.5); eq(slider:get(), 1)
+  reveal(S, slider.frame)
+  wheel(slider.frame, 1)
+  eq(ns.Window.frame:GetScale(), 1.05); eq(ns.Store.settings().window.scale, 1.05)
+end)
+
+test("the minimap check hides and shows the button; Export and Import go to the window's dialogs", function()
+  local ns = loaded()
+  local S = settings(ns)
+  reveal(S, S.look.minimap.frame)
+  eq(S.look.minimap:get(), true)
+  click(S.look.minimap.frame)
+  eq(ns.Store.settings().minimapHidden, true)
+  eq(MummerMinimapButton:IsShown(), false)
+  click(S.look.minimap.frame)
+  eq(ns.Store.settings().minimapHidden, false)
+  local got = {}
+  ns.Bus.on("ui.export", function(text) got[#got + 1] = { "export", text } end)
+  ns.Bus.on("ui.import", function() got[#got + 1] = { "import" } end)
+  reveal(S, S.share.export.frame)
+  click(S.share.export.frame)
+  click(S.share.import.frame)
+  eq(got[1][1], "export"); eq(type(got[1][2]), "string"); eq(got[2][1], "import")
+end)
+
+test("About shows the version from the TOC, on a client without C_AddOns too", function()
+  local ns = loaded()
+  local S = settings(ns)
+  reveal(S, S.about.roadmap.frame)
+  truthy(findText(S.groups.about.frame, ns.L("ABOUT_VERSION", "0.1.0")))
+  truthy(findText(S.groups.about.frame, "SpeakEasy"))
+  truthy(findText(S.groups.about.frame, ns.L.ABOUT_ROADMAP))
+  MOCK.flavor = "era"; MOCK.missingApis = { C_AddOns = true }
+  local ns2 = loaded()
+  eq(ns2.Client.addonMetadata("Mummer", "Version"), "0.1.0")
+  MOCK.flavor = "retail"; MOCK.missingApis = nil
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Layout
+----------------------------------------------------------------------------------------------------
+
+test("at the smallest window in each theme every group fits the page, nothing overlaps, and the page scrolls", function()
+  local ns = loaded(SMALL)
+  ns.Store.newVoice("A voice with a rather long name indeed")
+  ns.Log.add({ outcome = "said", text = "Hi" })
+  local S = settings(ns)
+  local Aview
+  for _, theme in ipairs(ns.Theme.list()) do
+    truthy(ns.Theme.use(theme.name))
+    S.scrollTo(0)
+    local _, _, pageW = rect(S.scroll)
+    local last
+    for _, name in ipairs(S.order) do
+      local g = S.groups[name]
+      local l, _, w = rect(g.frame)
+      local pl = rect(S.scroll)
+      truthy(l >= pl - 0.01 and l + w <= pl + pageW + 0.01, theme.name .. ": " .. name .. " fits the page width")
+      for i, a in ipairs(g.items) do
+        truthy(within(a, g.frame), theme.name .. ": " .. name .. " item " .. i .. " inside its group")
+        for j = i + 1, #g.items do
+          eq(overlap(a, g.items[j]), false, theme.name .. ": " .. name .. " items " .. i .. " and " .. j)
+        end
+      end
+      if last then eq(overlap(last.frame, g.frame), false, theme.name .. ": " .. name .. " below the one before") end
+      last = g
+    end
+    eq(visible(S.groups.about.heading.frame), false, theme.name .. ": About is below the fold")
+    for _ = 1, 100 do wheel(S.scroll, -1) end
+    truthy(S.scroll:GetVerticalScroll() > 0)
+    truthy(visible(S.groups.about.heading.frame), theme.name .. ": scrolled to the end")
+    Aview = Aview or activity(ns)
+    local rows = shownRows(Aview.list)
+    for _, row in ipairs(rows) do
+      truthy(within(row.desc, Aview.frame), theme.name .. ": activity text inside")
+      eq(overlap(row.time, row.desc), false); eq(overlap(row.desc, row.count), false)
+    end
+    settings(ns)
+  end
+  eq(#printed(), 0)
+end)

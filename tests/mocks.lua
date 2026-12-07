@@ -419,6 +419,27 @@ function MOCK.install()
     IsSpellHarmful = function(id) local s = spell(id); return s ~= nil and s.harmful == true end,
   })
 
+  -- The TOC's own fields as the client reads them from Mummer.toc (other addons have none here).
+  -- C_AddOns.GetAddOnMetadata on every client; the old global only where Retail and the Forever
+  -- client have not removed it.
+  local function metadata(addon, field)
+    if addon ~= "Mummer" or type(field) ~= "string" then return nil end
+    local toc = READ_FILE("Mummer.toc") or ""
+    for line in toc:gmatch("[^\r\n]+") do
+      local key, value = line:match("^##%s*([^:]-)%s*:%s*(.-)%s*$")
+      if key == field then return value end
+    end
+    return nil
+  end
+  set("C_AddOns", { GetAddOnMetadata = metadata })
+  if MOCK.flavor ~= "retail" and MOCK.flavor ~= "forever" then set("GetAddOnMetadata", metadata) end
+  -- Key bindings: WORLD.bindings = { COMMAND = "KEY" }; GetBindingText gives the key as the game
+  -- writes it (here the key itself).
+  set("GetBindingKey", function(command) return (WORLD.bindings or {})[command] end)
+  set("GetBindingText", function(key) return key end)
+  -- The game's date(): os.date.
+  set("date", function(fmt, t) return os.date(fmt, t) end)
+
   -- The addon compartment (the Retail minimap's addon menu): RegisterAddon keeps each entry in
   -- .registered. Only Retail has it here.
   if MOCK.flavor == "retail" then
