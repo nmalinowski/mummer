@@ -147,12 +147,15 @@ test("token lookups follow the theme, and an unknown key gives a safe value", fu
   local file, size, flags = Theme.font("head")
   eq(file, "Fonts\\ARIALN.TTF"); eq(size, 16); eq(flags, "")
   eq(Theme.tex("bg"), false); eq(Theme.metric("edge"), 1); eq(Theme.metric("pad"), 12)
+  eq(Theme.texTint("bg"), false, "no texture, nothing to tint")
   Theme.use("storybook")
-  local path, tint = Theme.tex("page")
-  eq(path, "Interface\\AddOns\\Mummer\\Media\\parchment"); eq(tint, true)
+  eq(select("#", Theme.tex("page")), 1, "the path and nothing else")
+  eq(Theme.tex("page"), "Interface\\AddOns\\Mummer\\Media\\parchment"); eq(Theme.texTint("page"), true)
   Theme.use("blizzard")
-  path, tint = Theme.tex("bg")
-  eq(path, "Interface\\DialogFrame\\UI-DialogBox-Background"); eq(tint, false, "the game's own art keeps its colours")
+  eq(select("#", Theme.tex("bg")), 1)
+  eq(Theme.tex("bg"), "Interface\\DialogFrame\\UI-DialogBox-Background")
+  eq(Theme.texTint("bg"), false, "the game's own art keeps its colours")
+  eq(Theme.texTint("nope"), false); eq(select("#", Theme.tex("nope")), 1)
   local r, g, b, a = Theme.color("nope"); eq(r, 1); eq(g, 0); eq(b, 1); eq(a, 1)
   eq(Theme.tex("nope"), false); eq(Theme.metric("nope"), 0)
   eq((Theme.font("nope")), (Theme.font("body")))
@@ -215,6 +218,33 @@ test("a restyle function that throws does not stop the others, now or later", fu
   eq(before, 2); eq(after, 2)
 end)
 
+test("UI.repaint runs every restyle function again without a theme change", function()
+  local ns, _, UI = loaded()
+  local seen = changes(ns)
+  local runs = 0
+  UI.restyle(function() runs = runs + 1 end)
+  UI.repaint(); eq(runs, 2); eq(#seen, 0, "no theme.changed is emitted")
+  MOCK.physicalHeight = 1536
+  local f = CreateFrame("Frame", nil, UIParent); f:SetSize(200, 100); f:SetPoint("BOTTOMLEFT", 50, 50)
+  local border = UI.border(f, "line", "page")
+  eq(select(4, rect(border.top)), 3)
+  f:SetScale(0.7)   -- the edge no longer lies on whole pixels until someone repaints
+  UI.repaint()
+  local pixel = 768 / 1536
+  local thick = select(4, rect(border.top))
+  eq(math.abs(thick / pixel - math.floor(thick / pixel + 0.5)) < 0.0001, true, "whole pixels at the new scale")
+end)
+
+test("a textured background is tiled by wrap mode, and by the tile setters where they exist", function()
+  local _, Theme, UI = loaded()
+  local f = CreateFrame("Frame", nil, UIParent); f:SetSize(200, 100); f:SetPoint("CENTER")
+  local bg = UI.border(f, nil, "page", "page").bg
+  eq(bg:GetTexture(), "Interface\\AddOns\\Mummer\\Media\\parchment")
+  eq(bg.wrapH, "REPEAT"); eq(bg.wrapV, "REPEAT"); eq(bg.horizTile, true); eq(bg.vertTile, true)
+  Theme.use("modern")
+  eq(bg.horizTile, false, "a flat fill does not tile"); eq(bg:GetTexture(), nil)
+end)
+
 test("UI.border draws a background and four edges inside the frame and recolours them with the theme", function()
   local _, Theme, UI = loaded()
   local f = CreateFrame("Frame", nil, UIParent); f:SetSize(200, 100); f:SetPoint("BOTTOMLEFT", 50, 50)
@@ -260,12 +290,49 @@ test("UI.font sets a theme font and falls back to the client's own when the file
   UI.font(fs, "head")
   local file, size = fs:GetFont(); eq(file, "Fonts\\MORPHEUS.TTF"); eq(size, 18)
   MOCK.badFonts = { ["Fonts\\MORPHEUS.TTF"] = true }
-  MOCK.clientFont = "Fonts\\2002.TTF"
+  MOCK.clientFont = "Fonts\\2002.TTF"   -- GameFontNormal's file; the locale and STANDARD_TEXT_FONT still say Latin
   local _, _, UI2 = loaded()
+  eq(STANDARD_TEXT_FONT, "Fonts\\FRIZQT__.TTF")
   fs = UIParent:CreateFontString()
   UI2.font(fs, "head")
   file, size = fs:GetFont(); eq(file, "Fonts\\2002.TTF"); eq(size, 18, "the theme's size is kept")
   fs:SetText("ok"); eq(#printed(), 0)
+end)
+
+test("UI.font uses the game's own font on a non-Latin client, keeping the theme's size and flags", function()
+  for _, locale in ipairs({ "koKR", "zhCN", "zhTW", "ruRU" }) do
+    MOCK.locale = locale   -- the standard font left at the Latin one: the locale alone decides
+    local _, Theme, UI = loaded()
+    for _, name in ipairs({ "storybook", "modern", "blizzard" }) do
+      Theme.use(name)
+      for _, key in ipairs({ "head", "body", "small" }) do
+        local fs = UIParent:CreateFontString()
+        UI.font(fs, key)
+        local file, size, flags = fs:GetFont()
+        local _, wantSize, wantFlags = Theme.font(key)
+        eq(file, STANDARD_TEXT_FONT, locale .. " " .. name .. " " .. key)
+        eq(size, wantSize); eq(flags, wantFlags)
+      end
+    end
+  end
+end)
+
+test("UI.font uses the game's own font whenever the standard font is not the Latin one", function()
+  MOCK.standardFont = "Fonts\\2002.TTF"
+  local _, _, UI = loaded()
+  eq(GetLocale(), "enUS")
+  local fs = UIParent:CreateFontString()
+  UI.font(fs, "head")
+  local file, size = fs:GetFont(); eq(file, "Fonts\\2002.TTF"); eq(size, 18)
+  MOCK.standardFont = "fonts/frizqt__.ttf"   -- the same file, written another way
+  local _, _, UI2 = loaded()
+  fs = UIParent:CreateFontString(); UI2.font(fs, "head")
+  eq((fs:GetFont()), "Fonts\\MORPHEUS.TTF", "the Latin font: the theme's file stands")
+  MOCK.locale, MOCK.clientFont, MOCK.missingApis = "koKR", "Fonts\\K_Damage.TTF", { STANDARD_TEXT_FONT = true }
+  local _, _, UI3 = loaded()
+  fs = UIParent:CreateFontString(); UI3.font(fs, "body")
+  eq((fs:GetFont()), "Fonts\\K_Damage.TTF", "no STANDARD_TEXT_FONT: GameFontNormal's file")
+  eq(#printed(), 0)
 end)
 
 test("UI.fill paints a flat colour with or without SetColorTexture", function()

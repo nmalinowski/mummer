@@ -1,7 +1,8 @@
 local _, ns = ...
 
 -- ns.UI: what every widget stands on. The restyle registry (repaint on a theme change), pixel
--- snapping, flat fills, theme fonts with a fallback, and the border and background helper.
+-- snapping, flat fills, theme fonts (the game's own file where the client is not Latin), and the
+-- border and background helper.
 -- Plain frames and textures only. Lua 5.1 only.
 local UI = {}
 local Theme = ns.Theme
@@ -21,9 +22,14 @@ function UI.restyle(fn)
   guarded()
 end
 
-ns.Bus.on("theme.changed", function()
+-- Run every restyle function again. A theme change does it by itself. Nothing else does: pixel
+-- snapping (UI.px) depends on a frame's effective scale, so whoever changes the window's scale
+-- calls UI.repaint() afterwards, or the edges stay snapped for the old scale.
+function UI.repaint()
   for i = 1, #restylers do restylers[i]() end
-end)
+end
+
+ns.Bus.on("theme.changed", function() UI.repaint() end)
 
 ----------------------------------------------------------------------------------------------------
 -- Pixels
@@ -81,14 +87,40 @@ local function usable(file)
   return known
 end
 
--- Give a FontString or EditBox the theme font fontKey ("head", "body", "small"). Where the
--- client cannot load the theme's file (a locale whose fonts differ), the font of GameFontNormal
--- is used at the theme's size.
+local LATIN_FONT = "FONTS\\FRIZQT__.TTF"
+local OWN_FONT_LOCALES = { koKR = true, zhCN = true, zhTW = true, ruRU = true }
+
+local function standardFont()
+  if type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT ~= "" then return STANDARD_TEXT_FONT end
+  return nil
+end
+
+-- Whether this client writes in a script the themes' font files do not carry: its locale says so,
+-- or its standard font is not the Latin one (a font addon or an unlisted locale changed it).
+local function wantsOwnFont()
+  local locale = type(GetLocale) == "function" and GetLocale() or nil
+  if locale and OWN_FONT_LOCALES[locale] then return true end
+  local standard = standardFont()
+  return standard ~= nil and standard:gsub("/", "\\"):upper() ~= LATIN_FONT
+end
+
+-- The file GameFontNormal is drawn in, or nil.
+local function normalFont()
+  return GameFontNormal and GameFontNormal.GetFont and (GameFontNormal:GetFont()) or nil
+end
+
+-- Give a FontString or EditBox the theme font fontKey ("head", "body", "small").
+-- The file is chosen by locale: on a koKR, zhCN, zhTW or ruRU client, or wherever the game's
+-- STANDARD_TEXT_FONT is not Fonts\\FRIZQT__.TTF, every token is drawn in the game's own font file
+-- (STANDARD_TEXT_FONT, else GameFontNormal's), since a theme's file would load and then show
+-- boxes for the letters it lacks. The theme's size and flags are kept. As a second line of
+-- defence a theme file the client cannot load at all gives way to GameFontNormal's file.
 function UI.font(object, fontKey)
   local file, size, flags = Theme.font(fontKey)
-  if not usable(file) then
-    local fallback = GameFontNormal and GameFontNormal:GetFont()
-    file = fallback or STANDARD_TEXT_FONT or file
+  if wantsOwnFont() then
+    file = standardFont() or normalFont() or file
+  elseif not usable(file) then
+    file = normalFont() or standardFont() or file   -- the one known to be loaded comes first
   end
   object:SetFont(file, size, flags)
 end
@@ -104,12 +136,12 @@ function Border:paint()
   local frame = self.frame
   if self.bg then
     local r, g, b, a = Theme.color(self.bgKey)
-    local path, tint = false, false
-    if self.texKey then path, tint = Theme.tex(self.texKey) end
+    local path = self.texKey and Theme.tex(self.texKey) or false
     if path then
-      self.bg:SetTexture(path)
+      -- Tiled, not stretched: the wrap modes do it, and the tile setters too where a client has them.
+      self.bg:SetTexture(path, "REPEAT", "REPEAT")
       if self.bg.SetHorizTile then self.bg:SetHorizTile(true); self.bg:SetVertTile(true) end
-      if tint then self.bg:SetVertexColor(r, g, b, a) else self.bg:SetVertexColor(1, 1, 1, 1) end
+      if Theme.texTint(self.texKey) then self.bg:SetVertexColor(r, g, b, a) else self.bg:SetVertexColor(1, 1, 1, 1) end
     else
       UI.fill(self.bg, r, g, b, a)
     end

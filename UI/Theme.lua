@@ -141,12 +141,18 @@ function Theme.font(key)
   return f[1], f[2], f[3]
 end
 
--- path or false, then whether the colour token should tint it.
+-- path, or false for a flat colour (and for an unknown key).
 function Theme.tex(key)
   local def = themes[Theme.current()]
-  local path = def and def.textures[key]
-  if not path then return false, false end
-  return path, not (def.untinted and def.untinted[key])
+  return def and def.textures[key] or false
+end
+
+-- Whether the colour token should tint the texture of key: true unless the theme lists it as
+-- untinted. false where there is no texture to tint.
+function Theme.texTint(key)
+  local def = themes[Theme.current()]
+  if not (def and def.textures[key]) then return false end
+  return not (def.untinted and def.untinted[key])
 end
 
 -- A number; 0 for an unknown key.

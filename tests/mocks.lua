@@ -46,6 +46,8 @@ function MOCK.reset()
   MOCK.rejected, MOCK.missingApis, MOCK.globals, MOCK.noUnitEvents = nil, nil, nil, nil
   -- UI: font files that fail to load, the client's own font, the physical screen, a client with no SetColorTexture.
   MOCK.badFonts, MOCK.clientFont, MOCK.physicalWidth, MOCK.physicalHeight, MOCK.noColorTexture = nil, nil, nil, nil, nil
+  -- UI: the client's locale (enUS), its STANDARD_TEXT_FONT (FRIZQT), and leave for CreateFrame to take a template.
+  MOCK.locale, MOCK.standardFont, MOCK.allowTemplates = nil, nil, nil
   MOCK.secretChecks = 0
   MOCK.install()
 end
@@ -167,7 +169,7 @@ function MOCK.install()
 
   set("WorldFrame", _G.CreateFrame("Frame"))
 
-  -- timers, driven by advance()
+  -- timers, driven by advance() (tick() is the same call)
   local function addTimer(delay, fn, iterations)
     timerSeq = timerSeq + 1
     local t = { due = now + delay, delay = delay, fn = fn, left = iterations, seq = timerSeq }
@@ -198,6 +200,8 @@ function MOCK.install()
     end
     now = target
     for i = #timers, 1, -1 do if timers[i].cancelled then table.remove(timers, i) end end
+    -- The time passed as one frame of the game: OnUpdate(seconds) on every visible frame with one.
+    if MOCK.frameModel then MOCK.frameModel.update(seconds) end
   end
 
   function MOCK.fire(event, ...)
@@ -314,7 +318,7 @@ function MOCK.install()
   set("DRUNK_MESSAGE_SELF2", "You feel drunk.")
   set("DRUNK_MESSAGE_SELF3", "You feel completely smashed.")
   set("DRUNK_MESSAGE_SELF4", "You feel sober again.")
-  set("GetLocale", function() return "enUS" end)
+  set("GetLocale", function() return MOCK.locale or "enUS" end)
   set("GetSpecialization", function() return 1 end)
   local function spell(id) return WORLD.spells[id] end
   local function spellFlag(name, flag)

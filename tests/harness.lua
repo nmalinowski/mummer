@@ -1,4 +1,4 @@
--- Test harness: test(), eq(), truthy(), fresh(), fire(), advance(), sent(), printed(), and the frame
+-- Test harness: test(), eq(), truthy(), fresh(), fire(), advance(), tick(), sent(), printed(), and the frame
 -- helpers of tests/frames.lua: click(), typeInto(), press(), focused(), rect(), visible(), within(),
 -- overlap(), descendants(), textOf(), findText().
 local out = print
@@ -47,7 +47,10 @@ function fresh(withPremades)
 end
 
 function fire(event, ...) return MOCK.fire(event, ...) end
+-- Let seconds pass: the clock moves, the timers due run in order, then OnUpdate(seconds) runs once
+-- on every visible frame that has one. tick is the same call under the name a UI test reads better with.
 function advance(seconds) return MOCK.advance(seconds) end
+tick = advance
 function sent() return MOCK.take("sent") end
 function printed() return MOCK.take("printed") end
 

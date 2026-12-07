@@ -13,10 +13,26 @@
 --   * EditBox:SetMaxBytes(n) lets n - 1 bytes in.
 --   * GameTooltip shows only with an owner and at least one line; SetOwner empties it and Hide
 --     releases the owner.
+--   * SetNonSpaceWrap(true) splits a word wider than the width at the width; without it the word
+--     stays whole and sticks out.
+--   * OnSizeChanged runs when a frame's resolved size changes for any reason the model sees: its own
+--     SetSize, or a SetSize, SetPoint, SetAllPoints, SetScale or SetParent of any frame it hangs
+--     from. It is checked after each such call on a frame (not on a texture or font string), so a
+--     layout done in steps can run it for a size in between. Moving is not resizing.
+--   * OnUpdate runs only from tick(seconds) (advance is the same call), once, on each visible frame.
+--   * A ScrollFrame clips its scroll child and a frame with SetClipsChildren(true) all its children:
+--     what lies wholly outside is not visible() and cannot be clicked or typed into, though the
+--     game's own IsVisible() still says true.
+--   * A click needs a mouse-enabled frame. A Button, EditBox or Slider is one from the start; a
+--     plain Frame only after EnableMouse(true), whatever scripts it has. A mouse-enabled frame with
+--     no click script between the thing clicked and the frame listening swallows the click.
+--   * CreateFrame with a template raises (the addon uses none) unless MOCK.allowTemplates is set.
 local F = { helpers = {} }
 local MOCK
 local SCREEN_W, SCREEN_H = 1024, 768
 local focus   -- the EditBox with the keyboard focus
+local watchers = {}   -- frames with an OnSizeChanged script
+local EPS = 0.0001
 
 local POINTS = {
   TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 },
@@ -40,7 +56,8 @@ local TYPE_SCRIPTS = {
 
 local function isFrame(o) return o.kind == "frame" end
 
-local function run(o, script, ...)
+local run
+run = function(o, script, ...)
   local fn = o.scripts and o.scripts[script]
   if fn then fn(o, ...) end
 end
@@ -66,8 +83,26 @@ local function charCount(s)
   return n
 end
 
--- Lines of text wrapped at spaces to maxChars characters (nil: only at line breaks).
-local function wrapLines(text, maxChars)
+-- word cut into pieces of at most maxChars characters.
+local function pieces(word, maxChars)
+  local out, from, count = {}, 1, 0
+  for i = 1, #word do
+    local b = word:byte(i)
+    if b < 128 or b >= 192 then
+      if count == maxChars then
+        out[#out + 1] = word:sub(from, i - 1)
+        from, count = i, 0
+      end
+      count = count + 1
+    end
+  end
+  out[#out + 1] = word:sub(from)
+  return out
+end
+
+-- Lines of text wrapped at spaces to maxChars characters (nil: only at line breaks). With
+-- splitWords a word longer than a line is cut at the line's end; without, it stays whole.
+local function wrapLines(text, maxChars, splitWords)
   local lines = {}
   for para in (text .. "\n"):gmatch("(.-)\n") do
     if not maxChars or charCount(para) <= maxChars then
@@ -75,6 +110,12 @@ local function wrapLines(text, maxChars)
     else
       local current = ""
       for word in para:gmatch("%S+") do
+        if splitWords and charCount(word) > maxChars then
+          if current ~= "" then lines[#lines + 1] = current end
+          local cut = pieces(word, maxChars)
+          for i = 1, #cut - 1 do lines[#lines + 1] = cut[i] end
+          current, word = "", cut[#cut]
+        end
         local candidate = current == "" and word or (current .. " " .. word)
         if current ~= "" and charCount(candidate) > maxChars then
           lines[#lines + 1] = current
@@ -119,7 +160,7 @@ local function fontLines(o, widthUnits)
   if widthUnits and o.wordWrap and o.fontSize then
     maxChars = math.max(1, math.floor(widthUnits / (o.fontSize * 0.5) + 0.0001))
   end
-  local lines = wrapLines(text, maxChars)
+  local lines = wrapLines(text, maxChars, o.nonSpaceWrap)
   local limit = o.maxLines and o.maxLines > 0 and o.maxLines or nil
   if not o.wordWrap then limit = 1 end
   if limit and #lines > limit then
@@ -215,6 +256,31 @@ local function wrapWidth(o)
   return nil
 end
 
+-- A region's size in its own units, or nil while it has no rect.
+local function sizeNow(o)
+  local ok, l, _, w, h = pcall(resolve, o)
+  if not ok or not l then return nil end
+  local s = effectiveScale(o)
+  return w / s, h / s
+end
+
+-- Some frame's size, anchors, scale or parent changed: run OnSizeChanged on every frame whose
+-- resolved size is no longer the one it was last told.
+local function reflow()
+  if #watchers == 0 then return end
+  local list = {}
+  for i = 1, #watchers do list[i] = watchers[i] end
+  for _, o in ipairs(list) do
+    if o.scripts.OnSizeChanged then
+      local w, h = sizeNow(o)
+      if w and not (o.toldW and math.abs(w - o.toldW) <= EPS and math.abs(h - o.toldH) <= EPS) then
+        o.toldW, o.toldH = w, h
+        run(o, "OnSizeChanged", w, h)
+      end
+    end
+  end
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Visibility
 ----------------------------------------------------------------------------------------------------
@@ -283,6 +349,7 @@ function Region:SetParent(parent)
   if parent then parent.kids[#parent.kids + 1] = self end
   local now = isVisible(self)
   if was ~= now then notify(self, now) end
+  if isFrame(self) then reflow() end
 end
 
 function Region:SetPoint(point, a, b, c, d)
@@ -308,9 +375,14 @@ function Region:SetPoint(point, a, b, c, d)
   if (x ~= nil and type(x) ~= "number") or (y ~= nil and type(y) ~= "number") then error("SetPoint: offsets must be numbers", 2) end
   local entry = { point = point, rel = rel, relPoint = relPoint, x = x or 0, y = y or 0 }
   for i, p in ipairs(self.points) do
-    if p.point == point then self.points[i] = entry return end
+    if p.point == point then
+      self.points[i] = entry
+      if isFrame(self) then reflow() end
+      return
+    end
   end
   self.points[#self.points + 1] = entry
+  if isFrame(self) then reflow() end
 end
 
 function Region:ClearAllPoints() self.points = {} end
@@ -321,6 +393,7 @@ function Region:SetAllPoints(rel)
     { point = "TOPLEFT", rel = rel, relPoint = "TOPLEFT", x = 0, y = 0 },
     { point = "BOTTOMRIGHT", rel = rel, relPoint = "BOTTOMRIGHT", x = 0, y = 0 },
   }
+  if isFrame(self) then reflow() end
 end
 function Region:GetNumPoints() return #self.points end
 function Region:GetPoint(i)
@@ -335,7 +408,13 @@ end
 local function sized(self, w, h)
   local changed = w ~= self.width or h ~= self.height
   self.width, self.height = w, h
-  if changed and isFrame(self) then run(self, "OnSizeChanged", w, h) end
+  if not changed or not isFrame(self) then return end
+  -- With no rect yet the size set is the size there is.
+  if self.scripts.OnSizeChanged and not sizeNow(self) then
+    self.toldW, self.toldH = w or 0, h or 0
+    run(self, "OnSizeChanged", w or 0, h or 0)
+  end
+  reflow()
 end
 function Region:SetSize(w, h) sized(self, number(w, "SetSize"), number(h, "SetSize")) end
 function Region:SetWidth(w) sized(self, number(w, "SetWidth"), self.height) end
@@ -397,9 +476,13 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local Texture = {}
-function Texture:SetTexture(path)
+-- wrapH, wrapV: "CLAMP" (the default), "REPEAT" (tile) and so on; kept in .wrapH and .wrapV.
+function Texture:SetTexture(path, wrapH, wrapV)
   if path ~= nil and type(path) ~= "string" and type(path) ~= "number" then error("SetTexture: expected a path", 2) end
-  self.texture, self.color = path, nil
+  if (wrapH ~= nil and type(wrapH) ~= "string") or (wrapV ~= nil and type(wrapV) ~= "string") then
+    error("SetTexture: a wrap mode is a string", 2)
+  end
+  self.texture, self.color, self.wrapH, self.wrapV = path, nil, wrapH, wrapV
 end
 function Texture:GetTexture() return self.texture end
 function Texture:SetVertexColor(r, g, b, a)
@@ -559,6 +642,17 @@ function Frame:SetScript(script, fn)
   end
   if fn ~= nil and type(fn) ~= "function" then error("SetScript: expected a function or nil", 2) end
   self.scripts[script] = fn
+  if script == "OnSizeChanged" and fn and not self.watched then
+    -- From here on it hears of a change; the size it has now is not news.
+    self.watched = true
+    watchers[#watchers + 1] = self
+    self.toldW, self.toldH = sizeNow(self)
+    if not self.toldW and (self.width or self.height) then self.toldW, self.toldH = self.width or 0, self.height or 0 end
+  end
+end
+function Frame:HookScript(script, fn)
+  local old = self.scripts[script]
+  self:SetScript(script, old and function(...) old(...); fn(...) end or fn)
 end
 function Frame:HasScript(script)
   local known = TYPE_SCRIPTS[self.objectType]
@@ -581,6 +675,7 @@ function Frame:GetNumRegions() return select("#", self:GetRegions()) end
 function Frame:SetScale(s)
   if type(s) ~= "number" or s <= 0 then error("SetScale: scale must be greater than 0", 2) end
   self.scale = s
+  reflow()
 end
 function Frame:GetScale() return self.scale or 1 end
 function Frame:SetFrameStrata(s) self.strata = s end
@@ -855,6 +950,9 @@ local TYPES = { Button = Button, EditBox = EditBox, Slider = Slider, ScrollFrame
 
 -- Turn the event-only frame the mock made into a modelled one.
 function F.adopt(f, frameType, parent, template)
+  if template ~= nil and not (MOCK and MOCK.allowTemplates) then
+    error("CreateFrame: template " .. tostring(template) .. ": this addon uses no templates (MOCK.allowTemplates lets a test)", 3)
+  end
   if type(parent) == "string" then parent = _G[parent] end
   f.kind, f.objectType, f.parent = "frame", frameType or "Frame", parent
   f.points, f.kids, f.shown = {}, {}, true
@@ -876,6 +974,7 @@ end
 function F.install(set, mock)
   MOCK = mock
   focus = nil
+  watchers = {}
   local ui = CreateFrame("Frame", "UIParent")
   ui:SetSize(SCREEN_W, SCREEN_H)
   ui.points = { { point = "BOTTOMLEFT", rel = nil, relPoint = "BOTTOMLEFT", x = 0, y = 0 } }
@@ -897,6 +996,8 @@ function F.install(set, mock)
   set("GetPhysicalScreenSize", function() return MOCK.physicalWidth or SCREEN_W, MOCK.physicalHeight or SCREEN_H end)
   set("GetCursorPosition", function() return MOCK.cursorX or 0, MOCK.cursorY or 0 end)
   set("UISpecialFrames", {})
+  -- The font the client draws its own text in: FRIZQT on a Latin client, another file elsewhere.
+  set("STANDARD_TEXT_FONT", MOCK.standardFont or "Fonts\\FRIZQT__.TTF")
 
   -- The game's tooltip: hidden until it has an owner and a line; SetOwner empties it, Hide lets
   -- the owner go. Its lines are in .lines ({ text, r, g, b, wrap }) and its anchor in .anchor.
@@ -936,11 +1037,40 @@ end
 -- Helpers for the tests
 ----------------------------------------------------------------------------------------------------
 
+-- One frame of the game, seconds long, as far as frames go: OnUpdate(elapsed) on every visible
+-- frame that has one. MOCK.advance moves the clock and the timers first and then calls this.
+function F.update(elapsed)
+  local list = {}
+  for _, f in ipairs(MOCK.frames) do
+    if f.kind == "frame" and f.scripts.OnUpdate then list[#list + 1] = f end
+  end
+  for _, f in ipairs(list) do
+    if f.scripts.OnUpdate and isVisible(f) then run(f, "OnUpdate", elapsed) end
+  end
+end
+
 local H = F.helpers
-local EPS = 0.0001
+
+-- o lies wholly outside a ScrollFrame it scrolls in, or a frame above it that clips its children.
+local function clipped(o)
+  local l, b, w, h = resolve(o)
+  if not l then return false end
+  local below, above = o, o.parent
+  while above do
+    if above.clips or (above.objectType == "ScrollFrame" and above.scrollChild == below) then
+      local al, ab, aw, ah = resolve(above)
+      if al and (l + w <= al + EPS or l >= al + aw - EPS or b + h <= ab + EPS or b >= ab + ah - EPS) then return true end
+    end
+    below, above = above, above.parent
+  end
+  return false
+end
+
+-- What a player could see: shown, every parent shown, and not clipped away.
+local function onScreen(o) return isVisible(o) and not clipped(o) end
 
 function H.rect(o) return resolve(o) end
-function H.visible(o) return isVisible(o) end
+function H.visible(o) return onScreen(o) end
 
 local function need(o, what)
   local l, b, w, h = resolve(o)
@@ -987,7 +1117,7 @@ function H.textOf(o)
   local parts = {}
   local function take(node)
     local text = shownText(node)
-    if text and text ~= "" and isVisible(node) then parts[#parts + 1] = text end
+    if text and text ~= "" and onScreen(node) then parts[#parts + 1] = text end
   end
   take(o)
   for _, node in ipairs(H.descendants(o)) do take(node) end
@@ -998,7 +1128,7 @@ end
 function H.findText(root, text)
   local function match(node)
     local shown = shownText(node)
-    return shown ~= nil and isVisible(node) and shown:find(text, 1, true) ~= nil
+    return shown ~= nil and onScreen(node) and shown:find(text, 1, true) ~= nil
   end
   if match(root) then return root end
   for _, node in ipairs(H.descendants(root)) do
@@ -1008,7 +1138,8 @@ function H.findText(root, text)
 end
 
 -- A left click as a player makes it: on a label or texture it lands on the nearest frame above it
--- that takes clicks. Clicking what a player could not (hidden, disabled, nothing listening) is an error.
+-- that listens for clicks. Clicking what a player could not (hidden, clipped away, disabled, not
+-- taking the mouse, behind a mouse-enabled frame that does not listen, nothing listening) is an error.
 function H.click(o, button)
   button = button or "LeftButton"
   local target = o
@@ -1018,7 +1149,16 @@ function H.click(o, button)
     target = target.parent
   end
   if not target then error("click: nothing there takes a click", 2) end
-  if not isVisible(target) then error("click: the frame is not visible", 2) end
+  if not isVisible(target) or not isVisible(o) then error("click: the frame is not visible", 2) end
+  if clipped(target) or clipped(o) then error("click: the frame is clipped out of view", 2) end
+  local between = o
+  while between ~= target do
+    if isFrame(between) and between.mouse == true then
+      error("click: a mouse-enabled frame with no click script is in the way and swallows the click", 2)
+    end
+    between = between.parent
+  end
+  if target.mouse ~= true then error("click: the frame does not take the mouse (EnableMouse(true))", 2) end
   if target.enabled == false then error("click: the frame is disabled", 2) end
   run(target, "OnMouseDown", button)
   run(target, "OnMouseUp", button)
@@ -1030,6 +1170,8 @@ end
 function H.typeInto(edit, text)
   if edit.objectType ~= "EditBox" then error("typeInto: not an EditBox", 2) end
   if not isVisible(edit) then error("typeInto: the edit box is not visible", 2) end
+  if clipped(edit) then error("typeInto: the edit box is clipped out of view", 2) end
+  if edit.mouse ~= true then error("typeInto: the edit box does not take the mouse (EnableMouse(true))", 2) end
   if edit.enabled == false then error("typeInto: the edit box is disabled", 2) end
   edit:SetFocus()
   setEditText(edit, text, true)
