@@ -8,11 +8,12 @@ local REJECTED = { NOT_AN_EVENT = true }
 local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
 -- APIs a flavour lacks, removed after install.
 local MISSING = {
+  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell" },
   era     = { "GetSpecialization", "C_Spell", "C_ChatInfo" },
   tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo" },
   wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo" },
   mop     = { "C_Spell", "C_ChatInfo" },
-  forever = { "C_Spell" },
+  forever = { "C_Spell", "CombatLogGetCurrentEventInfo" },
 }
 
 local function set(name, value) installed[#installed + 1] = name; _G[name] = value end
@@ -20,6 +21,7 @@ local function set(name, value) installed[#installed + 1] = name; _G[name] = val
 function MOCK.reset()
   MOCK.flavor = "retail"
   MOCK.noKeyboardApi, MOCK.propagateCalls, MOCK.propagateInCombat, MOCK.startInCombat = nil, nil, nil, nil
+  MOCK.rejected = nil
   MOCK.install()
 end
 
@@ -65,6 +67,7 @@ function MOCK.install()
   local WORLD = {
     player = { name = "Tester", sex = 2, class = "WARRIOR", classLocal = "Warrior", race = "Human", raceLocal = "Human", level = 60, guid = "Player-1-0001", health = 27, healthMax = 100, guild = "The Order" },
     zone = "Elwynn Forest", subzone = "", realm = "TestRealm",
+    spells = {},   -- [spellId] = { name, helpful, harmful }
     chatRestricted = true, group = false, raid = false, instance = false, combat = false, mounted = false, resting = false,
   }
   MOCK.WORLD = WORLD
@@ -97,7 +100,8 @@ function MOCK.install()
   set("CreateFrame", function(frameType, name)
     local f = { frameType = frameType, name = name, events = {}, scripts = {}, shown = true }
     function f:RegisterEvent(e)
-      if REJECTED[e] then error("Frame:RegisterEvent(): Unknown event: " .. tostring(e)) end
+      if REJECTED[e] or (MOCK.rejected and MOCK.rejected[e])
+          or (MOCK.flavor == "forever" and e == "COMBAT_LOG_EVENT_UNFILTERED") then error("Frame:RegisterEvent(): Unknown event: " .. tostring(e)) end
       self.events[e] = true
     end
     function f:RegisterUnitEvent(e) self.events[e] = true end
@@ -209,7 +213,27 @@ function MOCK.install()
   set("IsResting", function() return WORLD.resting end)
   set("GetLocale", function() return "enUS" end)
   set("GetSpecialization", function() return 1 end)
-  set("C_Spell", { GetSpellInfo = function() return nil end })
+  local function spell(id) return WORLD.spells[id] end
+  local function spellFlag(name, flag)
+    for _, s in pairs(WORLD.spells) do if s.name == name then return s[flag] == true end end
+    return false
+  end
+  set("UnitClassification", function(u) local d = unit(u); return d and d.classification or "normal" end)
+  set("UnitCanAttack", function(_, u) local d = unit(u); return d ~= nil and d.hostile == true end)
+  set("UnitIsFriend", function(_, u) local d = unit(u); return d ~= nil and d.hostile ~= true end)
+  set("LowHealthFrame", { IsShown = function() return WORLD.lowHealth == true end })
+  -- Combat log: a test sets WORLD.cleu = { timestamp, subevent, hideCaster, srcGUID, srcName, ... }.
+  set("CombatLogGetCurrentEventInfo", function() return unpack(WORLD.cleu or {}) end)
+  -- Spell data: retail reads C_Spell, the other clients read the global functions.
+  set("GetSpellInfo", function(id) local s = spell(id); if s then return s.name, nil, nil, 0, 0, 0, id end end)
+  set("IsHelpfulSpell", function(name) return spellFlag(name, "helpful") end)
+  set("IsHarmfulSpell", function(name) return spellFlag(name, "harmful") end)
+  set("C_Spell", {
+    GetSpellInfo = function(id) local s = spell(id); if s then return { name = s.name, spellID = id } end end,
+    GetSpellName = function(id) local s = spell(id); return s and s.name end,
+    IsSpellHelpful = function(id) local s = spell(id); return s ~= nil and s.helpful == true end,
+    IsSpellHarmful = function(id) local s = spell(id); return s ~= nil and s.harmful == true end,
+  })
 
   -- flavour
   local id = PROJECT[MOCK.flavor] or error("unknown flavor " .. tostring(MOCK.flavor))

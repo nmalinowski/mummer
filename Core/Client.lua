@@ -88,4 +88,41 @@ function Client.healthHidden()
   return UnitAffectingCombat("player") and true or false
 end
 
+-- True when the client accepts every named event, so a detector can report itself unavailable.
+local probe
+function Client.supports(...)
+  if not probe then probe = CreateFrame("Frame") end
+  for i = 1, select("#", ...) do
+    local event = select(i, ...)
+    if not pcall(probe.RegisterEvent, probe, event) then return false end
+    pcall(probe.UnregisterEvent, probe, event)
+  end
+  return true
+end
+
+-- The game's own low-health warning (the red screen edge), for where health values are hidden.
+function Client.lowHealthWarning()
+  local frame = _G.LowHealthFrame
+  if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
+  local ok, shown = pcall(frame.IsShown, frame)
+  return ok and shown and true or false
+end
+
+-- The client's own name for a spell id, or nil.
+function Client.spellName(id)
+  if type(id) ~= "number" then return nil end
+  if Client.has("C_Spell.GetSpellName") then
+    local ok, name = pcall(C_Spell.GetSpellName, id)
+    if ok and type(name) == "string" and name ~= "" then return name end
+  end
+  if Client.has("C_Spell.GetSpellInfo") then
+    local ok, info = pcall(C_Spell.GetSpellInfo, id)
+    if ok and type(info) == "table" and type(info.name) == "string" and info.name ~= "" then return info.name end
+  end
+  if GetSpellInfo then
+    local ok, name = pcall(GetSpellInfo, id)
+    if ok and type(name) == "string" and name ~= "" then return name end
+  end
+end
+
 ns.Client = Client

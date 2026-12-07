@@ -1,0 +1,491 @@
+-- Combat, spell and gather moments. Each test drives the mocked client events and checks what the
+-- detector handed to Moments.fire, and what then came out of the chat.
+
+local function setup(only)
+  local ns = fresh()
+  WORLD.chatRestricted = false   -- lines are sent at once unless a test primes them
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.addLine(scene.id, "Hello there")
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(momentType, ctx, match)
+    if not only or only == momentType then calls[#calls + 1] = { type = momentType, ctx = ctx, match = match } end
+    return real(momentType, ctx, match)
+  end
+  return ns, scene, calls
+end
+
+local function add(ns, scene, kind, filters)
+  local m = ns.Store.addMoment(kind, scene.id, filters)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  return m
+end
+
+local function cast(target, id, guid)
+  guid = guid or ("Cast-" .. id)
+  fire("UNIT_SPELLCAST_SENT", "player", target, guid, id)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", guid, id)
+end
+
+local function present(ns, momentType)
+  for _, def in ipairs(ns.Moments.types()) do if def.type == momentType then return true end end
+  return false
+end
+
+test("every def has the pacing family the table gives, a label and a group", function()
+  local ns = setup()
+  local families = { ["combat.enter"] = "combat", ["combat.leave"] = "routine", ["combat.lowHealth"] = "alarm",
+    ["combat.death"] = "alarm", ["combat.kill"] = "routine", ["spell.cast"] = "spell", gather = "gather" }
+  for momentType, family in pairs(families) do
+    local def = ns.Moments.def(momentType)
+    truthy(def, momentType .. " is defined")
+    eq(def.family, family, momentType)
+    truthy(def.group and def.label, momentType .. " group and label")
+    truthy(ns.L(def.label) ~= def.label, momentType .. " label is in the locale")
+  end
+  eq(ns.Moments.def("combat.enter").tags[1], "combat")
+  eq(ns.Moments.def("combat.lowHealth").tags[1], "combat")
+end)
+
+test("every def is available on retail and the five other flavours", function()
+  for _, flavor in ipairs({ "retail", "era", "tbc", "wrath", "mop", "forever" }) do
+    MOCK.flavor = flavor
+    local ns = setup()
+    for _, momentType in ipairs({ "combat.enter", "combat.leave", "combat.lowHealth", "combat.death", "spell.cast", "gather" }) do
+      eq(present(ns, momentType), true, flavor .. " " .. momentType)
+    end
+    eq(present(ns, "combat.kill"), flavor ~= "forever", flavor .. " combat.kill")
+  end
+end)
+
+test("a def whose event the client rejects is unavailable and nothing errors", function()
+  MOCK.rejected = { UNIT_SPELLCAST_SENT = true, PLAYER_DEAD = true, PLAYER_REGEN_DISABLED = true }
+  local ns = setup()
+  eq(present(ns, "spell.cast"), false)
+  eq(present(ns, "gather"), false)
+  eq(present(ns, "combat.death"), false)
+  eq(present(ns, "combat.enter"), false)
+  eq(present(ns, "combat.leave"), true)
+  eq(#printed(), 0)
+end)
+
+test("combat.enter fires once on PLAYER_REGEN_DISABLED and the line is said", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.enter")
+  fire("PLAYER_REGEN_DISABLED")
+  eq(#calls, 1); eq(calls[1].type, "combat.enter")
+  eq(#sent(), 1)
+end)
+
+test("combat.leave fires on PLAYER_REGEN_ENABLED but not when dead", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.leave")
+  fire("PLAYER_REGEN_ENABLED")
+  eq(#calls, 1); eq(calls[1].type, "combat.leave")
+  WORLD.player.dead = true
+  fire("PLAYER_REGEN_ENABLED")
+  eq(#calls, 1)
+end)
+
+test("combat.death fires once on PLAYER_DEAD", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.death")
+  fire("PLAYER_DEAD")
+  eq(#calls, 1); eq(calls[1].type, "combat.death")
+  eq(#sent(), 1)
+end)
+
+local function health(value)
+  WORLD.player.health = value
+  fire("UNIT_HEALTH", "player")
+end
+
+test("combat.lowHealth fires once when health crosses below 30 and not again while it stays low", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  WORLD.player.health = 80
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  health(60); health(40)
+  eq(#calls, 0)
+  health(29)
+  eq(#calls, 1); eq(calls[1].type, "combat.lowHealth")
+  health(20); health(10)
+  eq(#calls, 1)
+end)
+
+test("combat.lowHealth re-arms only above the threshold plus 10", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  WORLD.player.health = 80
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  health(25)
+  eq(#calls, 1)
+  health(35); health(25)   -- not yet above 40
+  eq(#calls, 1)
+  health(41); health(25)
+  eq(#calls, 2)
+end)
+
+test("combat.lowHealth never fires for health that was already low when the world was entered", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  WORLD.player.health = 15
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  health(10)
+  eq(#calls, 0)
+  health(50); health(20)
+  eq(#calls, 1)
+end)
+
+test("the threshold filter picks the moment that fits the crossing and each threshold re-arms on its own", function()
+  local ns, scene, calls = setup()
+  local m = add(ns, scene, "combat.lowHealth", { threshold = 50 })
+  WORLD.player.health = 80
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(6)   -- past the settling window
+  health(60)
+  eq(#calls, 0, "60 is not below 50")
+  health(45)
+  eq(#calls, 1)
+  eq(calls[1].match({ threshold = 50 }), false, "already consumed")
+  eq(calls[1].match({ threshold = 30 }), false, "45 is not below 30")
+  eq(#sent(), 1)
+  health(20)
+  eq(#calls, 1, "the 50 moment is spent; no 30 moment exists")
+  health(80); health(10)   -- 80 is above 60: re-armed
+  eq(#calls, 2)
+end)
+
+test("combat.lowHealth ignores other units and the dead", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  WORLD.player.health = 80
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  WORLD.player.health = 10
+  fire("UNIT_HEALTH", "target")
+  eq(#calls, 0)
+  WORLD.player.dead = true
+  fire("UNIT_HEALTH", "player")
+  eq(#calls, 0)
+end)
+
+test("where health is hidden in combat the game's own low-health warning fires it once", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  WORLD.combat = true
+  WORLD.player.health = 5
+  fire("UNIT_HEALTH", "player")   -- hidden: not read
+  advance(2)
+  eq(#calls, 0)
+  WORLD.lowHealth = true
+  advance(2)
+  eq(#calls, 1); eq(calls[1].type, "combat.lowHealth")
+  advance(5)
+  eq(#calls, 1)
+  WORLD.lowHealth = false; advance(2)
+  WORLD.lowHealth = true; advance(2)
+  eq(#calls, 2)
+end)
+
+test("a low-health warning already showing when the world was entered is not announced", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  WORLD.combat = true
+  WORLD.lowHealth = true
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(10)
+  eq(#calls, 0)
+end)
+
+test("on a client without health hiding the warning frame is ignored", function()
+  MOCK.flavor = "era"
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  WORLD.player.health = 80
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  WORLD.combat = true
+  WORLD.lowHealth = true
+  advance(10)
+  eq(#calls, 0)
+  health(10)
+  eq(#calls, 1)
+end)
+
+local function kill(sourceGuid, destGuid, destName)
+  WORLD.cleu = { 1, "PARTY_KILL", false, sourceGuid, "Someone", 0, 0, destGuid, destName, 0, 0 }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+end
+
+test("combat.kill fires for the player's party kill with the victim's name", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.kill")
+  kill("Player-1-0001", "Creature-0-1", "Defias Thug")
+  eq(#calls, 1); eq(calls[1].type, "combat.kill")
+  eq(calls[1].ctx.targetName, "Defias Thug")
+  eq(calls[1].ctx.targetUnit, nil)
+  eq(#sent(), 1)
+  kill("Player-1-0002", "Creature-0-2", "Wolf")
+  WORLD.cleu = { 1, "SWING_DAMAGE", false, "Player-1-0001", "Tester", 0, 0, "Creature-0-3", "Wolf" }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(#calls, 1)
+end)
+
+test("combat.kill sets the unit token when the victim is the target", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.kill")
+  WORLD.target = { name = "Defias Thug", guid = "Creature-0-1", classification = "rare" }
+  kill("Player-1-0001", "Creature-0-1", "Defias Thug")
+  eq(calls[1].ctx.targetUnit, "target")
+end)
+
+test("combat.kill name filter matches part of the name ignoring case; rareOnly needs a rare", function()
+  local ns, scene, calls = setup()
+  local named = add(ns, scene, "combat.kill", { name = "thug" })
+  kill("Player-1-0001", "Creature-0-1", "Defias Thug")
+  eq(calls[1].match({ name = "thug" }), true)
+  eq(calls[1].match({ name = "wolf" }), false)
+  eq(calls[1].match({}), true)
+  eq(calls[1].match({ rareOnly = true }), false, "classification unknown")
+  WORLD.target = { name = "Defias Thug", guid = "Creature-0-1", classification = "rareelite" }
+  kill("Player-1-0001", "Creature-0-1", "Defias Thug")
+  eq(calls[2].match({ rareOnly = true }), true)
+  WORLD.target.classification = "elite"
+  kill("Player-1-0001", "Creature-0-1", "Defias Thug")
+  eq(calls[3].match({ rareOnly = true }), false)
+end)
+
+test("combat.kill never reads a secret combat-log value", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.kill")
+  issecretvalue = function() return true end
+  kill("Player-1-0001", "Creature-0-1", "Defias Thug")
+  eq(#calls, 0)
+  issecretvalue = nil
+  CombatLogGetCurrentEventInfo = function() error("restricted") end
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(#calls, 0); eq(#printed(), 0)
+  CombatLogGetCurrentEventInfo = nil
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(#calls, 0); eq(#printed(), 0)
+end)
+
+test("combat.kill is unavailable where the combat log cannot be read", function()
+  MOCK.flavor = "forever"
+  local ns = setup()
+  eq(present(ns, "combat.kill"), false)
+  MOCK.flavor = "retail"
+  local ns2 = fresh()
+  eq(present(ns2, "combat.kill"), true)
+end)
+
+local function spells()
+  WORLD.spells[133] = { name = "Fireball", harmful = true }
+  WORLD.spells[2061] = { name = "Flash Heal", helpful = true }
+end
+
+test("spell.cast fires on success with the spell name and the target captured at the send", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  add(ns, scene, "spell.cast")
+  WORLD.target = { name = "Defias Thug", hostile = true }
+  fire("UNIT_SPELLCAST_SENT", "player", "Defias Thug", "Cast-1", 133)
+  eq(#calls, 0, "nothing on the send")
+  WORLD.target = nil   -- the target changed before the cast landed
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 133)
+  eq(#calls, 1); eq(calls[1].type, "spell.cast")
+  eq(calls[1].ctx.spellName, "Fireball")
+  eq(calls[1].ctx.targetName, "Defias Thug")
+  eq(#sent(), 1)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 133)
+  eq(#calls, 1, "a cast counts once")
+end)
+
+test("spell.cast sets the unit token when the target is known", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  WORLD.target = { name = "Brother" }
+  cast("Brother", 2061)
+  eq(calls[1].ctx.targetUnit, "target")
+  WORLD.target = nil
+  WORLD.mouseover = { name = "Sister" }
+  cast("Sister", 2061, "Cast-2")
+  eq(calls[2].ctx.targetUnit, "mouseover")
+  cast("Nobody", 2061, "Cast-3")
+  eq(calls[3].ctx.targetName, "Nobody"); eq(calls[3].ctx.targetUnit, nil)
+  cast("", 2061, "Cast-4")
+  eq(calls[4].ctx.targetName, nil)
+end)
+
+test("spell.cast ignores other units and a success with no send", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  fire("UNIT_SPELLCAST_SENT", "party1", "x", "Cast-9", 133)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "Cast-9", 133)
+  eq(#calls, 0)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-10", 133)
+  eq(#calls, 1)
+  eq(calls[1].ctx.spellName, "Fireball")
+end)
+
+test("the spell filter ignores case and rank", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  WORLD.spells[134] = { name = "Fireball(Rank 3)" }
+  cast("", 133)
+  eq(calls[1].match({ spell = "fireball" }), true)
+  eq(calls[1].match({ spell = "  FIREBALL (Rank 2) " }), true)
+  eq(calls[1].match({ spell = "Frostbolt" }), false)
+  eq(calls[1].match({ spell = "" }), true)
+  cast("", 134, "Cast-134")
+  eq(calls[2].match({ spell = "Fireball" }), true)
+  eq(calls[2].match({ spell = "Fireball rank 1" }), true)
+end)
+
+test("the on filter: self includes the player's own name with a realm suffix", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  cast("Tester", 2061, "Cast-1")
+  cast("Tester-TestRealm", 2061, "Cast-2")
+  cast("Brother", 2061, "Cast-3")
+  eq(calls[1].match({ on = "self" }), true)
+  eq(calls[2].match({ on = "self" }), true)
+  eq(calls[2].ctx.targetUnit, "player")
+  eq(calls[3].match({ on = "self" }), false)
+  eq(calls[3].match({ on = "any" }), true)
+  eq(calls[3].match({}), true)
+end)
+
+test("the on filter: friend and enemy come from the target's unit", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  WORLD.target = { name = "Brother" }
+  cast("Brother", 2061, "Cast-1")
+  WORLD.target = { name = "Thug", hostile = true }
+  cast("Thug", 133, "Cast-2")
+  cast("Tester", 2061, "Cast-3")
+  eq(calls[1].match({ on = "friend" }), true)
+  eq(calls[1].match({ on = "enemy" }), false)
+  eq(calls[2].match({ on = "friend" }), false)
+  eq(calls[2].match({ on = "enemy" }), true)
+  eq(calls[3].match({ on = "friend" }), false, "self is not a friend")
+  eq(calls[3].match({ on = "enemy" }), false)
+end)
+
+test("the kind filter uses C_Spell on retail and the global functions elsewhere", function()
+  for _, flavor in ipairs({ "retail", "mop" }) do
+    MOCK.flavor = flavor
+    local ns, scene, calls = setup("spell.cast")
+    spells()
+    cast("", 133, "Cast-1")
+    cast("", 2061, "Cast-2")
+    eq(calls[1].match({ kind = "harmful" }), true, flavor)
+    eq(calls[1].match({ kind = "helpful" }), false, flavor)
+    eq(calls[2].match({ kind = "helpful" }), true, flavor)
+    eq(calls[2].match({ kind = "any" }), true, flavor)
+  end
+end)
+
+test("a spell with a filter is tried before the plain moment", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  local other = ns.Store.addScene("Fire")
+  ns.Store.addLine(other.id, "Burn")
+  add(ns, scene, "spell.cast")
+  add(ns, other, "spell.cast", { spell = "Fireball" })
+  cast("", 133)
+  eq(sent()[1].text, "Burn")
+  advance(20)
+  cast("", 2061, "Cast-2")
+  eq(sent()[1].text, "Hello there")
+end)
+
+test("spell.cast works with the older send and success arguments", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  fire("UNIT_SPELLCAST_SENT", "player", "Fireball", "Rank 3", "Defias Thug")
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Fireball", "Rank 3", 17, 133)
+  eq(#calls, 1)
+  eq(calls[1].ctx.spellName, "Fireball"); eq(calls[1].ctx.targetName, "Defias Thug")
+end)
+
+test("gather fires at the send, once per cast, with the spell name", function()
+  local ns, scene, calls = setup("gather")
+  WORLD.spells[2366] = { name = "Herb Gathering" }
+  add(ns, scene, "gather")
+  fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 2366)
+  eq(#calls, 1); eq(calls[1].type, "gather")
+  eq(calls[1].ctx.spellName, "Herb Gathering")
+  eq(#sent(), 1)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 2366)
+  eq(#calls, 1, "the success of a cast already counted")
+end)
+
+test("gather fires on the success when the send was missed", function()
+  local ns, scene, calls = setup("gather")
+  WORLD.spells[2575] = { name = "Mining" }
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-5", 2575)
+  eq(#calls, 1)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-5", 2575)
+  eq(#calls, 1)
+  fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-6", 2575)
+  eq(#calls, 2)
+end)
+
+test("gather ignores other units and spells that are not gathering", function()
+  local ns, scene, calls = setup("gather")
+  spells()
+  fire("UNIT_SPELLCAST_SENT", "party1", "", "Cast-1", 2366)
+  fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-2", 133)
+  eq(#calls, 0)
+end)
+
+test("the skill filter separates herbalism, mining, skinning and fishing", function()
+  local ns, scene, calls = setup("gather")
+  local ids = { herbalism = 2366, mining = 2575, skinning = 8613, fishing = 7620 }
+  local n = 0
+  for skill, id in pairs(ids) do
+    n = n + 1
+    fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-" .. n, id)
+    for other in pairs(ids) do eq(calls[n].match({ skill = other }), other == skill, skill .. " vs " .. other) end
+    eq(calls[n].match({ skill = "any" }), true)
+    eq(calls[n].match({}), true)
+  end
+end)
+
+test("a gathering spell the id table lacks counts by its localized name", function()
+  local ns, scene, calls = setup("gather")
+  WORLD.spells[2366] = { name = "Herb Gathering" }
+  WORLD.spells[987654] = { name = "Herb Gathering" }
+  WORLD.spells[555555] = { name = "Herb Gathering Extra" }
+  fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 987654)
+  eq(#calls, 1)
+  eq(calls[1].match({ skill = "herbalism" }), true)
+  eq(calls[1].match({ skill = "mining" }), false)
+  fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-2", 555555)
+  eq(#calls, 1)
+end)
+
+test("the gather line is primed at the send and goes out on the release that started the cast", function()
+  local ns, scene, calls = setup("gather")
+  WORLD.chatRestricted = true
+  WORLD.spells[2366] = { name = "Herb Gathering" }
+  add(ns, scene, "gather")
+  fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 2366)
+  eq(#sent(), 0)
+  eq(ns.Log.entries()[1].outcome, "primed")
+  ns.Prime.flush()
+  eq(#sent(), 1)
+end)
+
+test("detector state is not carried over a reload of the addon", function()
+  local ns, scene, calls = setup("gather")
+  WORLD.spells[2366] = { name = "Herb Gathering" }
+  fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 2366)
+  local ns2, _, calls2 = setup()
+  WORLD.spells[2366] = { name = "Herb Gathering" }
+  fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 2366)
+  eq(#calls2, 1)
+end)

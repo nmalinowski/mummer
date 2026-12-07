@@ -94,3 +94,28 @@ test("healthHidden is true in combat on retail and forever only", function()
     eq(ns.Client.healthHidden(), hidden, name .. " in combat")
   end
 end)
+test("supports reports whether the client accepts every named event", function()
+  local ns = fresh()
+  eq(ns.Client.supports("PLAYER_LOGIN"), true)
+  eq(ns.Client.supports("PLAYER_LOGIN", "PLAYER_DEAD"), true)
+  eq(ns.Client.supports("PLAYER_LOGIN", "NOT_AN_EVENT"), false)
+  eq(ns.Client.supports("NOT_AN_EVENT"), false)
+end)
+test("lowHealthWarning reads the game's own warning frame and is false without one", function()
+  local ns = fresh()
+  eq(ns.Client.lowHealthWarning(), false)
+  WORLD.lowHealth = true
+  eq(ns.Client.lowHealthWarning(), true)
+  LowHealthFrame = nil
+  eq(ns.Client.lowHealthWarning(), false)
+end)
+test("spellName reads C_Spell on retail and the global function elsewhere", function()
+  for _, flavor in ipairs({ "retail", "era", "mop", "forever" }) do
+    MOCK.flavor = flavor
+    local ns = fresh()
+    WORLD.spells[133] = { name = "Fireball" }
+    eq(ns.Client.spellName(133), "Fireball", flavor)
+    eq(ns.Client.spellName(999999), nil, flavor)
+    eq(ns.Client.spellName(nil), nil, flavor)
+  end
+end)

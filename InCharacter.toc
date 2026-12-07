@@ -20,5 +20,8 @@ Core/Prime.lua
 Core/Speaker.lua
 Core/Pacing.lua
 Core/Moments.lua
+Moments/Combat.lua
+Moments/Spells.lua
+Moments/Gather.lua
 Core/Slash.lua
 Core/Init.lua
