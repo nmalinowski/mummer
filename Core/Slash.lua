@@ -6,7 +6,7 @@ local Slash = {}
 local NO_SCENE_INTERVAL = 10
 local LOG_LINES = 10
 
-local lastNoScene
+local lastNoScene, lastNotSaid
 
 local function say(text) print(text) end
 local function trim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
@@ -62,7 +62,16 @@ end
 
 -- Reserved for later tasks: never a scene name, nothing to do yet.
 local function notYet() say(ns.L("SLASH_NOT_YET")) end
-commands.export, commands.import, commands.pace, commands.link = notYet, notYet, notYet, notYet
+commands.export, commands.import, commands.link = notYet, notYet, notYet
+
+function commands.pace(name)
+  name = name:lower()
+  if name ~= "" and ns.Pacing.set(name) then
+    say(ns.L("SLASH_PACE_NOW", name))
+    return
+  end
+  say(ns.L("SLASH_PACE_CURRENT", ns.Pacing.current(), table.concat(ns.Pacing.names, ", ")))
+end
 
 local function playScene(name)
   local scene = ns.Store.scene(name)
@@ -75,9 +84,11 @@ local function playScene(name)
     return
   end
   local outcome = ns.Speaker.play(scene, {}, { hardware = true })
-  if outcome == "disabled" or outcome == "nolines" then
-    say(ns.Log.describe({ outcome = outcome, sceneId = scene.id }))
-  end
+  if outcome == "said" or outcome == "primed" then return end
+  local now = GetTime()
+  if lastNotSaid and now - lastNotSaid < NO_SCENE_INTERVAL then return end
+  lastNotSaid = now
+  say(ns.Log.describe({ outcome = outcome, sceneId = scene.id, wait = ns.Speaker.cooldownLeft(scene) }))
 end
 
 function Slash.handle(message)

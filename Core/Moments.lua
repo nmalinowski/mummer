@@ -1,0 +1,156 @@
+local _, ns = ...
+
+-- The moment-type registry and the evaluator every detector calls. Lua 5.1 only.
+-- The global window and each moment's cooldown are run-time only, keyed by moment id.
+local Moments = {}
+
+local SETTLE_SECONDS = 5
+local GLOBAL_SECONDS = 10
+
+local defs, order = {}, {}      -- every defined type; the ones available on this client
+local paused = false
+local enteredAt                 -- GetTime() of the latest PLAYER_ENTERING_WORLD
+local lastSpoke                 -- GetTime() when any moment last said or primed a line
+local startedAt = {}            -- [momentId] = GetTime() when its cooldown began
+
+local function resetTimers()
+  lastSpoke = nil
+  for id in pairs(startedAt) do startedAt[id] = nil end
+end
+
+function Moments.setPaused(value) paused = value and true or false end
+function Moments.paused() return paused end
+
+function Moments.types()
+  local list = {}
+  for i, def in ipairs(order) do list[i] = def end
+  return list
+end
+
+function Moments.def(momentType) return defs[momentType] end
+
+local function nonDefaultCount(def, filters)
+  local count = 0
+  for key, value in pairs(filters or {}) do
+    local default
+    for _, f in ipairs(def and def.filters or {}) do
+      if f.key == key then default = f.default end
+    end
+    if value ~= nil and value ~= "" and value ~= default then count = count + 1 end
+  end
+  return count
+end
+
+local function log(moment, outcome, fields)
+  local entry = fields or {}
+  entry.outcome, entry.sceneId, entry.momentId, entry.type = outcome, moment.sceneId, moment.id, moment.type
+  ns.Log.add(entry)
+end
+
+local function dryRun(moment, scene, ctx, chance)
+  if not scene then return { outcome = "noscene" } end
+  if not scene.enabled then return { outcome = "disabled" } end
+  local text, emote, channel = ns.Speaker.preview(scene, ctx)
+  if not text and not emote then return { outcome = "nolines", channel = channel } end
+  return { outcome = "said", text = text, emote = emote, channel = channel, chance = chance }
+end
+
+function Moments.evaluate(moment, ctx, opts)
+  opts = opts or {}
+  local def = defs[moment.type]
+  local chance, cooldown = ns.Pacing.timing(moment, def)
+  local scene = ns.Store.scene(moment.sceneId)
+  if opts.dryRun then return dryRun(moment, scene, ctx, chance) end
+
+  local now = GetTime()
+  if ns.Store.settings().muted then
+    log(moment, "muted")
+    return { outcome = "muted" }
+  end
+  if enteredAt and now - enteredAt < SETTLE_SECONDS and moment.type ~= "self.login" then
+    return { outcome = "settling" }
+  end
+  if moment.icOnly and not ns.Persona.isIC() then
+    log(moment, "ooc")
+    return { outcome = "ooc" }
+  end
+  if paused and moment.icOnly then
+    log(moment, "paused")
+    return { outcome = "paused" }
+  end
+  if not scene then
+    log(moment, "noscene")
+    return { outcome = "noscene" }
+  end
+  local began = startedAt[moment.id]
+  if cooldown and cooldown > 0 and began and now - began < cooldown then
+    local wait = cooldown - (now - began)
+    log(moment, "cooldown", { wait = wait })
+    return { outcome = "cooldown", wait = wait }
+  end
+  if lastSpoke and now - lastSpoke < GLOBAL_SECONDS then
+    local wait = GLOBAL_SECONDS - (now - lastSpoke)
+    log(moment, "global", { wait = wait })
+    return { outcome = "global", wait = wait }
+  end
+  local roll = ns.random(100)
+  if roll > chance then
+    log(moment, "chance", { roll = roll, chance = chance })
+    return { outcome = "chance", roll = roll, chance = chance }
+  end
+
+  local outcome, text, emote, channel = ns.Speaker.play(scene, ctx, {
+    onResult = function(result, sentText)
+      log(moment, result, { text = sentText })
+    end,
+  })
+  if outcome == "said" or outcome == "primed" then
+    lastSpoke = GetTime()
+    startedAt[moment.id] = lastSpoke
+  end
+  local wait
+  if outcome == "cooldown" then wait = ns.Speaker.cooldownLeft(scene) end
+  log(moment, outcome, { text = text, wait = wait })
+  return { outcome = outcome, text = text, emote = emote, channel = channel, roll = roll, chance = chance, wait = wait }
+end
+
+-- Outcomes that stop before the chance roll for this moment alone; the next, less specific
+-- moment still gets its turn. Anything else (muted, settling, global, a roll) ends the event.
+local MOMENT_ONLY = { ooc = true, paused = true, noscene = true, cooldown = true }
+
+Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
+  local voice = ns.Store.voice()
+  local def = defs[momentType]
+  local candidates = {}
+  for _, moment in ipairs(voice.moments) do
+    if moment.type == momentType and moment.enabled and (not match or match(moment.filters)) then
+      candidates[#candidates + 1] = { moment = moment, specific = nonDefaultCount(def, moment.filters) }
+    end
+  end
+  table.sort(candidates, function(a, b)
+    if a.specific ~= b.specific then return a.specific > b.specific end
+    return a.moment.id < b.moment.id
+  end)
+  for _, candidate in ipairs(candidates) do
+    local result = Moments.evaluate(candidate.moment, ctx)
+    if not MOMENT_ONLY[result.outcome] then return result end
+  end
+end, "Moments.fire")
+
+function Moments.define(def)
+  defs[def.type] = def
+  local ok, available = pcall(def.available or function() return true end)
+  if not (ok and available) then return end
+  order[#order + 1] = def
+  if def.start then
+    ns.Guard.wrap(def.start, "Moments:" .. def.type)(function(ctx, match) return Moments.fire(def.type, ctx, match) end)
+  end
+end
+
+ns.Client.listen("PLAYER_ENTERING_WORLD", function() enteredAt = GetTime() end)
+
+ns.Bus.on("store.changed", function(what)
+  if what == "active" or what == "voice" then resetTimers() end
+end)
+
+ns.Moments = Moments

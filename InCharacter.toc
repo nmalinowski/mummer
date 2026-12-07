@@ -18,5 +18,7 @@ Core/Variables.lua
 Core/Log.lua
 Core/Prime.lua
 Core/Speaker.lua
+Core/Pacing.lua
+Core/Moments.lua
 Core/Slash.lua
 Core/Init.lua

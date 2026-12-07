@@ -30,15 +30,18 @@ function Speaker.preview(scene, ctx, line)
   return ns.Variables.resolve(line.text, ctx), emoteFor(scene, line), Speaker.channelFor(scene)
 end
 
+-- Seconds until the scene may speak again; 0 when it may.
+function Speaker.cooldownLeft(scene)
+  local last = lastPlayed[scene.id]
+  if not last or (scene.cooldown or 0) <= 0 then return 0 end
+  return math.max(0, scene.cooldown - (GetTime() - last))
+end
+
 function Speaker.play(scene, ctx, opts)
   opts = opts or {}
   if not scene then return "noscene" end
   if not scene.enabled then return "disabled" end
-  local now = GetTime()
-  local last = lastPlayed[scene.id]
-  if not opts.ignoreCooldown and (scene.cooldown or 0) > 0 and last and now - last < scene.cooldown then
-    return "cooldown"
-  end
+  if not opts.ignoreCooldown and Speaker.cooldownLeft(scene) > 0 then return "cooldown" end
 
   local chosen, chosenText
   local line = ns.Rotation.next(scene, function(candidate)
@@ -67,10 +70,10 @@ function Speaker.play(scene, ctx, opts)
     end, function()
       if onResult then onResult("expired", text) end
     end)
-    return "primed", text
+    return "primed", text, emote, channel
   end
   send()
-  return "said", text
+  return "said", text, emote, channel
 end
 
 ns.Speaker = Speaker
