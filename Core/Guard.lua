@@ -7,6 +7,7 @@ local Guard = {}
 local lastReported = {}
 
 local function report(label, message)
+  message = tostring(message)
   local now = GetTime()
   local key = tostring(label) .. "\n" .. message
   local last = lastReported[key]

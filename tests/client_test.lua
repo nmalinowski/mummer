@@ -71,8 +71,11 @@ test("listen delivers event arguments and survives a failing handler", function(
 end)
 test("listen rejects an unknown event without erroring", function()
   local ns = fresh()
-  eq(ns.Client.listen("NOT_AN_EVENT", function() end), false)
+  local hit = false
+  eq(ns.Client.listen("NOT_AN_EVENT", function() hit = true end), false)
+  eq(ns.Client.listen("NOT_AN_EVENT", function() hit = true end), false)
   fire("NOT_AN_EVENT")
+  eq(hit, false)
 end)
 test("after and every are guarded timers", function()
   local ns, n = fresh(), 0
