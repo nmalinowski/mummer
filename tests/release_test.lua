@@ -263,6 +263,12 @@ test("the README names every slash command, the credit and the licence", functio
   read("CONTRIBUTING.md")
 end)
 
+test("package.json's version is the CHANGELOG's newest section", function()
+  local version = read("package.json"):match('"version"%s*:%s*"([^"]+)"')
+  eq(version, "1.0.0")
+  eq(read("CHANGELOG.md"):match("\n## ([^\r\n]+)"), version)
+end)
+
 test("the release workflow runs the tests then the packager on a v tag", function()
   local wf = read(".github/workflows/release.yml")
   truthy(wf:find("tags:%s*%-%s*[\"']?v%*"), "on a v* tag")

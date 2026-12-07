@@ -1,6 +1,7 @@
 # On a pushed tag such as v1.0.0: run the tests, then build the zip with the BigWigs packager.
 # The packager makes a GitHub release with the zip, and uploads to CurseForge only once the TOC has
-# its "## X-Curse-Project-ID:" line (and to Wago with "## X-Wago-ID:"). See README, For the maintainer.
+# its "## X-Curse-Project-ID:" line (and to Wago with "## X-Wago-ID:"), with the CF_API_KEY and
+# WAGO_API_TOKEN repository secrets set. The TOC's Version is filled in from the tag.
 name: release
 on:
   push:
