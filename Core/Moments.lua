@@ -12,6 +12,7 @@ local paused = false
 local enteredAt                 -- GetTime() of the latest PLAYER_ENTERING_WORLD
 local lastSpoke                 -- GetTime() when any moment last said or primed a line
 local startedAt = {}            -- [momentId] = GetTime() when its cooldown began
+local timersVoice               -- the key of the voice the timers were started under
 
 local function resetTimers()
   lastSpoke = nil
@@ -102,14 +103,24 @@ function Moments.evaluate(moment, ctx, opts)
     return { outcome = "chance", roll = roll, chance = chance }
   end
 
+  -- A primed line starts the cooldown and the global window at once, so a storm of events cannot
+  -- queue lines; if it then expires unsaid, both go back to what they were.
+  local stamp, previousSpoke, previousStart
   local outcome, text, emote, channel = ns.Speaker.play(scene, ctx, {
     onResult = function(result, sentText)
+      if result == "expired" and stamp then
+        if lastSpoke == stamp then lastSpoke = previousSpoke end
+        if startedAt[moment.id] == stamp then startedAt[moment.id] = previousStart end
+      end
       log(moment, result, { text = sentText })
     end,
   })
   if outcome == "said" or outcome == "primed" then
+    previousSpoke, previousStart = lastSpoke, startedAt[moment.id]
+    timersVoice = ns.Store.voice().key
     lastSpoke = GetTime()
     startedAt[moment.id] = lastSpoke
+    if outcome == "primed" then stamp = lastSpoke end
   end
   local wait
   if outcome == "cooldown" then wait = ns.Speaker.cooldownLeft(scene) end
@@ -161,6 +172,42 @@ function Moments.filterNumber(filters, key)
   if value then return math.floor(value) end
 end
 
+-- A matcher for a client format string ("%s has defeated %s in a duel."): returns a function that
+-- gives the captured values by their position in the format, or nil when the message does not match.
+function Moments.matcherFor(format)
+  if type(format) ~= "string" or format == "" then return nil end
+  local parts, order, pos, count = { "^" }, {}, 1, 0
+  local function literal(text) parts[#parts + 1] = (text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
+  while true do
+    local at = format:find("%", pos, true)
+    if not at then literal(format:sub(pos)) break end
+    literal(format:sub(pos, at - 1))
+    if format:sub(at + 1, at + 1) == "%" then
+      literal("%")
+      pos = at + 2
+    else
+      local _, stop, number, kind = format:find("^(%d*)%$?([sd])", at + 1)
+      if not stop then literal("%") pos = at + 1
+      else
+        count = count + 1
+        order[count] = tonumber(number) or count
+        parts[#parts + 1] = kind == "d" and "(%d+)" or "(.-)"
+        pos = stop + 1
+      end
+    end
+  end
+  parts[#parts + 1] = "$"
+  local pattern = table.concat(parts)
+  return function(message)
+    local found = { message:match(pattern) }
+    if #found == 0 then return nil end
+    local byPosition = {}
+    if count == 0 then return byPosition end   -- no placeholders: a match returns the whole text
+    for i, value in ipairs(found) do byPosition[order[i]] = value end
+    return byPosition
+  end
+end
+
 function Moments.define(def)
   -- Every shipped def builds its own sentence; this guard is for a def that does not (a test's).
   def.sentence = def.sentence or function() return ns.L(def.label) end
@@ -180,8 +227,16 @@ end
 
 ns.Client.listen("PLAYER_ENTERING_WORLD", function() enteredAt = GetTime() end)
 
+-- The timers belong to the active voice: they reset when another voice becomes active (a switch,
+-- or the active one going away), not when a voice is renamed or a pack is imported into it.
 ns.Bus.on("store.changed", function(what)
-  if what == "active" or what == "voice" then resetTimers() end
+  if what ~= "active" and what ~= "voice" then return end
+  local voice = ns.Store.voice()
+  local key = voice and voice.key
+  if key ~= timersVoice then
+    timersVoice = key
+    resetTimers()
+  end
 end)
 
 ns.Moments = Moments

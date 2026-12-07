@@ -67,6 +67,14 @@ test("pronouns read whole words from profile text only", function()
   eq(Persona.pronouns("other"), nil)
 end)
 
+test("any they, them or their makes the pronouns neutral, alongside she or he too", function()
+  local ns = fresh()
+  for _, text in ipairs({ "she/they", "they/he", "He/Them", "she/her/their", "they", "THEM" }) do
+    eq(ns.Persona.pronouns(text), nil, text)
+  end
+  eq(ns.Persona.pronouns("theyre she").they, "she", "whole words only")
+end)
+
 test("pronouns from both sets read as neutral", function()
   local ns = fresh()
   eq(ns.Persona.pronouns("he/she"), nil)

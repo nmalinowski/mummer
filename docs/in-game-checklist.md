@@ -16,12 +16,19 @@ What the headless tests cannot prove. Copy the folder to `Interface/AddOns/Mumme
 - [ ] Nothing is sent after 8 seconds of a line being held.
 - [ ] A triggered line in a dungeon sends at once.
 - [ ] `/mum log` explains a lost roll (chance, cooldown, and so on).
+- [ ] A line containing "|" (for example "this | that") is said with the pipe and no "Invalid escape code" error.
+- [ ] A Party scene played while not in a group says nothing and `/mum` reports that you are not in that group.
+- [ ] A cross-realm player's name (a whisper or emote from another realm, or a cast at them) is spoken without the realm.
+- [ ] A `/reload` in combat loads without errors and the speak key still works once combat ends.
 
 ## Moments (each fires once)
 
 - [ ] Mount and dismount.
 - [ ] Entering a new zone.
-- [ ] Targeting an NPC; the distance band on `target.npc` behaves (near, far).
+- [ ] Arriving by portal, hearthstone or boat fires the zone moment for the place you arrive in, about six seconds after the loading screen, once; a `/reload` in the same city does not.
+- [ ] Targeting an NPC; the distance band on `target.npc` behaves (near, far) out of combat for an NPC that is not in your group (CheckInteractDistance brackets: 10, 11, 28 yards).
+- [ ] Low health on Retail: in combat, where health values are hidden, the game's red low-health edge (`LowHealthFrame`) appearing fires the low-health moment once.
+- [ ] Combat inside an instance (a dungeon pull with kills) runs with no Lua errors, and a kill moment fires where the combat log is readable.
 - [ ] Casting a spell (a cast at a target names the target).
 - [ ] Gathering: herbs, mining ore, fishing. The gathering spell ids were written from memory in Tasks 10 and 12: verify each fires the gather moment.
 - [ ] Eating and drinking: the Food and Drink aura detection (Tasks 10 and 12, from memory) fires the eat moment once.

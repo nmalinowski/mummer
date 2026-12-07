@@ -244,3 +244,15 @@ test("a profile name links to one voice only and several names can share a voice
   eq(Store.unlinkProfile("Knight"), false)
   eq(Store.voiceForProfile("Knight"), nil)
 end)
+
+test("duplicateVoice empties a wheel slot whose scene has no copy", function()
+  local ns, Store = load()
+  local scene = Store.addScene("Combat")
+  Store.setSlot(1, 2, { kind = "scene", id = scene.id })
+  Store.setSlot(1, 4, { kind = "emote", token = "WAVE" })
+  Store.voice().wheel.pages[1][5] = { kind = "scene", id = 987654 }   -- a scene that is gone
+  local copy = Store.duplicateVoice(Store.voice().key, "Copy")
+  eq(copy.wheel.pages[1][5], false)
+  eq(copy.wheel.pages[1][2].id, copy.scenes[1].id)
+  eq(copy.wheel.pages[1][4].token, "WAVE")
+end)

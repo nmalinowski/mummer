@@ -468,6 +468,26 @@ test("travel.steps adds steps on foot and fires each time the count is passed", 
   eq(#sent(), 1, "the second was inside the global window or cooldown, only the first was said")
 end)
 
+test("the steps poll keeps its baselines between store changes and rebuilds them on one", function()
+  local ns, scene, calls = setup("travel.steps")
+  local m = add(ns, scene, "travel.steps", { count = 1000 })
+  enter()
+  walker()
+  advance(45)                          -- 900 steps
+  eq(steps(ns), 900); eq(#calls, 0)
+  -- An edit the store did not announce: the poll does not rebuild the baseline (it would have set
+  -- the new count's level to 9 and stayed silent), so the next tick sees the 100 mark as passed.
+  m.filters.count = 100
+  advance(0.5)
+  eq(#calls, 1, "no baseline rebuilt on the poll")
+  -- The same edit through the store rebuilds it: milestones already passed stay passed.
+  ns.Store.updateMoment(m.id, { filters = { count = 200 } })
+  advance(0.5)
+  eq(#calls, 1)
+  advance(5)
+  eq(#calls, 2, "the next 200 mark (1000) fires")
+end)
+
 test("travel.steps fires once with repeat off", function()
   local ns, scene, calls = setup("travel.steps")
   add(ns, scene, "travel.steps", { count = 100, ["repeat"] = false })

@@ -19,6 +19,11 @@ local MAX_WHEEL_PAGES = 10
 local WHEEL_SLOTS = 8
 local MAX_NAME = 64
 local MAX_FILTER = 255   -- bytes in one filter string
+local MAX_TEXT = 255     -- bytes in a line, the fallback target and the neutral honorific
+local MAX_SCENES = 500
+local MAX_LINES = 200    -- per scene
+local MAX_MOMENTS = 2000
+local MAX_TYPE = 64      -- bytes in a moment type
 
 local function L(key) return ns.L(key) end
 
@@ -286,6 +291,12 @@ end
 
 local function nameKey(raw) return cleanText(raw):lower() end
 
+-- Free text a line carries (fallback target, neutral honorific): cleaned as lines are; nil when empty.
+local function cleanWord(raw)
+  local text = trim(ns.Schema.cut(trim(plain(str(raw) or "")), MAX_TEXT))
+  if text ~= "" then return text end
+end
+
 local function copyPlain(v, depth)
   if type(v) ~= "table" or depth > MAX_DEPTH then return {} end
   local out = {}
@@ -388,9 +399,21 @@ function Pack.plan(text)
   local damaged = L("PACK_DAMAGED")
   if (raw.kind ~= "scene" and raw.kind ~= "voice") or type(raw.scenes) ~= "table" then return nil, damaged end
 
+  -- Size caps: a pack bigger than any real voice is refused whole, not cut.
+  if #raw.scenes > MAX_SCENES then return nil, L("PACK_TOO_MANY") end
+  for _, item in ipairs(raw.scenes) do
+    if type(item) == "table" and type(item.lines) == "table" and #item.lines > MAX_LINES then return nil, L("PACK_TOO_MANY") end
+  end
+  if type(raw.moments) == "table" then
+    if #raw.moments > MAX_MOMENTS then return nil, L("PACK_TOO_MANY") end
+    for _, item in ipairs(raw.moments) do
+      if type(item) == "table" and type(item.type) == "string" and #item.type > MAX_TYPE then return nil, damaged end
+    end
+  end
+
   local data = {
     kind = raw.kind, name = cleanText(raw.name),
-    fallbackTarget = str(raw.fallbackTarget), neutralHonorific = str(raw.neutralHonorific),
+    fallbackTarget = cleanWord(raw.fallbackTarget), neutralHonorific = cleanWord(raw.neutralHonorific),
     scenes = {}, moments = {},
   }
   local existing = {}

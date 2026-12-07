@@ -36,7 +36,7 @@ test("repair of nil gives a valid empty db with no notes", function()
   eq(db.version, 1); eq(next(db.voices), nil); eq(next(db.chars), nil)
   eq(db.settings.muted, false); eq(db.settings.pacing, "moderate"); eq(db.settings.primeExpiry, 8)
   eq(db.settings.speakKey, false); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
-  eq(charDb.steps, 0); eq(charDb.classPremades, false); eq(type(charDb.metRP), "table")
+  eq(charDb.steps, 0); eq(charDb.classPremades, nil, "no longer filled in"); eq(type(charDb.metRP), "table")
   eq(#notes, 0)
 end)
 
@@ -317,4 +317,13 @@ test("nextVoice is repaired to a positive integer", function()
   end
   eq(ns.Schema.repair({ settings = { nextVoice = 7 } }, {}).settings.nextVoice, 7)
   eq(ns.Schema.repair({}, {}).settings.nextVoice, 1)
+end)
+
+test("primeExpiry is kept between 1 and 30 seconds, 8 by default", function()
+  local ns = fresh()
+  for _, case in ipairs({ { 0, 1 }, { -5, 1 }, { 1, 1 }, { 12, 12 }, { 30, 30 }, { 600, 30 }, { "x", 8 } }) do
+    local db = { settings = { primeExpiry = case[1] } }
+    eq(ns.Schema.repair(db).settings.primeExpiry, case[2], tostring(case[1]))
+  end
+  eq(ns.Schema.repair(nil).settings.primeExpiry, 8)
 end)

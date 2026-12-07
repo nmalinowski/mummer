@@ -157,7 +157,9 @@ function Store.duplicateVoice(key, name)
     pages[i] = copyTable(page)
     for s = 1, WHEEL_SLOTS do
       local slot = pages[i][s]
-      if slot and slot.kind == "scene" then slot.id = sceneMap[slot.id] end
+      if slot and slot.kind == "scene" then
+        if sceneMap[slot.id] then slot.id = sceneMap[slot.id] else pages[i][s] = false end   -- no copy: an empty slot
+      end
     end
   end
   voice.wheel = { pages = pages }

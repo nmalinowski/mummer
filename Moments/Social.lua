@@ -54,42 +54,8 @@ end
 
 -- Pattern from a client global string -----------------------------------------------------------------
 
--- Turns "%1$s has defeated %2$s" into a pattern and the position each capture stands for.
--- Returns nil when the string is missing. The returned function gives the values by position.
-local function matcherFor(format)
-  if type(format) ~= "string" or format == "" then return nil end
-  local parts, order, pos, count = { "^" }, {}, 1, 0
-  local function literal(text) parts[#parts + 1] = (text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
-  while true do
-    local at = format:find("%", pos, true)
-    if not at then literal(format:sub(pos)) break end
-    literal(format:sub(pos, at - 1))
-    if format:sub(at + 1, at + 1) == "%" then
-      literal("%")
-      pos = at + 2
-    else
-      local _, stop, number, kind = format:find("^(%d*)%$?([sd])", at + 1)
-      if not stop then literal("%") pos = at + 1
-      else
-        count = count + 1
-        order[count] = tonumber(number) or count
-        parts[#parts + 1] = kind == "d" and "(%d+)" or "(.-)"
-        pos = stop + 1
-      end
-    end
-  end
-  parts[#parts + 1] = "$"
-  local pattern = table.concat(parts)
-  return function(message)
-    local found = { message:match(pattern) }
-    if #found == 0 then return nil end
-    local byPosition = {}
-    if count == 0 then return byPosition end   -- no placeholders: a match returns the whole text
-    for i, value in ipairs(found) do byPosition[order[i]] = value end
-    return byPosition
-  end
-end
-Moments.matcherFor = matcherFor   -- Self.lua builds its drunk patterns the same way
+-- Core/Moments.lua builds the pattern; Self and Progress use the same helper.
+local matcherFor = Moments.matcherFor
 
 -- social.emoteAtMe ----------------------------------------------------------------------------------
 

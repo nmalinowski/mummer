@@ -64,12 +64,15 @@ function Persona.providerStatusChanged()
   ns.Bus.emit("persona.changed")
 end
 
--- Whole words only. Words from one set give that set; words from both ("he/she"), they/them,
--- empty and nil give nil (neutral).
+local NEUTRAL = { they = true, them = true, their = true }
+
+-- Whole words only. Words from one set give that set; words from both ("he/she"), any they, them or
+-- their ("she/they" too), empty and nil give nil (neutral).
 function Persona.pronouns(text)
   if type(text) ~= "string" then return nil end
   local found
   for word in text:lower():gmatch("%a+") do
+    if NEUTRAL[word] then return nil end
     local p = PRONOUNS[word]
     if p then
       if found and found.key ~= p.key then return nil end

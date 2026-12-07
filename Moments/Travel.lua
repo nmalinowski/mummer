@@ -334,6 +334,7 @@ end
 local baselines = {}   -- [momentId] = { signature, level, done }: the milestones passed when it was last set
 
 -- A moment created or edited starts from where the count is now, so passed milestones stay passed.
+-- Runs at world entry and on store.changed only; the 0.5 s poll builds no strings or tables.
 local function baseline(steps)
   local kept = {}
   for _, moment in ipairs(savedMoments()) do
@@ -379,24 +380,27 @@ Moments.define({
     poll(function()
       local char = ns.Store.char()
       if not char then return end
-      baseline(char.steps)
       if onFoot() then char.steps = char.steps + (api("GetUnitSpeed", "player") or 0) * TICK / STRIDE end
-      local passed = {}
+      local passed   -- made only when a milestone is passed
       for _, moment in ipairs(savedMoments()) do
         local state = baselines[moment.id]
         if moment.type == "travel.steps" and moment.enabled and state then
           local count, again = stepSettings(moment.filters)
           if again then
             local level = math.floor(char.steps / count)
-            if level > state.level then passed[moment.filters] = true end
+            if level > state.level then
+              passed = passed or {}
+              passed[moment.filters] = true
+            end
             state.level = level
           elseif not state.done and char.steps >= count then
+            passed = passed or {}
             passed[moment.filters] = true
             state.done = true
           end
         end
       end
-      if next(passed) then
+      if passed then
         fire({ steps = math.floor(char.steps) }, function(filters) return passed[filters] == true end)
       end
     end)

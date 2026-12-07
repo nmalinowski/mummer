@@ -22,6 +22,14 @@ function Speaker.channelFor(scene)
   return "SAY"
 end
 
+-- Whether the player is in the kind of group a fixed group channel needs; true for the others.
+local function groupFits(channel)
+  if channel == "PARTY" then return inGroup() end
+  if channel == "RAID" then return IsInRaid and IsInRaid() and true or false end
+  if channel == "INSTANCE" then return inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) end
+  return true
+end
+
 local function emoteFor(scene, line) return line.emote or scene.emote end
 
 function Speaker.preview(scene, ctx, line)
@@ -42,6 +50,7 @@ function Speaker.play(scene, ctx, opts)
   if not scene then return "noscene" end
   if not scene.enabled then return "disabled" end
   if not opts.ignoreCooldown and Speaker.cooldownLeft(scene) > 0 then return "cooldown" end
+  if not groupFits(scene.channel) then return "nogroup" end
 
   local chosen, chosenText
   local line = ns.Rotation.next(scene, function(candidate)

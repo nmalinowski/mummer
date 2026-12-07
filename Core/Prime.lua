@@ -47,9 +47,10 @@ end)
 ns.Client.listen("PLAYER_DEAD", expire)
 
 -- The key binding is the only trigger once the user turns the speak key on.
+-- Runs on every key release and click: with nothing held it returns before any other work.
 local function hardware()
-  local ok, speakKey = pcall(function() return ns.Store.settings().speakKey end)
-  if ok and speakKey then return end
+  if not pending then return end
+  if ns.Store.settings().speakKey then return end
   Prime.flush()
 end
 

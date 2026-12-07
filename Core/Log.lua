@@ -4,7 +4,11 @@ local _, ns = ...
 local Log = {}
 
 local MAX = 200
-local list = {}   -- oldest first
+local ring, head, size = {}, 0, 0   -- ring[head] is the newest entry; size entries are kept
+
+-- Outcomes that can repeat on every event (a cooldown in a raid); a run of the same one for the
+-- same moment is kept as one entry with a count.
+local COLLAPSE = { muted = true, ooc = true, paused = true, cooldown = true, global = true }
 
 local ARGS = {
   said = function(e, scene) return scene, tostring(e.text or "") end,
@@ -14,14 +18,24 @@ local ARGS = {
   primed = function(_, scene) return scene end, expired = function(_, scene) return scene end,
   disabled = function(_, scene) return scene end, nolines = function(_, scene) return scene end,
   muted = function() end, ooc = function() end, paused = function() end,
-  noscene = function() end, settling = function() end,
+  noscene = function() end, settling = function() end, nogroup = function(_, scene) return scene end,
 }
+
+local function at(age) return ring[(head - age - 1) % MAX + 1] end   -- age 0 is the newest
 
 function Log.add(entry)
   entry.at = entry.at or GetTime()
   entry.wall = entry.wall or time()
-  list[#list + 1] = entry
-  if #list > MAX then table.remove(list, 1) end
+  local last = size > 0 and ring[head]
+  if last and COLLAPSE[entry.outcome] and last.outcome == entry.outcome and last.momentId == entry.momentId then
+    last.count = (last.count or 1) + 1
+    last.at, last.wall, last.wait = entry.at, entry.wall, entry.wait
+    ns.Bus.emit("log.added", last)
+    return last
+  end
+  head = head % MAX + 1
+  ring[head] = entry
+  if size < MAX then size = size + 1 end
   ns.Bus.emit("log.added", entry)
   return entry
 end
@@ -29,13 +43,14 @@ end
 -- Newest first.
 function Log.entries()
   local out = {}
-  for i = #list, 1, -1 do out[#out + 1] = list[i] end
+  for age = 0, size - 1 do out[age + 1] = at(age) end
   return out
 end
 
 function Log.latestFor(sceneId)
-  for i = #list, 1, -1 do
-    if list[i].sceneId == sceneId then return list[i] end
+  for age = 0, size - 1 do
+    local entry = at(age)
+    if entry.sceneId == sceneId then return entry end
   end
   return nil
 end
@@ -46,7 +61,10 @@ function Log.describe(entry)
   local name = scene and scene.name or ns.L("LOG_SCENE_UNKNOWN")
   local args = ARGS[outcome]
   if not args then return ns.L("LOG_UNKNOWN", outcome) end
-  return ns.L("LOG_" .. outcome:upper(), args(entry, name))
+  local text = ns.L("LOG_" .. outcome:upper(), args(entry, name))
+  local count = tonumber(entry.count)
+  if count and count > 1 then text = text .. ns.L("LOG_COUNT", count) end
+  return text
 end
 
 ns.Log = Log

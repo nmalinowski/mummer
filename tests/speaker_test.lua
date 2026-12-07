@@ -43,7 +43,7 @@ end)
 
 test("a line's own emote beats the scene's", function()
   local ns, scene = setup({ emote = "WAVE", channel = "PARTY" })
-  WORLD.instance = true
+  WORLD.instance = true; WORLD.group = true
   ns.Store.updateLine(scene.id, scene.lines[1].id, { emote = "BOW" })
   ns.Speaker.play(scene, {})
   local list = sent()
@@ -67,6 +67,7 @@ end)
 
 test("a party line outdoors is sent at once", function()
   local ns, scene = setup({ channel = "PARTY" })
+  WORLD.group = true
   eq(ns.Speaker.play(scene, {}), "said")
   local list = sent()
   eq(#list, 1); eq(list[1].channel, "PARTY")
@@ -361,9 +362,39 @@ end)
 
 test("a send that throws starts no scene cooldown", function()
   local ns, scene = setup({ channel = "PARTY", cooldown = 60 })
-  WORLD.instance = true
+  WORLD.instance = true; WORLD.group = true
   ns.Client.chat = function() error("Invalid escape code in chat message") end
   local ok = pcall(ns.Speaker.play, scene, {})
   eq(ok, false)
   eq(ns.Speaker.cooldownLeft(scene), 0, "the scene may speak again")
+end)
+
+test("a key release or click with nothing held does no work", function()
+  local ns = setup()
+  local asked = 0
+  local real = ns.Store.settings
+  ns.Store.settings = function() asked = asked + 1 return real() end
+  keyboardFrame().scripts.OnKeyUp(keyboardFrame(), "A")
+  WorldFrame.scripts.OnMouseUp(WorldFrame, "LeftButton")
+  eq(asked, 0, "the settings are not even read")
+  ns.Store.settings = real
+end)
+
+test("a party, raid or instance scene played outside that group says nothing and reports nogroup", function()
+  for _, case in ipairs({ { "PARTY", "group" }, { "RAID", "raid" }, { "INSTANCE", "instanceGroup" } }) do
+    local ns, scene = setup({ channel = case[1] })
+    eq(ns.Speaker.play(scene, {}), "nogroup", case[1])
+    eq(#sent(), 0); eq(ns.Prime.pending(), false)
+    eq(ns.Speaker.cooldownLeft(scene), 0)
+    WORLD[case[2]] = true
+    if case[1] == "RAID" then WORLD.group = true end
+    WORLD.instance = true
+    eq(ns.Speaker.play(scene, {}), "said", case[1] .. " in the group")
+  end
+  local ns, scene = setup({ channel = "PARTY" })
+  SlashCmdList.MUMMER("Greeting")
+  eq(#sent(), 0)
+  eq(printed()[1], ns.L("LOG_NOGROUP", "Greeting"))
+  local auto = setup({ channel = "AUTO" })
+  eq(auto.Speaker.play(auto.Store.scene("Greeting"), {}, { hardware = true }), "said", "AUTO falls back to say")
 end)

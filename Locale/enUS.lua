@@ -83,6 +83,8 @@ L.LOG_DISABLED = "%s is switched off."
 L.LOG_NOLINES = "%s has no line that can be said right now."
 L.LOG_NOSCENE = "The moment has no scene to play."
 L.LOG_SETTLING = "Just logged in, so nothing was said yet."
+L.LOG_NOGROUP = "%s speaks to a group you are not in, so nothing was said."
+L.LOG_COUNT = " (%d times)"
 L.LOG_UNKNOWN = "Something happened that this version cannot describe (%s)."
 L.LOG_SCENE_UNKNOWN = "a scene"
 
@@ -300,7 +302,8 @@ L.EXPORT_FAILED = "That could not be exported."
 L.IMPORT_NEEDS_WINDOW = "Import needs the Mummer window, which is not available yet."
 
 -- Packs (text import and export).
-L.PACK_NOT_OURS = "That text is not an Mummer pack."
+L.PACK_TOO_MANY = "That pack is too big to import: at most 500 scenes, 200 lines a scene and 2,000 moments."
+L.PACK_NOT_OURS = "That text is not a Mummer pack."
 L.PACK_NEWER = "That pack was made by a newer version of Mummer. Update the addon to read it."
 L.PACK_DAMAGED = "That pack is damaged or incomplete. Copy it again, whole."
 L.PACK_TOO_BIG = "That pack is too large to import."

@@ -345,6 +345,7 @@ local function repairSettings(ctx, db)
   end
   s.manualOOC = nil   -- the IC/OOC override is run-time only (Persona); an old saved one is dropped
   field(ctx, s, "primeExpiry", isNumber, 8)
+  clamp(ctx, s, "primeExpiry", 1, 30)
   field(ctx, s, "speakKey", isBoolean, false)
   if not isId(s.nextId) then
     if s.nextId ~= nil then note(ctx, "type") end
@@ -395,7 +396,6 @@ local function repairCharDb(ctx, charDb)
     charDb = {}
   end
   field(ctx, charDb, "steps", isNumber, 0)
-  field(ctx, charDb, "classPremades", isBoolean, false)
   field(ctx, charDb, "metRP", isTable, {})
   return charDb
 end
