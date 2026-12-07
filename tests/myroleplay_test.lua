@@ -1,0 +1,251 @@
+-- MyRolePlay provider, against mocked mrpSaved and msp globals shaped like MyRolePlay's.
+local function setup(opts)
+  opts = opts or {}
+  local mrp = { SelectedProfile = "Default", Profiles = { Default = {}, Knight = {}, Rogue = {} } }
+  local my = { NA = "|cffff8800Aria Vale|r", NT = "|cff00ff00Dame|r of the Vale", FC = "2" }
+  local chars = {}
+  if not opts.absent then
+    MOCK.globals = { mrpSaved = mrp, msp = { my = (not opts.noMy) and my or nil, char = chars } }
+  end
+  local ns = fresh()
+  WORLD.chatRestricted = false
+  fire("ADDON_LOADED", "InCharacter")
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.addLine(scene.id, "Hello there")
+  ns.Moments.define({ type = "t.x", group = "test", family = "spell", label = "T_X",
+    available = function() return true end, start = function() end })
+  local moment = ns.Store.addMoment("t.x", scene.id)
+  ns.Store.updateMoment(moment.id, { chance = 100, cooldown = 0, icOnly = true })
+  if not opts.noLogin then fire("PLAYER_LOGIN") end
+  return ns, { mrp = mrp, my = my, chars = chars, scene = scene, moment = moment }
+end
+
+local function lastOutcome(ns) return ns.Log.entries()[1] and ns.Log.entries()[1].outcome end
+local function spoke(ns)
+  ns.Moments.fire("t.x", {})
+  return lastOutcome(ns)
+end
+local function target(name)
+  WORLD.target = { name = name, sex = 3, class = "ROGUE", classLocal = "Rogue", race = "Elf", raceLocal = "Night Elf", level = 12, guid = "Player-1-0002" }
+end
+
+test("the player's own RP name and title come through with colour codes removed", function()
+  local ns = setup()
+  eq(ns.Persona.myName(), "Aria Vale")
+  eq(ns.Persona.myTitle(), "Dame of the Vale")
+  eq(ns.Variables.resolve("{player.name}", {}), "Aria Vale")
+  eq(ns.Variables.resolve("{player.title}", {}), "Dame of the Vale")
+  eq(ns.Persona.myProfile(), "Default")
+end)
+
+test("other escape sequences are removed from names, and empty fields read as nil", function()
+  local ns, w = setup()
+  w.my.NA = "|cnWHITE_FONT_COLOR:Ser|r |Hplayer:x|hBob|h |TInterface\\Icons\\X:0|t||"
+  eq(ns.Persona.myName(), "Ser Bob")
+  w.my.NA = "|cffff0000|r"
+  eq(ns.Persona.myName(), nil)
+  w.my.NT = ""
+  eq(ns.Persona.myTitle(), nil)
+end)
+
+test("a target's RP fields give the name and honorific", function()
+  local ns, w = setup()
+  target("Vex")
+  w.chars["Vex-TestRealm"] = { field = { NA = "|cffffffffLady Vex|r", RA = "Blood Elf", RC = "Duelist", PN = "She/Her" } }
+  eq(ns.Variables.resolve("{target.name}", {}), "Lady Vex")
+  eq(ns.Variables.resolve("{target.honorific}", {}), "madam")
+  eq(ns.Variables.resolve("{target.race}", {}), "Blood Elf")
+  eq(ns.Variables.resolve("{target.class}", {}), "Duelist")
+  local about = ns.Persona.about("target")
+  eq(about.name, "Lady Vex"); eq(about.pronouns, "She/Her")
+end)
+
+test("a target with no fields, an NPC and a bad shape fall back to the game name and friend", function()
+  local ns, w = setup()
+  target("Vex")
+  eq(ns.Variables.resolve("{target.name}", {}), "Vex")
+  eq(ns.Variables.resolve("{target.honorific}", {}), "friend")
+  eq(ns.Persona.about("target"), nil)
+  w.chars["Vex-TestRealm"] = { field = "oops" }
+  eq(ns.Persona.about("target"), nil)
+  w.chars["Vex-TestRealm"] = "oops"
+  eq(ns.Persona.about("target"), nil)
+  w.chars["Vex-TestRealm"] = { field = { NA = "Lady Vex" } }
+  WORLD.target.guid = "Creature-0-1"
+  eq(ns.Persona.about("target"), nil)
+  eq(ns.Persona.about(nil), nil)
+  eq(ns.Persona.about(42), nil)
+end)
+
+test("reading a target does not add an entry to msp.char", function()
+  local ns, w = setup()
+  target("Vex")
+  ns.Persona.about("target")
+  eq(next(w.chars), nil)
+end)
+
+test("status FC 1 silences an icOnly moment as ooc, 2 speaks, the others speak", function()
+  local ns, w = setup()
+  w.my.FC = "1"
+  advance(1)
+  eq(spoke(ns), "ooc")
+  eq(#sent(), 0)
+  for _, code in ipairs({ "2", "3", "4", "" }) do
+    w.my.FC = code
+    advance(30)
+    eq(spoke(ns), "said", "FC " .. code)
+    eq(#sent(), 1)
+  end
+  w.my.FC = nil
+  advance(30)
+  eq(spoke(ns), "said", "FC nil")
+  eq(ns.Persona.isIC(), true)
+end)
+
+test("the status maps to ooc and ic for the provider", function()
+  local ns, w = setup()
+  w.my.FC = "1"; eq(ns.Persona.isIC(), false)
+  w.my.FC = "2"; eq(ns.Persona.isIC(), true)
+end)
+
+test("/inchar ic overrides FC 1 until FC next changes", function()
+  local ns, w = setup()
+  w.my.FC = "1"
+  advance(1)
+  SlashCmdList.INCHARACTER("ic")
+  eq(ns.Persona.isIC(), true)
+  advance(5)
+  eq(ns.Persona.isIC(), true, "no change in FC, override stays")
+  w.my.FC = "2"
+  advance(1)
+  eq(ns.Store.settings().manualOOC, nil)
+  w.my.FC = "1"
+  advance(1)
+  eq(ns.Persona.isIC(), false)
+end)
+
+test("switching to a linked profile switches voice within a second", function()
+  local ns, w = setup()
+  local knight = ns.Store.newVoice("Knight")
+  ns.Store.linkProfile(knight.key, "Knight")
+  local first = ns.Store.voice().key
+  w.mrp.SelectedProfile = "Knight"
+  advance(1)
+  eq(ns.Store.voice().key, knight.key)
+  w.mrp.SelectedProfile = "Default"
+  advance(1)
+  eq(ns.Store.voice().key, knight.key, "an unlinked profile keeps the voice")
+  eq(first ~= knight.key, true)
+end)
+
+test("an unlinked profile keeps the voice, pauses, tells you once and lets a scene speak", function()
+  local ns, w = setup()
+  local unlinked
+  ns.Bus.on("persona.unlinked", function(name) unlinked = name end)
+  printed()
+  w.mrp.SelectedProfile = "Rogue"
+  advance(1)
+  eq(unlinked, "Rogue")
+  eq(ns.Moments.paused(), true)
+  eq(printed()[1], ns.L("MRP_UNLINKED", "Rogue"))
+  eq(spoke(ns), "paused")
+  eq(#sent(), 0)
+  w.mrp.SelectedProfile = "Knight"; advance(1)
+  w.mrp.SelectedProfile = "Rogue"; advance(1)
+  local notices = 0
+  for _, line in ipairs(printed()) do if line:find("Rogue", 1, true) then notices = notices + 1 end end
+  eq(notices, 0, "the notice is not repeated for Rogue")
+  SlashCmdList.INCHARACTER("Greeting")
+  eq(#sent(), 1)
+end)
+
+test("/inchar link links the current profile, unpauses and the next switch selects the voice", function()
+  local ns, w = setup()
+  local home = ns.Store.voice().key
+  w.mrp.SelectedProfile = "Rogue"
+  advance(1)
+  eq(ns.Moments.paused(), true)
+  printed()
+  SlashCmdList.INCHARACTER("link")
+  eq(ns.Moments.paused(), false)
+  eq(ns.Store.voiceForProfile("Rogue"), home)
+  eq(spoke(ns), "said")
+  local other = ns.Store.newVoice("Other")
+  ns.Store.useVoice(other.key)
+  w.mrp.SelectedProfile = "Default"; advance(1)
+  w.mrp.SelectedProfile = "Rogue"; advance(1)
+  eq(ns.Store.voice().key, home)
+end)
+
+test("/inchar link dismiss unpauses without linking", function()
+  local ns, w = setup()
+  w.mrp.SelectedProfile = "Rogue"
+  advance(1)
+  SlashCmdList.INCHARACTER("link dismiss")
+  eq(ns.Moments.paused(), false)
+  eq(ns.Store.voiceForProfile("Rogue"), nil)
+end)
+
+test("a profile linked to another voice at login switches to it", function()
+  MOCK.globals = nil
+  local ns = fresh()
+  fire("ADDON_LOADED", "InCharacter")
+  local knight = ns.Store.newVoice("Knight")
+  ns.Store.linkProfile(knight.key, "Knight")
+  _G.mrpSaved = { SelectedProfile = "Knight", Profiles = { Knight = {} } }
+  _G.msp = { my = { FC = "2" }, char = {} }
+  eq(ns.Store.voice().key ~= knight.key, true)
+  fire("PLAYER_LOGIN")
+  eq(ns.Store.voice().key, knight.key)
+  _G.mrpSaved, _G.msp = nil, nil
+end)
+
+test("MyRolePlay loading after login sets the provider then", function()
+  MOCK.globals = nil
+  local ns = fresh()
+  fire("ADDON_LOADED", "InCharacter")
+  fire("PLAYER_LOGIN")
+  eq(ns.Persona.myName(), nil)
+  _G.mrpSaved = { SelectedProfile = "Default", Profiles = { Default = {} } }
+  _G.msp = { my = { NA = "Late", FC = "2" }, char = {} }
+  fire("ADDON_LOADED", "MyRolePlay")
+  eq(ns.Persona.myName(), "Late")
+  _G.mrpSaved, _G.msp = nil, nil
+end)
+
+test("without MyRolePlay, or with msp.my missing, nothing errors and no provider is set", function()
+  local ns = setup({ absent = true })
+  advance(3)
+  eq(ns.Persona.myName(), nil); eq(ns.Persona.myProfile(), nil); eq(ns.Persona.isIC(), true)
+  MOCK.reset()
+  local ns2 = setup({ noMy = true })
+  advance(3)
+  eq(ns2.Persona.myName(), nil); eq(ns2.Persona.myProfile(), nil)
+  eq(ns2.Log.entries()[1], nil)
+end)
+
+test("half-built MyRolePlay tables read as no data", function()
+  local ns, w = setup()
+  w.mrp.Profiles = "oops"
+  w.my.NA = 42
+  eq(ns.Persona.myName(), nil)
+  w.mrp.SelectedProfile = 7
+  eq(ns.Persona.myProfile(), nil)
+  advance(3)
+  _G.msp.char = nil
+  target("Vex")
+  eq(ns.Persona.about("target"), nil)
+  _G.msp = "gone"
+  advance(3)
+  eq(ns.Persona.myName(), nil)
+end)
+
+test("profiles lists the profile names sorted", function()
+  local ns, w = setup()
+  eq(ns.MyRolePlay.profiles()[1], "Default")
+  eq(table.concat(ns.MyRolePlay.profiles(), ","), "Default,Knight,Rogue")
+  w.mrp.Profiles = nil
+  eq(#ns.MyRolePlay.profiles(), 0)
+end)

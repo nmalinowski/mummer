@@ -5,6 +5,7 @@
 ## Version: 0.1.0
 ## SavedVariables: InCharacterDB
 ## SavedVariablesPerCharacter: InCharacterCharDB
+## OptionalDeps: MyRolePlay
 
 Locale/enUS.lua
 Core/Guard.lua
@@ -31,5 +32,6 @@ Moments/World.lua
 Moments/Progress.lua
 Core/Suggest.lua
 Core/Pack.lua
+Integrations/MyRolePlay.lua
 Core/Slash.lua
 Core/Init.lua

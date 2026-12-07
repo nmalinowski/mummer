@@ -78,9 +78,23 @@ function commands.import()
   if ns.Bus.emit("ui.import") == 0 then say(ns.L("IMPORT_NEEDS_WINDOW")) end
 end
 
--- Reserved for a later task: never a scene name, nothing to do yet.
-local function notYet() say(ns.L("SLASH_NOT_YET")) end
-commands.link = notYet
+-- Links the selected roleplay profile to the active voice, or with "dismiss" just carries on.
+function commands.link(arg)
+  arg = arg:lower()
+  if arg == "dismiss" then
+    ns.Moments.setPaused(false)
+    say(ns.L("SLASH_LINK_DISMISSED"))
+  elseif arg == "" then
+    local profile = ns.Persona.myProfile()
+    if not profile or profile == "" then say(ns.L("SLASH_LINK_NO_PROFILE")) return end
+    local voice = ns.Store.voice()
+    ns.Store.linkProfile(voice.key, profile)
+    ns.Moments.setPaused(false)
+    say(ns.L("SLASH_LINK_DONE", profile, voice.name))
+  else
+    say(ns.L("SLASH_LINK_USAGE"))
+  end
+end
 
 function commands.pace(name)
   name = name:lower()

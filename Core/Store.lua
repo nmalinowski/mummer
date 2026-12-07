@@ -10,7 +10,7 @@ local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
 
--- Words the slash command handles itself (plus "export", "import" and "link", reserved for later).
+-- Words the slash command handles itself (plus "export", "import", "pace" and "link").
 local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
   export = true, import = true, pace = true, link = true,
@@ -183,6 +183,49 @@ function Store.deleteVoice(key)
     if voiceKey == key then db.chars[name] = nil end   -- other characters get a fresh voice at next login
   end
   emit("voice", key)
+  return true
+end
+
+-- RP profile links -----------------------------------------------------
+
+-- The key of the voice a roleplay profile name is linked to, or nil.
+function Store.voiceForProfile(name)
+  if type(name) ~= "string" then return nil end
+  for key, voice in pairs(db.voices) do
+    for _, linked in ipairs(voice.rpProfiles) do
+      if linked == name then return key end
+    end
+  end
+  return nil
+end
+
+local function removeProfile(voice, name)
+  local removed = false
+  for i = #voice.rpProfiles, 1, -1 do
+    if voice.rpProfiles[i] == name then table.remove(voice.rpProfiles, i); removed = true end
+  end
+  return removed
+end
+
+-- Links a profile name to one voice only: it moves off any other voice. A voice may have several names.
+function Store.linkProfile(voiceKey, name)
+  local voice = db.voices[voiceKey]
+  if not voice then return false, L("VOICE_MISSING") end
+  if type(name) ~= "string" or name == "" then return false end
+  for _, other in pairs(db.voices) do
+    if other ~= voice then removeProfile(other, name) end
+  end
+  if not Store.voiceForProfile(name) then voice.rpProfiles[#voice.rpProfiles + 1] = name end
+  emit("link", voiceKey)
+  return true
+end
+
+-- Removes a profile name from whichever voice holds it. True when it was linked.
+function Store.unlinkProfile(name)
+  local key = Store.voiceForProfile(name)
+  if not key then return false end
+  removeProfile(db.voices[key], name)
+  emit("link", key)
   return true
 end
 

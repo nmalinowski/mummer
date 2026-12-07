@@ -1,0 +1,180 @@
+local _, ns = ...
+
+-- RP data provider backed by MyRolePlay and its bundled MSP library. MyRolePlay is optional and
+-- GPL: only its globals are read here, nothing is copied. Lua 5.1 only.
+--
+-- What is read (confirmed against the MyRolePlay source):
+--   mrpSaved.SelectedProfile  the selected profile name (string); mrpSaved.Profiles is keyed by name
+--   msp.my[code]              the player's own fields; msp.char["Name-Realm"].field[code] other players'
+--   NA name, NT title, RA race, RC class, PN pronouns, FC status ("1" out of character, "2" in character)
+-- Everything is read with rawget: msp.char creates an entry on a plain index, and these tables belong
+-- to another addon, so any unexpected shape reads as no data.
+local MRP = {}
+
+local ADDON = "MyRolePlay"
+local POLL_SECONDS = 1
+
+-- Private accessors: the only code that knows MyRolePlay's shapes ---------------------------------
+
+local function savedTable()
+  local saved = rawget(_G, "mrpSaved")
+  if type(saved) == "table" then return saved end
+end
+
+local function ownFields()
+  local msp = rawget(_G, "msp")
+  if type(msp) ~= "table" then return nil end
+  local my = rawget(msp, "my")
+  if type(my) == "table" then return my end
+end
+
+local function fieldOf(fields, code)
+  local v = rawget(fields, code)
+  if type(v) == "string" then return v end
+end
+
+local function otherFields(unit)
+  local msp = rawget(_G, "msp")
+  if type(msp) ~= "table" then return nil end
+  local chars = rawget(msp, "char")
+  if type(chars) ~= "table" then return nil end
+  local name, realm = UnitName(unit)
+  if type(name) ~= "string" or name == "" then return nil end
+  if type(realm) ~= "string" or realm == "" then
+    realm = GetNormalizedRealmName and GetNormalizedRealmName() or nil
+  end
+  local char = realm and rawget(chars, name .. "-" .. realm) or rawget(chars, name)
+  if type(char) ~= "table" then return nil end
+  local fields = rawget(char, "field")
+  if type(fields) == "table" then return fields end
+end
+
+local function selectedProfile()
+  local saved = savedTable()
+  local name = saved and rawget(saved, "SelectedProfile")
+  if type(name) == "string" and name ~= "" then return name end
+end
+
+local function profileNames()
+  local saved = savedTable()
+  local profiles = saved and rawget(saved, "Profiles")
+  local names = {}
+  if type(profiles) == "table" then
+    for name, profile in pairs(profiles) do
+      if type(name) == "string" and name ~= "" and type(profile) == "table" then names[#names + 1] = name end
+    end
+  end
+  table.sort(names)
+  return names
+end
+
+local function available()
+  return savedTable() ~= nil and ownFields() ~= nil
+end
+
+-- Text clean-up ----------------------------------------------------------------------------------
+
+-- Colour codes and the other | escapes never reach chat: links keep their text, textures go.
+local function clean(text)
+  if type(text) ~= "string" then return nil end
+  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", "")
+  text = text:gsub("|T.-|t", ""):gsub("|H.-|h", ""):gsub("|h", ""):gsub("|", "")
+  text = ns.Schema.trim(text)
+  if text == "" then return nil end
+  return text
+end
+
+local function statusOf()
+  local my = ownFields()
+  local fc = my and fieldOf(my, "FC")
+  if fc == "1" then return "ooc" end
+  if fc == "2" then return "ic" end
+end
+
+-- The provider -----------------------------------------------------------------------------------
+
+local provider = {}
+
+function provider.myName()
+  local my = ownFields()
+  return my and clean(fieldOf(my, "NA")) or nil
+end
+
+function provider.myTitle()
+  local my = ownFields()
+  return my and clean(fieldOf(my, "NT")) or nil
+end
+
+function provider.myStatus() return statusOf() end
+function provider.myProfile() return selectedProfile() end
+
+function provider.about(unit)
+  if type(unit) ~= "string" or not UnitIsPlayer or not UnitIsPlayer(unit) then return nil end
+  local fields
+  if UnitIsUnit and UnitIsUnit(unit, "player") then fields = ownFields() else fields = otherFields(unit) end
+  if not fields then return nil end
+  local about = {
+    name = clean(fieldOf(fields, "NA")), race = clean(fieldOf(fields, "RA")),
+    class = clean(fieldOf(fields, "RC")), pronouns = clean(fieldOf(fields, "PN")),
+  }
+  if not (about.name or about.race or about.class or about.pronouns) then return nil end
+  return about
+end
+
+function provider.profiles() return profileNames() end
+
+MRP.profiles = profileNames
+
+-- Following the selected profile and status ------------------------------------------------------
+
+local ready, started
+local lastStatus, lastProfile
+local warned = {}
+
+local function profileChanged(name)
+  local key = ns.Store.voiceForProfile(name)
+  if key then
+    local active = ns.Store.voice()
+    if not active or active.key ~= key then ns.Store.useVoice(key) end
+    ns.Moments.setPaused(false)
+    return
+  end
+  ns.Moments.setPaused(true)
+  if not warned[name] then
+    warned[name] = true
+    print(ns.L("MRP_UNLINKED", name))
+  end
+  ns.Bus.emit("persona.unlinked", name)
+end
+
+-- Every second: two reads and two comparisons, no allocation unless something changed.
+local function poll()
+  local status = statusOf()
+  if status ~= lastStatus then
+    lastStatus = status
+    ns.Persona.providerStatusChanged()
+  end
+  local profile = selectedProfile()
+  if profile and profile ~= lastProfile then
+    lastProfile = profile
+    profileChanged(profile)
+  end
+end
+
+-- Needs our saved data (ready) and MyRolePlay's tables; tried again at each event that may supply either.
+local function trySetup()
+  if started or not ready or not available() then return end
+  started = true
+  ns.Persona.setProvider(provider)
+  lastStatus, lastProfile = statusOf(), selectedProfile()
+  local key = lastProfile and ns.Store.voiceForProfile(lastProfile)
+  local active = ns.Store.voice()
+  if key and active and active.key ~= key then ns.Store.useVoice(key) end
+  ns.Client.every(POLL_SECONDS, poll)
+end
+
+ns.Bus.on("addon.loaded", function() ready = true; trySetup() end)
+ns.Client.listen("PLAYER_LOGIN", trySetup)
+ns.Client.listen("ADDON_LOADED", function(addon) if addon == ADDON then trySetup() end end)
+
+ns.MyRolePlay = MRP
