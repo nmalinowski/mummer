@@ -1,0 +1,426 @@
+local _, ns = ...
+
+-- Voices, scenes, lines, moments and the wheel. The only module that mutates saved data.
+-- Every mutation emits one "store.changed" with (what, voiceKey, id). Lua 5.1 only.
+local Store = {}
+
+local MAX_TEXT = 255
+local MAX_COOLDOWN = 3600
+local WHEEL_SLOTS = 8
+local WHEEL_PAGES = 10
+local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
+
+local db, charDb, charKey
+
+local function L(key) return ns.L(key) end
+local function trim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+local function emit(what, voiceKey, id) ns.Bus.emit("store.changed", what, voiceKey, id) end
+local function clampNumber(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
+local function isNumber(v) return type(v) == "number" and v == v end
+
+local function newId()
+  local id = db.settings.nextId
+  db.settings.nextId = id + 1
+  return id
+end
+
+local function emptyPage()
+  local page = {}
+  for i = 1, WHEEL_SLOTS do page[i] = false end
+  return page
+end
+
+local function copyTable(t)
+  local out = {}
+  for k, v in pairs(t) do out[k] = type(v) == "table" and copyTable(v) or v end
+  return out
+end
+
+-- Voices ---------------------------------------------------------------
+
+local function newVoiceKey()
+  local highest = 0
+  for key in pairs(db.voices) do
+    local n = tonumber(key:match("^v(%d+)$"))
+    if n and n > highest then highest = n end
+  end
+  local n = math.max(highest + 1, db.settings.nextVoice or 1)
+  db.settings.nextVoice = n + 1   -- remembered so a deleted voice's key is never reused
+  return "v" .. n
+end
+
+local function voiceNameTaken(name, exceptKey)
+  local lower = name:lower()
+  for key, voice in pairs(db.voices) do
+    if key ~= exceptKey and voice.name:lower() == lower then return true end
+  end
+  return false
+end
+
+local function uniqueVoiceName(name)
+  if not voiceNameTaken(name) then return name end
+  local n = 2
+  while voiceNameTaken(name .. " " .. n) do n = n + 1 end
+  return name .. " " .. n
+end
+
+local function createVoice(name)
+  local key = newVoiceKey()
+  local voice = {
+    key = key, name = name, fallbackTarget = "friend", neutralHonorific = "friend",
+    rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() } },
+  }
+  db.voices[key] = voice
+  return voice
+end
+
+function Store.load(rawDb, rawCharDb, key)
+  local notes
+  db, charDb, notes = ns.Schema.repair(rawDb, rawCharDb)
+  charKey = key
+  for _, text in ipairs(notes) do print(text) end
+  if not db.chars[charKey] then
+    local name, realm = tostring(charKey):match("^(.-)%-(.*)$")
+    if not name or name == "" then name = tostring(charKey) end
+    if voiceNameTaken(name) then
+      name = realm and realm ~= "" and (name .. " - " .. realm) or name
+      name = uniqueVoiceName(name)
+    end
+    local voice = createVoice(name)
+    db.chars[charKey] = voice.key
+    if ns.Premades and ns.Premades.installStarter then ns.Premades.installStarter(voice) end
+  end
+  return db, charDb
+end
+
+function Store.settings() return db.settings end
+function Store.char() return charDb end
+function Store.voice() return db.voices[db.chars[charKey]] end
+
+function Store.voices()
+  local list = {}
+  for _, voice in pairs(db.voices) do list[#list + 1] = voice end
+  table.sort(list, function(a, b)
+    local x, y = a.name:lower(), b.name:lower()
+    if x ~= y then return x < y end
+    return a.key < b.key
+  end)
+  return list
+end
+
+function Store.useVoice(key)
+  if not db.voices[key] then return false, L("VOICE_MISSING") end
+  db.chars[charKey] = key
+  emit("active", key)
+  return true
+end
+
+function Store.newVoice(name)
+  name = trim(name)
+  if name == "" then name = L("VOICE_NEW_NAME") end
+  local voice = createVoice(uniqueVoiceName(name))
+  emit("voice", voice.key)
+  return voice
+end
+
+function Store.duplicateVoice(key, name)
+  local source = db.voices[key]
+  if not source then return nil, L("VOICE_MISSING") end
+  name = trim(name)
+  if name == "" then name = source.name end
+  local voice = createVoice(uniqueVoiceName(name))
+  voice.fallbackTarget, voice.neutralHonorific = source.fallbackTarget, source.neutralHonorific
+  local sceneMap = {}
+  for _, scene in ipairs(source.scenes) do
+    local copy = copyTable(scene)
+    copy.id = newId()
+    sceneMap[scene.id] = copy.id
+    for _, line in ipairs(copy.lines) do line.id = newId() end
+    voice.scenes[#voice.scenes + 1] = copy
+  end
+  for _, moment in ipairs(source.moments) do
+    local copy = copyTable(moment)
+    copy.id = newId()
+    if copy.sceneId and sceneMap[copy.sceneId] then copy.sceneId = sceneMap[copy.sceneId] end
+    voice.moments[#voice.moments + 1] = copy
+  end
+  local pages = {}
+  for i, page in ipairs(source.wheel.pages) do
+    pages[i] = copyTable(page)
+    for s = 1, WHEEL_SLOTS do
+      local slot = pages[i][s]
+      if slot and slot.kind == "scene" then slot.id = sceneMap[slot.id] end
+    end
+  end
+  voice.wheel = { pages = pages }
+  -- rpProfiles stay empty: one RP profile should not map to two voices.
+  emit("voice", voice.key)
+  return voice
+end
+
+function Store.renameVoice(key, name)
+  local voice = db.voices[key]
+  if not voice then return false, L("VOICE_MISSING") end
+  name = trim(name)
+  if name == "" then return false, L("VOICE_NAME_EMPTY") end
+  if voiceNameTaken(name, key) then return false, L("VOICE_NAME_TAKEN") end
+  voice.name = name
+  emit("voice", key)
+  return true
+end
+
+function Store.deleteVoice(key)
+  if not db.voices[key] then return false, L("VOICE_MISSING") end
+  if db.chars[charKey] == key then return false, L("VOICE_IN_USE") end
+  db.voices[key] = nil
+  for name, voiceKey in pairs(db.chars) do
+    if voiceKey == key then db.chars[name] = nil end   -- other characters get a fresh voice at next login
+  end
+  emit("voice", key)
+  return true
+end
+
+-- Scenes ---------------------------------------------------------------
+
+local function sceneNameTaken(voice, name, exceptId)
+  local lower = name:lower()
+  for _, scene in ipairs(voice.scenes) do
+    if scene.id ~= exceptId and scene.name:lower() == lower then return true end
+  end
+  return false
+end
+
+local function findScene(voice, id)
+  for i, scene in ipairs(voice.scenes) do
+    if scene.id == id then return scene, i end
+  end
+end
+
+function Store.scene(idOrName)
+  local voice = Store.voice()
+  if type(idOrName) == "number" then return (findScene(voice, idOrName)) end
+  if type(idOrName) ~= "string" then return nil end
+  local lower = trim(idOrName):lower()
+  for _, scene in ipairs(voice.scenes) do
+    if scene.name:lower() == lower then return scene end
+  end
+end
+
+function Store.addScene(name)
+  local voice = Store.voice()
+  name = trim(name)
+  if name == "" then return nil, L("SCENE_NAME_EMPTY") end
+  if sceneNameTaken(voice, name) then return nil, L("SCENE_NAME_TAKEN") end
+  local scene = { id = newId(), name = name, channel = "SAY", cooldown = 0, enabled = true, tags = {}, lines = {} }
+  voice.scenes[#voice.scenes + 1] = scene
+  emit("scene", voice.key, scene.id)
+  return scene
+end
+
+function Store.updateScene(id, fields)
+  local voice = Store.voice()
+  local scene = findScene(voice, id)
+  if not scene then return false, L("SCENE_MISSING") end
+  fields = fields or {}
+  local name
+  if fields.name ~= nil then
+    name = trim(fields.name)
+    if name == "" then return false, L("SCENE_NAME_EMPTY") end
+    if sceneNameTaken(voice, name, id) then return false, L("SCENE_NAME_TAKEN") end
+  end
+  if name then scene.name = name end
+  if fields.channel ~= nil and CHANNELS[fields.channel] then scene.channel = fields.channel end
+  if fields.emote ~= nil then
+    scene.emote = (type(fields.emote) == "string" and fields.emote ~= "") and fields.emote or nil
+  end
+  if isNumber(fields.cooldown) then scene.cooldown = clampNumber(fields.cooldown, 0, MAX_COOLDOWN) end
+  if type(fields.enabled) == "boolean" then scene.enabled = fields.enabled end
+  if type(fields.tags) == "table" then scene.tags = copyTable(fields.tags) end
+  emit("scene", voice.key, id)
+  return true
+end
+
+function Store.deleteScene(id)
+  local voice = Store.voice()
+  local scene, index = findScene(voice, id)
+  if not scene then return false end
+  table.remove(voice.scenes, index)
+  for _, page in ipairs(voice.wheel.pages) do
+    for s = 1, WHEEL_SLOTS do
+      local slot = page[s]
+      if slot and slot.kind == "scene" and slot.id == id then page[s] = false end
+    end
+  end
+  -- Moments that used the scene stay; they report "noscene" until pointed elsewhere.
+  emit("scene", voice.key, id)
+  return true
+end
+
+-- Lines ----------------------------------------------------------------
+
+local function cutText(text) return ns.Schema.cut(text, MAX_TEXT) end
+
+function Store.addLine(sceneId, text)
+  local voice = Store.voice()
+  local scene = findScene(voice, sceneId)
+  if not scene then return nil, L("SCENE_MISSING") end
+  local line = { id = newId(), text = cutText(trim(text)), enabled = true }
+  scene.lines[#scene.lines + 1] = line
+  emit("lines", voice.key, sceneId)
+  return line
+end
+
+function Store.addLines(sceneId, pastedText)
+  local voice = Store.voice()
+  local scene = findScene(voice, sceneId)
+  if not scene then return 0, L("SCENE_MISSING") end
+  local count = 0
+  for row in (tostring(pastedText or "") .. "\n"):gmatch("(.-)\r?\n") do
+    row = trim(row)
+    if row ~= "" then
+      scene.lines[#scene.lines + 1] = { id = newId(), text = cutText(row), enabled = true }
+      count = count + 1
+    end
+  end
+  if count > 0 then emit("lines", voice.key, sceneId) end
+  return count
+end
+
+local function findLine(scene, lineId)
+  for i, line in ipairs(scene.lines) do
+    if line.id == lineId then return line, i end
+  end
+end
+
+function Store.updateLine(sceneId, lineId, fields)
+  local voice = Store.voice()
+  local scene = findScene(voice, sceneId)
+  local line = scene and findLine(scene, lineId)
+  if not line then return false end
+  fields = fields or {}
+  if type(fields.text) == "string" then line.text = cutText(trim(fields.text)) end
+  if fields.emote ~= nil then
+    line.emote = (type(fields.emote) == "string" and fields.emote ~= "") and fields.emote or nil
+  end
+  if type(fields.enabled) == "boolean" then line.enabled = fields.enabled end
+  emit("lines", voice.key, sceneId)
+  return true
+end
+
+function Store.deleteLine(sceneId, lineId)
+  local voice = Store.voice()
+  local scene = findScene(voice, sceneId)
+  if not scene then return false end
+  local line, index = findLine(scene, lineId)
+  if not line then return false end
+  table.remove(scene.lines, index)
+  emit("lines", voice.key, sceneId)
+  return true
+end
+
+function Store.moveLine(sceneId, lineId, toIndex)
+  local voice = Store.voice()
+  local scene = findScene(voice, sceneId)
+  if not scene or not isNumber(toIndex) then return false end
+  local line, index = findLine(scene, lineId)
+  if not line then return false end
+  toIndex = clampNumber(math.floor(toIndex), 1, #scene.lines)
+  table.remove(scene.lines, index)
+  table.insert(scene.lines, toIndex, line)
+  emit("lines", voice.key, sceneId)
+  return true
+end
+
+-- Moments --------------------------------------------------------------
+
+local function findMoment(voice, id)
+  for i, moment in ipairs(voice.moments) do
+    if moment.id == id then return moment, i end
+  end
+end
+
+function Store.addMoment(momentType, sceneId, filters)
+  local voice = Store.voice()
+  local moment = {
+    id = newId(), type = momentType, sceneId = sceneId, chance = 30, cooldown = 60,
+    enabled = true, icOnly = true, pinned = false, filters = copyTable(filters or {}),
+  }
+  voice.moments[#voice.moments + 1] = moment
+  emit("moment", voice.key, moment.id)
+  return moment
+end
+
+function Store.updateMoment(id, fields)
+  local voice = Store.voice()
+  local moment = findMoment(voice, id)
+  if not moment then return false end
+  fields = fields or {}
+  if isNumber(fields.sceneId) then moment.sceneId = fields.sceneId end
+  if fields.sceneId == false then moment.sceneId = nil end
+  if isNumber(fields.chance) then moment.chance = clampNumber(fields.chance, 0, 100) end
+  if isNumber(fields.cooldown) then moment.cooldown = clampNumber(fields.cooldown, 0, MAX_COOLDOWN) end
+  if type(fields.enabled) == "boolean" then moment.enabled = fields.enabled end
+  if type(fields.icOnly) == "boolean" then moment.icOnly = fields.icOnly end
+  if type(fields.pinned) == "boolean" then moment.pinned = fields.pinned end
+  if type(fields.filters) == "table" then moment.filters = copyTable(fields.filters) end
+  emit("moment", voice.key, id)
+  return true
+end
+
+function Store.deleteMoment(id)
+  local voice = Store.voice()
+  local moment, index = findMoment(voice, id)
+  if not moment then return false end
+  table.remove(voice.moments, index)
+  emit("moment", voice.key, id)
+  return true
+end
+
+function Store.momentsFor(sceneId)
+  local list = {}
+  for _, moment in ipairs(Store.voice().moments) do
+    if moment.sceneId == sceneId then list[#list + 1] = moment end
+  end
+  return list
+end
+
+-- Wheel ----------------------------------------------------------------
+
+function Store.setSlot(page, index, slot)
+  local voice = Store.voice()
+  local target = voice.wheel.pages[page]
+  if not target or type(index) ~= "number" or index < 1 or index > WHEEL_SLOTS or index ~= math.floor(index) then
+    return false
+  end
+  if slot == false or slot == nil then
+    target[index] = false
+  elseif type(slot) == "table" and slot.kind == "scene" and findScene(voice, slot.id) then
+    target[index] = { kind = "scene", id = slot.id }
+  elseif type(slot) == "table" and slot.kind == "emote" and type(slot.token) == "string" and slot.token ~= "" then
+    target[index] = { kind = "emote", token = slot.token }
+  else
+    return false
+  end
+  emit("wheel", voice.key)
+  return true
+end
+
+function Store.addPage()
+  local voice = Store.voice()
+  local pages = voice.wheel.pages
+  if #pages >= WHEEL_PAGES then return nil end
+  pages[#pages + 1] = emptyPage()
+  emit("wheel", voice.key)
+  return #pages
+end
+
+function Store.removePage(page)
+  local voice = Store.voice()
+  local pages = voice.wheel.pages
+  if #pages <= 1 or not pages[page] then return false end
+  table.remove(pages, page)
+  emit("wheel", voice.key)
+  return true
+end
+
+ns.Store = Store

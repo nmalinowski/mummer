@@ -21,7 +21,7 @@ local NOTE_KEYS = {
 
 -- Cut text to at most maxBytes without splitting a multi-byte UTF-8 character.
 function Schema.cut(text, maxBytes)
-  text = tostring(text)
+  if type(text) ~= "string" then return "" end
   if type(maxBytes) ~= "number" or maxBytes ~= maxBytes then return text end
   maxBytes = math.floor(maxBytes)
   if maxBytes <= 0 then return "" end

@@ -11,3 +11,4 @@ Core/Guard.lua
 Core/Bus.lua
 Core/Client.lua
 Core/Schema.lua
+Core/Store.lua

@@ -24,4 +24,14 @@ L.SCHEMA_WHEEL = "Saved data: %d wheel slot(s) or page(s) were repaired."
 L.SCHEMA_CHARS = "Saved data: %d character(s) pointing at a missing voice were unmapped."
 L.SCHEMA_DROPPED = "Saved data: %d unusable entr(ies) were removed."
 
+-- Store errors.
+L.VOICE_IN_USE = "That voice is in use by this character. Switch to another voice first."
+L.VOICE_NEW_NAME = "New voice"
+L.VOICE_MISSING = "That voice does not exist."
+L.VOICE_NAME_EMPTY = "A voice needs a name."
+L.VOICE_NAME_TAKEN = "Another voice already has that name."
+L.SCENE_MISSING = "That scene does not exist."
+L.SCENE_NAME_EMPTY = "A scene needs a name."
+L.SCENE_NAME_TAKEN = "A scene with that name already exists."
+
 ns.L = L
