@@ -1,0 +1,30 @@
+# On a pushed tag such as v1.0.0: run the tests, then build the zip with the BigWigs packager.
+# The packager makes a GitHub release with the zip, and uploads to CurseForge only once the TOC has
+# its "## X-Curse-Project-ID:" line (and to Wago with "## X-Wago-ID:"). See README, For the maintainer.
+name: release
+on:
+  push:
+    tags:
+      - "v*"
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save fengari
+      - name: Run the tests
+        run: npm test
+        timeout-minutes: 20
+      - name: Package and upload
+        uses: BigWigsMods/packager@v2

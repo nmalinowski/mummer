@@ -283,6 +283,14 @@ function Client.addonMetadata(addon, field)
   return value
 end
 
+-- The addon's version for the player: the TOC's Version as the packager wrote it, or "dev" in a copy
+-- straight from the repository (the @project-version@ keyword unreplaced) or where it cannot be read.
+function Client.addonVersion()
+  local version = Client.addonMetadata("Mummer", "Version")
+  if not version or version:find("^@.*@$") then return "dev" end
+  return version
+end
+
 -- The key bound to a binding command ("MUMMER_SPEAK") as the game writes it for the player, or nil.
 function Client.bindingText(command)
   if type(GetBindingKey) ~= "function" then return nil end

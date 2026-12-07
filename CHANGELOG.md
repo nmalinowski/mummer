@@ -1,0 +1,20 @@
+# Changelog
+
+## 1.0.0
+
+The first release.
+
+- Scenes of lines with a channel, an optional emote and cooldown; every line said once before any repeats, never the same line twice running.
+- Variables (target, player, zone, time of day, health, spell, level and more, with RP names and pronouns through MyRolePlay) picked from a menu and shown as chips, with a live preview.
+- Moments that speak a scene when something happens: combat, spells, gathering, travel, targets, social, yourself, the world and progress, each with filters, a chance and a cooldown, and a Test button. Moments a client cannot detect are hidden there.
+- Pacing presets (Quiet, Moderate, Chatty, Custom) with per-moment pinning.
+- Lines held for your next key press or click outdoors, as the game requires, with an optional "Say the waiting line" key.
+- The voice book window: one page per scene with its lines, moments and wheel place; Activity and Settings views.
+- The context wheel: hold a key, point, let go; up to ten pages of eight scenes or emotes, a lit suggestion, pages turned by the mouse wheel or keys 1 to 9.
+- Voices: whole sets of scenes per character, linked to MyRolePlay profiles if you like.
+- Export and import of voices and scenes as text.
+- Themes: Storybook, Modern Dark and Blizzard, and an EllesmereUI skin that follows its accent colour.
+- MyRolePlay support: RP names, titles and pronouns, silence while Out Of Character, profile-linked voices.
+- Starter scenes and optional class scenes.
+- A minimap button and, on Retail, an addon compartment entry.
+- Runs on Retail, Mists of Pandaria Classic, Wrath Classic, Burning Crusade Classic, Classic Era and the WoW Forever client.

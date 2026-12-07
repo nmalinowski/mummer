@@ -1,11 +1,14 @@
 package-as: Mummer
 
+manual-changelog: CHANGELOG.md
+
 ignore:
   - docs
   - tests
+  - tools
+  - assets
   - node_modules
   - package.json
   - .github
   - .superpowers
-  - assets
-  - tools
+  - CONTRIBUTING.md

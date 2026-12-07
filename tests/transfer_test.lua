@@ -244,6 +244,18 @@ test("the first-run welcome stays until dismissed, across reloads, and stays dis
   eq(ns3.ScenePage.welcome ~= nil and visible(ns3.ScenePage.welcome.frame), false, "not after a reload")
 end)
 
+test("the welcome's wheel line opens the Wheel view", function()
+  local ns = loaded()
+  voice(ns)
+  truthy(ns.Window.open())
+  local w = ns.ScenePage.welcome
+  truthy(findText(w.frame, ns.L.WELCOME_WHEEL))
+  truthy(within(w.wheelLink, w.frame))
+  click(w.wheelLink)
+  eq(ns.Window.current(), "wheel")
+  eq(#printed(), 0)
+end)
+
 test("making or editing something with the window open counts as having seen the welcome", function()
   local ns, saved = loaded()
   local greet = voice(ns)

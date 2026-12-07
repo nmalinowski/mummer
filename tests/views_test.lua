@@ -485,12 +485,13 @@ test("About shows the version from the TOC, on a client without C_AddOns too", f
   local ns = loaded()
   local S = settings(ns)
   reveal(S, S.about.roadmap.frame)
-  truthy(findText(S.groups.about.frame, ns.L("ABOUT_VERSION", "0.1.0")))
+  truthy(findText(S.groups.about.frame, ns.L("ABOUT_VERSION", "dev")), "unpackaged: dev")
   truthy(findText(S.groups.about.frame, "SpeakEasy"))
   truthy(findText(S.groups.about.frame, ns.L.ABOUT_ROADMAP))
   MOCK.flavor = "era"; MOCK.missingApis = { C_AddOns = true }
   local ns2 = loaded()
-  eq(ns2.Client.addonMetadata("Mummer", "Version"), "0.1.0")
+  eq(ns2.Client.addonMetadata("Mummer", "Version"), "@project-version@")
+  eq(ns2.Client.addonVersion(), "dev")
   MOCK.flavor = "retail"; MOCK.missingApis = nil
 end)
 

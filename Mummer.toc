@@ -2,13 +2,20 @@
 ## Title: Mummer
 ## Notes: Speak in your character's voice with scenes, lines and moments.
 ## Author: Nathan Malinowski
-## Version: 0.1.0
+## Version: @project-version@
+## X-License: MIT
+## X-Website: https://github.com/nmalinowski/mummer
+## Category-enUS: Roleplay
 ## IconTexture: Interface\AddOns\Mummer\Media\icon
 ## SavedVariables: MummerDB
 ## SavedVariablesPerCharacter: MummerCharDB
 ## OptionalDeps: MyRolePlay, EllesmereUI
+# The project ids go here once the projects exist (see README, For the maintainer):
+# ## X-Curse-Project-ID:
+# ## X-Wago-ID:
 
 Locale/enUS.lua
+Locale/locales.lua
 Core/Guard.lua
 Core/Bus.lua
 Core/Client.lua

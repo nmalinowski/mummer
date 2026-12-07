@@ -96,6 +96,20 @@ What the headless tests cannot prove. Copy the folder to `Interface/AddOns/Mumme
 
 ## UI
 
+A pass over the whole interface before each release, on each client:
+
+- [ ] The window opens with `/mum` in each theme (Storybook, Modern Dark, Blizzard, and EllesmereUI where installed) with nothing drawn outside it.
+- [ ] Resize from the grip to the smallest and largest size and change the window scale in Settings: nothing overlaps or is cut off, and the size and scale survive `/reload`.
+- [ ] Text entry: typing a line, a scene name and the filter; Escape gives up the box first, then closes what is open; afterwards movement keys move the character.
+- [ ] Menus and pickers opened near each screen edge (move the window into each corner) stay on screen.
+- [ ] The wheel key: hold opens the wheel at the pointer, letting go chooses and closes it; a tap plays the suggestion or nothing.
+- [ ] The wheel in combat: opens, chooses and closes with no "action blocked" message; keys 1 to 9 are left to the action bars.
+- [ ] EllesmereUI: changing its accent colour recolours an open Mummer window at once.
+- [ ] The minimap button: drag, click, right click and tooltip.
+- [ ] Fonts on a non-English client (deDE or frFR for accents; koKR, zhCN, zhTW or ruRU for other scripts): every label draws, no boxes or missing letters.
+- [ ] The addon list shows Mummer under the Roleplay category on Retail (`## Category-enUS`); other clients ignore the field.
+- [ ] A packaged zip from the release workflow loads, and on a translated client (once translations exist) shows translated text, including the key binding names.
+
 - [ ] The addon list shows the Mummer icon (`## IconTexture`, `Media/icon.tga`) on every client that draws one.
 - [ ] The TGA textures load: `/run local t=UIParent:CreateTexture() t:SetSize(256,256) t:SetPoint("CENTER") t:SetTexture("Interface\\AddOns\\Mummer\\Media\\logo")` shows the logo, not a green square. Repeat for `parchment`, `ring`, `glow`.
 - [ ] Storybook: the parchment tiles with no visible seams (`SetHorizTile`/`SetVertTile`) and takes the page colour.
@@ -144,7 +158,7 @@ What the headless tests cannot prove. Copy the folder to `Interface/AddOns/Mumme
 - [ ] Moment editor, a spell filter: dragging a spell from the spellbook (or an item from the bags) onto the spell box fills in its name and empties the cursor (`OnReceiveDrag`, `GetCursorInfo` returning "spell", index, book, spellID or "item", itemID, link; the name from `C_Spell.GetSpellName`/`GetSpellInfo`, else from the spellbook slot with `C_SpellBook.GetSpellBookItemName(slot, Enum.SpellBookSpellBank.Player)` on Retail 11+ or `GetSpellBookItemName(slot, book)` on Classic; an item's from its link, else `C_Item.GetItemNameByID` or `GetItemInfo`; `ClearCursor`). A click into the box with a spell on the cursor does the same. Check on every client; where `GetCursorInfo` is missing the box takes typing only.
 - [ ] Moment editor: scrolling the page until the moment's row is out of view closes the editor without saving; changing `/mum pace` while a scene page is open redraws each row's timing and preset tag at once.
 - [ ] Scene page: "On the wheel" lists each page and slot holding the scene (or "Not on the wheel") and when the wheel suggests it; Change opens the Wheel view. The "just now" strip shows the scene's latest activity with "Just now" / "2 min ago", updating as moments fire.
-- [ ] Settings > About shows "Mummer 0.1.0" on every client: the version is read with `C_AddOns.GetAddOnMetadata` where it exists and the old global `GetAddOnMetadata` elsewhere (Retail has removed the global; check Classic Era, TBC and Wrath still have one of the two).
+- [ ] Settings > About shows "Mummer dev" from a copy of the repository and "Mummer 1.0.0" (the tag) from a packaged zip on every client: the version is read with `C_AddOns.GetAddOnMetadata` where it exists and the old global `GetAddOnMetadata` elsewhere (Retail has removed the global; check Classic Era, TBC and Wrath still have one of the two).
 - [ ] Settings > Speaking outdoors shows the key bound to "Say the waiting line" (`GetBindingKey("MUMMER_SPEAK")`, written with `GetBindingText`) on every client, and the "not bound" line when there is none.
 - [ ] Activity: times read HH:MM:SS in the player's local time (`date`), new entries arrive while the view is open, and a view scrolled down stays where it is. The window scale slider changes the size only when the thumb is let go, also when the button comes up outside the game window or the view is left mid-drag (the wheel over it changes it at once). The mouse wheel over a slider on a scrolling page scrolls the page, unless the slider was just clicked or is held. A key bound to Speak in Key Bindings while Settings is open shows at once (`UPDATE_BINDINGS`).
 - [ ] Settings with MyRolePlay: each profile has a voice dropdown; linking the profile in use to another voice switches to it; opening Settings from a paused sidebar scrolls to In character and "Carry on" lets moments speak.

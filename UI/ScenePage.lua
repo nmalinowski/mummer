@@ -356,6 +356,13 @@ local function buildWelcome(parent)
   w.title = UI.Label(w.frame, { text = L.WELCOME_TITLE, font = "head", color = "accent", wrap = true })
   w.lines = {}
   for i, key in ipairs(WELCOME) do w.lines[i] = UI.Label(w.frame, { text = L[key], wrap = true }) end
+  -- The wheel line opens the Wheel view, where the wheel is filled and its key chosen.
+  local link = CreateFrame("Button", nil, w.frame)
+  w.wheelLink = link
+  link:SetAllPoints(w.lines[3].frame)
+  link:RegisterForClicks("LeftButtonUp")
+  link:SetScript("OnClick", Guard.wrap(function() ns.Window.open("wheel") end, "ScenePage.welcomeWheel"))
+  UI.Tooltip.attach(link, L.WELCOME_WHEEL_TIP)
   w.dismiss = UI.IconButton(w.frame, { glyph = L.GLYPH_CLOSE, tooltip = L.WELCOME_DISMISS_TIP,
     onClick = function() ScenePage.dismissWelcome() end })
   return w

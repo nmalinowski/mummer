@@ -9,4 +9,6 @@ jobs:
         with:
           node-version: 20
       - run: npm install --no-save fengari
-      - run: npm test
+      - name: Run the tests
+        run: npm test
+        timeout-minutes: 20
