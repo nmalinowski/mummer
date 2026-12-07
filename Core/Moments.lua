@@ -114,11 +114,12 @@ function Moments.evaluate(moment, ctx, opts)
   end
 
   -- A primed line starts the cooldown and the global window at once, so a storm of events cannot
-  -- queue lines; if it then expires unsaid (or chat closes first), both go back to what they were.
+  -- queue lines; if it then expires unsaid (or chat closes first, or the game blocks it), both go
+  -- back to what they were.
   local stamp, previousSpoke, previousStart
   local outcome, text, emote, channel = ns.Speaker.play(scene, ctx, {
     onResult = function(result, sentText)
-      if (result == "expired" or result == "locked") and stamp then
+      if (result == "expired" or result == "locked" or result == "blocked") and stamp then
         if lastSpoke == stamp then lastSpoke = previousSpoke end
         if startedAt[moment.id] == stamp then startedAt[moment.id] = previousStart end
       end

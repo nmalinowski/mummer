@@ -80,11 +80,19 @@ function Speaker.play(scene, ctx, opts)
   local text, emote, channel = chosenText, emoteFor(scene, chosen), Speaker.channelFor(scene)
   local message = text
   local how = "aloud"
+  -- "said", or "blocked" when the game stopped the send: it raises no error then, only
+  -- ADDON_ACTION_BLOCKED (or FORBIDDEN) during the call, which Debug counts.
   local function send()
+    local blocks = ns.Debug.blocks()
     if message ~= "" then ns.Client.chat(message, channel) end
     if emote then ns.Client.emote(emote) end
-    lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through without error
+    if ns.Debug.blocks() ~= blocks then
+      ns.Debug.trace(ns.L("DEBUG_SEND_BLOCKED", channel))
+      return "blocked"
+    end
+    lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through
     ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L(opts.hardware and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
+    return "said"
   end
 
   if RESTRICTED[channel] and not opts.hardware and ns.Client.chatNeedsHardware() then
@@ -98,8 +106,8 @@ function Speaker.play(scene, ctx, opts)
           if onResult then onResult("locked", text) end
           return
         end
-        send()
-        if onResult then onResult("said", text) end
+        local result = send()
+        if onResult then onResult(result, text) end
       end, function()
         if onResult then onResult("expired", text) end
       end)
@@ -113,8 +121,7 @@ function Speaker.play(scene, ctx, opts)
     channel = "EMOTE"
     how = "emote"
   end
-  send()
-  return "said", text, emote, channel
+  return send(), text, emote, channel
 end
 
 ns.Speaker = Speaker

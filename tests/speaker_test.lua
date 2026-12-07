@@ -514,6 +514,51 @@ test("a send that throws starts no scene cooldown", function()
   eq(ns.Speaker.cooldownLeft(scene), 0, "the scene may speak again")
 end)
 
+-- The game stops the call without an error and fires ADDON_ACTION_BLOCKED during it, as it does
+-- for an addon's outdoor chat line without a key press.
+local function blockChat()
+  C_ChatInfo.SendChatMessage = function() fire("ADDON_ACTION_BLOCKED", "Mummer", "SendChatMessage()") end
+end
+
+test("a line the game blocks reports blocked, starts no cooldown and is not traced as sent", function()
+  local ns, scene = setup({ channel = "PARTY", cooldown = 60, lines = { "one", "two" } })
+  WORLD.instance = true; WORLD.group = true
+  ns.Store.setDebug(true)
+  printed()
+  blockChat()
+  eq(ns.Speaker.play(scene, {}), "blocked")
+  eq(#sent(), 0)
+  eq(ns.Speaker.cooldownLeft(scene), 0, "no cooldown")
+  local out = printed()
+  local traced, sentTrace = false, false
+  for _, line in ipairs(out) do
+    if line:find(ns.L("DEBUG_SEND_BLOCKED", "PARTY"), 1, true) then traced = true end
+    if line:find(ns.L("DEBUG_SEND", "PARTY", ns.L.DEBUG_NO_HARDWARE, ns.L.DEBUG_ALOUD), 1, true) then sentTrace = true end
+  end
+  truthy(traced, "the trace says it was blocked"); eq(sentTrace, false, "and not that it was sent")
+  eq(ns.Log.describe({ outcome = "blocked", sceneId = scene.id }), ns.L("LOG_BLOCKED", "Greeting"))
+  -- A forbidden send (ADDON_ACTION_FORBIDDEN) counts the same.
+  MOCK.install()
+  local ns2, scene2 = setup({ channel = "PARTY", cooldown = 60 })
+  WORLD.instance = true; WORLD.group = true
+  MOCK.forbidden = { SendChatMessage = true }
+  eq(ns2.Speaker.play(scene2, {}), "blocked")
+  eq(ns2.Speaker.cooldownLeft(scene2), 0)
+  MOCK.forbidden = nil
+  eq(ns2.Speaker.play(scene2, {}), "said", "a later send that goes through is said")
+  truthy(ns2.Speaker.cooldownLeft(scene2) > 0)
+end)
+
+test("a held line the game blocks when sent reports blocked and starts no cooldown", function()
+  local ns, scene = setup({ cooldown = 60, wait = true })
+  local results = {}
+  eq(ns.Speaker.play(scene, {}, { onResult = function(r) results[#results + 1] = r end }), "primed")
+  blockChat()
+  ns.Prime.flush()
+  eq(results[1], "blocked"); eq(#sent(), 0)
+  eq(ns.Speaker.cooldownLeft(scene), 0)
+end)
+
 test("a key release or click with nothing held does no work", function()
   local ns = setup()
   local asked = 0

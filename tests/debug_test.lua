@@ -288,6 +288,25 @@ test("with debug on each moment says what became of it and each line how it was 
   eq(#printed(), 0)
 end)
 
+test("a moment whose line the game blocks logs blocked, says so in debug, and holds no timers", function()
+  local ns, scene = momentSetup()
+  ns.Store.setDebug(true)
+  printed()
+  MOCK.forbidden = { SendChatMessage = true }
+  fire("PLAYER_REGEN_DISABLED")
+  local entry = ns.Log.entries()[1]
+  eq(entry.outcome, "blocked")
+  local out = printed()
+  local prefix = "|cff88ccff" .. ns.L.DEBUG_PREFIX .. "|r "
+  truthy(has(out, prefix .. ns.L("DEBUG_MOMENT", "combat.enter", "Greeting", ns.L("LOG_BLOCKED", "Greeting"))))
+  eq(has(out, ns.L("LOG_SAID", "Greeting", "Hello there")), false, "never 'Said a line'")
+  eq(has(out, ns.L("DEBUG_SEND", "SAY", ns.L.DEBUG_NO_HARDWARE, ns.L.DEBUG_ALOUD)), false)
+  MOCK.forbidden = nil
+  advance(2)
+  fire("PLAYER_REGEN_DISABLED")
+  eq(ns.Log.entries()[1].outcome, "said", "neither the moment's cooldown nor the global window started")
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- Settings
 ----------------------------------------------------------------------------------------------------
