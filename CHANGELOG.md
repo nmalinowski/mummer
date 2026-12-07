@@ -8,7 +8,7 @@ The first release.
 - Variables (target, player, zone, time of day, health, spell, level and more, with RP names and pronouns through MyRolePlay) picked from a menu and shown as chips, with a live preview.
 - Moments that speak a scene when something happens: combat, spells, gathering, travel, targets, social, yourself, the world and progress, each with filters, a chance and a cooldown, and a Test button. Moments a client cannot detect are hidden there.
 - Pacing presets (Quiet, Moderate, Chatty, Custom) with per-moment pinning.
-- Lines held for your next key press or click outdoors, as the game requires, with an optional "Say the waiting line" key.
+- Outdoors, where the game allows /say and /yell only from a key press, Say and Yell lines from moments go out at once as emotes ("Thrall says, ..."); or, with the outdoor wait on (Settings or `/mum wait`), they are held for your next key press or click and said aloud, with an optional "Say the waiting line" key.
 - The voice book window: one page per scene with its lines, moments and wheel place; Activity and Settings views.
 - The context wheel: hold a key, point, let go; up to ten pages of eight scenes or emotes, a lit suggestion, pages turned by the mouse wheel or keys 1 to 9.
 - Voices: whole sets of scenes per character, linked to MyRolePlay profiles if you like.

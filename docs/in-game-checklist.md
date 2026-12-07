@@ -11,15 +11,18 @@ What the headless tests cannot prove. Copy the folder to `Interface/AddOns/Mumme
 ## Speaking
 
 - [ ] `/mum Greeting` speaks a line.
-- [ ] A triggered Say line outdoors goes out on the next key release and on the next world click, and not without one.
-- [ ] The Speak key option: with it on, only the binding sends a held line.
-- [ ] Nothing is sent after 8 seconds of a line being held.
+- [ ] Outdoor wait off (the default): a triggered Say line outdoors appears at once as `Name says, "…"`, and a Yell line as `Name yells, "…"`, with the line's emote (/wave and the like) played too; the Activity view notes it was sent as an emote.
+- [ ] Outdoors, an Emote scene's line (`SendChatMessage` on "EMOTE") and a lone emote token (`DoEmote`, or `C_ChatInfo.PerformEmote` where it exists) go out at once with no key press and no "action blocked" or ADDON_ACTION_FORBIDDEN, on every client.
+- [ ] A 255-byte Say line sent outdoors as an emote arrives cut to fit, with its closing quote, and no error.
+- [ ] Outdoor wait on (Settings or `/mum wait on`): a triggered Say line outdoors goes out as a real /say on the next key release and on the next world click, and not without one.
+- [ ] Outdoor wait on: the Speak key option: with it on, only the binding sends a held line.
+- [ ] Outdoor wait on: nothing is sent after 8 seconds of a line being held; turning the wait off while a line is held drops it.
 - [ ] A triggered line in a dungeon sends at once.
 - [ ] `/mum log` explains a lost roll (chance, cooldown, and so on).
 - [ ] A line containing "|" (for example "this | that") is said with the pipe and no "Invalid escape code" error.
 - [ ] A Party scene played while not in a group says nothing and `/mum` reports that you are not in that group.
 - [ ] A cross-realm player's name (a whisper or emote from another realm, or a cast at them) is spoken without the realm.
-- [ ] A `/reload` in combat loads without errors and the speak key still works once combat ends.
+- [ ] A `/reload` in combat loads without errors and, with the outdoor wait on, the speak key still works once combat ends.
 
 ## Moments (each fires once)
 
@@ -159,7 +162,7 @@ A pass over the whole interface before each release, on each client:
 - [ ] Moment editor: scrolling the page until the moment's row is out of view closes the editor without saving; changing `/mum pace` while a scene page is open redraws each row's timing and preset tag at once.
 - [ ] Scene page: "On the wheel" lists each page and slot holding the scene (or "Not on the wheel") and when the wheel suggests it; Change opens the Wheel view. The "just now" strip shows the scene's latest activity with "Just now" / "2 min ago", updating as moments fire.
 - [ ] Settings > About shows "Mummer dev" from a copy of the repository and "Mummer 1.0.0" (the tag) from a packaged zip on every client: the version is read with `C_AddOns.GetAddOnMetadata` where it exists and the old global `GetAddOnMetadata` elsewhere (Retail has removed the global; check Classic Era, TBC and Wrath still have one of the two).
-- [ ] Settings > Speaking outdoors shows the key bound to "Say the waiting line" (`GetBindingKey("MUMMER_SPEAK")`, written with `GetBindingText`) on every client, and the "not bound" line when there is none.
+- [ ] Settings > Speaking outdoors: the wait check shows the wait slider, the Speak key check and the binding line only while it is on. With it on, it shows the key bound to "Say the waiting line" (`GetBindingKey("MUMMER_SPEAK")`, written with `GetBindingText`) on every client, and the "not bound" line when there is none.
 - [ ] Activity: times read HH:MM:SS in the player's local time (`date`), new entries arrive while the view is open, and a view scrolled down stays where it is. The window scale slider changes the size only when the thumb is let go, also when the button comes up outside the game window or the view is left mid-drag (the wheel over it changes it at once). The mouse wheel over a slider on a scrolling page scrolls the page, unless the slider was just clicked or is held. A key bound to Speak in Key Bindings while Settings is open shows at once (`UPDATE_BINDINGS`).
 - [ ] Settings with MyRolePlay: each profile has a voice dropdown; linking the profile in use to another voice switches to it; opening Settings from a paused sidebar scrolls to In character and "Carry on" lets moments speak.
 - [ ] Export (`/mum export`, `/mum export Greeting`, a scene's ... menu, Settings > Share): the window opens with the export dialog over it, the whole pack selected and focused, and Ctrl+C copies all of it (a voice pack of tens of kilobytes too: the box has no length limit, `EditBox:SetMaxBytes(0)`/`SetMaxLetters(0)`). Typing into the box changes nothing. Escape first lets go of the box, then closes the dialog and not the window; in combat Escape closes the dialog (`MummerExportDialog` in `UISpecialFrames`).
