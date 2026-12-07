@@ -7,10 +7,12 @@ local MAX = 200
 local list = {}   -- oldest first
 
 local ARGS = {
-  said = function(e, scene) return scene, e.text or "" end,
-  chance = function(e, scene) return scene, e.roll or 0, e.chance or 0 end,
-  cooldown = function(e, scene) return scene, math.ceil(e.wait or 0) end,
-  global = function(e) return math.ceil(e.wait or 0) end,
+  said = function(e, scene) return scene, tostring(e.text or "") end,
+  chance = function(e, scene) return scene, math.floor(tonumber(e.roll) or 0), math.floor(tonumber(e.chance) or 0) end,
+  cooldown = function(e, scene) return scene, math.ceil(tonumber(e.wait) or 0) end,
+  global = function(e) return math.ceil(tonumber(e.wait) or 0) end,
+  primed = function(_, scene) return scene end, expired = function(_, scene) return scene end,
+  disabled = function(_, scene) return scene end, nolines = function(_, scene) return scene end,
   muted = function() end, ooc = function() end, paused = function() end,
   noscene = function() end, settling = function() end,
 }
@@ -41,10 +43,10 @@ end
 function Log.describe(entry)
   local outcome = tostring(entry.outcome or "")
   local scene = ns.Store.scene(entry.sceneId)
-  local name = scene and scene.name or ""
+  local name = scene and scene.name or ns.L("LOG_SCENE_UNKNOWN")
   local args = ARGS[outcome]
-  if args then return ns.L("LOG_" .. outcome:upper(), args(entry, name)) end
-  return ns.L("LOG_" .. outcome:upper(), name)
+  if not args then return ns.L("LOG_UNKNOWN", outcome) end
+  return ns.L("LOG_" .. outcome:upper(), args(entry, name))
 end
 
 ns.Log = Log

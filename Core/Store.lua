@@ -10,6 +10,12 @@ local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
 
+-- Words the slash command handles itself (plus "pace" and "link", reserved for later).
+local RESERVED = {
+  mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
+  export = true, import = true, pace = true, link = true,
+}
+
 local db, charDb, charKey
 
 local function L(key) return ns.L(key) end
@@ -210,6 +216,7 @@ function Store.addScene(name)
   local voice = Store.voice()
   name = trim(name)
   if name == "" then return nil, L("SCENE_NAME_EMPTY") end
+  if RESERVED[name:lower()] then return nil, L("SCENE_NAME_RESERVED") end
   if sceneNameTaken(voice, name) then return nil, L("SCENE_NAME_TAKEN") end
   local scene = { id = newId(), name = name, channel = "SAY", cooldown = 0, enabled = true, tags = {}, lines = {} }
   voice.scenes[#voice.scenes + 1] = scene
@@ -226,6 +233,7 @@ function Store.updateScene(id, fields)
   if fields.name ~= nil then
     name = trim(fields.name)
     if name == "" then return false, L("SCENE_NAME_EMPTY") end
+    if RESERVED[name:lower()] then return false, L("SCENE_NAME_RESERVED") end
     if sceneNameTaken(voice, name, id) then return false, L("SCENE_NAME_TAKEN") end
   end
   if name then scene.name = name end

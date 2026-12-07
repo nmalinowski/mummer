@@ -53,11 +53,11 @@ function Speaker.play(scene, ctx, opts)
 
   local text, emote, channel = chosenText, emoteFor(scene, chosen), Speaker.channelFor(scene)
   local function send()
+    lastPlayed[scene.id] = GetTime()   -- the cooldown starts when the line is actually sent
     if text ~= "" then ns.Client.chat(text, channel) end
     if emote then ns.Client.emote(emote) end
   end
 
-  lastPlayed[scene.id] = now
   local restricted = HARDWARE_CHANNELS[channel] or emote
   if restricted and not opts.hardware and ns.Client.chatNeedsHardware() then
     local onResult = opts.onResult

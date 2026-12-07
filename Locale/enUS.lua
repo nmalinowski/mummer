@@ -33,6 +33,7 @@ L.VOICE_NAME_TAKEN = "Another voice already has that name."
 L.SCENE_MISSING = "That scene does not exist."
 L.SCENE_NAME_EMPTY = "A scene needs a name."
 L.SCENE_NAME_TAKEN = "A scene with that name already exists."
+L.SCENE_NAME_RESERVED = "That name is used by a command. Choose another."
 
 -- Persona and variables.
 L.HONORIFIC_F = "madam"
@@ -82,6 +83,25 @@ L.LOG_DISABLED = "%s is switched off."
 L.LOG_NOLINES = "%s has no line that can be said right now."
 L.LOG_NOSCENE = "The moment has no scene to play."
 L.LOG_SETTLING = "Just logged in, so nothing was said yet."
+L.LOG_UNKNOWN = "Something happened that this version cannot describe (%s)."
+L.LOG_SCENE_UNKNOWN = "a scene"
+
+-- Slash commands.
+L.NO_WINDOW_YET = "The In Character window is not available yet. Type /inchar and a scene name to say a line."
+L.NO_SCENE = "No scene called \"%s\" in this voice."
+L.SLASH_NOT_YET = "That command is not available yet."
+L.SLASH_MUTED = "Muted. Nothing will be said until you unmute."
+L.SLASH_UNMUTED = "Unmuted."
+L.SLASH_NOW_OOC = "Out of character. Nothing will be said."
+L.SLASH_NOW_IC = "In character."
+L.SLASH_VOICE_USAGE = "Usage: /inchar voice <name>. Voices: %s"
+L.SLASH_VOICE_NOW = "Now speaking as %s."
+L.SLASH_VOICE_UNKNOWN = "No voice called \"%s\"."
+L.SLASH_LOG_EMPTY = "Nothing in the activity log yet."
+L.SLASH_TEST_USAGE = "Usage: /inchar test <scene>"
+L.SLASH_TEST_LINE = "Test of %s (%s): %s"
+L.SLASH_TEST_EMOTE = " [/%s]"
+L.SLASH_TEST_NOLINES = "%s has no line to preview."
 
 -- Key bindings.
 L.BINDING_HEADER = "In Character"

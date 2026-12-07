@@ -288,6 +288,10 @@ local function repairSettings(ctx, db)
     if s.nextId ~= nil then note(ctx, "type") end
     s.nextId = 1
   end
+  if not isId(s.nextVoice) then
+    if s.nextVoice ~= nil then note(ctx, "type") end
+    s.nextVoice = 1
+  end
 end
 
 local function repairDb(ctx, db)

@@ -196,6 +196,7 @@ function MOCK.install()
   set("GetZoneText", function() return WORLD.zone end)
   set("GetSubZoneText", function() return WORLD.subzone end)
   set("GetRealmName", function() return WORLD.realm end)
+  set("GetNormalizedRealmName", function() return (WORLD.realm:gsub("%s", "")) end)
   set("LE_PARTY_CATEGORY_HOME", 1); set("LE_PARTY_CATEGORY_INSTANCE", 2)
   set("IsInGroup", function(category)
     if category == 2 then return WORLD.instanceGroup == true end

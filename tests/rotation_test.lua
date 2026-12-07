@@ -10,7 +10,7 @@ local function setup(texts)
   ns.randomCalls = 0
   local plain = ns.random
   ns.random = function(n) ns.randomCalls = ns.randomCalls + 1; return plain(n) end
-  local scene = ns.Store.addScene("Test")
+  local scene = ns.Store.addScene("Trial")
   for _, text in ipairs(texts or {}) do ns.Store.addLine(scene.id, text) end
   return ns, ns.Store, ns.Rotation, ns.Store.scene(scene.id)
 end

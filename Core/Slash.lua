@@ -1,0 +1,99 @@
+local _, ns = ...
+
+-- /incharacter and /inchar. Lua 5.1 only.
+local Slash = {}
+
+local NO_SCENE_INTERVAL = 10
+local LOG_LINES = 10
+
+local lastNoScene
+
+local function say(text) print(text) end
+local function trim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+
+local commands = {}
+
+function commands.mute()
+  local settings = ns.Store.settings()
+  settings.muted = not settings.muted
+  say(ns.L(settings.muted and "SLASH_MUTED" or "SLASH_UNMUTED"))
+end
+
+function commands.ooc()
+  ns.Persona.setManual(true)
+  say(ns.L("SLASH_NOW_OOC"))
+end
+
+function commands.ic()
+  ns.Persona.setManual(false)
+  say(ns.L("SLASH_NOW_IC"))
+end
+
+function commands.voice(name)
+  local lower = name:lower()
+  local names = {}
+  for _, voice in ipairs(ns.Store.voices()) do
+    if lower ~= "" and voice.name:lower() == lower then
+      ns.Store.useVoice(voice.key)
+      say(ns.L("SLASH_VOICE_NOW", voice.name))
+      return
+    end
+    names[#names + 1] = voice.name
+  end
+  if lower == "" then say(ns.L("SLASH_VOICE_USAGE", table.concat(names, ", ")))
+  else say(ns.L("SLASH_VOICE_UNKNOWN", name)) end
+end
+
+function commands.log()
+  local entries = ns.Log.entries()
+  if #entries == 0 then say(ns.L("SLASH_LOG_EMPTY")) return end
+  for i = 1, math.min(LOG_LINES, #entries) do say(ns.Log.describe(entries[i])) end
+end
+
+function commands.test(name)
+  if name == "" then say(ns.L("SLASH_TEST_USAGE")) return end
+  local scene = ns.Store.scene(name)
+  if not scene then say(ns.L("NO_SCENE", name)) return end
+  local text, emote, channel = ns.Speaker.preview(scene, {})
+  if not text and not emote then say(ns.L("SLASH_TEST_NOLINES", scene.name)) return end
+  say(ns.L("SLASH_TEST_LINE", scene.name, tostring(channel), text or "")
+    .. (emote and ns.L("SLASH_TEST_EMOTE", emote) or ""))
+end
+
+-- Reserved for later tasks: never a scene name, nothing to do yet.
+local function notYet() say(ns.L("SLASH_NOT_YET")) end
+commands.export, commands.import, commands.pace, commands.link = notYet, notYet, notYet, notYet
+
+local function playScene(name)
+  local scene = ns.Store.scene(name)
+  if not scene then
+    local now = GetTime()
+    if not lastNoScene or now - lastNoScene >= NO_SCENE_INTERVAL then
+      lastNoScene = now
+      say(ns.L("NO_SCENE", name))
+    end
+    return
+  end
+  local outcome = ns.Speaker.play(scene, {}, { hardware = true })
+  if outcome == "disabled" or outcome == "nolines" then
+    say(ns.Log.describe({ outcome = outcome, sceneId = scene.id }))
+  end
+end
+
+function Slash.handle(message)
+  message = trim(message)
+  if message == "" then
+    say(ns.L("NO_WINDOW_YET"))
+    ns.Bus.emit("ui.toggle")
+    return
+  end
+  local word, rest = message:match("^(%S+)%s*(.*)$")
+  local command = commands[word:lower()]
+  if command then command(trim(rest)) else playScene(message) end
+end
+
+SLASH_INCHARACTER1 = "/incharacter"
+SLASH_INCHARACTER2 = "/inchar"
+SlashCmdList.INCHARACTER = ns.Guard.wrap(Slash.handle, "Slash")
+
+ns.Slash = Slash

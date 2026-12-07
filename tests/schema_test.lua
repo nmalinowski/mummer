@@ -20,7 +20,7 @@ local function validDb()
       wheel = { pages = { { { kind = "scene", id = 1 }, { kind = "emote", token = "WAVE" }, false, false, false, false, false, false } } },
     } },
     chars = { ["Aria-Realm"] = "v1" },
-    settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, nextId = 4 },
+    settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, nextId = 4, nextVoice = 2 },
   }
 end
 
@@ -307,4 +307,14 @@ test("repair is idempotent", function()
   local once, c1 = ns.Schema.repair(db)
   local again, _, notes = ns.Schema.repair(once, c1)
   eq(#notes, 0); truthy(deepeq(once, again))
+end)
+
+test("nextVoice is repaired to a positive integer", function()
+  local ns = fresh()
+  for _, bad in ipairs({ "x", 0, -3, 2.5, 1 / 0, 0 / 0, {}, true }) do
+    local out = ns.Schema.repair({ settings = { nextVoice = bad } }, {})
+    eq(out.settings.nextVoice, 1, tostring(bad))
+  end
+  eq(ns.Schema.repair({ settings = { nextVoice = 7 } }, {}).settings.nextVoice, 7)
+  eq(ns.Schema.repair({}, {}).settings.nextVoice, 1)
 end)
