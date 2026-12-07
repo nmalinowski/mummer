@@ -17,7 +17,7 @@ test("forever is recognised as 18 when the constant is absent", function()
   WOW_PROJECT_CAMELOT = nil
   local chunk = loadstring(READ_FILE("Core/Client.lua"), "@Core/Client.lua")
   local ns2 = { Guard = ns.Guard }
-  chunk("InCharacter", ns2)
+  chunk("Mummer", ns2)
   eq(ns2.Client.flavor, "forever")
 end)
 test("has walks globals safely", function()

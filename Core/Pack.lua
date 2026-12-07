@@ -3,7 +3,7 @@ local _, ns = ...
 -- Text import and export. A pack is shared between strangers, so decoding is a security boundary:
 -- it parses characters and never executes them. Lua 5.1 only.
 --
--- Grammar after the "!InCharacter:1!" prefix:
+-- Grammar after the "!Mummer:1!" prefix:
 --   value  = table | string | number | "true" | "false"
 --   table  = "{" [ item { "," item } ] "}"        item = value | (string | number) "=" value
 --   string = '"' ... '"' with \\ \" \n \r \t and \ddd (three decimal digits) escapes
@@ -12,7 +12,7 @@ local _, ns = ...
 local Pack = {}
 
 local VERSION = 1
-local PREFIX = "!InCharacter:"
+local PREFIX = "!Mummer:"
 local MAX_BYTES = 200000
 local MAX_DEPTH = 12
 local MAX_WHEEL_PAGES = 10

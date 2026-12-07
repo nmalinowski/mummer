@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- /incharacter and /inchar. Lua 5.1 only.
+-- /mummer and /mum. Lua 5.1 only.
 local Slash = {}
 
 local NO_SCENE_INTERVAL = 10
@@ -147,8 +147,8 @@ function Slash.handle(message)
   if command then command(trim(rest)) else playScene(message) end
 end
 
-SLASH_INCHARACTER1 = "/incharacter"
-SLASH_INCHARACTER2 = "/inchar"
-SlashCmdList.INCHARACTER = ns.Guard.wrap(Slash.handle, "Slash")
+SLASH_MUMMER1 = "/mummer"
+SLASH_MUMMER2 = "/mum"
+SlashCmdList.MUMMER = ns.Guard.wrap(Slash.handle, "Slash")
 
 ns.Slash = Slash

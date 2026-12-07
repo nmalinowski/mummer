@@ -4,7 +4,7 @@ local function setup()
   return ns, ns.Store, ns.Pack
 end
 
-local function slash(text) SlashCmdList.INCHARACTER(text) end
+local function slash(text) SlashCmdList.MUMMER(text) end
 
 local function same(a, b, path)
   path = path or "value"
@@ -88,7 +88,7 @@ test("decode(encode(v)) equals v for nested tables of every scalar", function()
   }
   local text = Pack.encode(v)
   eq(type(text), "string")
-  eq(text:sub(1, 15), "!InCharacter:1!")
+  eq(text:sub(1, 10), "!Mummer:1!")
   local back, err = Pack.decode(text)
   eq(err, nil)
   same(v, back)
@@ -140,30 +140,30 @@ test("a pack from the future or somewhere else is told apart from a damaged one"
   local function errOf(text) local v, err = Pack.decode(text); eq(v, nil); return err end
   eq(errOf(""), ns.L("PACK_NOT_OURS"))
   eq(errOf("hello"), ns.L("PACK_NOT_OURS"))
-  eq(errOf("!InCharacter:"), ns.L("PACK_NOT_OURS"))
-  eq(errOf("!InCharacter:2!{}"), ns.L("PACK_NEWER"))
-  eq(errOf("!InCharacter:2!"), ns.L("PACK_NEWER"))
-  eq(errOf("!InCharacter:1!os.exit()"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{}{}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!\"text\""), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{a=1}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{\"a\"=1,\"a\"=2}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{\"\\q\"=1}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{1e999}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{-1e999}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{0x10}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{nan}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{truex}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{1,}"), ns.L("PACK_DAMAGED"))
-  eq(errOf("!InCharacter:1!{{}=1}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:"), ns.L("PACK_NOT_OURS"))
+  eq(errOf("!Mummer:2!{}"), ns.L("PACK_NEWER"))
+  eq(errOf("!Mummer:2!"), ns.L("PACK_NEWER"))
+  eq(errOf("!Mummer:1!os.exit()"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{}{}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!\"text\""), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{a=1}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{\"a\"=1,\"a\"=2}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{\"\\q\"=1}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{1e999}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{-1e999}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{0x10}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{nan}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{truex}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{1,}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!Mummer:1!{{}=1}"), ns.L("PACK_DAMAGED"))
   eq(errOf(nil), ns.L("PACK_NOT_OURS"))
   eq(errOf(42), ns.L("PACK_NOT_OURS"))
 end)
 
 test("nesting is capped at 12 levels", function()
   local ns, _, Pack = setup()
-  local function nested(n) return "!InCharacter:1!" .. string.rep("{", n) .. string.rep("}", n) end
+  local function nested(n) return "!Mummer:1!" .. string.rep("{", n) .. string.rep("}", n) end
   truthy(Pack.decode(nested(12)), "12 levels decode")
   local v, err = Pack.decode(nested(13))
   eq(v, nil); eq(err, ns.L("PACK_DAMAGED"))
@@ -174,9 +174,9 @@ test("a huge input is refused quickly and a large valid pack still decodes", fun
   local started = os.clock()
   local v, err = Pack.decode(string.rep("{", 300000))
   eq(v, nil); eq(err, ns.L("PACK_TOO_BIG"))
-  v, err = Pack.decode("!InCharacter:1!" .. string.rep("{", 300000))
+  v, err = Pack.decode("!Mummer:1!" .. string.rep("{", 300000))
   eq(v, nil); eq(err, ns.L("PACK_TOO_BIG"))
-  v, err = Pack.decode("!InCharacter:1!" .. string.rep("{", 190000))
+  v, err = Pack.decode("!Mummer:1!" .. string.rep("{", 190000))
   eq(v, nil); eq(err, ns.L("PACK_DAMAGED"))
   truthy(os.clock() - started < 2, "rejection is quick")
 
@@ -383,11 +383,11 @@ test("anything that is not a good pack returns an error and leaves the Store alo
   local changed = 0
   ns.Bus.on("store.changed", function() changed = changed + 1 end)
   local cases = {
-    "", "hello", full:sub(1, math.floor(#full / 2)), "!InCharacter:2!{}", "!InCharacter:1!os.exit()",
-    string.rep("{", 300000), "!InCharacter:1!" .. string.rep("{", 13) .. string.rep("}", 13),
-    "!InCharacter:1!{}", "!InCharacter:1![1,2]", '!InCharacter:1!{"kind"="spaceship"}',
-    '!InCharacter:1!{"kind"="scene"}', '!InCharacter:1!{"kind"="scene","scenes"={}}',
-    '!InCharacter:1!{"kind"="scene","scenes"={1,2,"x"}}', "!InCharacter:1!{\"kind\"=\"voice\",\"scenes\"=7}",
+    "", "hello", full:sub(1, math.floor(#full / 2)), "!Mummer:2!{}", "!Mummer:1!os.exit()",
+    string.rep("{", 300000), "!Mummer:1!" .. string.rep("{", 13) .. string.rep("}", 13),
+    "!Mummer:1!{}", "!Mummer:1![1,2]", '!Mummer:1!{"kind"="spaceship"}',
+    '!Mummer:1!{"kind"="scene"}', '!Mummer:1!{"kind"="scene","scenes"={}}',
+    '!Mummer:1!{"kind"="scene","scenes"={1,2,"x"}}', "!Mummer:1!{\"kind\"=\"voice\",\"scenes\"=7}",
   }
   for i, text in ipairs(cases) do
     local ok, plan, err = pcall(Pack.plan, text)
@@ -483,7 +483,7 @@ end)
 
 -- Slash ----------------------------------------------------------------
 
-test("/inchar export emits ui.export with a pack, or says the window is needed", function()
+test("/mum export emits ui.export with a pack, or says the window is needed", function()
   local ns, Store, Pack = setup()
   build(ns)
   slash("export")
@@ -500,7 +500,7 @@ test("/inchar export emits ui.export with a pack, or says the window is needed",
   eq(printed()[1], ns.L("NO_SCENE", "Nope"))
 end)
 
-test("/inchar import emits ui.import, or says the window is needed", function()
+test("/mum import emits ui.import, or says the window is needed", function()
   local ns = setup()
   slash("import")
   eq(printed()[1], ns.L("IMPORT_NEEDS_WINDOW"))
@@ -515,11 +515,11 @@ end)
 test("long runs of spaces cost linear time", function()
   local ns, _, Pack = setup()
   local started = os.clock()
-  local pad = '!InCharacter:1!{"a"=' .. string.rep(" ", 40000) .. "1}"
+  local pad = '!Mummer:1!{"a"=' .. string.rep(" ", 40000) .. "1}"
   eq(Pack.decode(pad).a, 1)
-  local big = '!InCharacter:1!{"a"=' .. string.rep(" ", 150000) .. '1,"b"="' .. string.rep("x", 30000) .. '"}'
+  local big = '!Mummer:1!{"a"=' .. string.rep(" ", 150000) .. '1,"b"="' .. string.rep("x", 30000) .. '"}'
   eq(Pack.decode(big).a, 1)
-  eq(Pack.decode("  " .. string.rep(" ", 150000) .. '!InCharacter:1!{"a"=1}' .. string.rep(" ", 30000)).a, 1)
+  eq(Pack.decode("  " .. string.rep(" ", 150000) .. '!Mummer:1!{"a"=1}' .. string.rep(" ", 30000)).a, 1)
   eq(Pack.decode(string.rep(" ", 190000)), nil)
   truthy(os.clock() - started < 1, "decoding took " .. (os.clock() - started) .. " s")
 end)

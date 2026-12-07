@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- Loads the saved data once the game has read it. The saved tables are the live tables, so
 -- nothing needs writing back at logout. Lua 5.1 only.
-local ADDON = "InCharacter"
+local ADDON = "Mummer"
 
 local function characterKey()
   local name = UnitName("player")
@@ -13,6 +13,6 @@ end
 
 ns.Client.listen("ADDON_LOADED", function(addon)
   if addon ~= ADDON then return end
-  InCharacterDB, InCharacterCharDB = ns.Store.load(InCharacterDB, InCharacterCharDB, characterKey())
+  MummerDB, MummerCharDB = ns.Store.load(MummerDB, MummerCharDB, characterKey())
   ns.Bus.emit("addon.loaded")
 end)

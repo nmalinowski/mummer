@@ -1,4 +1,4 @@
-package-as: InCharacter
+package-as: Mummer
 
 ignore:
   - docs

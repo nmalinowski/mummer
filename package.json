@@ -1,8 +1,8 @@
 {
-  "name": "in-character",
+  "name": "mummer",
   "version": "0.1.0",
   "private": true,
-  "description": "In Character, a World of Warcraft addon",
+  "description": "Mummer, a World of Warcraft addon",
   "scripts": {
     "test": "node tests/run.js"
   }

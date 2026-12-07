@@ -10,7 +10,7 @@ local L = setmetatable({}, {
   end,
 })
 
-L.ERROR = "In Character: error in %s: %s"
+L.ERROR = "Mummer: error in %s: %s"
 
 -- Saved-data repair notes; each takes a count.
 L.SCHEMA_RESET = "Saved data was unreadable and was reset (%d)."
@@ -288,48 +288,48 @@ L["CHOICE_skinning"] = "Skinning"
 L["CHOICE_fishing"] = "Fishing"
 
 -- Slash commands.
-L.NO_WINDOW_YET = "The In Character window is not available yet. Type /inchar and a scene name to say a line."
+L.NO_WINDOW_YET = "The Mummer window is not available yet. Type /mum and a scene name to say a line."
 L.NO_SCENE = "No scene called \"%s\" in this voice."
 L.SLASH_LINK_NO_PROFILE = "MyRolePlay has no selected profile to link."
 L.SLASH_LINK_DONE = "Linked the MyRolePlay profile \"%s\" to %s."
 L.SLASH_LINK_DISMISSED = "Carrying on without linking. Moments will speak again."
-L.SLASH_LINK_USAGE = "Usage: /inchar link, or /inchar link dismiss."
-L.MRP_UNLINKED = "The MyRolePlay profile \"%s\" is not linked to a voice, so moments are paused. Type /inchar link to link it to your current voice, or /inchar link dismiss to carry on."
-L.EXPORT_NEEDS_WINDOW = "Export needs the In Character window, which is not available yet."
+L.SLASH_LINK_USAGE = "Usage: /mum link, or /mum link dismiss."
+L.MRP_UNLINKED = "The MyRolePlay profile \"%s\" is not linked to a voice, so moments are paused. Type /mum link to link it to your current voice, or /mum link dismiss to carry on."
+L.EXPORT_NEEDS_WINDOW = "Export needs the Mummer window, which is not available yet."
 L.EXPORT_FAILED = "That could not be exported."
-L.IMPORT_NEEDS_WINDOW = "Import needs the In Character window, which is not available yet."
+L.IMPORT_NEEDS_WINDOW = "Import needs the Mummer window, which is not available yet."
 
 -- Packs (text import and export).
-L.PACK_NOT_OURS = "That text is not an In Character pack."
-L.PACK_NEWER = "That pack was made by a newer version of In Character. Update the addon to read it."
+L.PACK_NOT_OURS = "That text is not an Mummer pack."
+L.PACK_NEWER = "That pack was made by a newer version of Mummer. Update the addon to read it."
 L.PACK_DAMAGED = "That pack is damaged or incomplete. Copy it again, whole."
 L.PACK_TOO_BIG = "That pack is too large to import."
 L.SLASH_MUTED = "Muted. Nothing will be said until you unmute."
 L.SLASH_UNMUTED = "Unmuted."
 L.SLASH_NOW_OOC = "Out of character. Nothing will be said."
 L.SLASH_NOW_IC = "In character."
-L.SLASH_VOICE_USAGE = "Usage: /inchar voice <name>. Voices: %s"
+L.SLASH_VOICE_USAGE = "Usage: /mum voice <name>. Voices: %s"
 L.SLASH_VOICE_NOW = "Now speaking as %s."
 L.SLASH_VOICE_UNKNOWN = "No voice called \"%s\"."
 L.SLASH_CLASSES_NONE = "There are no class scenes for your class."
 L.SLASH_CLASSES_NOTHING = "No class scenes were added: every one is already taken or unavailable here."
 L.SLASH_CLASSES_ON = "Class scenes added to this voice."
 L.SLASH_CLASSES_OFF = "Untouched class scenes removed from this voice."
-L.SLASH_CLASSES_IS_ON = "This voice has class scenes. Use /inchar classes off to remove the untouched ones."
-L.SLASH_CLASSES_IS_OFF = "This voice has no class scenes. Use /inchar classes on to add them."
+L.SLASH_CLASSES_IS_ON = "This voice has class scenes. Use /mum classes off to remove the untouched ones."
+L.SLASH_CLASSES_IS_OFF = "This voice has no class scenes. Use /mum classes on to add them."
 L.SLASH_PACE_NOW = "Pacing is now %s."
 L.SLASH_PACE_CURRENT = "Pacing is %s. Choices: %s."
 L.SLASH_LOG_EMPTY = "Nothing in the activity log yet."
-L.SLASH_TEST_USAGE = "Usage: /inchar test <scene>"
+L.SLASH_TEST_USAGE = "Usage: /mum test <scene>"
 L.SLASH_TEST_LINE = "Test of %s (%s): %s"
 L.SLASH_TEST_EMOTE = " [/%s]"
 L.SLASH_TEST_NOLINES = "%s has no line to preview."
 
 -- Key bindings.
-L.BINDING_HEADER = "In Character"
+L.BINDING_HEADER = "Mummer"
 L.BINDING_SPEAK = "Say the waiting line"
 
-BINDING_HEADER_INCHARACTER = L.BINDING_HEADER
-BINDING_NAME_INCHARACTER_SPEAK = L.BINDING_SPEAK
+BINDING_HEADER_MUMMER = L.BINDING_HEADER
+BINDING_NAME_MUMMER_SPEAK = L.BINDING_SPEAK
 
 ns.L = L

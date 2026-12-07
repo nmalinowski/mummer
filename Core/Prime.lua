@@ -40,7 +40,7 @@ local function hardware()
   Prime.flush()
 end
 
-InCharacter_Speak = ns.Guard.wrap(function() Prime.flush() end, "InCharacter_Speak")
+Mummer_Speak = ns.Guard.wrap(function() Prime.flush() end, "Mummer_Speak")
 
 local function hookKeyboard()
   local frame = CreateFrame("Frame")

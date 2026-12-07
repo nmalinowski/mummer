@@ -1,5 +1,5 @@
 <Bindings>
-  <Binding name="INCHARACTER_SPEAK" header="INCHARACTER" category="ADDONS">
-    InCharacter_Speak()
+  <Binding name="MUMMER_SPEAK" header="MUMMER" category="ADDONS">
+    Mummer_Speak()
   </Binding>
 </Bindings>

@@ -1,6 +1,6 @@
 # In-game checklist
 
-What the headless tests cannot prove. Copy the folder to `Interface/AddOns/InCharacter` and walk this list on each client: Retail, Mists of Pandaria Classic, Classic Era, Wrath/Cata Classic as released, TBC Anniversary and the Forever client. Tick per client.
+What the headless tests cannot prove. Copy the folder to `Interface/AddOns/Mummer` and walk this list on each client: Retail, Mists of Pandaria Classic, Classic Era, Wrath/Cata Classic as released, TBC Anniversary and the Forever client. Tick per client.
 
 ## Loading
 
@@ -10,12 +10,12 @@ What the headless tests cannot prove. Copy the folder to `Interface/AddOns/InCha
 
 ## Speaking
 
-- [ ] `/inchar Greeting` speaks a line.
+- [ ] `/mum Greeting` speaks a line.
 - [ ] A triggered Say line outdoors goes out on the next key release and on the next world click, and not without one.
 - [ ] The Speak key option: with it on, only the binding sends a held line.
 - [ ] Nothing is sent after 8 seconds of a line being held.
 - [ ] A triggered line in a dungeon sends at once.
-- [ ] `/inchar log` explains a lost roll (chance, cooldown, and so on).
+- [ ] `/mum log` explains a lost roll (chance, cooldown, and so on).
 
 ## Moments (each fires once)
 
@@ -32,7 +32,7 @@ What the headless tests cannot prove. Copy the folder to `Interface/AddOns/InCha
 
 ## Pacing
 
-- [ ] `/inchar pace quiet`, `moderate`, `chatty` and `custom` each change how often lines fire (try combat and spell casts over a few minutes).
+- [ ] `/mum pace quiet`, `moderate`, `chatty` and `custom` each change how often lines fire (try combat and spell casts over a few minutes).
 
 ## With MyRolePlay
 

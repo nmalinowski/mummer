@@ -6,12 +6,12 @@ local function setup()
   return ns, scene
 end
 
-local function slash(text) SlashCmdList.INCHARACTER(text) end
+local function slash(text) SlashCmdList.MUMMER(text) end
 
 test("both slash words are registered", function()
   setup()
-  eq(SLASH_INCHARACTER1, "/incharacter"); eq(SLASH_INCHARACTER2, "/inchar")
-  truthy(SlashCmdList.INCHARACTER)
+  eq(SLASH_MUMMER1, "/mummer"); eq(SLASH_MUMMER2, "/mum")
+  truthy(SlashCmdList.MUMMER)
 end)
 
 test("no argument says there is no window yet and emits ui.toggle", function()
@@ -152,15 +152,15 @@ test("a command that errors is reported, not thrown", function()
   truthy(printed()[1]:find("boom", 1, true))
 end)
 
-test("ADDON_LOADED for InCharacter loads the saved data and writes the repaired tables back", function()
+test("ADDON_LOADED for Mummer loads the saved data and writes the repaired tables back", function()
   fresh()
-  InCharacterDB, InCharacterCharDB = "garbage", 5
+  MummerDB, MummerCharDB = "garbage", 5
   fire("ADDON_LOADED", "SomethingElse")
-  eq(InCharacterDB, "garbage")
-  fire("ADDON_LOADED", "InCharacter")
-  eq(type(InCharacterDB), "table"); eq(type(InCharacterCharDB), "table")
-  eq(type(InCharacterDB.voices), "table")
-  eq(InCharacterDB.chars["Tester-TestRealm"], "v1")
+  eq(MummerDB, "garbage")
+  fire("ADDON_LOADED", "Mummer")
+  eq(type(MummerDB), "table"); eq(type(MummerCharDB), "table")
+  eq(type(MummerDB.voices), "table")
+  eq(MummerDB.chars["Tester-TestRealm"], "v1")
   local out = printed()
   truthy(#out >= 1, "the repair is reported")
 end)
@@ -169,44 +169,44 @@ test("the character key falls back to the realm name without spaces", function()
   local ns = fresh()
   GetNormalizedRealmName = nil
   WORLD.realm = "Test Realm"
-  fire("ADDON_LOADED", "InCharacter")
-  eq(InCharacterDB.chars["Tester-TestRealm"], "v1")
+  fire("ADDON_LOADED", "Mummer")
+  eq(MummerDB.chars["Tester-TestRealm"], "v1")
   GetNormalizedRealmName = function() return nil end
-  InCharacterDB = nil
-  fire("ADDON_LOADED", "InCharacter")
-  eq(InCharacterDB.chars["Tester-TestRealm"], "v1")
+  MummerDB = nil
+  fire("ADDON_LOADED", "Mummer")
+  eq(MummerDB.chars["Tester-TestRealm"], "v1")
 end)
 
 test("the live saved tables are the ones the store mutates", function()
   local ns = fresh()
-  fire("ADDON_LOADED", "InCharacter")
+  fire("ADDON_LOADED", "Mummer")
   ns.Store.addScene("Fresh")
   local found = false
-  for _, scene in ipairs(InCharacterDB.voices.v1.scenes) do if scene.name == "Fresh" then found = true end end
+  for _, scene in ipairs(MummerDB.voices.v1.scenes) do if scene.name == "Fresh" then found = true end end
   truthy(found)
 end)
 
 test("link links the selected MyRolePlay profile to the active voice and dismiss only unpauses", function()
   local ns = setup()
-  SlashCmdList.INCHARACTER("link")
+  SlashCmdList.MUMMER("link")
   eq(printed()[1], ns.L("SLASH_LINK_NO_PROFILE"))
   ns.Persona.setProvider({ myProfile = function() return "Knight" end })
   ns.Moments.setPaused(true)
-  SlashCmdList.INCHARACTER("link")
+  SlashCmdList.MUMMER("link")
   eq(ns.Store.voiceForProfile("Knight"), ns.Store.voice().key)
   eq(ns.Moments.paused(), false)
   eq(printed()[1], ns.L("SLASH_LINK_DONE", "Knight", ns.Store.voice().name))
   ns.Moments.setPaused(true)
   ns.Persona.setProvider({ myProfile = function() return "Rogue" end })
-  SlashCmdList.INCHARACTER("link dismiss")
+  SlashCmdList.MUMMER("link dismiss")
   eq(ns.Moments.paused(), false)
   eq(ns.Store.voiceForProfile("Rogue"), nil)
   printed()
-  SlashCmdList.INCHARACTER("link nonsense")
+  SlashCmdList.MUMMER("link nonsense")
   eq(printed()[1], ns.L("SLASH_LINK_USAGE"))
 end)
 
-test("/inchar classes reports, turns the class set on and off, and says when there is none", function()
+test("/mum classes reports, turns the class set on and off, and says when there is none", function()
   local ns = fresh(true)
   MOCK.WORLD.player.class = "MAGE"
   ns.Store.load({}, {}, "Aria-TestRealm")
@@ -223,7 +223,7 @@ test("/inchar classes reports, turns the class set on and off, and says when the
   eq(ns.Premades.hasClassSet(), false)
 end)
 
-test("/inchar classes on says so when no scene could be added", function()
+test("/mum classes on says so when no scene could be added", function()
   local ns = fresh(true)
   MOCK.WORLD.player.class = "MAGE"
   ns.Store.load({}, {}, "Aria-TestRealm")

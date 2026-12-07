@@ -9,7 +9,7 @@ local function setup(opts)
   end
   local ns = fresh()
   WORLD.chatRestricted = false
-  fire("ADDON_LOADED", "InCharacter")
+  fire("ADDON_LOADED", "Mummer")
   ns.random = function() return 1 end
   ns.Pacing.set("custom")
   local scene = ns.Store.addScene("Greeting")
@@ -110,11 +110,11 @@ test("the status maps to ooc and ic for the provider", function()
   w.my.FC = "2"; eq(ns.Persona.isIC(), true)
 end)
 
-test("/inchar ic overrides FC 1 until FC next changes", function()
+test("/mum ic overrides FC 1 until FC next changes", function()
   local ns, w = setup()
   w.my.FC = "1"
   advance(1)
-  SlashCmdList.INCHARACTER("ic")
+  SlashCmdList.MUMMER("ic")
   eq(ns.Persona.isIC(), true)
   advance(5)
   eq(ns.Persona.isIC(), true, "no change in FC, override stays")
@@ -157,18 +157,18 @@ test("an unlinked profile keeps the voice, pauses, tells you once and lets a sce
   local notices = 0
   for _, line in ipairs(printed()) do if line:find("Rogue", 1, true) then notices = notices + 1 end end
   eq(notices, 0, "the notice is not repeated for Rogue")
-  SlashCmdList.INCHARACTER("Greeting")
+  SlashCmdList.MUMMER("Greeting")
   eq(#sent(), 1)
 end)
 
-test("/inchar link links the current profile, unpauses and the next switch selects the voice", function()
+test("/mum link links the current profile, unpauses and the next switch selects the voice", function()
   local ns, w = setup()
   local home = ns.Store.voice().key
   w.mrp.SelectedProfile = "Rogue"
   advance(1)
   eq(ns.Moments.paused(), true)
   printed()
-  SlashCmdList.INCHARACTER("link")
+  SlashCmdList.MUMMER("link")
   eq(ns.Moments.paused(), false)
   eq(ns.Store.voiceForProfile("Rogue"), home)
   eq(spoke(ns), "said")
@@ -179,11 +179,11 @@ test("/inchar link links the current profile, unpauses and the next switch selec
   eq(ns.Store.voice().key, home)
 end)
 
-test("/inchar link dismiss unpauses without linking", function()
+test("/mum link dismiss unpauses without linking", function()
   local ns, w = setup()
   w.mrp.SelectedProfile = "Rogue"
   advance(1)
-  SlashCmdList.INCHARACTER("link dismiss")
+  SlashCmdList.MUMMER("link dismiss")
   eq(ns.Moments.paused(), false)
   eq(ns.Store.voiceForProfile("Rogue"), nil)
 end)
@@ -191,7 +191,7 @@ end)
 test("a profile linked to another voice at login switches to it", function()
   MOCK.globals = nil
   local ns = fresh()
-  fire("ADDON_LOADED", "InCharacter")
+  fire("ADDON_LOADED", "Mummer")
   local knight = ns.Store.newVoice("Knight")
   ns.Store.linkProfile(knight.key, "Knight")
   _G.mrpSaved = { SelectedProfile = "Knight", Profiles = { Knight = {} } }
@@ -205,7 +205,7 @@ end)
 test("MyRolePlay loading after login sets the provider then", function()
   MOCK.globals = nil
   local ns = fresh()
-  fire("ADDON_LOADED", "InCharacter")
+  fire("ADDON_LOADED", "Mummer")
   fire("PLAYER_LOGIN")
   eq(ns.Persona.myName(), nil)
   _G.mrpSaved = { SelectedProfile = "Default", Profiles = { Default = {} } }
@@ -253,7 +253,7 @@ end)
 test("at login an unlinked profile pauses once something is linked, like a switch", function()
   MOCK.globals = nil
   local ns = fresh()
-  fire("ADDON_LOADED", "InCharacter")
+  fire("ADDON_LOADED", "Mummer")
   local home = ns.Store.voice().key
   ns.Store.linkProfile(home, "Knight")
   local unlinked
@@ -266,10 +266,10 @@ test("at login an unlinked profile pauses once something is linked, like a switc
   eq(ns.Moments.paused(), true)
   eq(unlinked, "Rogue")
   eq(printed()[1], ns.L("MRP_UNLINKED", "Rogue"))
-  SlashCmdList.INCHARACTER("link dismiss")
+  SlashCmdList.MUMMER("link dismiss")
   eq(ns.Moments.paused(), false)
   ns.Moments.setPaused(true)
-  SlashCmdList.INCHARACTER("link")
+  SlashCmdList.MUMMER("link")
   eq(ns.Moments.paused(), false)
   eq(ns.Store.voiceForProfile("Rogue"), home)
   _G.mrpSaved, _G.msp = nil, nil

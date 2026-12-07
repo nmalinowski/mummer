@@ -30,7 +30,7 @@ test("bus keeps going after a failing subscriber", function()
   ns.Bus.emit("x", 7); eq(hit, 7)
 end)
 test("missing locale key returns the key", function() eq(fresh().L.NOPE, "NOPE") end)
-test("locale call formats", function() eq(fresh().L("ERROR", "a", "b"), "In Character: error in a: b") end)
+test("locale call formats", function() eq(fresh().L("ERROR", "a", "b"), "Mummer: error in a: b") end)
 test("every TOC file exists and loads on all six flavours", function()
   for _, f in ipairs{"retail","era","tbc","wrath","mop","forever"} do MOCK.flavor = f; truthy(fresh()) end
 end)

@@ -30,7 +30,7 @@ end
 function MOCK.install()
   for _, name in ipairs(installed) do _G[name] = nil end
   installed = {}
-  InCharacterDB, InCharacterCharDB = nil, nil
+  MummerDB, MummerCharDB = nil, nil
 
   local now = 1000
   local sentList, printedList, frames, timers = {}, {}, {}, {}
