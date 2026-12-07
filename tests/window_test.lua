@@ -237,7 +237,8 @@ test("at the smallest and largest size, in every theme, the parts do not overlap
       eq(overlap(W.sidebar, W.content), false, where .. ": sidebar and content")
       eq(select(3, rect(W.sidebar)), 190, where .. ": sidebar width")
       for _, d in ipairs(descendants(W.frame, function(o) return visible(o) and rect(o) ~= nil end)) do
-        truthy(within(d, W.frame), where .. ": something sticks out of the window")
+        -- What is drawn: a page part half scrolled out of view is clipped by its ScrollFrame.
+        truthy(drawnWithin(d, W.frame), where .. ": something sticks out of the window")
       end
       for _, d in ipairs(descendants(W.sidebar, function(o) return visible(o) and rect(o) ~= nil end)) do
         truthy(within(d, W.sidebar), where .. ": something sticks out of the sidebar")

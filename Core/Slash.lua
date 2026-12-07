@@ -60,7 +60,7 @@ function commands.test(name)
     .. (emote and ns.L("SLASH_TEST_EMOTE", emote) or ""))
 end
 
--- A chat line cannot carry a pack: the window's copy box shows it. Until that window exists, say so.
+-- A chat line cannot carry a pack: the window opens with the pack in a box to copy from.
 function commands.export(name)
   local text, err
   if name ~= "" then
@@ -71,11 +71,12 @@ function commands.export(name)
     text, err = ns.Pack.exportVoice(ns.Store.voice().key)
   end
   if not text then say(err or ns.L("EXPORT_FAILED")) return end
-  if ns.Bus.emit("ui.export", text) == 0 then say(ns.L("EXPORT_NEEDS_WINDOW")) end
+  ns.Bus.emit("ui.export", text)
 end
 
+-- Opens the window with a box to paste a pack into.
 function commands.import()
-  if ns.Bus.emit("ui.import") == 0 then say(ns.L("IMPORT_NEEDS_WINDOW")) end
+  ns.Bus.emit("ui.import")
 end
 
 -- Links the selected roleplay profile to the active voice, or with "dismiss" just carries on.
@@ -164,7 +165,7 @@ end
 function Slash.handle(message)
   message = trim(message)
   if message == "" then
-    if ns.Bus.emit("ui.toggle") == 0 then say(ns.L("NO_WINDOW_YET")) end   -- no window loaded
+    ns.Bus.emit("ui.toggle")
     return
   end
   local word, rest = message:match("^(%S+)%s*(.*)$")

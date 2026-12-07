@@ -226,6 +226,43 @@ function Client.cursorSpellOrItem()
   return nil
 end
 
+-- Links in chat that call back into the addon. A click on a link runs the game's SetItemRef, which
+-- an addon may follow with hooksecurefunc (a safe post-hook: nothing of the game's is replaced).
+-- The link type is "garrmission", which Retail's SetItemRef takes and quietly ignores for an id
+-- that is not a number; the Classic clients have no such branch and would hand it to the item
+-- tooltip, so there the caller writes its notice without a link.
+local LINK_PREFIX = "garrmission:mummer:"
+local linkHandlers
+
+-- Whether this client can carry a clickable addon link in chat.
+function Client.addonLinks()
+  return (Client.flavor == "retail" or Client.flavor == "forever")
+    and type(_G.hooksecurefunc) == "function" and type(_G.SetItemRef) == "function"
+end
+
+-- The chat text of a link that calls the handler for payload when clicked, drawn as [label]; nil
+-- where the client cannot carry one.
+function Client.addonLink(payload, label)
+  if not Client.addonLinks() then return nil end
+  return "|cff71d5ff|H" .. LINK_PREFIX .. tostring(payload) .. "|h[" .. tostring(label) .. "]|h|r"
+end
+
+-- Call fn when a link made by addonLink(payload) is clicked. False where links are not carried.
+function Client.onAddonLink(payload, fn)
+  if not Client.addonLinks() then return false end
+  if not linkHandlers then
+    linkHandlers = {}
+    hooksecurefunc("SetItemRef", ns.Guard.wrap(function(link)
+      if type(link) ~= "string" or Client.isSecret(link) then return end
+      if link:sub(1, #LINK_PREFIX) ~= LINK_PREFIX then return end
+      local handler = linkHandlers[link:sub(#LINK_PREFIX + 1)]
+      if handler then handler() end
+    end, "Client.link"))
+  end
+  linkHandlers[tostring(payload)] = ns.Guard.wrap(fn, "Client.link:" .. tostring(payload))
+  return true
+end
+
 -- A field of an addon's TOC ("Version"), or nil. C_AddOns.GetAddOnMetadata where the client has it
 -- (Retail removed the old global), else the old global GetAddOnMetadata.
 function Client.addonMetadata(addon, field)

@@ -483,11 +483,9 @@ end)
 
 -- Slash ----------------------------------------------------------------
 
-test("/mum export emits ui.export with a pack, or says the window is needed", function()
+test("/mum export emits ui.export with a pack", function()
   local ns, Store, Pack = setup()
   build(ns)
-  slash("export")
-  eq(printed()[1], ns.L("EXPORT_NEEDS_WINDOW"))
   local got
   ns.Bus.on("ui.export", function(text) got = text end)
   slash("export")
@@ -500,10 +498,8 @@ test("/mum export emits ui.export with a pack, or says the window is needed", fu
   eq(printed()[1], ns.L("NO_SCENE", "Nope"))
 end)
 
-test("/mum import emits ui.import, or says the window is needed", function()
+test("/mum import emits ui.import", function()
   local ns = setup()
-  slash("import")
-  eq(printed()[1], ns.L("IMPORT_NEEDS_WINDOW"))
   local count = 0
   ns.Bus.on("ui.import", function() count = count + 1 end)
   slash("import")

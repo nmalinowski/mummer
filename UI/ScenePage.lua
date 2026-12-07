@@ -260,7 +260,7 @@ local function export()
   if not s then return end
   local text, err = ns.Pack.exportScene(s.id)
   if not text then print(err or L.EXPORT_FAILED) return end
-  if ns.Bus.emit("ui.export", text) == 0 then print(L.EXPORT_NEEDS_WINDOW) end
+  ns.Bus.emit("ui.export", text)
 end
 
 local function delete()
@@ -341,6 +341,52 @@ local function buildHeader(parent)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- The first-run welcome: three lines over the header the first time the window opens on an
+-- account (Window.welcome), until its close button is clicked.
+----------------------------------------------------------------------------------------------------
+
+local WELCOME = { "WELCOME_LINES", "WELCOME_MOMENT", "WELCOME_WHEEL" }
+
+local function buildWelcome(parent)
+  local w = {}
+  P.welcome = w
+  w.frame = CreateFrame("Frame", nil, parent)
+  w.frame:Hide()
+  w.border = UI.border(w.frame, "accent", "stripe", nil, 1)
+  w.title = UI.Label(w.frame, { text = L.WELCOME_TITLE, font = "head", color = "accent", wrap = true })
+  w.lines = {}
+  for i, key in ipairs(WELCOME) do w.lines[i] = UI.Label(w.frame, { text = L[key], wrap = true }) end
+  w.dismiss = UI.IconButton(w.frame, { glyph = L.GLYPH_CLOSE, tooltip = L.WELCOME_DISMISS_TIP,
+    onClick = function() ScenePage.dismissWelcome() end })
+  return w
+end
+
+-- Lay the welcome out in width; returns its height.
+local function layoutWelcome(width)
+  local w = P.welcome
+  local inset, gap = Theme.metric("gap") + 2, Theme.metric("gap")
+  local dw, dh = w.dismiss.frame:GetWidth(), w.dismiss.frame:GetHeight()
+  local textW = math.max(1, width - 2 * inset - dw - gap)
+  w.dismiss.frame:ClearAllPoints()
+  w.dismiss.frame:SetPoint("TOPRIGHT", w.frame, "TOPRIGHT", -inset, -inset)
+  local y = inset
+  for i, label in ipairs({ w.title, w.lines[1], w.lines[2], w.lines[3] }) do
+    label:setWidth(textW)
+    label.frame:ClearAllPoints()
+    label.frame:SetPoint("TOPLEFT", w.frame, "TOPLEFT", inset, -y)
+    y = y + label.frame:GetHeight() + (i == 1 and gap or gap / 2)
+  end
+  return math.max(y - gap / 2 + inset, dh + 2 * inset)
+end
+
+-- Put the welcome away for good (it is shown once an account in any case).
+function ScenePage.dismissWelcome()
+  ns.Window.welcome = false
+  if P.welcome then P.welcome.frame:Hide() end
+  ScenePage.layout()
+end
+
+----------------------------------------------------------------------------------------------------
 -- The page
 ----------------------------------------------------------------------------------------------------
 
@@ -361,6 +407,19 @@ function ScenePage.layout()
   local inner = width - 2 * pad
   P.body:SetWidth(width)
   local y = pad
+  local welcome = P.welcome
+  if welcome then
+    local on = ns.Window.welcome == true and scene() ~= nil
+    welcome.frame:SetShown(on)
+    if on then
+      welcome.frame:ClearAllPoints()
+      welcome.frame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
+      welcome.frame:SetWidth(inner)
+      local h = layoutWelcome(inner)
+      welcome.frame:SetHeight(h)
+      y = y + h + pad
+    end
+  end
   local H = P.header
   H.frame:ClearAllPoints()
   H.frame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
@@ -461,6 +520,7 @@ function ScenePage.build(parent)
   script(scroll, "OnSizeChanged", function()
     if not frame:GetScript("OnUpdate") then script(frame, "OnUpdate", settle, "ScenePage.settle") end
   end, "ScenePage.size")
+  buildWelcome(body)
   buildHeader(body)
   for _, entry in ipairs(sections) do instantiate(entry) end
   UI.restyle(function() UI.fillColor(P.thumb, "line") end)

@@ -127,6 +127,21 @@ function MOCK.install()
     AreOutgoingAddonChatMessagesRestricted = function() return WORLD.chatRestricted end,
   })
   set("SlashCmdList", {})
+  -- A click on a link in chat: the game's own handler (here it only records the link). Addons
+  -- hook it with hooksecurefunc, which runs the hook after the original with the same arguments.
+  MOCK.itemRefs = {}
+  set("SetItemRef", function(link) MOCK.itemRefs[#MOCK.itemRefs + 1] = link end)
+  set("hooksecurefunc", function(a, b, c)
+    local owner, name, hook = _G, a, b
+    if type(a) == "table" then owner, name, hook = a, b, c end
+    local original = owner[name]
+    if type(original) ~= "function" or type(hook) ~= "function" then error("hooksecurefunc: bad arguments", 2) end
+    owner[name] = function(...)
+      local results = { original(...) }
+      hook(...)
+      return unpack(results)
+    end
+  end)
 
   -- frames
   -- frames. The event half is here; geometry, visibility, text and the widget types come from

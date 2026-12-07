@@ -251,6 +251,10 @@ function Window.view(name, def)
                   frame = old and old.frame }
 end
 
+-- Window.welcome: true while the first-run welcome is up on the scene page (from the first open on
+-- the account until it is dismissed); ScenePage.dismissWelcome() puts it away.
+Window.welcome = false
+
 function Window.isOpen()
   return Window.frame ~= nil and Window.frame:IsShown() and true or false
 end
@@ -267,6 +271,11 @@ function Window.open(view, arg, opts)
     return false
   end
   if not Window.frame then build() end
+  -- The first open on this account: the scene page shows the welcome until it is dismissed.
+  if not ns.Store.settings().seenWelcome then
+    ns.Store.setSeenWelcome(true)
+    Window.welcome = true
+  end
   Window.frame:Show()
   Window.frame:Raise()
   ns.Sidebar.refresh()

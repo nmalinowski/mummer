@@ -1205,6 +1205,35 @@ function H.within(child, parent)
   return cl >= pl - EPS and cb >= pb - EPS and cl + cw <= pl + pw + EPS and cb + ch <= pb + ph + EPS
 end
 
+-- The part of o the game draws: its rect cut to every ScrollFrame it scrolls in and every frame
+-- above it that clips its children. l, b, w, h, or nil when none of it is drawn.
+function H.drawnRect(o)
+  local l, b, w, h = need(o, "drawnRect")
+  local r, t = l + w, b + h
+  local below, above = o, o.parent
+  while above do
+    if above.clips or (above.objectType == "ScrollFrame" and above.scrollChild == below) then
+      local al, ab, aw, ah = resolve(above)
+      if al then
+        l, b = math.max(l, al), math.max(b, ab)
+        r, t = math.min(r, al + aw), math.min(t, ab + ah)
+      end
+    end
+    below, above = above, above.parent
+  end
+  if r - l <= EPS or t - b <= EPS then return nil end
+  return l, b, r - l, t - b
+end
+
+-- What the game draws of child lies inside parent (edges may touch): a part scrolled out of view
+-- does not count.
+function H.drawnWithin(child, parent)
+  local cl, cb, cw, ch = H.drawnRect(child)
+  if not cl then return true end
+  local pl, pb, pw, ph = need(parent, "drawnWithin")
+  return cl >= pl - EPS and cb >= pb - EPS and cl + cw <= pl + pw + EPS and cb + ch <= pb + ph + EPS
+end
+
 -- a and b share some area (touching edges do not count).
 function H.overlap(a, b)
   local al, ab, aw, ah = need(a, "overlap")
@@ -1346,6 +1375,24 @@ function H.typeKeys(edit, text)
     if #fitting(edit, char) < #char then break end
     insertAt(edit, char, true)
     i = j
+  end
+end
+
+-- Paste text at the cursor of the edit box (focusing it) as the client delivers a long paste: in
+-- pieces (100 by default) cut between characters, each going in as the player's own doing with its
+-- own OnTextChanged. Text the box has no room for is cut, as Insert cuts it.
+function H.paste(edit, text, pieces)
+  if edit.objectType ~= "EditBox" then error("paste: not an EditBox", 2) end
+  if not onScreen(edit) then error("paste: the edit box is not visible", 2) end
+  if edit.enabled == false then error("paste: the edit box is disabled", 2) end
+  edit:SetFocus()
+  local size = math.max(1, math.ceil(#text / (pieces or 100)))
+  local i = 1
+  while i <= #text do
+    local j = math.min(#text, i + size - 1)
+    while j < #text and text:byte(j + 1) >= 128 and text:byte(j + 1) < 192 do j = j + 1 end
+    insertAt(edit, text:sub(i, j), true)
+    i = j + 1
   end
 end
 

@@ -645,10 +645,10 @@ local function buildShare()
   H.export = UI.Button(g.frame, { text = L.SETTINGS_EXPORT, kind = "primary", onClick = function()
     local text, err = ns.Pack.exportVoice(ns.Store.voice().key)
     if not text then print(err or L.EXPORT_FAILED) return end
-    if ns.Bus.emit("ui.export", text) == 0 then print(L.EXPORT_NEEDS_WINDOW) end
+    ns.Bus.emit("ui.export", text)
   end })
   H.import = UI.Button(g.frame, { text = L.SETTINGS_IMPORT, kind = "plain", onClick = function()
-    if ns.Bus.emit("ui.import") == 0 then print(L.IMPORT_NEEDS_WINDOW) end
+    ns.Bus.emit("ui.import")
   end })
   function g.refresh() end
   function g.layout(width)

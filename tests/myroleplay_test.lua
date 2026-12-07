@@ -149,7 +149,7 @@ test("an unlinked profile keeps the voice, pauses, tells you once and lets a sce
   advance(1)
   eq(unlinked, "Rogue")
   eq(ns.Moments.paused(), true)
-  eq(printed()[1], ns.L("MRP_UNLINKED", "Rogue"))
+  eq(printed()[1], ns.L("MRP_UNLINKED_CLICK", "Rogue", ns.Client.addonLink("link", ns.L.MRP_LINK_LABEL)))
   eq(spoke(ns), "paused")
   eq(#sent(), 0)
   w.mrp.SelectedProfile = "Knight"; advance(1)
@@ -265,7 +265,7 @@ test("at login an unlinked profile pauses once something is linked, like a switc
   eq(ns.Store.voice().key, home)
   eq(ns.Moments.paused(), true)
   eq(unlinked, "Rogue")
-  eq(printed()[1], ns.L("MRP_UNLINKED", "Rogue"))
+  eq(printed()[1], ns.L("MRP_UNLINKED_CLICK", "Rogue", ns.Client.addonLink("link", ns.L.MRP_LINK_LABEL)))
   SlashCmdList.MUMMER("link dismiss")
   eq(ns.Moments.paused(), false)
   ns.Moments.setPaused(true)
@@ -324,4 +324,37 @@ test("a hostile profile field is cut and cleaned in linear time, and asked about
   eq(asked, 1, "one provider read per unit per resolve")
   ns.Variables.resolve("{target.they}", {})
   eq(asked, 2, "a new resolve reads again")
+end)
+
+test("the unlinked notice is a link in chat that links the profile; Classic clients name /mum link", function()
+  local ns, w = setup()
+  printed()
+  w.mrp.SelectedProfile = "Rogue"
+  advance(1)
+  local line = printed()[1]
+  local ref = line and line:match("|H(.-)|h")
+  eq(ref, "garrmission:mummer:link", "a link the game passes to SetItemRef")
+  truthy(line:find("/mum link dismiss", 1, true), "dismiss is still named")
+  SetItemRef("garrmission:12", "[Mission]", "LeftButton")
+  eq(#printed(), 0, "another link passes by")
+  eq(ns.Moments.paused(), true)
+  SetItemRef(ref, "[x]", "LeftButton")
+  eq(ns.Store.voiceForProfile("Rogue"), ns.Store.voice().key, "linked to the active voice")
+  eq(ns.Moments.paused(), false)
+  eq(printed()[1], ns.L("SLASH_LINK_DONE", "Rogue", ns.Store.voice().name))
+  for _, flavor in ipairs({ "era", "tbc", "wrath", "mop" }) do
+    MOCK.flavor = flavor
+    ns, w = setup()
+    printed()
+    w.mrp.SelectedProfile = "Rogue"
+    advance(1)
+    eq(printed()[1], ns.L("MRP_UNLINKED", "Rogue"), flavor .. ": the plain notice")
+  end
+  MOCK.flavor = "retail"
+  MOCK.missingApis = { hooksecurefunc = true }
+  ns, w = setup()
+  printed()
+  w.mrp.SelectedProfile = "Rogue"
+  advance(1)
+  eq(printed()[1], ns.L("MRP_UNLINKED", "Rogue"), "no hooksecurefunc: the plain notice")
 end)

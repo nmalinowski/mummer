@@ -21,7 +21,8 @@ local function validDb()
     } },
     chars = { ["Aria-Realm"] = "v1" },
     settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, nextId = 4, nextVoice = 2,
-                 theme = "auto", window = { w = 820, h = 520, scale = 1 }, minimapAngle = 225, minimapHidden = false },
+                 theme = "auto", window = { w = 820, h = 520, scale = 1 }, minimapAngle = 225, minimapHidden = false,
+                 seenWelcome = false },
   }
 end
 
@@ -327,4 +328,12 @@ test("primeExpiry is kept between 1 and 30 seconds, 8 by default", function()
     eq(ns.Schema.repair(db).settings.primeExpiry, case[2], tostring(case[1]))
   end
   eq(ns.Schema.repair(nil).settings.primeExpiry, 8)
+end)
+
+test("settings.seenWelcome is a boolean, false when missing or of the wrong type", function()
+  local ns = fresh()
+  local db = ns.Schema.repair({ settings = { seenWelcome = true } }, {})
+  eq(db.settings.seenWelcome, true)
+  local db2, _, notes = ns.Schema.repair({ settings = { seenWelcome = "yes" } }, {})
+  eq(db2.settings.seenWelcome, false); eq(#notes, 1)
 end)

@@ -157,7 +157,8 @@ local function profileChanged(name)
   ns.Moments.setPaused(true)
   if not warned[name] then
     warned[name] = true
-    print(ns.L("MRP_UNLINKED", name))
+    local link = ns.Client.addonLink("link", ns.L.MRP_LINK_LABEL)
+    if link then print(ns.L("MRP_UNLINKED_CLICK", name, link)) else print(ns.L("MRP_UNLINKED", name)) end
   end
   ns.Bus.emit("persona.unlinked", name)
 end
@@ -187,6 +188,10 @@ local function trySetup()
   if lastProfile and (ns.Store.voiceForProfile(lastProfile) or anyLink()) then profileChanged(lastProfile) end
   ns.Client.every(POLL_SECONDS, poll)
 end
+
+-- A click on the notice's link does what /mum link does: links the selected profile to the active
+-- voice and lets moments speak again.
+ns.Client.onAddonLink("link", function() if ns.Slash then ns.Slash.handle("link") end end)
 
 ns.Bus.on("addon.loaded", function() ready = true; trySetup() end)
 ns.Client.listen("PLAYER_LOGIN", trySetup)

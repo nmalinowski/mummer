@@ -1,0 +1,240 @@
+-- Task 9: the import and export dialogs, the first-run welcome and /mum export and import.
+
+local function loaded(db)
+  local ns = fresh()
+  local saved = ns.Store.load(db or {}, {}, "Aria-Realm")
+  ns.Bus.emit("addon.loaded")
+  return ns, saved
+end
+
+local function slash(text) SlashCmdList.MUMMER(text) end
+
+-- A voice with a Greeting (one line) and a Farewell, and a moment on the Greeting.
+local function voice(ns)
+  local greet = assert(ns.Store.addScene("Greeting"))
+  ns.Store.addLine(greet.id, "New line")
+  local bye = assert(ns.Store.addScene("Farewell"))
+  ns.Store.addLine(bye.id, "Goodbye")
+  ns.Store.addMoment("combat.enter", greet.id, {})
+  return greet, bye
+end
+
+local function shown(widget) return widget and visible(widget.frame) end
+
+----------------------------------------------------------------------------------------------------
+-- Export
+----------------------------------------------------------------------------------------------------
+
+test("/mum export Greeting opens the window and the export dialog, its text the scene, selected", function()
+  local ns = loaded()
+  voice(ns)
+  slash("export Greeting")
+  truthy(ns.Window.isOpen(), "the window opened")
+  local d = ns.Transfer.export
+  truthy(d and visible(d.frame), "the export dialog")
+  local text = d.area:get()
+  local data = assert(ns.Pack.decode(text))
+  eq(data.kind, "scene"); eq(#data.scenes, 1); eq(data.scenes[1].name, "Greeting")
+  eq(data.scenes[1].lines[1].text, "New line")
+  eq(focused(), d.area.edit, "the text has the focus")
+  eq(d.area.edit.highlight[1], 0); eq(d.area.edit.highlight[2], #text, "all of it selected")
+  truthy(findText(d.frame, ns.L.EXPORT_COPY_HINT), "Press Ctrl+C to copy")
+  typeInto(d.area.edit, "changed")
+  eq(d.area:get(), text, "read-only: typing puts the pack back")
+  click(d.close.frame)
+  eq(visible(d.frame), false)
+  slash("export")
+  truthy(visible(d.frame))
+  eq(ns.Pack.decode(d.area:get()).kind, "voice", "no name: the whole voice")
+  ns.Window.close(); ns.Window.open()
+  eq(visible(d.frame), false, "closing the window closed the dialog")
+  slash("export")
+  key("ESCAPE")   -- the box lets go of the keyboard
+  key("ESCAPE")   -- and the dialog closes
+  eq(visible(d.frame), false, "Escape closes it")
+  truthy(ns.Window.isOpen(), "the window stays")
+  slash("export Nope")
+  eq(printed()[1], ns.L("NO_SCENE", "Nope"))
+  eq(#printed(), 0)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Import
+----------------------------------------------------------------------------------------------------
+
+test("a valid voice pack shows the summary and Add as a new voice creates it and shows its first scene", function()
+  local ns = loaded()
+  voice(ns)
+  local text = assert(ns.Pack.exportVoice(ns.Store.voice().key))
+  local before = #ns.Store.voices()
+  local home = ns.Store.voice().key
+  slash("import")
+  local d = ns.Transfer.import
+  truthy(ns.Window.isOpen()); truthy(visible(d.frame))
+  eq(focused(), d.area.edit, "ready to paste into")
+  eq(shown(d.newVoice) or shown(d.merge) or shown(d.replace), false, "no buttons before a pack")
+  paste(d.area.edit, text)
+  tick(0.3)
+  eq(d.status.text, "Voice pack: 2 scenes, 1 moment. 2 scene names are already in use.")
+  truthy(shown(d.newVoice)); truthy(shown(d.merge)); truthy(shown(d.replace))
+  printed()
+  click(d.newVoice.frame)
+  eq(visible(d.frame), false, "closed")
+  eq(#ns.Store.voices(), before + 1, "a new voice")
+  local made = ns.Store.voice()
+  truthy(made.key ~= home, "switched to it")
+  eq(#made.scenes, 2); eq(#made.moments, 1)
+  eq(ns.ScenePage.sceneId(), made.scenes[1].id, "its first scene is shown")
+  eq(ns.Store.scene(ns.ScenePage.sceneId()).name, "Greeting")
+  local lines = printed()
+  eq(#lines, 1, "one line")
+  truthy(lines[1]:find(made.name, 1, true))
+end)
+
+test("a damaged paste shows the error and no buttons; Add to this voice adds the scene under a free name", function()
+  local ns = loaded()
+  voice(ns)
+  local text = assert(ns.Pack.exportScene(ns.Store.scene("Greeting").id))
+  slash("import")
+  local d = ns.Transfer.import
+  paste(d.area.edit, text:sub(1, #text - 6))
+  tick(0.3)
+  eq(d.status.text, ns.L("PACK_DAMAGED"))
+  truthy(visible(d.status.frame))
+  eq(shown(d.newVoice) or shown(d.merge) or shown(d.replace), false, "no buttons")
+  d.area:set("")
+  paste(d.area.edit, "hello")
+  tick(0.3)
+  eq(d.status.text, ns.L("PACK_NOT_OURS"))
+  eq(shown(d.merge), false)
+  d.area:set("")
+  paste(d.area.edit, text)
+  tick(0.3)
+  eq(d.status.text, "Scene pack: 1 scene, 1 moment. 1 scene name is already in use.")
+  eq(shown(d.newVoice), false, "a scene pack is not a voice")
+  truthy(shown(d.merge)); truthy(shown(d.replace))
+  printed()
+  click(d.merge.frame)
+  eq(visible(d.frame), false)
+  local added = ns.Store.scene("Greeting 2")
+  truthy(added, "added under a free name")
+  eq(ns.ScenePage.sceneId(), added.id, "and shown")
+  eq(#printed(), 1)
+end)
+
+test("replacing a scene while its page is open asks first, then draws the new lines", function()
+  local ns = loaded()
+  local greet = voice(ns)
+  local text = assert(ns.Pack.exportScene(greet.id))
+  local line = ns.Store.scene(greet.id).lines[1]
+  ns.Store.updateLine(greet.id, line.id, { text = "Old line" })
+  ns.Window.showScene(greet.id)
+  local page = ns.ScenePage.frame
+  truthy(findText(page, "Old line"))
+  slash("import")
+  local d = ns.Transfer.import
+  paste(d.area.edit, text)
+  tick(0.3)
+  truthy(shown(d.replace))
+  click(d.replace.frame)
+  local q = ns.Transfer.lastConfirm
+  truthy(q and visible(q.shade), "a question first")
+  eq(ns.Store.scene(greet.id).lines[1].text, "Old line", "nothing yet")
+  printed()
+  click(q.yes.frame)
+  eq(visible(d.frame), false)
+  local now = ns.Store.scene("Greeting")
+  eq(now.lines[1].text, "New line")
+  eq(ns.ScenePage.sceneId(), now.id, "the page shows the replacement")
+  truthy(findText(page, "New line"), "drawn again with the new lines")
+  eq(findText(page, "Old line"), nil)
+  eq(#ns.Store.voice().scenes, 2, "replaced, not added")
+  eq(#printed(), 1)
+end)
+
+test("pasting 190,000 bytes runs Pack.plan once per pause, not once per piece", function()
+  local ns = loaded()
+  voice(ns)
+  local text = assert(ns.Pack.exportVoice(ns.Store.voice().key))
+  text = text .. string.rep(" ", 190000 - #text)
+  eq(#text, 190000)
+  local plans = 0
+  local plan = ns.Pack.plan
+  ns.Pack.plan = function(...) plans = plans + 1 return plan(...) end
+  slash("import")
+  local d = ns.Transfer.import
+  paste(d.area.edit, text:sub(1, 120000), 20)
+  tick(0.2)
+  eq(plans, 0, "still arriving")
+  paste(d.area.edit, text:sub(120001), 10)
+  tick(0.2)
+  eq(plans, 0, "the pause starts again with each piece")
+  tick(0.15)
+  eq(plans, 1, "once, after the pause")
+  tick(1); tick(1)
+  eq(plans, 1, "and not again while nothing changes")
+  truthy(d.status.text:find("Voice pack", 1, true))
+  ns.Pack.plan = plan
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Welcome
+----------------------------------------------------------------------------------------------------
+
+test("the first-run welcome shows once, dismisses, and stays dismissed after a reload", function()
+  local ns, saved = loaded()
+  voice(ns)
+  eq(ns.Store.settings().seenWelcome, false)
+  truthy(ns.Window.open())
+  local P = ns.ScenePage
+  local w = P.welcome
+  truthy(w and visible(w.frame), "the welcome")
+  truthy(findText(w.frame, ns.L.WELCOME_LINES)); truthy(findText(w.frame, ns.L.WELCOME_MOMENT))
+  truthy(findText(w.frame, ns.L.WELCOME_WHEEL))
+  truthy(within(w.frame, P.frame))
+  for _, part in ipairs({ w.title.frame, w.lines[1].frame, w.lines[2].frame, w.lines[3].frame }) do
+    truthy(within(part, w.frame)); eq(overlap(part, w.dismiss.frame), false)
+  end
+  eq(overlap(w.frame, P.header.frame), false, "above the header, not over it")
+  click(w.dismiss.frame)
+  eq(visible(w.frame), false)
+  ns.Window.close(); ns.Window.open()
+  eq(visible(w.frame), false, "stays dismissed")
+  eq(ns.Store.settings().seenWelcome, true)
+  local ns2 = loaded(saved)
+  ns2.Window.open()
+  eq(ns2.ScenePage.welcome ~= nil and visible(ns2.ScenePage.welcome.frame), false, "not after a reload")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Layout
+----------------------------------------------------------------------------------------------------
+
+test("smallest window, each theme: the dialogs stay on the screen and inside the window, parts apart", function()
+  local ns = loaded({ settings = { window = { w = 720, h = 460, scale = 1.5 } } })
+  voice(ns)
+  local text = assert(ns.Pack.exportVoice(ns.Store.voice().key))
+  local function check(d, label)
+    truthy(within(d.frame, UIParent), label .. ": on the screen")
+    truthy(within(d.frame, ns.Window.frame), label .. ": inside the window")
+    local parts = {}
+    for _, p in ipairs(d.parts()) do if visible(p) then parts[#parts + 1] = p end end
+    truthy(#parts >= 4, label .. ": its parts")
+    for i = 1, #parts do
+      truthy(within(parts[i], d.frame), label .. ": part " .. i .. " inside")
+      for j = i + 1, #parts do eq(overlap(parts[i], parts[j]), false, label .. ": parts " .. i .. ", " .. j) end
+    end
+  end
+  for _, theme in ipairs(ns.Theme.list()) do
+    truthy(ns.Theme.use(theme.name))
+    slash("import")
+    local d = ns.Transfer.import
+    if d.area:get() == "" then paste(d.area.edit, text); tick(0.3) end
+    truthy(shown(d.newVoice) and shown(d.merge) and shown(d.replace), theme.name .. ": three buttons")
+    check(d, theme.name .. " import")
+    slash("export")
+    eq(visible(d.frame), false, "one dialog at a time")
+    check(ns.Transfer.export, theme.name .. " export")
+  end
+  eq(#printed(), 0)
+end)

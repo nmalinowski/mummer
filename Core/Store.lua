@@ -126,6 +126,11 @@ function Store.setMinimap(fields)
   if isNumber(fields.angle) then s.minimapAngle = fields.angle % 360 end
   if type(fields.hidden) == "boolean" then s.minimapHidden = fields.hidden end
 end
+-- The first-run welcome has been shown (saved for the account).
+function Store.setSeenWelcome(seen)
+  db.settings.seenWelcome = seen and true or false
+end
+
 -- Mute or unmute (saved). Muting drops a line held for the speak key, so it is not sent later.
 -- Says nothing in chat; announces settings.changed ("muted").
 function Store.setMuted(muted)

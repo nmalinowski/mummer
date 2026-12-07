@@ -390,6 +390,8 @@ local function repairSettings(ctx, db)
     note(ctx, "range")
   end
   field(ctx, s, "minimapHidden", isBoolean, false)
+  -- The first-run welcome on the scene page has been shown on this account.
+  field(ctx, s, "seenWelcome", isBoolean, false)
 end
 
 local function repairDb(ctx, db)

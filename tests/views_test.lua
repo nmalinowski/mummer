@@ -465,7 +465,11 @@ test("the minimap check hides and shows the button; Export and Import go to the 
   ns.Bus.on("ui.import", function() got[#got + 1] = { "import" } end)
   reveal(S, S.share.export.frame)
   click(S.share.export.frame)
+  truthy(visible(ns.Transfer.export.frame), "the export dialog")
+  eq(ns.Window.current(), "settings", "over Settings, still where it was")
+  ns.Transfer.export:dismiss()
   click(S.share.import.frame)
+  truthy(visible(ns.Transfer.import.frame), "the import dialog")
   eq(got[1][1], "export"); eq(type(got[1][2]), "string"); eq(got[2][1], "import")
 end)
 
