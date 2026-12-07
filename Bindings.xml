@@ -2,4 +2,7 @@
   <Binding name="MUMMER_SPEAK" header="MUMMER" category="ADDONS">
     Mummer_Speak()
   </Binding>
+  <Binding name="MUMMER_TOGGLE" category="ADDONS">
+    Mummer_Toggle()
+  </Binding>
 </Bindings>

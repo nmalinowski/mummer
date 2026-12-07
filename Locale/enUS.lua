@@ -391,11 +391,45 @@ L.BYTE_COUNT = "%d / %d"
 L.GLYPH_SUBMENU = ">"
 L.GLYPH_DROPDOWN = "v"
 
+-- The window, the sidebar and the launcher.
+L.NOT_READY = "Mummer is still loading your saved data. Try again in a moment."
+L.WINDOW_TITLE = "Mummer"
+L.GLYPH_CLOSE = "x"
+L.GLYPH_WARNING = "!"
+L.RESIZE_TIP = "Drag to resize"
+L.STATUS_IC = "In character"
+L.STATUS_OOC = "Out of character"
+L.STATUS_PAUSED = "Paused"
+L.STATUS_TIP_IC = "Click to go out of character: moments marked in character only stay quiet."
+L.STATUS_TIP_OOC = "Click to go back in character."
+L.STATUS_TIP_PAUSED = "Moments are paused until you link this MyRolePlay profile to a voice or dismiss the question (/mum link)."
+L.STATUS_TIP_MUTED = "Muted: nothing is said until you unmute (/mum mute, or right-click the minimap button)."
+L.FOLLOWS_MRP = "follows MyRolePlay"
+L.VOICE_MENU_TIP = "Click to switch voice"
+L.MANAGE_VOICES = "Manage voices…"
+L.FILTER_SCENES = "Filter scenes"
+L.NEW_SCENE_BUTTON = "+ New scene"
+L.NEW_SCENE_NAME = "New scene"
+L.NEW_SCENE_NAME_N = "New scene %d"
+L.SCENE_NO_LINES_TIP = "No line of this scene is turned on, so it has nothing to say."
+L.SCENE_LINES_TIP = "%d line(s) turned on"
+L.SCENE_OFF_TIP = "This scene is turned off."
+L.NO_SCENES = "No scenes yet. Add one to give your character something to say."
+L.NAV_WHEEL = "Wheel"
+L.NAV_ACTIVITY = "Activity"
+L.NAV_SETTINGS = "Settings"
+L.LAUNCHER_LEFT = "Left-click: open or close the window"
+L.LAUNCHER_MUTE = "Right-click: mute"
+L.LAUNCHER_UNMUTE = "Right-click: unmute"
+L.LAUNCHER_DRAG = "Drag to move this button"
+
 -- Key bindings.
 L.BINDING_HEADER = "Mummer"
 L.BINDING_SPEAK = "Say the waiting line"
+L.BINDING_TOGGLE = "Open Mummer"
 
 BINDING_HEADER_MUMMER = L.BINDING_HEADER
 BINDING_NAME_MUMMER_SPEAK = L.BINDING_SPEAK
+BINDING_NAME_MUMMER_TOGGLE = L.BINDING_TOGGLE
 
 ns.L = L

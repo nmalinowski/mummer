@@ -415,6 +415,17 @@ function MOCK.install()
     IsSpellHarmful = function(id) local s = spell(id); return s ~= nil and s.harmful == true end,
   })
 
+  -- The addon compartment (the Retail minimap's addon menu): RegisterAddon keeps each entry in
+  -- .registered. Only Retail has it here.
+  if MOCK.flavor == "retail" then
+    local compartment = { registered = {} }
+    function compartment:RegisterAddon(info)
+      if type(info) ~= "table" or type(info.text) ~= "string" then error("RegisterAddon: expected an info table with text", 2) end
+      self.registered[#self.registered + 1] = info
+    end
+    set("AddonCompartmentFrame", compartment)
+  end
+
   -- flavour
   local id = PROJECT[MOCK.flavor] or error("unknown flavor " .. tostring(MOCK.flavor))
   set("WOW_PROJECT_ID", id)

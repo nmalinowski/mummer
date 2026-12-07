@@ -14,13 +14,16 @@ test("both slash words are registered", function()
   truthy(SlashCmdList.MUMMER)
 end)
 
-test("no argument says there is no window yet and emits ui.toggle", function()
+test("no argument emits ui.toggle, which opens and closes the window", function()
   local ns = setup()
   local toggled = 0
   ns.Bus.on("ui.toggle", function() toggled = toggled + 1 end)
   slash("")
   eq(toggled, 1)
-  eq(printed()[1], ns.L("NO_WINDOW_YET"))
+  eq(ns.Window.isOpen(), true)
+  slash("")
+  eq(ns.Window.isOpen(), false)
+  eq(#printed(), 0)
 end)
 
 test("a scene name sends its line at once outdoors, ignoring case", function()

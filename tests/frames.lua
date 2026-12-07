@@ -34,6 +34,10 @@
 --   * CreateFrame with a template raises (the addon uses none) unless MOCK.allowTemplates is set.
 --   * A player's click runs a Button's OnClick only for a mouse button RegisterForClicks named
 --     ("LeftButtonUp" until it is called; "AnyUp" for all). Button:Click() from code is not filtered.
+--   * StartMoving and StartSizing (from BOTTOMRIGHT only) follow the mouse on each frame of the
+--     game (tick, drag) and on StopMovingOrSizing; afterwards the frame is held by its TOPLEFT to
+--     the screen. A clamped frame stays on the screen while moved; sizing keeps to SetResizeBounds.
+--   * Escape that no keyboard frame keeps hides the shown frames named in UISpecialFrames.
 --   * A box full to SetMaxBytes refuses more: typed characters and an Insert go in only as far as
 --     there is room, and what is there already is never cut.
 local F = { helpers = {} }
@@ -728,15 +732,57 @@ function Frame:IsUserPlaced() return self.userPlaced == true end
 function Frame:SetClipsChildren(on) self.clips = on and true or false end
 function Frame:DoesClipChildren() return self.clips == true end
 function Frame:RegisterForDrag(...) self.dragButtons = { ... } end
+-- Moving and sizing follow the mouse while a frame of the game passes (F.update) and once more
+-- when they stop, as the game does: the frame is then held by its top left to the screen.
+local function cursor() return MOCK.cursorX or 0, MOCK.cursorY or 0 end
+local function follow(self)
+  local m = self.moving or self.sizing
+  if not m then return end
+  local cx, cy = cursor()
+  local s = effectiveScale(self)
+  local dx, dy = cx - m.cx, cy - m.cy
+  if self.moving then
+    local l, t = m.l + dx, m.t + dy
+    if self.clamped then
+      if l + m.w > SCREEN_W then l = SCREEN_W - m.w end
+      if l < 0 then l = 0 end
+      if t > SCREEN_H then t = SCREEN_H end
+      if t - m.h < 0 then t = m.h end
+    end
+    self.points = { { point = "TOPLEFT", rel = nil, relPoint = "BOTTOMLEFT", x = l / s, y = t / s } }
+    reflow()
+  else
+    local w, h = m.w / s + dx / s, m.h / s - dy / s
+    local b = self.resizeBounds or {}
+    if b[1] and w < b[1] then w = b[1] end
+    if b[2] and h < b[2] then h = b[2] end
+    if b[3] and b[3] > 0 and w > b[3] then w = b[3] end
+    if b[4] and b[4] > 0 and h > b[4] then h = b[4] end
+    self.points = { { point = "TOPLEFT", rel = nil, relPoint = "BOTTOMLEFT", x = m.l / s, y = m.t / s } }
+    sized(self, w, h)
+    reflow()
+  end
+end
+local function grab(self)
+  local l, b, w, h = resolve(self)
+  if not l then return nil end
+  local cx, cy = cursor()
+  return { cx = cx, cy = cy, l = l, t = b + h, w = w, h = h }
+end
 function Frame:StartMoving()
   if not self.movable then error("StartMoving: the frame is not movable", 2) end
-  self.moving = true
+  self.moving = grab(self)
 end
 function Frame:StartSizing(point)
   if not self.resizable then error("StartSizing: the frame is not resizable", 2) end
-  self.sizing = point or true
+  if point and point ~= "BOTTOMRIGHT" then error("StartSizing: the model sizes from BOTTOMRIGHT only", 2) end
+  self.sizing = grab(self)
 end
-function Frame:StopMovingOrSizing() self.moving, self.sizing = nil, nil end
+function Frame:StopMovingOrSizing()
+  follow(self)
+  self.moving, self.sizing = nil, nil
+end
+function Frame:IsMoving() return self.moving ~= nil end
 function Frame:SetResizeBounds(minW, minH, maxW, maxH) self.resizeBounds = { minW, minH, maxW, maxH } end
 function Frame:GetResizeBounds() if self.resizeBounds then return unpack(self.resizeBounds, 1, 4) end return 0, 0, 0, 0 end
 remember(Frame, "HitRectInsets")
@@ -1037,6 +1083,10 @@ function F.install(set, mock)
   set("IsMouseButtonDown", function() return MOCK.mouseDown == true end)
   set("UISpecialFrames", {})
   set("GetCurrentKeyBoardFocus", function() return focus end)
+  -- The minimap: a 140 x 140 frame near the top right of the screen.
+  local minimap = CreateFrame("Frame", "Minimap", ui)
+  minimap:SetSize(140, 140)
+  minimap:SetPoint("TOPRIGHT", ui, "TOPRIGHT", -20, -20)
   -- The font the client draws its own text in: FRIZQT on a Latin client, another file elsewhere.
   set("STANDARD_TEXT_FONT", MOCK.standardFont or "Fonts\\FRIZQT__.TTF")
 
@@ -1081,6 +1131,9 @@ end
 -- One frame of the game, seconds long, as far as frames go: OnUpdate(elapsed) on every visible
 -- frame that has one. MOCK.advance moves the clock and the timers first and then calls this.
 function F.update(elapsed)
+  for _, f in ipairs(MOCK.frames) do
+    if f.kind == "frame" and (f.moving or f.sizing) then follow(f) end
+  end
   local list = {}
   for _, f in ipairs(MOCK.frames) do
     if f.kind == "frame" and f.scripts.OnUpdate then list[#list + 1] = f end
@@ -1291,6 +1344,13 @@ function H.key(key)
     if f.keyboard and isVisible(f) then
       run(f, "OnKeyDown", key)
       if f.propagate ~= true then return f end
+    end
+  end
+  -- The game's own Escape: CloseSpecialWindows hides every shown frame named in UISpecialFrames.
+  if key == "ESCAPE" and type(UISpecialFrames) == "table" then
+    for _, name in ipairs(UISpecialFrames) do
+      local f = _G[name]
+      if type(f) == "table" and f.IsShown and f:IsShown() then f:Hide() end
     end
   end
   return nil

@@ -53,3 +53,6 @@ UI/Chips.lua
 UI/Pickers.lua
 UI/Skin_Ellesmere.lua
 UI/Gallery.lua
+UI/Window.lua
+UI/Sidebar.lua
+UI/Launcher.lua

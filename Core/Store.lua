@@ -101,7 +101,30 @@ function Store.load(rawDb, rawCharDb, key)
   return db, charDb
 end
 
+-- Whether Store.load has run: before it there is no saved data to show or change.
+function Store.ready() return db ~= nil end
+
 function Store.settings() return db.settings end
+
+-- Window and minimap places are the UI's own state: kept in settings, held to the Schema's limits,
+-- and announced to no one (nothing else depends on them).
+local WINDOW_LIMITS = { w = { 720, 1400 }, h = { 460, 1000 }, scale = { 0.6, 1.5 } }
+
+-- fields: any of x, y (the window's top left, in its own units), w, h, scale. x and y go together.
+function Store.setWindow(fields)
+  local w = db.settings.window
+  for key, range in pairs(WINDOW_LIMITS) do
+    if isNumber(fields[key]) then w[key] = clampNumber(fields[key], range[1], range[2]) end
+  end
+  if isNumber(fields.x) and isNumber(fields.y) then w.x, w.y = fields.x, fields.y end
+end
+
+-- fields: angle (degrees round the minimap), hidden (boolean).
+function Store.setMinimap(fields)
+  local s = db.settings
+  if isNumber(fields.angle) then s.minimapAngle = fields.angle % 360 end
+  if type(fields.hidden) == "boolean" then s.minimapHidden = fields.hidden end
+end
 function Store.char() return charDb end
 function Store.voice() return db.voices[db.chars[charKey]] end
 

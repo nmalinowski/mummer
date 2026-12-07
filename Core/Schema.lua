@@ -382,6 +382,13 @@ local function repairSettings(ctx, db)
     s.theme = "auto"
   end
   repairWindow(ctx, s)
+  -- The minimap button: its angle round the minimap in degrees (0 is east, 90 north), and hidden.
+  field(ctx, s, "minimapAngle", isNumber, 225)
+  if s.minimapAngle < 0 or s.minimapAngle >= 360 then
+    s.minimapAngle = s.minimapAngle % 360
+    note(ctx, "range")
+  end
+  field(ctx, s, "minimapHidden", isBoolean, false)
 end
 
 local function repairDb(ctx, db)

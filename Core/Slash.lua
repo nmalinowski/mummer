@@ -18,6 +18,7 @@ function commands.mute()
   settings.muted = not settings.muted
   if settings.muted then ns.Prime.clear() end   -- a held line is not sent after muting
   say(ns.L(settings.muted and "SLASH_MUTED" or "SLASH_UNMUTED"))
+  ns.Bus.emit("settings.changed", "muted")
 end
 
 function commands.ooc()
@@ -162,8 +163,7 @@ end
 function Slash.handle(message)
   message = trim(message)
   if message == "" then
-    say(ns.L("NO_WINDOW_YET"))
-    ns.Bus.emit("ui.toggle")
+    if ns.Bus.emit("ui.toggle") == 0 then say(ns.L("NO_WINDOW_YET")) end   -- no window loaded
     return
   end
   local word, rest = message:match("^(%S+)%s*(.*)$")
