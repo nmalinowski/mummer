@@ -1,0 +1,735 @@
+
+-- Travel and target moments. Each test drives the mocked client events and polls, and checks what
+-- the detector handed to Moments.fire.
+
+local function setup(only, pacing)
+  local ns = fresh()
+  WORLD.chatRestricted = false
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  ns.random = function() return 1 end
+  ns.Pacing.set(pacing or "custom")
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.addLine(scene.id, "Hello there")
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(momentType, ctx, match)
+    if not only or only == momentType then calls[#calls + 1] = { type = momentType, ctx = ctx, match = match } end
+    return real(momentType, ctx, match)
+  end
+  return ns, scene, calls
+end
+
+local function add(ns, scene, kind, filters, fields)
+  local m = ns.Store.addMoment(kind, scene.id, filters)
+  local update = { chance = 100, cooldown = 0 }
+  for k, v in pairs(fields or {}) do update[k] = v end
+  ns.Store.updateMoment(m.id, update)
+  return m
+end
+
+local function present(ns, momentType)
+  for _, def in ipairs(ns.Moments.types()) do if def.type == momentType then return true end end
+  return false
+end
+
+local function enter(initial, reloading)
+  fire("PLAYER_ENTERING_WORLD", initial == true, reloading == true)
+  advance(6)
+end
+
+local ALL = { "travel.zone", "travel.rest", "travel.mount", "travel.dismount", "travel.flight", "travel.swim",
+  "travel.instance", "travel.hearth", "travel.steps", "target.npc", "target.rpFirst" }
+
+test("every def has the pacing family the table gives, a label and a group", function()
+  local ns = setup()
+  local families = { ["travel.zone"] = "place", ["travel.rest"] = "place", ["travel.mount"] = "routine",
+    ["travel.dismount"] = "routine", ["travel.flight"] = "routine", ["travel.swim"] = "routine",
+    ["travel.instance"] = "milestone", ["travel.hearth"] = "milestone", ["travel.steps"] = "milestone",
+    ["target.npc"] = "target", ["target.rpFirst"] = "target" }
+  for momentType, family in pairs(families) do
+    local def = ns.Moments.def(momentType)
+    truthy(def, momentType .. " is defined")
+    eq(def.family, family, momentType)
+    truthy(def.group and def.label, momentType .. " group and label")
+    truthy(ns.L(def.label) ~= def.label, momentType .. " label is in the locale")
+    for _, f in ipairs(def.filters or {}) do truthy(ns.L(f.label) ~= f.label, momentType .. " filter " .. f.key .. " label") end
+  end
+  eq(ns.Moments.def("travel.rest").tags[1], "rest")
+  eq(ns.Moments.def("target.rpFirst").tags[1], "friendlyTarget")
+end)
+
+test("every def is available on retail and the five other flavours", function()
+  for _, flavor in ipairs({ "retail", "era", "tbc", "wrath", "mop", "forever" }) do
+    MOCK.flavor = flavor
+    local ns = setup()
+    for _, momentType in ipairs(ALL) do eq(present(ns, momentType), true, flavor .. " " .. momentType) end
+    eq(#printed(), 0, flavor)
+  end
+end)
+
+test("a def whose event or API the client lacks is unavailable and nothing errors", function()
+  MOCK.rejected = { PLAYER_UPDATE_RESTING = true, HEARTHSTONE_BOUND = true, PLAYER_TARGET_CHANGED = true }
+  local ns = setup()
+  eq(present(ns, "travel.rest"), false)
+  eq(present(ns, "travel.hearth"), false)
+  eq(present(ns, "target.npc"), false)
+  eq(present(ns, "target.rpFirst"), false)
+  eq(present(ns, "travel.zone"), true)
+  MOCK.rejected = { ZONE_CHANGED_NEW_AREA = true }
+  eq(present(setup(), "travel.zone"), false)
+  MOCK.rejected = nil
+  MOCK.missingApis = { IsMounted = true, UnitOnTaxi = true, IsSwimming = true, GetUnitSpeed = true }
+  local ns3 = setup()
+  for _, momentType in ipairs({ "travel.mount", "travel.dismount", "travel.flight", "travel.swim", "travel.steps" }) do
+    eq(present(ns3, momentType), false, momentType)
+  end
+  eq(present(ns3, "travel.zone"), true)
+  eq(#printed(), 0)
+  advance(5)
+  eq(#printed(), 0)
+end)
+
+-- travel.zone
+
+local function place(zone, subzone, event)
+  WORLD.zone, WORLD.subzone = zone, subzone or ""
+  fire(event or "ZONE_CHANGED_NEW_AREA")
+end
+
+local function zoneSetup(pacing)
+  local ns, scene, calls = setup("travel.zone", pacing)
+  WORLD.zone, WORLD.subzone = "Elwynn Forest", "Goldshire"
+  enter()
+  return ns, scene, calls
+end
+
+test("travel.zone fires once on arriving in a new zone and the line is said", function()
+  local ns, scene, calls = zoneSetup()
+  add(ns, scene, "travel.zone")
+  place("Westfall", "")
+  eq(#calls, 1); eq(calls[1].type, "travel.zone")
+  eq(calls[1].ctx.zone, "Westfall")
+  eq(#sent(), 1)
+  fire("ZONE_CHANGED_NEW_AREA"); fire("ZONE_CHANGED"); fire("ZONE_CHANGED_INDOORS")
+  eq(#calls, 1, "the same place again is not an arrival")
+end)
+
+test("travel.zone sets nothing for the place the world was entered in", function()
+  local ns, scene, calls = zoneSetup()
+  add(ns, scene, "travel.zone")
+  fire("ZONE_CHANGED_NEW_AREA")
+  eq(#calls, 0)
+  WORLD.zone = "Westfall"
+  fire("PLAYER_ENTERING_WORLD", false, false)   -- a loading screen into a new zone is a baseline too
+  fire("ZONE_CHANGED_NEW_AREA")
+  eq(#calls, 0)
+end)
+
+test("a district change inside a zone is not an arrival under custom pacing", function()
+  local ns, scene, calls = zoneSetup("custom")
+  add(ns, scene, "travel.zone")
+  place("Elwynn Forest", "Northshire Abbey", "ZONE_CHANGED")
+  eq(#calls, 0)
+end)
+
+test("travel.zone fires on every district under chatty pacing and only on arrival under moderate", function()
+  local ns, scene, calls = zoneSetup("chatty")
+  add(ns, scene, "travel.zone")
+  place("Elwynn Forest", "Northshire Abbey", "ZONE_CHANGED")
+  eq(#calls, 1)
+  place("Elwynn Forest", "Fargodeep Mine", "ZONE_CHANGED_INDOORS")
+  eq(#calls, 2)
+  place("Elwynn Forest", "", "ZONE_CHANGED")
+  eq(#calls, 2, "leaving a district for the open zone is not an entry")
+  place("Westfall", "Sentinel Hill")
+  eq(#calls, 3)
+
+  local ns2, scene2, calls2 = zoneSetup("moderate")
+  add(ns2, scene2, "travel.zone")
+  place("Elwynn Forest", "Northshire Abbey", "ZONE_CHANGED")
+  eq(#calls2, 0)
+  place("Westfall", "Sentinel Hill")
+  eq(#calls2, 1)
+end)
+
+test("a pinned moment keeps arrival only under chatty pacing", function()
+  local ns, scene, calls = zoneSetup("chatty")
+  local pinned = add(ns, scene, "travel.zone", { zone = "Elwynn" }, { pinned = true })
+  place("Elwynn Forest", "Northshire Abbey", "ZONE_CHANGED")
+  eq(#calls, 0)
+  local free = add(ns, scene, "travel.zone", { zone = "Elwynn" })
+  place("Elwynn Forest", "Fargodeep Mine", "ZONE_CHANGED")
+  eq(#calls, 1)
+  eq(calls[1].match(free.filters), true)
+  eq(calls[1].match(pinned.filters), false)
+end)
+
+test("a zone-only filter does not refire between its districts but fires on arrival, ignoring case", function()
+  local ns, scene, calls = zoneSetup("custom")
+  local m = add(ns, scene, "travel.zone", { zone = "west" })
+  place("Westfall", "Sentinel Hill")
+  eq(#calls, 1)
+  eq(calls[1].match(m.filters), true)
+  place("Westfall", "Moonbrook", "ZONE_CHANGED")
+  eq(#calls, 1)
+  place("Elwynn Forest", "Goldshire")
+  eq(#calls, 1, "a zone that does not match")
+  place("Westfall", "Sentinel Hill")
+  eq(#calls, 2)
+end)
+
+test("a district filter fires on entering the matching district, not while moving inside it", function()
+  local ns, scene, calls = zoneSetup("custom")
+  add(ns, scene, "travel.zone", { district = "LION" })
+  place("Elwynn Forest", "Fargodeep Mine", "ZONE_CHANGED")
+  eq(#calls, 0)
+  place("Elwynn Forest", "Lion's Pride Inn", "ZONE_CHANGED_INDOORS")
+  eq(#calls, 1)
+  place("Elwynn Forest", "Lion's Pride Inn", "ZONE_CHANGED")
+  eq(#calls, 1)
+  place("Elwynn Forest", "Goldshire", "ZONE_CHANGED")
+  place("Elwynn Forest", "Lion's Pride Inn", "ZONE_CHANGED_INDOORS")
+  eq(#calls, 2)
+end)
+
+test("a district filter under chatty pacing still fires only on entering that district", function()
+  local ns, scene, calls = zoneSetup("chatty")
+  add(ns, scene, "travel.zone", { district = "Fargodeep" })
+  place("Elwynn Forest", "Northshire Abbey", "ZONE_CHANGED")
+  eq(#calls, 0)
+  place("Elwynn Forest", "Fargodeep Mine", "ZONE_CHANGED")
+  eq(#calls, 1)
+end)
+
+test("the delay waits, then fires if the place still matches", function()
+  local ns, scene, calls = zoneSetup("custom")
+  add(ns, scene, "travel.zone", { zone = "Westfall", delay = 20 })
+  place("Westfall", "Sentinel Hill")
+  eq(#calls, 0)
+  advance(19)
+  eq(#calls, 0)
+  advance(2)
+  eq(#calls, 1); eq(calls[1].ctx.zone, "Westfall")
+  eq(#sent(), 1)
+end)
+
+test("the delay is cancelled when the place stops matching before it elapses", function()
+  local ns, scene, calls = zoneSetup("custom")
+  add(ns, scene, "travel.zone", { zone = "Westfall", delay = 20 })
+  place("Westfall", "Sentinel Hill")
+  advance(10)
+  place("Elwynn Forest", "Goldshire")
+  advance(30)
+  eq(#calls, 0)
+  place("Westfall", "Sentinel Hill")
+  advance(10)
+  place("Westfall", "Moonbrook", "ZONE_CHANGED")   -- still matching: keeps waiting
+  advance(11)
+  eq(#calls, 1)
+end)
+
+test("a moment with a delay does not fire at once and one without does", function()
+  local ns, scene, calls = zoneSetup("custom")
+  local slow = add(ns, scene, "travel.zone", { delay = 10 })
+  local quick = add(ns, scene, "travel.zone", { zone = "Westfall" })
+  place("Westfall", "")
+  eq(#calls, 1)
+  eq(calls[1].match(quick.filters), true); eq(calls[1].match(slow.filters), false)
+  advance(11)
+  eq(#calls, 2)
+  eq(calls[2].match(slow.filters), true); eq(calls[2].match(quick.filters), false)
+end)
+
+test("a delayed arrival is dropped by a loading screen", function()
+  local ns, scene, calls = zoneSetup("custom")
+  add(ns, scene, "travel.zone", { delay = 10 })
+  place("Westfall", "")
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(30)
+  eq(#calls, 0)
+end)
+
+-- rest, mount, flight, swim
+
+test("travel.rest fires when resting becomes true, not at world entry and not on leaving", function()
+  local ns, scene, calls = setup("travel.rest")
+  add(ns, scene, "travel.rest")
+  WORLD.resting = true
+  enter()
+  fire("PLAYER_UPDATE_RESTING")
+  eq(#calls, 0, "already resting when the world was entered")
+  WORLD.resting = false
+  fire("PLAYER_UPDATE_RESTING")
+  eq(#calls, 0)
+  WORLD.resting = true
+  fire("PLAYER_UPDATE_RESTING")
+  eq(#calls, 1); eq(calls[1].type, "travel.rest")
+  eq(#sent(), 1)
+end)
+
+test("travel.mount and travel.dismount fire on the change seen by the poll", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "travel.mount"); add(ns, scene, "travel.dismount")
+  enter()
+  WORLD.mounted = true
+  advance(0.5)
+  eq(#calls, 1); eq(calls[1].type, "travel.mount")
+  advance(5)
+  eq(#calls, 1)
+  WORLD.mounted = false
+  advance(0.5)
+  eq(#calls, 2); eq(calls[2].type, "travel.dismount")
+end)
+
+test("travel.mount does not fire for being mounted when the addon loaded or the world was entered", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "travel.mount"); add(ns, scene, "travel.dismount")
+  WORLD.mounted = true
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(10)
+  eq(#calls, 0)
+  WORLD.mounted = false
+  fire("PLAYER_ENTERING_WORLD", false, false)   -- dismounted by the loading screen
+  advance(10)
+  eq(#calls, 0)
+end)
+
+test("travel.flight fires when the taxi starts", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "travel.flight")
+  enter()
+  advance(2)
+  eq(#calls, 0)
+  WORLD.taxi = true
+  advance(0.5)
+  eq(#calls, 1); eq(calls[1].type, "travel.flight")
+  advance(10)
+  eq(#calls, 1)
+end)
+
+test("travel.swim fires when swimming starts, at most once per 30 seconds", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "travel.swim")
+  enter()
+  WORLD.swimming = true
+  advance(0.5)
+  eq(#calls, 1)
+  WORLD.swimming = false; advance(0.5); WORLD.swimming = true; advance(0.5)
+  eq(#calls, 1, "back in the water within 30 seconds")
+  WORLD.swimming = false; advance(31); WORLD.swimming = true; advance(0.5)
+  eq(#calls, 2)
+end)
+
+-- instance and hearth
+
+test("travel.instance fires six seconds after entering an instance", function()
+  local ns, scene, calls = setup("travel.instance")
+  add(ns, scene, "travel.instance")
+  enter(true)
+  WORLD.instance = true
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(5)
+  eq(#calls, 0)
+  advance(1.5)
+  eq(#calls, 1); eq(calls[1].type, "travel.instance")
+  eq(calls[1].ctx.instanceType, "party")
+  eq(#sent(), 1, "not held back by the settling rule")
+  WORLD.instance = true
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(10)
+  eq(#calls, 1, "already inside")
+end)
+
+test("travel.instance ignores an instance the world was first entered in and one left before six seconds", function()
+  local ns, scene, calls = setup("travel.instance")
+  add(ns, scene, "travel.instance")
+  WORLD.instance = true
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(10)
+  eq(#calls, 0)
+  WORLD.instance = false
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  WORLD.instance = true
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  WORLD.instance = false
+  advance(10)
+  eq(#calls, 0)
+end)
+
+test("the kind filter picks party, raid, pvp and scenario instances", function()
+  local ns, scene, calls = setup("travel.instance")
+  add(ns, scene, "travel.instance")
+  enter(true)
+  local kinds = { "party", "raid", "pvp", "arena", "scenario" }
+  for i, kind in ipairs(kinds) do
+    WORLD.instance, WORLD.instanceType = false, nil
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    WORLD.instance, WORLD.instanceType = true, kind
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    advance(7)
+    eq(#calls, i, kind)
+    local want = kind == "arena" and "pvp" or kind
+    for _, other in ipairs({ "party", "raid", "pvp", "scenario" }) do
+      eq(calls[i].match({ kind = other }), other == want, kind .. " vs " .. other)
+    end
+    eq(calls[i].match({ kind = "any" }), true); eq(calls[i].match({}), true)
+  end
+end)
+
+test("travel.hearth fires on the bind confirmation and the place filter matches the new bind", function()
+  local ns, scene, calls = setup("travel.hearth")
+  add(ns, scene, "travel.hearth")
+  enter()
+  WORLD.bind = "Goldshire"
+  fire("HEARTHSTONE_BOUND")
+  eq(#calls, 1); eq(calls[1].ctx.place, "Goldshire")
+  eq(calls[1].match({ place = "gold" }), true)
+  eq(calls[1].match({ place = "Stormwind" }), false)
+  eq(calls[1].match({}), true)
+  eq(#sent(), 1)
+end)
+
+-- travel.steps
+
+local function walker(speed)
+  WORLD.speed = speed or 30   -- 10 steps every half second
+end
+
+local function steps(ns) return ns.Store.char().steps end
+
+test("travel.steps adds steps on foot and fires each time the count is passed", function()
+  local ns, scene, calls = setup("travel.steps")
+  add(ns, scene, "travel.steps", { count = 100 })
+  enter()
+  walker()
+  advance(4.5)
+  eq(steps(ns), 90); eq(#calls, 0)
+  advance(0.5)
+  eq(steps(ns), 100); eq(#calls, 1); eq(calls[1].type, "travel.steps")
+  eq(calls[1].ctx.steps, 100)
+  advance(5)
+  eq(#calls, 2, "the next hundred (repeat is on by default)")
+  eq(#sent(), 1, "the second was inside the global window or cooldown, only the first was said")
+end)
+
+test("travel.steps fires once with repeat off", function()
+  local ns, scene, calls = setup("travel.steps")
+  add(ns, scene, "travel.steps", { count = 100, ["repeat"] = false })
+  enter()
+  walker()
+  advance(30)
+  eq(#calls, 1)
+end)
+
+test("travel.steps does not count steps mounted, flying, swimming, on a taxi or in a vehicle", function()
+  local ns = setup("travel.steps")
+  enter()
+  walker()
+  for _, key in ipairs({ "mounted", "flying", "swimming", "taxi", "vehicle" }) do
+    WORLD[key] = true
+    advance(2)
+    WORLD[key] = false
+  end
+  eq(steps(ns), 0)
+  advance(0.5)
+  eq(steps(ns), 10)
+end)
+
+test("travel.steps resets on an initial login only and writes no store.changed", function()
+  local ns, scene, calls = setup("travel.steps")
+  local changed = 0
+  ns.Bus.on("store.changed", function() changed = changed + 1 end)
+  ns.Store.char().steps = 4000
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  eq(steps(ns), 4000)
+  fire("PLAYER_ENTERING_WORLD", false, true)
+  eq(steps(ns), 4000)
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  eq(steps(ns), 0)
+  local before = changed
+  walker(); advance(5)
+  eq(changed, before)
+end)
+
+test("milestones already passed when a moment is created or edited do not fire", function()
+  local ns, scene, calls = setup("travel.steps")
+  enter()
+  ns.Store.char().steps = 560
+  local m = add(ns, scene, "travel.steps", { count = 100 })
+  walker()
+  advance(1.5)   -- 590
+  eq(#calls, 0)
+  advance(0.5)   -- 600
+  eq(#calls, 1)
+  ns.Store.updateMoment(m.id, { filters = { count = 200 } })   -- 600 is already a multiple of 200
+  advance(0.5)   -- 610
+  eq(#calls, 1)
+  advance(9)     -- 790
+  eq(#calls, 1)
+  advance(0.5)   -- 800
+  eq(#calls, 2)
+end)
+
+test("a non-repeating milestone already passed at creation never fires", function()
+  local ns, scene, calls = setup("travel.steps")
+  enter()
+  ns.Store.char().steps = 2000
+  add(ns, scene, "travel.steps", { count = 1000, ["repeat"] = false })
+  walker()
+  advance(20)
+  eq(#calls, 0)
+end)
+
+test("the count is limited to 100 to 100000", function()
+  local ns, scene, calls = setup("travel.steps")
+  enter()
+  add(ns, scene, "travel.steps", { count = 5 })
+  walker()
+  advance(4.5)
+  eq(#calls, 0, "5 reads as 100, which 90 steps have not reached")
+  advance(0.5)
+  eq(#calls, 1)
+end)
+
+-- target.npc
+
+local function target(fields)
+  local t = { name = "Defias Thug", guid = "Creature-0-1", classification = "normal", hostile = true }
+  for k, v in pairs(fields or {}) do t[k] = v end
+  WORLD.target = t
+  return t
+end
+
+test("target.npc fires once when an NPC is targeted and the line is said", function()
+  local ns, scene, calls = setup("target.npc")
+  add(ns, scene, "target.npc")
+  enter()
+  target()
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 1); eq(calls[1].type, "target.npc")
+  eq(calls[1].ctx.targetName, "Defias Thug"); eq(calls[1].ctx.targetUnit, "target")
+  eq(calls[1].ctx.tags[1], "hostileTarget")
+  eq(#sent(), 1)
+  advance(5)
+  eq(#calls, 1, "once per approach")
+  WORLD.target = nil
+  fire("PLAYER_TARGET_CHANGED")
+  target()
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 2, "a new approach")
+end)
+
+test("target.npc tags a friendly NPC friendlyTarget", function()
+  local ns, scene, calls = setup("target.npc")
+  add(ns, scene, "target.npc")
+  enter()
+  target({ name = "Innkeeper Farley", hostile = false })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(calls[1].ctx.tags[1], "friendlyTarget")
+end)
+
+test("target.npc does not fire for players or for the player's own pet, or for a target held at world entry", function()
+  local ns, scene, calls = setup("target.npc")
+  add(ns, scene, "target.npc")
+  target({ guid = "Creature-0-9" })
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(10)
+  eq(#calls, 0, "already targeted when the world was entered")
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0)
+  WORLD.pet = { name = "Rex", guid = "Creature-0-77" }
+  WORLD.target = WORLD.pet
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0)
+  WORLD.target = nil
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0)
+end)
+
+test("the name filter matches part of the name, ignoring case", function()
+  local ns, scene, calls = setup("target.npc")
+  local thug = add(ns, scene, "target.npc", { name = "THUG" })
+  local wolf = add(ns, scene, "target.npc", { name = "wolf" })
+  enter()
+  target()
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 1)
+  eq(calls[1].match(thug.filters), true); eq(calls[1].match(wolf.filters), false)
+end)
+
+test("the rank filter counts a boss as elite", function()
+  local ns, scene, calls = setup("target.npc")
+  local any = add(ns, scene, "target.npc")
+  local elite = add(ns, scene, "target.npc", { rank = "elite" })
+  local rare = add(ns, scene, "target.npc", { rank = "rare" })
+  local normal = add(ns, scene, "target.npc", { rank = "normal" })
+  enter()
+  local function rankOf(classification)
+    target({ classification = classification })
+    fire("PLAYER_TARGET_CHANGED")
+    local call = calls[#calls]
+    local got = {}
+    for name, m in pairs({ any = any, elite = elite, rare = rare, normal = normal }) do
+      if call.match(m.filters) then got[#got + 1] = name end
+    end
+    table.sort(got)
+    return table.concat(got, ",")
+  end
+  eq(rankOf("normal"), "any,normal")
+  eq(rankOf("elite"), "any,elite")
+  eq(rankOf("worldboss"), "any,elite")
+  eq(rankOf("rare"), "any,rare")
+  eq(rankOf("rareelite"), "any,elite,rare")
+end)
+
+test("the distance band waits for the target to come into range and fires once", function()
+  local ns, scene, calls = setup("target.npc")
+  local near = add(ns, scene, "target.npc", { maxYards = 10 })
+  local far = add(ns, scene, "target.npc", { minYards = 20 })
+  enter()
+  local t = target({ distance = 30 })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 1)
+  eq(calls[1].match(far.filters), true); eq(calls[1].match(near.filters), false)
+  t.distance = 15
+  advance(1)
+  eq(#calls, 1)
+  t.distance = 8
+  advance(0.5)
+  eq(#calls, 2)
+  eq(calls[2].match(near.filters), true); eq(calls[2].match(far.filters), false)
+  t.distance = 30; advance(1); t.distance = 5; advance(1)
+  eq(#calls, 2, "once per approach")
+end)
+
+test("an unknown distance never satisfies a band but plain moments still fire", function()
+  local ns, scene, calls = setup("target.npc")
+  add(ns, scene, "target.npc", { maxYards = 10 })
+  enter()
+  target()
+  fire("PLAYER_TARGET_CHANGED")
+  advance(2)
+  eq(#calls, 0)
+  local plain = add(ns, scene, "target.npc")
+  advance(1)
+  eq(#calls, 1, "the plain moment fires for the approach already under way")
+  eq(calls[1].match(plain.filters), true)
+end)
+
+test("the range API is never called in combat", function()
+  local ns, scene, calls = setup("target.npc")
+  add(ns, scene, "target.npc", { maxYards = 10 })
+  enter()
+  local asked = 0
+  UnitDistanceSquared = function() asked = asked + 1; return 25, true end
+  target({ distance = 5 })
+  WORLD.combat = true
+  fire("PLAYER_TARGET_CHANGED")
+  advance(3)
+  eq(asked, 0); eq(#calls, 0)
+  WORLD.combat = false
+  advance(0.5)
+  eq(asked > 0, true); eq(#calls, 1)
+end)
+
+test("without a range API the band filters are hidden, treated as no limit, and bandsAvailable is false", function()
+  local ns = setup()
+  eq(ns.Moments.def("target.npc").bandsAvailable, true)
+  local keys = {}
+  for _, f in ipairs(ns.Moments.def("target.npc").filters) do keys[f.key] = true end
+  eq(keys.minYards, true); eq(keys.maxYards, true); eq(keys.name, true); eq(keys.rank, true)
+
+  MOCK.missingApis = { UnitDistanceSquared = true }
+  local ns2, scene, calls = setup("target.npc")
+  local def = ns2.Moments.def("target.npc")
+  eq(def.bandsAvailable, false)
+  keys = {}
+  for _, f in ipairs(def.filters) do keys[f.key] = true end
+  eq(keys.minYards, nil); eq(keys.maxYards, nil); eq(keys.name, true)
+  add(ns2, scene, "target.npc", { maxYards = 5, minYards = 50 })
+  enter()
+  target({ distance = 30 })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 1, "the stored band is ignored")
+end)
+
+-- target.rpFirst
+
+local function profiles(known)
+  return { about = function(unit)
+    local name = UnitName(unit)
+    if name and known[name] then return { name = name } end
+  end }
+end
+
+test("target.rpFirst fires the first time a player with a profile is targeted this session", function()
+  local ns, scene, calls = setup("target.rpFirst")
+  add(ns, scene, "target.rpFirst")
+  ns.Persona.setProvider(profiles({ Brother = true }))
+  enter()
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 1); eq(calls[1].type, "target.rpFirst")
+  eq(calls[1].ctx.targetName, "Brother"); eq(calls[1].ctx.targetUnit, "target")
+  eq(calls[1].ctx.tags[1], "friendlyTarget")
+  eq(ns.Store.char().metRP["Brother"], true)
+  eq(#sent(), 1)
+  WORLD.target = nil; fire("PLAYER_TARGET_CHANGED")
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  fire("PLAYER_TARGET_CHANGED")
+  advance(3)
+  eq(#calls, 1, "met already")
+end)
+
+test("target.rpFirst ignores players without a profile, NPCs and yourself, and waits for a late profile", function()
+  local ns, scene, calls = setup("target.rpFirst")
+  add(ns, scene, "target.rpFirst")
+  local known = {}
+  ns.Persona.setProvider(profiles(known))
+  enter()
+  target({ name = "Stranger", guid = "Player-1-0003", hostile = false })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0)
+  target({ name = "Wolf", guid = "Creature-0-4" }); known.Wolf = true
+  fire("PLAYER_TARGET_CHANGED"); advance(2)
+  eq(#calls, 0, "an NPC")
+  WORLD.target = WORLD.player; known.Tester = true
+  fire("PLAYER_TARGET_CHANGED"); advance(2)
+  eq(#calls, 0, "yourself")
+  target({ name = "Stranger", guid = "Player-1-0003", hostile = false })
+  fire("PLAYER_TARGET_CHANGED")
+  known.Stranger = true     -- their profile arrives a moment later
+  advance(0.5)
+  eq(#calls, 1)
+  eq(calls[1].ctx.targetName, "Stranger")
+end)
+
+test("target.rpFirst keeps a realm-qualified name apart and clears the met list on an initial login only", function()
+  local ns, scene, calls = setup("target.rpFirst")
+  add(ns, scene, "target.rpFirst")
+  ns.Persona.setProvider(profiles({ Brother = true }))
+  enter()
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 1)
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  eq(ns.Store.char().metRP["Brother"], true)
+  fire("PLAYER_ENTERING_WORLD", false, true)
+  eq(ns.Store.char().metRP["Brother"], true)
+  WORLD.target = nil
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  eq(next(ns.Store.char().metRP), nil)
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 2)
+end)
+
+test("target.rpFirst is silent for a player already targeted when the world was entered", function()
+  local ns, scene, calls = setup("target.rpFirst")
+  add(ns, scene, "target.rpFirst")
+  ns.Persona.setProvider(profiles({ Brother = true }))
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(10)
+  eq(#calls, 0)
+end)

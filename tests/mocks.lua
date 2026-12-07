@@ -21,7 +21,7 @@ local function set(name, value) installed[#installed + 1] = name; _G[name] = val
 function MOCK.reset()
   MOCK.flavor = "retail"
   MOCK.noKeyboardApi, MOCK.propagateCalls, MOCK.propagateInCombat, MOCK.startInCombat = nil, nil, nil, nil
-  MOCK.rejected = nil
+  MOCK.rejected, MOCK.missingApis = nil, nil
   MOCK.install()
 end
 
@@ -208,8 +208,17 @@ function MOCK.install()
   end)
   set("InCombatLockdown", function() return WORLD.combat end)
   set("IsInRaid", function() return WORLD.raid end)
-  set("IsInInstance", function() return WORLD.instance, WORLD.instance and "party" or "none" end)
+  set("IsInInstance", function() return WORLD.instance, WORLD.instance and (WORLD.instanceType or "party") or "none" end)
   set("IsMounted", function() return WORLD.mounted end)
+  -- Movement and place state a test sets on WORLD: taxi, swimming, flying, vehicle, speed, bind.
+  set("UnitOnTaxi", function() return WORLD.taxi == true end)
+  set("IsSwimming", function() return WORLD.swimming == true end)
+  set("IsFlying", function() return WORLD.flying == true end)
+  set("UnitInVehicle", function() return WORLD.vehicle == true end)
+  set("GetUnitSpeed", function() return WORLD.speed or 0, 7, 7, 4.7 end)
+  set("GetBindLocation", function() return WORLD.bind or "Stormwind City" end)
+  -- Range: a unit table's distance field is yards; no field means the client cannot say.
+  set("UnitDistanceSquared", function(u) local d = unit(u); if d and d.distance then return d.distance * d.distance, true end return 0, false end)
   set("IsResting", function() return WORLD.resting end)
   set("GetLocale", function() return "enUS" end)
   set("GetSpecialization", function() return 1 end)
@@ -243,6 +252,8 @@ function MOCK.install()
   set("WOW_PROJECT_BURNING_CRUSADE_CLASSIC", 5); set("WOW_PROJECT_WRATH_CLASSIC", 11)
   set("WOW_PROJECT_CATACLYSM_CLASSIC", 14); set("WOW_PROJECT_MISTS_CLASSIC", 19)
   for _, name in ipairs(MISSING[MOCK.flavor] or {}) do _G[name] = nil end
+  -- APIs a test says this client lacks, as { Name = true }.
+  for name in pairs(MOCK.missingApis or {}) do _G[name] = nil end
 end
 
 return MOCK

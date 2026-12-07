@@ -1,0 +1,339 @@
+local _, ns = ...
+
+-- Travel moments: places, resting, mounts, flights, swimming, instances, hearthstone and steps.
+-- Detector state is run-time only and is set silently on PLAYER_ENTERING_WORLD, so nothing
+-- fires for something that was already true when the addon loaded or the world was entered. Lua 5.1 only.
+local Client, Moments = ns.Client, ns.Moments
+
+-- One 0.5 second ticker serves every poll in this file.
+local pollers, ticker = {}, nil
+local function poll(fn)
+  pollers[#pollers + 1] = ns.Guard.wrap(fn, "Travel.poll")
+  if not ticker then
+    ticker = Client.every(0.5, function()
+      for i = 1, #pollers do pollers[i]() end
+    end)
+  end
+end
+
+local function savedMoments()
+  if not ns.Store.char() then return {} end
+  return ns.Store.voice().moments
+end
+
+local function momentById(id)
+  for _, moment in ipairs(savedMoments()) do
+    if moment.id == id then return moment end
+  end
+end
+
+local function contains(text, wanted)
+  if type(wanted) ~= "string" or wanted == "" then return true end
+  return type(text) == "string" and text:lower():find(wanted:lower(), 1, true) ~= nil
+end
+
+local function clamp(value, low, high, default)
+  value = tonumber(value) or default
+  return math.max(low, math.min(high, value))
+end
+
+local function api(name, ...)
+  local fn = _G[name]
+  if type(fn) ~= "function" then return nil end
+  return (fn(...))
+end
+
+-- Watch a yes/no reading on the poll. The first reading, and the one at every world entry, is silent.
+local function watch(read, onChange)
+  local previous
+  Client.listen("PLAYER_ENTERING_WORLD", function() previous = read() end)
+  poll(function()
+    local now = read()
+    if previous ~= nil and now ~= previous then
+      local before = previous
+      previous = now
+      onChange(now, before)
+    end
+    previous = now
+  end)
+end
+
+-- travel.zone ------------------------------------------------------------------------------
+
+local function readPlace()
+  local zone = GetRealZoneText and GetRealZoneText() or ""
+  if zone == "" and GetZoneText then zone = GetZoneText() or "" end
+  return { zone = zone, district = GetSubZoneText and GetSubZoneText() or "" }
+end
+
+local function placeFits(filters, here)
+  filters = filters or {}
+  return contains(here.zone, filters.zone) and contains(here.district, filters.district)
+end
+
+local function delayOf(filters)
+  return clamp(filters and filters.delay, 0, 60, 0)
+end
+
+local zoneDef
+-- Whether moving from before to after is an arrival for this moment: the place newly matches, or
+-- the zone changed and matches, or, where pacing asks for every district, a district change in a
+-- matching zone when the moment names no district.
+local function arrives(moment, before, after)
+  local filters = moment.filters or {}
+  if not placeFits(filters, after) then return false end
+  if before.zone ~= after.zone or not placeFits(filters, before) then return true end
+  local named = type(filters.district) == "string" and filters.district ~= ""
+  if named or after.district == "" or after.district == before.district then return false end
+  local _, _, everyDistrict = ns.Pacing.timing(moment, zoneDef)
+  return everyDistrict == true
+end
+
+zoneDef = {
+  type = "travel.zone", group = "travel", family = "place", label = "MOMENT_travel.zone",
+  filters = {
+    { key = "zone", kind = "text", default = "", label = "FILTER_zone" },
+    { key = "district", kind = "text", default = "", label = "FILTER_district" },
+    { key = "delay", kind = "number", min = 0, max = 60, default = 0, label = "FILTER_delay" },
+  },
+  available = function() return Client.supports("ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS") end,
+  start = function(fire)
+    local here              -- where the player is; nil until the world is entered
+    local waiting = {}      -- [momentId] = token of the delayed arrival still pending
+
+    Client.listen("PLAYER_ENTERING_WORLD", function()
+      here = readPlace()
+      wipe(waiting)
+    end)
+
+    local function changed()
+      local after = readPlace()
+      local before = here
+      if not before or after.zone == "" then return end
+      if before.zone == after.zone and before.district == after.district then return end
+      here = after
+
+      for id in pairs(waiting) do
+        local moment = momentById(id)
+        if not (moment and moment.enabled and placeFits(moment.filters, after)) then waiting[id] = nil end
+      end
+
+      local now = {}
+      for _, moment in ipairs(savedMoments()) do
+        if moment.type == "travel.zone" and moment.enabled and arrives(moment, before, after) then
+          local delay = delayOf(moment.filters)
+          if delay > 0 then
+            local token, id = {}, moment.id
+            waiting[id] = token
+            Client.after(delay, function()
+              if waiting[id] ~= token then return end
+              waiting[id] = nil
+              local later = momentById(id)
+              local current = readPlace()
+              if not (later and later.enabled and placeFits(later.filters, current)) then return end
+              fire({ zone = current.zone, district = current.district }, function(filters) return filters == later.filters end)
+            end)
+          else
+            now[moment.filters] = true
+          end
+        end
+      end
+      if next(now) then
+        fire({ zone = after.zone, district = after.district }, function(filters) return now[filters] == true end)
+      end
+    end
+    Client.listen("ZONE_CHANGED_NEW_AREA", changed)
+    Client.listen("ZONE_CHANGED", changed)
+    Client.listen("ZONE_CHANGED_INDOORS", changed)
+  end,
+}
+Moments.define(zoneDef)
+
+-- rest, mounts, flight, swimming ---------------------------------------------------------------
+
+Moments.define({
+  type = "travel.rest", group = "travel", family = "place", label = "MOMENT_travel.rest", tags = { "rest" },
+  available = function() return Client.supports("PLAYER_UPDATE_RESTING") and Client.has("IsResting") end,
+  start = function(fire)
+    local resting
+    Client.listen("PLAYER_ENTERING_WORLD", function() resting = IsResting() and true or false end)
+    Client.listen("PLAYER_UPDATE_RESTING", function()
+      local now = IsResting() and true or false
+      local before = resting
+      resting = now
+      if now and before == false then fire({}) end
+    end)
+  end,
+})
+
+local function mounted() return api("IsMounted") and true or false end
+
+Moments.define({
+  type = "travel.mount", group = "travel", family = "routine", label = "MOMENT_travel.mount",
+  available = function() return Client.has("IsMounted") end,
+  start = function(fire)
+    watch(mounted, function(now) if now then fire({}) end end)
+  end,
+})
+
+Moments.define({
+  type = "travel.dismount", group = "travel", family = "routine", label = "MOMENT_travel.dismount",
+  available = function() return Client.has("IsMounted") end,
+  start = function(fire)
+    watch(mounted, function(now) if not now then fire({}) end end)
+  end,
+})
+
+Moments.define({
+  type = "travel.flight", group = "travel", family = "routine", label = "MOMENT_travel.flight",
+  available = function() return Client.has("UnitOnTaxi") end,
+  start = function(fire)
+    watch(function() return api("UnitOnTaxi", "player") and true or false end, function(now) if now then fire({}) end end)
+  end,
+})
+
+local SWIM_SECONDS = 30
+
+Moments.define({
+  type = "travel.swim", group = "travel", family = "routine", label = "MOMENT_travel.swim",
+  available = function() return Client.has("IsSwimming") end,
+  start = function(fire)
+    local last
+    watch(function() return api("IsSwimming") and true or false end, function(now)
+      if not now then return end
+      local at = GetTime()
+      if last and at - last < SWIM_SECONDS then return end
+      last = at
+      fire({})
+    end)
+  end,
+})
+
+-- instances and the hearthstone -------------------------------------------------------------------
+
+local INSTANCE_DELAY = 6   -- after the 5 second settling rule, which would swallow an earlier line
+
+local function instanceKind(kind) return kind == "arena" and "pvp" or kind end
+
+Moments.define({
+  type = "travel.instance", group = "travel", family = "milestone", label = "MOMENT_travel.instance",
+  filters = {
+    { key = "kind", kind = "choice", default = "any", choices = { "any", "party", "raid", "pvp", "scenario" }, label = "FILTER_instanceKind" },
+  },
+  available = function() return Client.supports("PLAYER_ENTERING_WORLD") and Client.has("IsInInstance") end,
+  start = function(fire)
+    local inside            -- whether the previous world entry was inside an instance
+    local token
+    Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
+      local now, kind = IsInInstance()
+      now = now and true or false
+      local was = inside
+      inside = now
+      local mine = {}
+      token = mine
+      if isInitialLogin or isReloadingUi or was ~= false or not now then return end
+      Client.after(INSTANCE_DELAY, function()
+        if token ~= mine then return end
+        local still, current = IsInInstance()
+        if not still then return end
+        current = instanceKind(current or kind)
+        fire({ instanceType = current }, function(filters)
+          local wanted = filters and filters.kind
+          return wanted == nil or wanted == "" or wanted == "any" or wanted == current
+        end)
+      end)
+    end)
+  end,
+})
+
+Moments.define({
+  type = "travel.hearth", group = "travel", family = "milestone", label = "MOMENT_travel.hearth",
+  filters = { { key = "place", kind = "text", default = "", label = "FILTER_place" } },
+  available = function() return Client.supports("HEARTHSTONE_BOUND") and Client.has("GetBindLocation") end,
+  start = function(fire)
+    Client.listen("HEARTHSTONE_BOUND", function()
+      local place = GetBindLocation() or ""
+      fire({ place = place }, function(filters) return contains(place, filters and filters.place) end)
+    end)
+  end,
+})
+
+-- steps ---------------------------------------------------------------------------------------------
+
+local STRIDE, TICK = 1.5, 0.5   -- yards per step; seconds per poll
+
+local function onFoot()
+  return not (api("IsMounted") or api("IsFlying") or api("IsSwimming") or api("UnitOnTaxi", "player") or api("UnitInVehicle", "player"))
+end
+
+local function stepSettings(filters)
+  filters = filters or {}
+  return clamp(filters.count, 100, 100000, 1000), filters["repeat"] ~= false
+end
+
+local baselines = {}   -- [momentId] = { signature, level, done }: the milestones passed when it was last set
+
+-- A moment created or edited starts from where the count is now, so passed milestones stay passed.
+local function baseline(steps)
+  local kept = {}
+  for _, moment in ipairs(savedMoments()) do
+    if moment.type == "travel.steps" then
+      local count, again = stepSettings(moment.filters)
+      local signature = count .. "|" .. tostring(again) .. "|" .. tostring(moment.enabled)
+      local old = baselines[moment.id]
+      if old and old.signature == signature then
+        kept[moment.id] = old
+      else
+        kept[moment.id] = { signature = signature, level = math.floor(steps / count), done = steps >= count }
+      end
+    end
+  end
+  baselines = kept
+end
+
+Moments.define({
+  type = "travel.steps", group = "travel", family = "milestone", label = "MOMENT_travel.steps",
+  filters = {
+    { key = "count", kind = "number", min = 100, max = 100000, default = 1000, label = "FILTER_count" },
+    { key = "repeat", kind = "toggle", default = true, label = "FILTER_repeat" },
+  },
+  available = function() return Client.has("GetUnitSpeed") end,
+  start = function(fire)
+    Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin)
+      local char = ns.Store.char()
+      if not char then return end
+      if isInitialLogin then char.steps = 0 end
+      baselines = {}
+      baseline(char.steps)
+    end)
+    ns.Bus.on("store.changed", function(what)
+      local char = ns.Store.char()
+      if char and (what == "moment" or what == "voice" or what == "active") then baseline(char.steps) end
+    end)
+
+    poll(function()
+      local char = ns.Store.char()
+      if not char then return end
+      baseline(char.steps)
+      if onFoot() then char.steps = char.steps + (api("GetUnitSpeed", "player") or 0) * TICK / STRIDE end
+      local passed = {}
+      for _, moment in ipairs(savedMoments()) do
+        local state = baselines[moment.id]
+        if moment.type == "travel.steps" and moment.enabled and state then
+          local count, again = stepSettings(moment.filters)
+          if again then
+            local level = math.floor(char.steps / count)
+            if level > state.level then passed[moment.filters] = true end
+            state.level = level
+          elseif not state.done and char.steps >= count then
+            passed[moment.filters] = true
+            state.done = true
+          end
+        end
+      end
+      if next(passed) then
+        fire({ steps = math.floor(char.steps) }, function(filters) return passed[filters] == true end)
+      end
+    end)
+  end,
+})
