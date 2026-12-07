@@ -9,7 +9,7 @@ local LOG_LINES = 10
 local lastNoScene, lastNotSaid
 
 local function say(text) print(text) end
-local function trim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+local function trim(s) return ns.Schema.trim(s) end
 
 local commands = {}
 
@@ -70,7 +70,7 @@ function commands.export(name)
   else
     text, err = ns.Pack.exportVoice(ns.Store.voice().key)
   end
-  if not text then say(err) return end
+  if not text then say(err or ns.L("EXPORT_FAILED")) return end
   if ns.Bus.emit("ui.export", text) == 0 then say(ns.L("EXPORT_NEEDS_WINDOW")) end
 end
 

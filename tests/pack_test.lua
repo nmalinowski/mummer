@@ -509,3 +509,78 @@ test("/inchar import emits ui.import, or says the window is needed", function()
   slash("import")
   eq(count, 1); eq(#printed(), 0)
 end)
+
+-- Review fixes -----------------------------------------------------------
+
+test("long runs of spaces cost linear time", function()
+  local ns, _, Pack = setup()
+  local started = os.clock()
+  local pad = '!InCharacter:1!{"a"=' .. string.rep(" ", 40000) .. "1}"
+  eq(Pack.decode(pad).a, 1)
+  local big = '!InCharacter:1!{"a"=' .. string.rep(" ", 150000) .. '1,"b"="' .. string.rep("x", 30000) .. '"}'
+  eq(Pack.decode(big).a, 1)
+  eq(Pack.decode("  " .. string.rep(" ", 150000) .. '!InCharacter:1!{"a"=1}' .. string.rep(" ", 30000)).a, 1)
+  eq(Pack.decode(string.rep(" ", 190000)), nil)
+  truthy(os.clock() - started < 1, "decoding took " .. (os.clock() - started) .. " s")
+end)
+
+test("a line of 100,000 spaces then text imports trimmed and cut to 255", function()
+  local ns, Store, Pack = setup()
+  local started = os.clock()
+  local text = Pack.encode({ kind = "scene", scenes = { { name = string.rep(" ", 20000) .. "Padded",
+    lines = { { text = string.rep(" ", 100000) .. string.rep("y", 300) .. string.rep(" ", 30000) } } } }, moments = {} })
+  truthy(text, "encodes")
+  local plan = Pack.plan(text)
+  truthy(plan)
+  truthy(Pack.apply(plan, "merge"))
+  local scene = Store.scene("Padded")
+  truthy(scene, "name trimmed")
+  eq(scene.lines[1].text, string.rep("y", 255))
+  Store.addLine(scene.id, string.rep(" ", 100000) .. "typed" .. string.rep(" ", 100000))
+  eq(scene.lines[2].text, "typed")
+  eq(ns.Schema.trim("  \t a b \n "), "a b"); eq(ns.Schema.trim("   "), ""); eq(ns.Schema.trim(nil), "")
+  truthy(os.clock() - started < 1, "took " .. (os.clock() - started) .. " s")
+end)
+
+test("a wheel slot follows its scene when the scene is renamed on import", function()
+  local ns, Store, Pack = setup()
+  local long = string.rep("n", 80)
+  local text = Pack.encode({ kind = "voice", name = "Renamed", moments = {},
+    scenes = { { name = "Mute", lines = {} }, { name = "Dup", lines = {} }, { name = "dup", lines = {} },
+      { name = long, lines = {} }, { name = "Tab\there", lines = {} } },
+    wheel = { pages = { { false, false, { kind = "scene", scene = "Mute" }, { kind = "scene", scene = "dup" },
+      { kind = "scene", scene = long }, { kind = "scene", scene = "Tab\there" }, { kind = "scene", scene = "Missing" }, false } } } })
+  truthy(Pack.apply(Pack.plan(text), "newVoice"))
+  local made
+  for _, voice in ipairs(Store.voices()) do if voice.name == "Renamed" then made = voice end end
+  local page = made.wheel.pages[1]
+  eq(made.scenes[1].name, "Scene Mute")
+  eq(page[3].id, made.scenes[1].id)
+  eq(page[4].id, made.scenes[2].id, "the first of the duplicates")
+  eq(page[5].id, made.scenes[4].id, "a cut name")
+  eq(page[6].id, made.scenes[5].id, "a control-stripped name")
+  eq(page[7], false)
+end)
+
+test("export that produces nothing prints a fallback, not nil", function()
+  local ns = setup()
+  ns.Pack.exportVoice = function() return nil end
+  slash("export")
+  eq(printed()[1], ns.L("EXPORT_FAILED"))
+end)
+
+test("thousands of same-named scenes import in linear time", function()
+  local ns, Store, Pack = setup()
+  local scenes = {}
+  for i = 1, 2000 do scenes[i] = { name = "A", lines = {} } end
+  local text = Pack.encode({ kind = "scene", scenes = scenes, moments = {} })
+  local started = os.clock()
+  local plan = Pack.plan(text)
+  eq(#plan.scenes, 2000); eq(plan.scenes[2000].name, "A 2000")
+  truthy(Pack.apply(plan, "merge"))
+  eq(#Store.voice().scenes, 2000)
+  truthy(Pack.apply(Pack.plan(text), "merge"))
+  eq(#Store.voice().scenes, 4000)
+  eq(Store.voice().scenes[4000].name, "A 2000 2")
+  truthy(os.clock() - started < 5, "took " .. (os.clock() - started) .. " s")
+end)

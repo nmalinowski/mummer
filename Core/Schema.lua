@@ -19,6 +19,14 @@ local NOTE_KEYS = {
   chars = "SCHEMA_CHARS", dropped = "SCHEMA_DROPPED",
 }
 
+-- Trim whitespace in linear time: gsub("%s+$") backtracks quadratically on a long run of spaces.
+function Schema.trim(s)
+  s = tostring(s or "")
+  local first = s:find("%S")
+  if not first then return "" end
+  return s:sub(first, s:match("^.*()%S") or #s)
+end
+
 -- Cut text to at most maxBytes without splitting a multi-byte UTF-8 character.
 function Schema.cut(text, maxBytes)
   if type(text) ~= "string" then return "" end

@@ -19,7 +19,7 @@ local RESERVED = {
 local db, charDb, charKey
 
 local function L(key) return ns.L(key) end
-local function trim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+local function trim(s) return ns.Schema.trim(s) end
 local function emit(what, voiceKey, id) ns.Bus.emit("store.changed", what, voiceKey, id) end
 local function clampNumber(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
 local function isNumber(v) return type(v) == "number" and v == v end
@@ -403,18 +403,28 @@ function Store.isReservedName(name)
   return startsWithReserved(trim(name))
 end
 
-local function freeSceneName(voice, name)
-  if not sceneNameTaken(voice, name) then return name end
-  local n = 2
-  while sceneNameTaken(voice, name .. " " .. n) do n = n + 1 end
-  return name .. " " .. n
+-- Lowercased scene name -> position, and per base name the next number to try, so a pack of
+-- thousands of same-named scenes is placed in linear time.
+local function nameIndex(voice)
+  local index = {}
+  for i, scene in ipairs(voice.scenes) do
+    local lower = scene.name:lower()
+    if not index[lower] then index[lower] = i end
+  end
+  return { at = index, taken = {}, nextNumber = {} }
 end
 
-local function indexOfSceneNamed(voice, name)
+local function freeSceneName(names, name)
   local lower = name:lower()
-  for i, scene in ipairs(voice.scenes) do
-    if scene.name:lower() == lower then return i end
+  local function used(candidate) return names.at[candidate] or names.taken[candidate] end
+  if used(lower) then
+    local n = names.nextNumber[lower] or 2
+    while used((name .. " " .. n):lower()) do n = n + 1 end
+    names.nextNumber[lower] = n + 1
+    name = name .. " " .. n
   end
+  names.taken[name:lower()] = true
+  return name
 end
 
 -- Adds a checked pack (see Pack.plan) to a voice with fresh ids throughout. mode is "newVoice"
@@ -435,6 +445,7 @@ function Store.importPack(data, mode)
     return nil
   end
 
+  local names = nameIndex(voice)
   local byName, replaced = {}, {}   -- the pack's lowercased scene name -> new scene id; old id -> new id
   for _, packed in ipairs(data.scenes) do
     local scene = {
@@ -444,12 +455,12 @@ function Store.importPack(data, mode)
     for i, line in ipairs(packed.lines) do
       scene.lines[i] = { id = newId(), text = line.text, emote = line.emote, enabled = line.enabled }
     end
-    local at = mode ~= "newVoice" and indexOfSceneNamed(voice, packed.name)
-    if at and mode == "replace" then
+    local at = mode == "replace" and names.at[packed.name:lower()]
+    if at then
       replaced[voice.scenes[at].id] = scene.id
       voice.scenes[at] = scene
     else
-      if mode == "merge" then scene.name = freeSceneName(voice, scene.name) end
+      if mode == "merge" then scene.name = freeSceneName(names, scene.name) end
       voice.scenes[#voice.scenes + 1] = scene
     end
     byName[packed.name:lower()] = scene.id

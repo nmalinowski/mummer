@@ -188,7 +188,10 @@ end
 function Pack.decode(text)
   if type(text) ~= "string" then return nil, L("PACK_NOT_OURS") end
   if #text > MAX_BYTES then return nil, L("PACK_TOO_BIG") end
-  text = text:gsub("[\r\n]", ""):gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
+  text = text:gsub("[\r\n]", "")
+  local first = text:find("[^ \t]")
+  if not first then return nil, L("PACK_NOT_OURS") end
+  text = text:sub(first, text:match("^.*()[^ \t]"))
   local version, body = text:match("^" .. PREFIX .. "(%d+)!(.*)$")
   if not version then return nil, L("PACK_NOT_OURS") end
   version = tonumber(version)
@@ -273,7 +276,14 @@ local function str(v) return type(v) == "string" and v or nil end
 -- Control characters cannot be sent in chat; they become spaces.
 local function plain(s) return (s:gsub("%c", " ")) end
 
-local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+local function trim(s) return ns.Schema.trim(s) end
+
+-- A scene name as the pack's own lookups see it: cut, control characters gone, trimmed, lowercased.
+local function cleanText(raw)
+  return trim(ns.Schema.cut(trim(plain(str(raw) or "")), MAX_NAME))
+end
+
+local function nameKey(raw) return cleanText(raw):lower() end
 
 local function copyPlain(v, depth)
   if type(v) ~= "table" or depth > MAX_DEPTH then return {} end
@@ -331,17 +341,22 @@ local function cleanMoment(raw)
 end
 
 -- A name that is safe to keep: no control characters, not empty, not a command word, unique in the pack.
-local function cleanName(raw, taken)
-  local name = trim(plain(ns.Schema.cut(str(raw) or "", MAX_NAME)))
+local function cleanName(raw, names)
+  local name = cleanText(raw)
   if name == "" then name = "Scene" end
   if ns.Store.isReservedName(name) then name = "Scene " .. name end
-  local final, n = name, 2
-  while taken[final:lower()] do final = name .. " " .. n; n = n + 1 end
-  taken[final:lower()] = true
+  local final = name
+  if names.taken[final:lower()] then
+    local n = names.nextNumber[final:lower()] or 2
+    while names.taken[(name .. " " .. n):lower()] do n = n + 1 end
+    names.nextNumber[final:lower()] = n + 1
+    final = name .. " " .. n
+  end
+  names.taken[final:lower()] = true
   return final
 end
 
-local function cleanWheel(raw)
+local function cleanWheel(raw, finalNames)
   local pages = {}
   if type(raw) ~= "table" or type(raw.pages) ~= "table" then return { pages = pages } end
   for p, page in ipairs(raw.pages) do
@@ -351,7 +366,8 @@ local function cleanWheel(raw)
       local slot = type(page) == "table" and page[s] or false
       local clean = false
       if type(slot) == "table" then
-        if slot.kind == "scene" and str(slot.scene) then clean = { kind = "scene", scene = slot.scene }
+        local renamed = slot.kind == "scene" and finalNames[nameKey(slot.scene)]
+        if renamed then clean = { kind = "scene", scene = renamed }
         elseif slot.kind == "emote" and str(slot.token) and slot.token ~= "" then
           clean = { kind = "emote", token = slot.token }
         end
@@ -371,20 +387,22 @@ function Pack.plan(text)
   if (raw.kind ~= "scene" and raw.kind ~= "voice") or type(raw.scenes) ~= "table" then return nil, damaged end
 
   local data = {
-    kind = raw.kind, name = str(raw.name) and trim(plain(ns.Schema.cut(raw.name, MAX_NAME))) or "",
+    kind = raw.kind, name = cleanText(raw.name),
     fallbackTarget = str(raw.fallbackTarget), neutralHonorific = str(raw.neutralHonorific),
     scenes = {}, moments = {},
   }
-  local taken, finalNames = {}, {}   -- the pack's own names, lowercased -> the name they were given
+  local existing = {}
+  for _, scene in ipairs(ns.Store.voice().scenes) do existing[scene.name:lower()] = true end
+  local names, finalNames = { taken = {}, nextNumber = {} }, {}   -- finalNames: the pack's name -> the name it was given
   local plan = { kind = raw.kind, scenes = {}, moments = 0, data = data }
   for _, item in ipairs(raw.scenes) do
     local scene = cleanScene(item)
     if scene then
-      local original = trim(plain(ns.Schema.cut(str(item.name) or "", MAX_NAME)))
-      scene.name = cleanName(item.name, taken)
-      if original ~= "" and not finalNames[original:lower()] then finalNames[original:lower()] = scene.name end
+      local key = nameKey(item.name)
+      scene.name = cleanName(item.name, names)
+      if key ~= "" and not finalNames[key] then finalNames[key] = scene.name end
       data.scenes[#data.scenes + 1] = scene
-      plan.scenes[#plan.scenes + 1] = { name = scene.name, clash = ns.Store.scene(scene.name) ~= nil }
+      plan.scenes[#plan.scenes + 1] = { name = scene.name, clash = existing[scene.name:lower()] == true }
     end
   end
   if raw.kind == "scene" and #data.scenes == 0 then return nil, damaged end
@@ -393,13 +411,13 @@ function Pack.plan(text)
     for _, item in ipairs(raw.moments) do
       local moment = cleanMoment(item)
       if moment then
-        moment.scene = moment.scene and finalNames[trim(plain(moment.scene)):lower()] or nil
+        moment.scene = moment.scene and finalNames[nameKey(moment.scene)] or nil
         data.moments[#data.moments + 1] = moment
       end
     end
   end
   plan.moments = #data.moments
-  if raw.kind == "voice" then data.wheel = cleanWheel(raw.wheel) end
+  if raw.kind == "voice" then data.wheel = cleanWheel(raw.wheel, finalNames) end
   return plan
 end
 

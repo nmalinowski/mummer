@@ -292,6 +292,7 @@ L.NO_WINDOW_YET = "The In Character window is not available yet. Type /inchar an
 L.NO_SCENE = "No scene called \"%s\" in this voice."
 L.SLASH_NOT_YET = "That command is not available yet."
 L.EXPORT_NEEDS_WINDOW = "Export needs the In Character window, which is not available yet."
+L.EXPORT_FAILED = "That could not be exported."
 L.IMPORT_NEEDS_WINDOW = "Import needs the In Character window, which is not available yet."
 
 -- Packs (text import and export).
