@@ -9,7 +9,7 @@ local Guard = ns.Guard
 
 local DISABLED_ALPHA = 0.4
 local HOVER_ALPHA, PRESSED_ALPHA = 0.12, 0.25
-local BUTTON_MAX_WIDTH = 240   -- a button fitted to its text stops growing here and truncates
+local FIT_MAX_WIDTH = 240      -- a button or check fitted to its text stops growing here and truncates
 local BOX = 14                 -- a check's box
 
 -- Set a script the game will call, guarded.
@@ -58,7 +58,8 @@ end
 
 -- Give frame a tooltip: shown on OnEnter, hidden on OnLeave and when the frame hides. Scripts the
 -- frame already has are kept. Attaching again replaces the text; nil removes it. A frame that
--- does not take the mouse is made to notice it.
+-- does not take the mouse is made to notice its coming and going only (EnableMouseMotion), so a
+-- click still reaches what lies under it; a client without that call gets EnableMouse, clicks and all.
 function Tooltip.attach(frame, textOrFn)
   tips[frame] = textOrFn
   if hooked[frame] or textOrFn == nil then return end
@@ -109,7 +110,7 @@ local Label = {}
 Label.__index = Label
 
 -- Size the frame to the text: as wide as the text on one line (or the width given), as tall as
--- its lines. A frame the caller anchors on both sides keeps that width and the text truncates.
+-- its lines.
 function Label:fit()
   if self.fitting then return end
   self.fitting = true
@@ -119,7 +120,18 @@ function Label:fit()
     fs:SetWidth(self.width)
     frame:SetWidth(self.width)
   elseif not self.wrap then
-    frame:SetWidth(math.max(1, textWidth(fs)))
+    local want = math.max(1, textWidth(fs))
+    frame:SetWidth(want)
+    -- Left to itself the text is not held on the right, so a rounding of the frame's width at a
+    -- fractional scale cannot cut its last glyph. Only a frame its caller anchored on both sides
+    -- to less room than the text needs holds the text in, and there it truncates.
+    local pinned = frame:GetWidth() < want - 0.5
+    if pinned ~= self.pinned then
+      self.pinned = pinned
+      fs:ClearAllPoints()
+      fs:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+      if pinned then fs:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0) end
+    end
   end
   local height = size
   if self.wrap then height = math.max(size, fs:GetStringHeight()) end
@@ -153,14 +165,19 @@ function Label:setWidth(width)
   local fs = self.fontString
   fs:ClearAllPoints()
   fs:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, 0)
+  self.pinned = false
   if not width then
     fs:SetWidth(0)
-    fs:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", 0, 0)
+    -- A wrapping label with no width of its own wraps in the width its frame's anchors give.
+    if self.wrap then fs:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", 0, 0) end
   end
   self:fit()
 end
 
 -- Text. opts: text, font ("body"), color ("ink"), wrap (false), justify ("LEFT"), width (nil).
+-- A label given no width is as wide as its text and is never cut: nothing bounds it. Where the
+-- text must stay inside a place, the caller passes width, or anchors the label's frame on both
+-- sides (left and right): then a one-line label truncates and a wrapping one wraps there.
 -- Returns { frame, fontString, setText(s), setColor(colorKey), setWidth(w), fit() }.
 function UI.Label(parent, opts)
   opts = opts or {}
@@ -176,9 +193,7 @@ function UI.Label(parent, opts)
   fs:SetWordWrap(self.wrap)
   UI.restyle(function() self:paint() end)
   self:setWidth(opts.width)
-  if self.wrap then
-    script(self.frame, "OnSizeChanged", function() self:fit() end, "Label.fit")
-  end
+  script(self.frame, "OnSizeChanged", function() self:fit() end, "Label.fit")
   return self
 end
 
@@ -186,31 +201,40 @@ end
 -- What Button, IconButton and Check share: hover, press, click, enabling
 ----------------------------------------------------------------------------------------------------
 
--- Wire a Button frame to widget: widget.hover and widget.down follow the mouse, widget:paint() is
--- called when they change, and a click on an enabled widget calls widget:clicked(mouseButton).
+-- A widget here paints in two parts. widget:paint() is the layout and the theme: fonts, text,
+-- sizes, anchors; it runs on a theme change and when the text changes, and ends in paintState().
+-- widget:paintState() is the look of the moment (hovered, pressed, disabled): colours and the
+-- overlay only, so moving the mouse over a button lays nothing out again.
+
+-- Wire a Button frame to widget: widget.hover and widget.down follow the mouse, widget:paintState()
+-- is called when they change, and a click on an enabled widget calls widget:clicked(mouseButton).
 local function pressable(widget, opts, label)
   local frame = widget.frame
   widget.enabled, widget.hover, widget.down = true, false, false
-  script(frame, "OnEnter", function() widget.hover = true; widget:paint() end, label)
-  script(frame, "OnLeave", function() widget.hover, widget.down = false, false; widget:paint() end, label)
+  -- A disabled button still hears the mouse come and go, so its hover state stays true to it.
+  if frame.SetMotionScriptsWhileDisabled then frame:SetMotionScriptsWhileDisabled(true) end
+  script(frame, "OnEnter", function() widget.hover = true; widget:paintState() end, label)
+  script(frame, "OnLeave", function() widget.hover, widget.down = false, false; widget:paintState() end, label)
   script(frame, "OnMouseDown", function(_, button)
-    if button == "LeftButton" and widget.enabled then widget.down = true; widget:paint() end
+    if button == "LeftButton" and widget.enabled then widget.down = true; widget:paintState() end
   end, label)
-  script(frame, "OnMouseUp", function() widget.down = false; widget:paint() end, label)
-  script(frame, "OnHide", function() widget.hover, widget.down = false, false; widget:paint() end, label)
+  script(frame, "OnMouseUp", function() widget.down = false; widget:paintState() end, label)
+  script(frame, "OnHide", function() widget.hover, widget.down = false, false; widget:paintState() end, label)
   script(frame, "OnClick", function(_, button)
     if widget.enabled then widget:clicked(button) end
   end, label)
   if opts.tooltip ~= nil then Tooltip.attach(frame, opts.tooltip) end
 end
 
+-- Disabling drops the hover and the press with it: the game sends no OnLeave to tell of it, and
+-- a button enabled again must not come back looking hovered.
 local function setEnabled(widget, on)
   on = on and true or false
   widget.enabled = on
   if on then widget.frame:Enable() else widget.frame:Disable() end
-  if not on then widget.down = false end
+  if not on then widget.hover, widget.down = false, false end
   widget.frame:SetAlpha(on and 1 or DISABLED_ALPHA)
-  widget:paint()
+  widget:paintState()
 end
 
 -- The wash over a hovered or pressed widget: the ink colour faintly, or the shadow when pressed.
@@ -259,23 +283,32 @@ local BUTTONS = {
 local Button = {}
 Button.__index = Button
 
+function Button:paintState()
+  local frame, label = self.frame, self.label
+  self.border:tint(self.enabled and self.hover and "accent" or "line")
+  paintOverlay(self, BUTTONS[self.kind].ink)
+  local nudge = self.down and self.enabled and -1 or 0
+  if nudge ~= self.nudge then
+    self.nudge = nudge
+    local inset = Theme.metric("gap")
+    label:SetPoint("LEFT", frame, "LEFT", inset, nudge)
+    label:SetPoint("RIGHT", frame, "RIGHT", -inset, nudge)
+  end
+end
+
 function Button:paint()
   local frame, label, look = self.frame, self.label, BUTTONS[self.kind]
-  local row, inset = Theme.metric("row"), Theme.metric("gap")
-  self.border:setColors(self.enabled and self.hover and "accent" or "line", look.bg)
-  paintOverlay(self, look.ink)
+  local row = Theme.metric("row")
   UI.font(label, "body")
   label:SetTextColor(Theme.color(look.ink))
   label:SetText(self.text)
-  local nudge = self.down and self.enabled and -1 or 0
-  label:ClearAllPoints()
-  label:SetPoint("LEFT", frame, "LEFT", inset, nudge)
-  label:SetPoint("RIGHT", frame, "RIGHT", -inset, nudge)
+  self.nudge = nil   -- the inset may have changed with the theme: anchor the text again
+  self:paintState()
   local width = self.width
   if not width then
     width = textWidth(label) + 2 * Theme.metric("pad")
     if width < 2 * row then width = 2 * row end
-    if width > BUTTON_MAX_WIDTH then width = BUTTON_MAX_WIDTH end
+    if width > FIT_MAX_WIDTH then width = FIT_MAX_WIDTH end
   end
   frame:SetSize(width, row)
 end
@@ -317,20 +350,19 @@ end
 local IconButton = {}
 IconButton.__index = IconButton
 
-local function isPath(glyph)
-  return glyph:find("[\\/]") ~= nil
+function IconButton:paintState()
+  paintOverlay(self, self.color)
 end
 
 function IconButton:paint()
   local frame, label, icon = self.frame, self.label, self.icon
   local row = Theme.metric("row")
   frame:SetSize(row, row)
-  paintOverlay(self, self.color)
   UI.font(label, "body")
   label:SetTextColor(Theme.color(self.color))
-  if isPath(self.glyph) then
+  if self.texture then
     label:SetText("")
-    icon:SetTexture(self.glyph)
+    icon:SetTexture(self.texture)
     icon:SetSize(row - 6, row - 6)
     if self.tint then icon:SetVertexColor(Theme.color(self.tint)) else icon:SetVertexColor(1, 1, 1, 1) end
     icon:Show()
@@ -338,28 +370,38 @@ function IconButton:paint()
     icon:Hide()
     label:SetText(self.glyph)
   end
+  self:paintState()
 end
 
 function IconButton:clicked(mouseButton)
   if self.onClick then self.onClick(self, mouseButton) end
 end
 
+-- Show a text glyph (and drop the texture, if it had one).
 function IconButton:setGlyph(glyph)
   self.glyph = glyph == nil and "" or tostring(glyph)
+  self.texture = nil
+  self:paint()
+end
+
+-- Show a texture file instead of a glyph; nil goes back to the glyph.
+function IconButton:setTexture(path)
+  self.texture = type(path) == "string" and path ~= "" and path or nil
   self:paint()
 end
 
 function IconButton:setEnabled(on) setEnabled(self, on) end
 
 -- A square button, one row a side, with no background until hovered. opts: glyph (a short text
--- glyph, or a texture path, told apart by its slash), onClick(widget, mouseButton), tooltip,
--- color (the glyph's colour token, "ink"), tint (a colour token to tint a texture glyph with;
--- nil draws it in its own colours).
--- Returns { frame, label, icon, overlay, setGlyph(g), setEnabled(b) }.
+-- glyph, always drawn as text), texture (a texture path, drawn instead of the glyph),
+-- onClick(widget, mouseButton), tooltip, color (the glyph's colour token, "ink"), tint (a colour
+-- token to tint the texture with; nil draws it in its own colours).
+-- Returns { frame, label, icon, overlay, setGlyph(g), setTexture(path), setEnabled(b) }.
 function UI.IconButton(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, IconButton)
   self.glyph = opts.glyph == nil and "" or tostring(opts.glyph)
+  self.texture = type(opts.texture) == "string" and opts.texture ~= "" and opts.texture or nil
   self.onClick, self.color, self.tint = opts.onClick, opts.color or "ink", opts.tint
   local frame = CreateFrame("Button", nil, parent)
   self.frame = frame
@@ -382,10 +424,13 @@ end
 local Check = {}
 Check.__index = Check
 
+function Check:paintState()
+  self.boxBorder:tint(self.enabled and self.hover and "accent" or "line")
+end
+
 function Check:paint()
   local frame, label = self.frame, self.label
   local gap = Theme.metric("gap")
-  self.boxBorder:setColors(self.enabled and self.hover and "accent" or "line", "page")
   UI.fillColor(self.mark, "accent")
   self.mark:SetShown(self.value)
   UI.font(label, "body")
@@ -394,12 +439,18 @@ function Check:paint()
   label:ClearAllPoints()
   label:SetPoint("LEFT", self.box, "RIGHT", gap, 0)
   label:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
-  frame:SetSize(self.width or (BOX + gap + textWidth(label)), Theme.metric("row"))
+  local width = self.width
+  if not width then
+    width = BOX + gap + textWidth(label)
+    if width > FIT_MAX_WIDTH then width = FIT_MAX_WIDTH end
+  end
+  frame:SetSize(width, Theme.metric("row"))
+  self:paintState()
 end
 
 function Check:clicked()
   self.value = not self.value
-  self:paint()
+  self.mark:SetShown(self.value)
   if self.onChange then self.onChange(self.value, self) end
 end
 
@@ -408,7 +459,7 @@ function Check:get() return self.value end
 -- Set the value from code; onChange is not called.
 function Check:set(value)
   self.value = value and true or false
-  self:paint()
+  self.mark:SetShown(self.value)
 end
 
 function Check:setLabel(text)
@@ -419,7 +470,8 @@ end
 function Check:setEnabled(on) setEnabled(self, on) end
 
 -- A box and a label in one button, so a click on either toggles. opts: label, value (false),
--- onChange(value, widget) (called for a click, not for set), tooltip, width (nil: fitted).
+-- onChange(value, widget) (called for a click, not for set), tooltip, width (nil: fitted to the
+-- label, up to 240, where the label truncates).
 -- Returns { frame, box, mark, label, get(), set(b), setLabel(s), setEnabled(b) }.
 function UI.Check(parent, opts)
   opts = opts or {}

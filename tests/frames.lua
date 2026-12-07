@@ -26,6 +26,8 @@
 --   * A click needs a mouse-enabled frame. A Button, EditBox or Slider is one from the start; a
 --     plain Frame only after EnableMouse(true), whatever scripts it has. A mouse-enabled frame with
 --     no click script between the thing clicked and the frame listening swallows the click.
+--   * EnableMouseMotion(true) makes a frame hear OnEnter and OnLeave without taking clicks; with
+--     MOCK.noMouseMotion the client has no such call (nor IsMouseMotionEnabled and the like).
 --   * CreateFrame with a template raises (the addon uses none) unless MOCK.allowTemplates is set.
 local F = { helpers = {} }
 local MOCK
@@ -690,8 +692,15 @@ function Frame:Raise() self.raised = (self.raised or 0) + 1 end
 function Frame:Lower() self.raised = (self.raised or 0) - 1 end
 function Frame:SetID(id) self.id = id end
 function Frame:GetID() return self.id or 0 end
-function Frame:EnableMouse(on) self.mouse = on and true or false end
+-- The mouse has two halves: clicks (.mouse) and motion (.mouseMotion, OnEnter and OnLeave).
+-- EnableMouse sets both. A frame taking motion only lets a click through to what is under it.
+function Frame:EnableMouse(on) self.mouse = on and true or false; self.mouseMotion = self.mouse end
 function Frame:IsMouseEnabled() return self.mouse == true end
+function Frame:EnableMouseMotion(on) self.mouseMotion = on and true or false end
+function Frame:SetMouseMotionEnabled(on) self.mouseMotion = on and true or false end
+function Frame:IsMouseMotionEnabled() return self.mouseMotion == true end
+function Frame:SetMouseClickEnabled(on) self.mouse = on and true or false end
+function Frame:IsMouseClickEnabled() return self.mouse == true end
 function Frame:EnableMouseWheel(on) self.mouseWheel = on and true or false end
 function Frame:IsMouseWheelEnabled() return self.mouseWheel == true end
 function Frame:SetMovable(on) self.movable = on and true or false end
@@ -960,12 +969,16 @@ function F.adopt(f, frameType, parent, template)
   copyInto(f, Region); copyInto(f, Frame)
   local extra = TYPES[f.objectType]
   if extra then copyInto(f, extra) end
-  if f.objectType == "Button" then f.enabled, f.mouse = true, true end
+  if MOCK and MOCK.noMouseMotion then   -- an older client: the mouse is all or nothing
+    f.EnableMouseMotion, f.SetMouseMotionEnabled, f.IsMouseMotionEnabled = nil, nil, nil
+    f.SetMouseClickEnabled, f.IsMouseClickEnabled = nil, nil
+  end
+  if f.objectType == "Button" then f.enabled, f.mouse, f.mouseMotion = true, true, true end
   if f.objectType == "EditBox" then
     copyInto(f, FontInstance)
-    f.enabled, f.mouse, f.text, f.cursor, f.autoFocus = true, true, "", 0, true
+    f.enabled, f.mouse, f.mouseMotion, f.text, f.cursor, f.autoFocus = true, true, true, "", 0, true
   end
-  if f.objectType == "Slider" then f.enabled, f.mouse = true, true end
+  if f.objectType == "Slider" then f.enabled, f.mouse, f.mouseMotion = true, true, true end
   if parent then parent.kids[#parent.kids + 1] = f end
   return f
 end

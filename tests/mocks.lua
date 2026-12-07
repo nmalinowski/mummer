@@ -48,6 +48,8 @@ function MOCK.reset()
   MOCK.badFonts, MOCK.clientFont, MOCK.physicalWidth, MOCK.physicalHeight, MOCK.noColorTexture = nil, nil, nil, nil, nil
   -- UI: the client's locale (enUS), its STANDARD_TEXT_FONT (FRIZQT), and leave for CreateFrame to take a template.
   MOCK.locale, MOCK.standardFont, MOCK.allowTemplates = nil, nil, nil
+  -- UI: a client whose frames have no EnableMouseMotion; where the mouse is, and whether its left button is held.
+  MOCK.noMouseMotion, MOCK.cursorX, MOCK.cursorY, MOCK.mouseDown = nil, nil, nil, nil
   MOCK.secretChecks = 0
   MOCK.install()
 end

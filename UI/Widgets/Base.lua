@@ -22,6 +22,12 @@ function UI.restyle(fn)
   guarded()
 end
 
+-- How many restyle functions are registered. For the tests: building widgets once and reusing them
+-- keeps this still, and a menu reopened or a list refreshed must not make it grow.
+function UI.restyleCount()
+  return #restylers
+end
+
 -- Run every restyle function again. A theme change does it by itself. Nothing else does: pixel
 -- snapping (UI.px) depends on a frame's effective scale, so whoever changes the window's scale
 -- calls UI.repaint() afterwards, or the edges stay snapped for the old scale.
@@ -171,13 +177,23 @@ function Border:setColors(edgeColorKey, bgColorKey)
   self:paint()
 end
 
+-- Change the edges' colour token alone: colours only, no sizes or anchors (a hover, a focus).
+-- The same token again does nothing.
+function Border:tint(edgeColorKey)
+  if not self.top or edgeColorKey == self.edgeKey then return end
+  self.edgeKey = edgeColorKey
+  local r, g, b, a = Theme.color(edgeColorKey)
+  UI.fill(self.top, r, g, b, a); UI.fill(self.bottom, r, g, b, a)
+  UI.fill(self.left, r, g, b, a); UI.fill(self.right, r, g, b, a)
+end
+
 -- Draw a background and four edges on frame from plain textures, repainted on a theme change.
 -- edgeColorKey: colour token of the edges (nil: no edges), thickness from the "edge" metric.
 -- bgColorKey: colour token of the background (nil: no background).
 -- textureKey: texture token for the background; where the theme has a file for it the file is
 -- tiled and tinted with the background colour, otherwise the background is flat.
 -- thickness: the edges' own thickness (a button's hairline); nil follows the theme's "edge" metric.
--- Returns { frame, bg, top, bottom, left, right, paint(), setColors(edgeColorKey, bgColorKey) }.
+-- Returns { frame, bg, top, bottom, left, right, paint(), setColors(edgeColorKey, bgColorKey), tint(edgeColorKey) }.
 function UI.border(frame, edgeColorKey, bgColorKey, textureKey, thickness)
   local self = setmetatable({ frame = frame, edgeKey = edgeColorKey, bgKey = bgColorKey, texKey = textureKey,
                               thickness = thickness }, Border)
