@@ -170,8 +170,7 @@ Moments.define({
       if not any then return end
       fire({ targetName = from, targetUnit = unitFor(from) }, function(filters)
         local words = listOf(filters and filters.words)
-        if #words == 0 then return named end
-        return anyWord(message, words)
+        return named or anyWord(message, words)
       end)
     end
     for _, event in ipairs({ "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE" }) do Client.listen(event, heard) end

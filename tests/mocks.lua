@@ -4,16 +4,18 @@ local realprint = print
 local installed = {}
 -- Events the mocked client refuses to register (RegisterEvent raises, as the real one does).
 local REJECTED = { NOT_AN_EVENT = true }
+-- Events a flavour does not have.
+local NO_EVENT = { era = { ACHIEVEMENT_EARNED = true }, tbc = { ACHIEVEMENT_EARNED = true } }
 
 local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
 -- APIs a flavour lacks, removed after install.
 local MISSING = {
-  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura" },
-  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras" },
-  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras" },
-  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras" },
+  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle" },
+  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog" },
+  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog" },
+  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog" },
   mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras" },
-  forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura" },
+  forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura", "GetQuestLogTitle" },
 }
 
 local function set(name, value) installed[#installed + 1] = name; _G[name] = value end
@@ -101,6 +103,7 @@ function MOCK.install()
     local f = { frameType = frameType, name = name, events = {}, scripts = {}, shown = true }
     function f:RegisterEvent(e)
       if REJECTED[e] or (MOCK.rejected and MOCK.rejected[e])
+          or (NO_EVENT[MOCK.flavor] and NO_EVENT[MOCK.flavor][e])
           or (MOCK.flavor == "forever" and e == "COMBAT_LOG_EVENT_UNFILTERED") then error("Frame:RegisterEvent(): Unknown event: " .. tostring(e)) end
       self.events[e] = true
     end
@@ -240,6 +243,26 @@ function MOCK.install()
   set("C_UnitAuras", {
     GetAuraDataByIndex = function(u, i) return u == "player" and WORLD.auras and WORLD.auras[i] or nil end,
   })
+  -- World and progress state a test sets on WORLD: hour, date, calendar, quests, questLog, itemQuality.
+  set("C_DateAndTime", { GetCurrentCalendarTime = function() return WORLD.date or { month = 12, monthDay = 25, year = 2026 } end })
+  set("C_Calendar", {
+    OpenCalendar = function() WORLD.calendarOpened = true end,
+    SetAbsMonth = function(month, year) WORLD.calendarMonth = { month, year } end,
+    GetNumDayEvents = function() return #(WORLD.calendar or {}) end,
+    GetDayEvent = function(_, _, i) return WORLD.calendar and WORLD.calendar[i] end,
+  })
+  -- WORLD.quests[id] = title (retail and Mists read it by id); WORLD.questLog[index] = title (the others).
+  set("C_QuestLog", { GetTitleForQuestID = function(id) return WORLD.quests and WORLD.quests[id] end })
+  set("GetQuestLogTitle", function(i) return WORLD.questLog and WORLD.questLog[i] end)
+  -- WORLD.itemQuality[link] = quality, for a link whose colour code says nothing.
+  set("GetItemInfo", function(link)
+    local q = WORLD.itemQuality and WORLD.itemQuality[link]
+    if q then return "Item", link, q end
+  end)
+  set("LOOT_ITEM_SELF", "You receive loot: %s.")
+  set("LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d.")
+  set("LOOT_ITEM_PUSHED_SELF", "You receive item: %s.")
+  set("LOOT_ITEM_PUSHED_SELF_MULTIPLE", "You receive item: %sx%d.")
   -- Client global strings the system-message detectors read.
   set("DUEL_WINNER_KNOCKOUT", "%1$s has defeated %2$s in a duel.")
   set("DRUNK_MESSAGE_SELF1", "You feel tipsy.")

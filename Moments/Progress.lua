@@ -1,0 +1,138 @@
+local _, ns = ...
+
+-- Progress moments: quests, achievements and loot. Lua 5.1 only.
+-- Chat text can be unreadable by addons (restricted values); an unreadable message is ignored.
+local Client, Moments = ns.Client, ns.Moments
+
+local function readable(value)
+  if _G.issecretvalue and _G.issecretvalue(value) then return false end
+  return true
+end
+
+-- A string the addon may read, or nil.
+local function readString(value)
+  local ok, text = pcall(function()
+    if type(value) ~= "string" or not readable(value) then return nil end
+    return value
+  end)
+  return ok and text or nil
+end
+
+local function containsName(name, wanted)
+  if type(wanted) ~= "string" or wanted == "" then return true end
+  return name ~= nil and name:lower():find(wanted:lower(), 1, true) ~= nil
+end
+
+-- Quests ----------------------------------------------------------------------------------------------
+
+local titles = {}   -- [questId] = title seen when the quest was accepted, for the turn-in after it leaves the log
+
+-- The quest's title by id, then by log position; nil when the client will not say.
+local function questTitle(id, index)
+  local ok, title = pcall(function()
+    if type(id) == "number" and Client.has("C_QuestLog.GetTitleForQuestID") then
+      local found = readString(C_QuestLog.GetTitleForQuestID(id))
+      if found and found ~= "" then return found end
+    end
+    if type(index) == "number" and index > 0 and GetQuestLogTitle then
+      local found = readString((GetQuestLogTitle(index)))
+      if found and found ~= "" then return found end
+    end
+    return type(id) == "number" and titles[id] or nil
+  end)
+  return ok and title or nil
+end
+
+local function questMoment(momentType, event, accepting)
+  Moments.define({
+    type = momentType, group = "progress", family = "routine", label = "MOMENT_" .. momentType,
+    filters = { { key = "name", kind = "text", default = "", label = "FILTER_name" } },
+    available = function() return Client.supports(event) end,
+    start = function(fire)
+      Client.listen(event, function(first, second)
+        -- Retail sends the quest id; the other clients send the log position, then the id.
+        local id, index = first, nil
+        if accepting and type(second) == "number" then id, index = second, first end
+        local title = questTitle(id, index)
+        if accepting and title and type(id) == "number" then titles[id] = title end
+        fire({ questName = title }, function(filters) return containsName(title, filters and filters.name) end)
+      end)
+    end,
+  })
+end
+questMoment("progress.questAccept", "QUEST_ACCEPTED", true)
+questMoment("progress.questDone", "QUEST_TURNED_IN", false)
+
+-- progress.achievement --------------------------------------------------------------------------------
+
+Moments.define({
+  type = "progress.achievement", group = "progress", family = "milestone", label = "MOMENT_progress.achievement",
+  available = function() return Client.supports("ACHIEVEMENT_EARNED") end,
+  start = function(fire)
+    Client.listen("ACHIEVEMENT_EARNED", function() fire({}) end)
+  end,
+})
+
+-- progress.loot ---------------------------------------------------------------------------------------
+
+local QUALITY_BY_COLOUR = {
+  ["9d9d9d"] = 0, ["ffffff"] = 1, ["1eff00"] = 2, ["0070dd"] = 3,
+  ["a335ee"] = 4, ["ff8000"] = 5, ["e6cc80"] = 6, ["00ccff"] = 7,
+}
+local MINIMUM = { uncommon = 2, rare = 3, epic = 4, legendary = 5 }
+local DEFAULT_MINIMUM = "rare"
+
+-- The item's quality from its link's colour code, else from the client's item data; nil when unknown.
+local function itemQuality(link)
+  local colour = link:match("|c%x%x(%x%x%x%x%x%x)|Hitem:")
+  local quality = colour and QUALITY_BY_COLOUR[colour:lower()]
+  if quality then return quality end
+  if Client.has("C_Item.GetItemQualityByID") then
+    local ok, found = pcall(C_Item.GetItemQualityByID, link)
+    if ok and type(found) == "number" then return found end
+  end
+  if GetItemInfo then
+    local ok, _, _, found = pcall(GetItemInfo, link)
+    if ok and type(found) == "number" then return found end
+  end
+end
+
+-- The player's own loot messages, each with its item link first. The other players' messages differ.
+local LOOT_STRINGS = { "LOOT_ITEM_SELF", "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_PUSHED_SELF_MULTIPLE" }
+
+local function lootMatchers()
+  local list = {}
+  for _, name in ipairs(LOOT_STRINGS) do
+    local match = Moments.matcherFor(_G[name])
+    if match then list[#list + 1] = match end
+  end
+  return list
+end
+
+Moments.define({
+  type = "progress.loot", group = "progress", family = "routine", label = "MOMENT_progress.loot",
+  filters = { { key = "quality", kind = "choice", default = DEFAULT_MINIMUM, choices = { "uncommon", "rare", "epic", "legendary" }, label = "FILTER_quality" } },
+  available = function()
+    return Client.supports("CHAT_MSG_LOOT") and Moments.matcherFor(_G.LOOT_ITEM_SELF) ~= nil
+      and Moments.matcherFor(_G.LOOT_ITEM_PUSHED_SELF) ~= nil
+  end,
+  start = function(fire)
+    local matchers = lootMatchers()
+    Client.listen("CHAT_MSG_LOOT", function(text)
+      local ok, quality = pcall(function()
+        local message = readString(text)
+        if not message then return nil end
+        for _, match in ipairs(matchers) do
+          local found = match(message)
+          local link = found and found[1]
+          if type(link) == "string" then return itemQuality(link) end
+        end
+      end)
+      if not ok or not quality then return end
+      fire({ quality = quality }, function(filters)
+        local wanted = filters and filters.quality
+        return quality >= (MINIMUM[wanted] or MINIMUM[DEFAULT_MINIMUM])
+      end)
+    end)
+  end,
+})

@@ -1,0 +1,429 @@
+-- World and progress moments, and the checks that cover every moment file. Each test drives the
+-- mocked client events and checks what the detector handed to Moments.fire.
+
+local FLAVORS = { "retail", "era", "tbc", "wrath", "mop", "forever" }
+
+local function setup(only)
+  local ns = fresh()
+  WORLD.chatRestricted = false
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.addLine(scene.id, "Hello there")
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(momentType, ctx, match)
+    if not only or only == momentType then calls[#calls + 1] = { type = momentType, ctx = ctx, match = match } end
+    return real(momentType, ctx, match)
+  end
+  return ns, scene, calls
+end
+
+local function add(ns, scene, kind, filters)
+  local m = ns.Store.addMoment(kind, scene.id, filters)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  return m
+end
+
+local function present(ns, momentType)
+  for _, def in ipairs(ns.Moments.types()) do if def.type == momentType then return true end end
+  return false
+end
+
+-- Enter the world quietly and let the settling window pass.
+local function enter(initial, reload)
+  fire("PLAYER_ENTERING_WORLD", initial or false, reload or false)
+  advance(6)
+end
+
+-- The pacing table in the shared context: every moment type and its family.
+local FAMILY = {
+  ["spell.cast"] = "spell", ["combat.enter"] = "combat", ["gather"] = "gather",
+  ["travel.zone"] = "place", ["travel.rest"] = "place",
+  ["target.npc"] = "target", ["target.rpFirst"] = "target", ["world.vendor"] = "target",
+  ["social.emoteAtMe"] = "social", ["social.nameSpoken"] = "social", ["social.trade"] = "social",
+  ["social.groupJoin"] = "social", ["social.groupLeave"] = "social", ["social.duelStart"] = "social",
+  ["combat.lowHealth"] = "alarm", ["combat.death"] = "alarm", ["self.resurrect"] = "alarm",
+  ["combat.leave"] = "routine", ["combat.kill"] = "routine", ["travel.mount"] = "routine",
+  ["travel.dismount"] = "routine", ["travel.flight"] = "routine", ["travel.swim"] = "routine",
+  ["self.stealth"] = "routine", ["self.shapeshift"] = "routine", ["self.pet"] = "routine",
+  ["self.eat"] = "routine", ["self.afkReturn"] = "routine", ["world.mailbox"] = "routine",
+  ["progress.questAccept"] = "routine", ["progress.questDone"] = "routine", ["progress.loot"] = "routine",
+  ["self.login"] = "milestone", ["self.levelUp"] = "milestone", ["self.drunk"] = "milestone",
+  ["travel.hearth"] = "milestone", ["travel.steps"] = "milestone", ["travel.instance"] = "milestone",
+  ["world.timeOfDay"] = "milestone", ["world.holiday"] = "milestone", ["progress.achievement"] = "milestone",
+  ["social.duelWon"] = "milestone", ["social.duelLost"] = "milestone",
+}
+
+local MINE = { "world.timeOfDay", "world.mailbox", "world.vendor", "world.holiday", "progress.questAccept",
+  "progress.questDone", "progress.achievement", "progress.loot" }
+
+-- Every moment file ---------------------------------------------------------------------------------
+
+test("every def on every flavour has a real label, group, sentence and the family the table gives", function()
+  local seen = {}
+  for _, flavor in ipairs(FLAVORS) do
+    MOCK.flavor = flavor
+    local ns = setup()
+    for _, def in ipairs(ns.Moments.types()) do
+      seen[def.type] = true
+      local where = flavor .. " " .. def.type
+      truthy(FAMILY[def.type], where .. " has a row in the pacing table")
+      eq(def.family, FAMILY[def.type], where)
+      truthy(def.label and ns.L(def.label) ~= def.label, where .. " label is in the locale")
+      truthy(def.group and ns.L("MOMENT_GROUP_" .. def.group) ~= "MOMENT_GROUP_" .. def.group, where .. " group is in the locale")
+      local defaults = {}
+      for _, f in ipairs(def.filters or {}) do
+        truthy(ns.L(f.label) ~= f.label, where .. " filter label " .. tostring(f.label))
+        defaults[f.key] = f.default
+        for _, choice in ipairs(f.choices or {}) do
+          truthy(ns.L("CHOICE_" .. choice) ~= "CHOICE_" .. choice, where .. " choice " .. choice)
+        end
+      end
+      local sentence = type(def.sentence) == "function" and def.sentence(defaults)
+      truthy(type(sentence) == "string" and sentence ~= "", where .. " has a sentence")
+      truthy(sentence ~= def.label, where .. " sentence is text, not the key")
+    end
+  end
+  for momentType in pairs(FAMILY) do truthy(seen[momentType], momentType .. " is defined on at least one flavour") end
+end)
+
+-- Task 13 defs ----------------------------------------------------------------------------------------
+
+test("every world and progress def is available on every flavour but achievements on era and tbc", function()
+  for _, flavor in ipairs(FLAVORS) do
+    MOCK.flavor = flavor
+    local ns = setup()
+    for _, momentType in ipairs(MINE) do
+      local expected = not (momentType == "progress.achievement" and (flavor == "era" or flavor == "tbc"))
+      eq(present(ns, momentType), expected, flavor .. " " .. momentType)
+    end
+  end
+end)
+
+test("a def whose event the client rejects is unavailable and nothing errors", function()
+  MOCK.rejected = { MAIL_SHOW = true, MERCHANT_SHOW = true, QUEST_ACCEPTED = true, QUEST_TURNED_IN = true, CHAT_MSG_LOOT = true }
+  local ns = setup()
+  for _, momentType in ipairs({ "world.mailbox", "world.vendor", "progress.questAccept", "progress.questDone", "progress.loot" }) do
+    eq(present(ns, momentType), false, momentType)
+  end
+  eq(present(ns, "world.timeOfDay"), true)
+  eq(present(ns, "progress.achievement"), true)
+  eq(#printed(), 0)
+end)
+
+test("a def whose API or client string is missing is unavailable and nothing errors", function()
+  MOCK.missingApis = { GetGameTime = true, C_Calendar = true, LOOT_ITEM_PUSHED_SELF = true }
+  local ns = setup()
+  for _, momentType in ipairs({ "world.timeOfDay", "world.holiday", "progress.loot" }) do
+    eq(present(ns, momentType), false, momentType)
+  end
+  eq(present(ns, "world.mailbox"), true)
+  eq(#printed(), 0)
+  enter(true)
+  advance(60)
+  eq(#printed(), 0)
+end)
+
+-- world.timeOfDay -------------------------------------------------------------------------------------
+
+test("timeOfDay fires when the hour first reaches 6, 12, 18 and 0 while playing", function()
+  local ns, scene, calls = setup("world.timeOfDay")
+  add(ns, scene, "world.timeOfDay")
+  WORLD.hour = 5
+  enter()
+  advance(30)
+  eq(#calls, 0)
+  for _, step in ipairs({ { 6, "dawn" }, { 7, nil }, { 12, "midday" }, { 18, "dusk" }, { 0, "midnight" } }) do
+    WORLD.hour = step[1]
+    advance(30)
+    if step[2] then eq(calls[#calls].ctx.timeOfDay, step[2]) end
+  end
+  eq(#calls, 4)
+  advance(60)
+  eq(#calls, 4, "the same hour does not fire again")
+end)
+
+test("timeOfDay does not fire on login for an hour that is already past or current", function()
+  local ns, scene, calls = setup("world.timeOfDay")
+  add(ns, scene, "world.timeOfDay")
+  WORLD.hour = 18
+  enter(true)
+  advance(120)
+  eq(#calls, 0)
+  WORLD.hour = 19
+  advance(30)
+  WORLD.hour = 12
+  advance(30)
+  eq(#calls, 1, "a later crossing still fires")
+end)
+
+test("timeOfDay baselines silently again when the world is entered", function()
+  local ns, scene, calls = setup("world.timeOfDay")
+  add(ns, scene, "world.timeOfDay")
+  WORLD.hour = 5
+  enter()
+  WORLD.hour = 6
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(30)
+  eq(#calls, 0)
+end)
+
+test("timeOfDay when filter picks the part of the day", function()
+  local ns, scene, calls = setup("world.timeOfDay")
+  add(ns, scene, "world.timeOfDay", { when = "dusk" })
+  WORLD.hour = 17
+  enter()
+  WORLD.hour = 18
+  advance(30)
+  eq(#calls, 1)
+  eq(calls[1].match({ when = "dusk" }), true)
+  eq(calls[1].match({ when = "dawn" }), false)
+  eq(calls[1].match({ when = "any" }), true)
+  eq(calls[1].match({}), true)
+end)
+
+test("timeOfDay says its line", function()
+  local ns, scene = setup()
+  add(ns, scene, "world.timeOfDay")
+  WORLD.hour = 5
+  enter()
+  WORLD.hour = 6
+  advance(30)
+  eq(#sent(), 1)
+end)
+
+-- world.mailbox, world.vendor -------------------------------------------------------------------------
+
+test("mailbox fires on MAIL_SHOW", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "world.mailbox")
+  enter()
+  fire("MAIL_SHOW")
+  eq(#calls, 1); eq(calls[1].type, "world.mailbox")
+end)
+
+test("vendor fires with the merchant as the target and filters by name", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "world.vendor")
+  enter()
+  WORLD.npc = { name = "Innkeeper Farley", guid = "Creature-0-1" }
+  fire("MERCHANT_SHOW")
+  eq(#calls, 1)
+  eq(calls[1].ctx.targetName, "Innkeeper Farley")
+  eq(calls[1].ctx.targetUnit, "npc")
+  eq(calls[1].match({ name = "farley" }), true)
+  eq(calls[1].match({ name = "Blacksmith" }), false)
+  eq(calls[1].match({}), true)
+end)
+
+test("vendor with no readable name only matches an empty name filter and never errors", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "world.vendor")
+  enter()
+  fire("MERCHANT_SHOW")
+  eq(#calls, 1)
+  eq(calls[1].ctx.targetName, nil)
+  eq(calls[1].match({ name = "x" }), false)
+  eq(calls[1].match({ name = "" }), true)
+  WORLD.npc = { name = "SECRET" }
+  _G.issecretvalue = function(v) return v == "SECRET" end
+  fire("MERCHANT_SHOW")
+  _G.issecretvalue = nil
+  eq(#calls, 2); eq(calls[2].ctx.targetName, nil)
+  eq(#printed(), 0)
+end)
+
+-- world.holiday ---------------------------------------------------------------------------------------
+
+test("holiday fires 6 seconds after login when a holiday is on today, with its title", function()
+  local ns, scene, calls = setup("world.holiday")
+  add(ns, scene, "world.holiday")
+  WORLD.calendar = { { title = "Raid lockout", calendarType = "RAID_LOCKOUT" }, { title = "Winter Veil", calendarType = "HOLIDAY" } }
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  eq(WORLD.calendarOpened, true, "asked the calendar for its data")
+  advance(5)
+  eq(#calls, 0)
+  advance(1)
+  eq(#calls, 1)
+  eq(calls[1].ctx.holiday, "Winter Veil")
+  eq(calls[1].match({ name = "winter" }), true)
+  eq(calls[1].match({ name = "Brewfest" }), false)
+  eq(calls[1].match({}), true)
+  eq(#sent(), 1)
+end)
+
+test("holiday treats no calendar data as no holiday and fires only at login", function()
+  local ns, scene, calls = setup("world.holiday")
+  add(ns, scene, "world.holiday")
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(10)
+  eq(#calls, 0)
+  WORLD.calendar = { { title = "Winter Veil", calendarType = "HOLIDAY" } }
+  fire("PLAYER_ENTERING_WORLD", false, true)
+  advance(10)
+  eq(#calls, 0, "a reload or zone change is not a login")
+end)
+
+test("holiday guards unreadable and failing calendar data", function()
+  local ns, scene, calls = setup("world.holiday")
+  add(ns, scene, "world.holiday")
+  WORLD.calendar = { { title = "SECRET", calendarType = "HOLIDAY" }, "junk" }
+  _G.issecretvalue = function(v) return v == "SECRET" end
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(10)
+  eq(#calls, 0)
+  _G.issecretvalue = nil
+  C_Calendar.GetNumDayEvents = function() error("calendar not ready") end
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(10)
+  eq(#calls, 0)
+  eq(#printed(), 0)
+end)
+
+-- progress.questAccept, progress.questDone --------------------------------------------------------------
+
+test("questAccept fires with the title on retail (id) and the classic clients (log position, id)", function()
+  for _, flavor in ipairs({ "retail", "era", "mop" }) do
+    MOCK.flavor = flavor
+    local ns, scene, calls = setup()
+    add(ns, scene, "progress.questAccept")
+    enter()
+    WORLD.quests = { [77] = "Wolves at the Door" }
+    WORLD.questLog = { [3] = "Wolves at the Door" }
+    if flavor == "retail" then fire("QUEST_ACCEPTED", 77) else fire("QUEST_ACCEPTED", 3, 77) end
+    eq(#calls, 1, flavor)
+    eq(calls[1].ctx.questName, "Wolves at the Door", flavor)
+    eq(calls[1].match({ name = "wolves" }), true)
+    eq(calls[1].match({ name = "bears" }), false)
+    eq(calls[1].match({}), true)
+  end
+end)
+
+test("questDone fires on QUEST_TURNED_IN and remembers the title seen at accept", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.questDone")
+  enter()
+  fire("QUEST_TURNED_IN", 77, 100, 20)
+  eq(#calls, 1); eq(calls[1].type, "progress.questDone")
+  eq(calls[1].ctx.questName, nil)
+  eq(calls[1].match({ name = "wolves" }), false, "no title to match")
+  eq(calls[1].match({}), true)
+  WORLD.quests = { [77] = "Wolves at the Door" }
+  fire("QUEST_TURNED_IN", 77, 100, 20)
+  eq(calls[2].ctx.questName, "Wolves at the Door")
+  eq(calls[2].match({ name = "wolves" }), true)
+end)
+
+test("a quest accepted and then turned in keeps its title once the log forgets it", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.questAccept")
+  add(ns, scene, "progress.questDone")
+  enter()
+  WORLD.quests = { [5] = "Gold Dust" }
+  fire("QUEST_ACCEPTED", 5)
+  WORLD.quests = {}
+  fire("QUEST_TURNED_IN", 5, 0, 0)
+  eq(calls[2].type, "progress.questDone")
+  eq(calls[2].ctx.questName, "Gold Dust")
+end)
+
+test("quest events with odd arguments never error", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.questAccept")
+  enter()
+  fire("QUEST_ACCEPTED")
+  fire("QUEST_ACCEPTED", {}, "x")
+  WORLD.quests = { [9] = "SECRET" }
+  _G.issecretvalue = function(v) return v == "SECRET" end
+  fire("QUEST_ACCEPTED", 9)
+  _G.issecretvalue = nil
+  eq(#printed(), 0)
+  eq(calls[#calls].ctx.questName, nil)
+end)
+
+-- progress.achievement --------------------------------------------------------------------------------
+
+test("achievement fires on ACHIEVEMENT_EARNED", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.achievement")
+  enter()
+  fire("ACHIEVEMENT_EARNED", 6)
+  eq(#calls, 1); eq(calls[1].type, "progress.achievement")
+end)
+
+-- progress.loot ---------------------------------------------------------------------------------------
+
+local function link(colour, name) return "|cff" .. colour .. "|Hitem:19019::::::::60:::::|h[" .. (name or "Thunderfury") .. "]|h|r" end
+
+test("loot fires for the player's own loot with the quality from the link colour", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.loot")
+  enter()
+  fire("CHAT_MSG_LOOT", "You receive loot: " .. link("a335ee") .. ".", "Tester")
+  fire("CHAT_MSG_LOOT", "You receive item: " .. link("ff8000") .. ".", "Tester")
+  fire("CHAT_MSG_LOOT", "You receive loot: " .. link("0070dd") .. "x3.", "Tester")
+  eq(#calls, 3)
+  eq(calls[1].ctx.quality, 4); eq(calls[2].ctx.quality, 5); eq(calls[3].ctx.quality, 3)
+end)
+
+test("loot ignores other players' loot and unrelated text", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.loot")
+  enter()
+  fire("CHAT_MSG_LOOT", "Bob receives loot: " .. link("a335ee") .. ".", "Bob")
+  fire("CHAT_MSG_LOOT", "Bob receives item: " .. link("a335ee") .. ".", "Bob")
+  fire("CHAT_MSG_LOOT", "Hello there", "Tester")
+  eq(#calls, 0)
+end)
+
+test("the quality filter means at least that quality and defaults to rare", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.loot")
+  enter()
+  fire("CHAT_MSG_LOOT", "You receive loot: " .. link("1eff00") .. ".")
+  local uncommon = calls[1]
+  fire("CHAT_MSG_LOOT", "You receive loot: " .. link("a335ee") .. ".")
+  local epic = calls[2]
+  eq(uncommon.match({}), false, "default is rare")
+  eq(uncommon.match({ quality = "uncommon" }), true)
+  eq(uncommon.match({ quality = "rare" }), false)
+  eq(epic.match({}), true)
+  eq(epic.match({ quality = "rare" }), true)
+  eq(epic.match({ quality = "epic" }), true)
+  eq(epic.match({ quality = "legendary" }), false)
+  eq(ns.Moments.def("progress.loot").filters[1].default, "rare")
+end)
+
+test("loot falls back on the client's item data when the link has no known colour", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.loot")
+  enter()
+  local odd = "|cff123456|Hitem:1::::::::60:::::|h[Odd]|h|r"
+  WORLD.itemQuality = { [odd] = 4 }
+  fire("CHAT_MSG_LOOT", "You receive loot: " .. odd .. ".")
+  eq(#calls, 1); eq(calls[1].ctx.quality, 4)
+  fire("CHAT_MSG_LOOT", "You receive loot: |cff654321|Hitem:2::::::::60:::::|h[Unknown]|h|r.")
+  eq(#calls, 1, "no quality at all: nothing to say")
+end)
+
+test("loot skips text the client hides and never errors", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.loot")
+  enter()
+  _G.issecretvalue = function(v) return v == "SECRET" end
+  fire("CHAT_MSG_LOOT", "SECRET")
+  _G.issecretvalue = nil
+  fire("CHAT_MSG_LOOT", nil)
+  fire("CHAT_MSG_LOOT", 42)
+  eq(#calls, 0)
+  eq(#printed(), 0)
+end)
+
+test("a loot moment says its line end to end", function()
+  local ns, scene = setup()
+  add(ns, scene, "progress.loot", { quality = "epic" })
+  enter()
+  fire("CHAT_MSG_LOOT", "You receive loot: " .. link("a335ee") .. ".")
+  eq(#sent(), 1)
+end)

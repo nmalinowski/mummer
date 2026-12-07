@@ -242,14 +242,16 @@ Moments.define({
     return Client.supports("UNIT_AURA") and (Client.has("C_UnitAuras.GetAuraDataByIndex") or Client.has("UnitAura"))
   end,
   start = function(fire)
-    local previous   -- the state at the last good look; nil before the world is entered
-    Client.listen("PLAYER_ENTERING_WORLD", function() previous = eating() end)
+    local previous   -- the state at the last good look; nil until one is read
+    local entered = false
+    Client.listen("PLAYER_ENTERING_WORLD", function() entered, previous = true, eating() end)
     Client.listen("UNIT_AURA", function(unit)
-      if unit ~= "player" or not previous then return end
+      if unit ~= "player" or not entered then return end
       local now = eating()
       if not now then return end
       local before = previous
       previous = now
+      if not before then return end   -- the entry look was unreadable: this one only seeds the state
       local gained = { food = now.food and not before.food, drink = now.drink and not before.drink }
       if not (gained.food or gained.drink) then return end
       fire({ eatKind = gained.drink and "drink" or "food" }, function(filters)

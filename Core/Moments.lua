@@ -139,6 +139,8 @@ Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
 end, "Moments.fire")
 
 function Moments.define(def)
+  -- A moment reads as a sentence from the player's side; its label already is one.
+  def.sentence = def.sentence or function() return ns.L(def.label) end
   if defs[def.type] then
     for i, old in ipairs(order) do
       if old == defs[def.type] then table.remove(order, i) break end

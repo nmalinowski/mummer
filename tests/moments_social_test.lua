@@ -207,7 +207,7 @@ test("nameSpoken ignores the player's own messages", function()
   eq(#calls, 0)
 end)
 
-test("the words filter matches any listed word, and a moment without words needs the name", function()
+test("the words filter adds to the name: either one matches, and a moment without words needs the name", function()
   local ns, scene, calls = setup()
   add(ns, scene, "social.nameSpoken", { words = "dragon, wyrm" })
   add(ns, scene, "social.nameSpoken")
@@ -220,10 +220,21 @@ test("the words filter matches any listed word, and a moment without words needs
   fire("CHAT_MSG_SAY", "Tester, look", "Bob")
   eq(#calls, 2)
   eq(calls[2].match({}), true)
-  eq(calls[2].match({ words = "dragon" }), false)
+  eq(calls[2].match({ words = "dragon" }), true, "the name still counts once words is set")
   eq(calls[2].match({ words = "look" }), true)
   fire("CHAT_MSG_SAY", "Nothing of note", "Bob")
   eq(#calls, 2, "nothing matched at all")
+end)
+
+test("the RP first name also counts once words is set", function()
+  local ns, scene, calls = setup()
+  ns.Persona.setProvider({ myName = function() return "Aria Windrider" end })
+  add(ns, scene, "social.nameSpoken", { words = "dragon" })
+  enter()
+  fire("CHAT_MSG_SAY", "Well met, Aria", "Bob")
+  eq(#calls, 1)
+  eq(calls[1].match({ words = "dragon" }), true)
+  eq(calls[1].match({ words = "" }), true)
 end)
 
 test("nameSpoken skips text the client hides and never errors", function()
@@ -528,6 +539,26 @@ test("eat fires once when a Food aura appears, not on every UNIT_AURA", function
   WORLD.auras = { { name = "Food", icon = "x" } }
   fire("UNIT_AURA", "player")
   eq(#calls, 2, "eating again")
+end)
+
+test("eat seeds silently from the first readable look when the entry look was unreadable", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  WORLD.auras = { { name = "SECRET", icon = "x" } }
+  _G.issecretvalue = function(v) return v == "SECRET" end
+  enter()
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0, "still unreadable")
+  _G.issecretvalue = nil
+  WORLD.auras = { { name = "Food", icon = "x" } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0, "the first readable look only seeds the state")
+  WORLD.auras = {}
+  fire("UNIT_AURA", "player")
+  WORLD.auras = { { name = "Drink", icon = "x" } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1)
+  eq(calls[1].match({ kind = "drink" }), true)
 end)
 
 test("eat tells Drink from Food and ignores other units", function()

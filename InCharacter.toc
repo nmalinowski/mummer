@@ -27,5 +27,7 @@ Moments/Travel.lua
 Moments/Target.lua
 Moments/Social.lua
 Moments/Self.lua
+Moments/World.lua
+Moments/Progress.lua
 Core/Slash.lua
 Core/Init.lua
