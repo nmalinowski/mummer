@@ -18,7 +18,10 @@ local function resetTimers()
   for id in pairs(startedAt) do startedAt[id] = nil end
 end
 
-function Moments.setPaused(value) paused = value and true or false end
+function Moments.setPaused(value)
+  paused = value and true or false
+  if paused then ns.Prime.clear() end   -- a held line is not sent once moments are paused
+end
 function Moments.paused() return paused end
 
 function Moments.types()

@@ -300,3 +300,70 @@ test("describe copes with no scene, an unknown scene, an unknown outcome and fra
     "a scene did not fire (rolled 80, needed 25 or less).")
   eq(ns.Log.describe({ outcome = "chance" }), "a scene did not fire (rolled 0, needed 0 or less).")
 end)
+
+-- A held line from a play whose onResult records the outcome; returns the list it fills.
+local function holdOne(ns, scene)
+  local results = {}
+  eq(ns.Speaker.play(scene, {}, { onResult = function(r) results[#results + 1] = r end }), "primed")
+  truthy(ns.Prime.pending())
+  return results
+end
+
+test("Prime.clear drops the held line without sending and reports it expired", function()
+  local ns, scene = setup()
+  local results = holdOne(ns, scene)
+  ns.Prime.clear()
+  eq(ns.Prime.pending(), false); eq(results[1], "expired")
+  ns.Prime.flush(); eq(#sent(), 0)
+  ns.Prime.clear(); eq(#results, 1, "clearing nothing does nothing")
+end)
+
+test("muting drops a held line; unmuting does not", function()
+  local ns, scene = setup()
+  local results = holdOne(ns, scene)
+  SlashCmdList.MUMMER("mute")
+  eq(ns.Prime.pending(), false); eq(results[1], "expired")
+  SlashCmdList.MUMMER("mute")
+  holdOne(ns, scene)
+  ns.Prime.flush(); eq(#sent(), 1)
+end)
+
+test("going out of character drops a held line; going in character does not", function()
+  local ns, scene = setup()
+  local results = holdOne(ns, scene)
+  ns.Persona.setManual(false)
+  truthy(ns.Prime.pending(), "still in character")
+  ns.Persona.setManual(true)
+  eq(ns.Prime.pending(), false); eq(results[1], "expired")
+  ns.Prime.flush(); eq(#sent(), 0)
+end)
+
+test("pausing moments drops a held line", function()
+  local ns, scene = setup()
+  local results = holdOne(ns, scene)
+  ns.Moments.setPaused(false)
+  truthy(ns.Prime.pending())
+  ns.Moments.setPaused(true)
+  eq(ns.Prime.pending(), false); eq(results[1], "expired")
+end)
+
+test("switching voice drops a held line; other store changes do not", function()
+  local ns, scene = setup()
+  local results = holdOne(ns, scene)
+  ns.Store.addScene("Another")
+  truthy(ns.Prime.pending(), "a scene edit keeps it")
+  local other = ns.Store.newVoice("Other")
+  truthy(ns.Prime.pending(), "a new voice keeps it")
+  ns.Store.useVoice(other.key)
+  eq(ns.Prime.pending(), false); eq(results[1], "expired")
+  ns.Prime.flush(); eq(#sent(), 0)
+end)
+
+test("a send that throws starts no scene cooldown", function()
+  local ns, scene = setup({ channel = "PARTY", cooldown = 60 })
+  WORLD.instance = true
+  ns.Client.chat = function() error("Invalid escape code in chat message") end
+  local ok = pcall(ns.Speaker.play, scene, {})
+  eq(ok, false)
+  eq(ns.Speaker.cooldownLeft(scene), 0, "the scene may speak again")
+end)

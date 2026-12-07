@@ -44,6 +44,57 @@ function Schema.cut(text, maxBytes)
   return string.sub(text, 1, i)
 end
 
+-- Removes WoW's escape sequences (colours |c........ and |cn...:, |r, textures |T...|t, links |H...|h
+-- and their closing |h, |K...|k, atlases |A...|a; |n becomes a space) in one pass of plain finds, so
+-- no input makes it backtrack. Any other "|" is a lone pipe: lone = "double" keeps it as "||" (a
+-- literal pipe in chat), anything else drops it. "||" is already a literal pipe and is kept or dropped
+-- the same way.
+local CLOSERS = { T = "|t", K = "|k", A = "|a", H = "|h" }
+function Schema.stripEscapes(text, lone)
+  if type(text) ~= "string" then return "" end
+  if not text:find("|", 1, true) then return text end
+  local pipe = lone == "double" and "||" or ""
+  local out, n, pos, len = {}, 0, 1, #text
+  local found = {}   -- [closer] = where the next one is (at or after the last search), or false for none left
+  local function closerFrom(closer, from)
+    local known = found[closer]
+    if known == false then return nil end
+    if known and known >= from then return known end
+    local at = text:find(closer, from, true)
+    found[closer] = at or false
+    return at
+  end
+  while pos <= len do
+    local bar = text:find("|", pos, true)
+    if not bar then n = n + 1; out[n] = text:sub(pos) break end
+    if bar > pos then n = n + 1; out[n] = text:sub(pos, bar - 1) end
+    local c = text:sub(bar + 1, bar + 1)
+    local nextPos
+    if c == "|" then
+      n = n + 1; out[n] = pipe
+      nextPos = bar + 2
+    elseif c == "c" then
+      local _, stop = text:find("^%x%x%x%x%x%x%x%x", bar + 2)
+      if not stop then _, stop = text:find("^n[^:|]*:", bar + 2) end
+      if stop then nextPos = stop + 1 end
+    elseif c == "r" or c == "h" then
+      nextPos = bar + 2
+    elseif c == "n" then
+      n = n + 1; out[n] = " "
+      nextPos = bar + 2
+    elseif CLOSERS[c] then
+      local at = closerFrom(CLOSERS[c], bar + 2)
+      if at then nextPos = at + 2 end
+    end
+    if not nextPos then   -- a lone pipe
+      n = n + 1; out[n] = pipe
+      nextPos = bar + 1
+    end
+    pos = nextPos
+  end
+  return table.concat(out)
+end
+
 local function isNumber(v) return type(v) == "number" and v == v end
 local function isString(v) return type(v) == "string" end
 local function isBoolean(v) return type(v) == "boolean" end
@@ -144,6 +195,9 @@ local function repairMoment(ctx, moment)
   field(ctx, moment, "icOnly", isBoolean, true)
   field(ctx, moment, "pinned", isBoolean, false)
   field(ctx, moment, "filters", isTable, {})
+  for key, value in pairs(moment.filters) do
+    if isString(value) and #value > MAX_TEXT then moment.filters[key] = Schema.cut(value, MAX_TEXT); note(ctx, "cut") end
+  end
   return moment
 end
 

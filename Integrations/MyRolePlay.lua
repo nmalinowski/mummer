@@ -76,12 +76,14 @@ end
 
 -- Text clean-up ----------------------------------------------------------------------------------
 
+-- Other players write these fields, so they are cut before any work is done on them.
+local MAX_FIELD = 300
+
 -- Colour codes and the other | escapes never reach chat: links keep their text, textures go.
+-- One linear pass (Schema.stripEscapes); every pipe left over is dropped.
 local function clean(text)
   if type(text) ~= "string" then return nil end
-  text = text:gsub("|K.-|k", ""):gsub("|n", " ")
-  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", "")
-  text = text:gsub("|T.-|t", ""):gsub("|H.-|h", ""):gsub("|h", ""):gsub("|", "")
+  text = ns.Schema.stripEscapes(ns.Schema.cut(text, MAX_FIELD), "drop")
   text = ns.Schema.trim(text)
   if text == "" then return nil end
   return text

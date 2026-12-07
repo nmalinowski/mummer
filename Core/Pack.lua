@@ -18,6 +18,7 @@ local MAX_DEPTH = 12
 local MAX_WHEEL_PAGES = 10
 local WHEEL_SLOTS = 8
 local MAX_NAME = 64
+local MAX_FILTER = 255   -- bytes in one filter string
 
 local function L(key) return ns.L(key) end
 
@@ -292,7 +293,8 @@ local function copyPlain(v, depth)
     local kt, it = type(k), type(item)
     if kt == "string" or kt == "number" then
       if it == "table" then out[k] = copyPlain(item, depth + 1)
-      elseif it == "string" or it == "number" or it == "boolean" then out[k] = item end
+      elseif it == "string" then out[k] = ns.Schema.cut(item, MAX_FILTER)
+      elseif it == "number" or it == "boolean" then out[k] = item end
     end
   end
   return out

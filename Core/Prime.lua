@@ -31,6 +31,19 @@ end
 
 function Prime.pending() return pending ~= nil end
 
+-- Drops the held line without sending it; its onExpire runs as if it had timed out.
+function Prime.clear()
+  if pending then expire() end
+end
+
+-- A held line must not outlive the state that chose it: going out of character or a voice switch.
+ns.Bus.on("persona.changed", function()
+  if pending and not ns.Persona.isIC() then Prime.clear() end
+end)
+ns.Bus.on("store.changed", function(what)
+  if what == "active" then Prime.clear() end
+end)
+
 ns.Client.listen("PLAYER_DEAD", expire)
 
 -- The key binding is the only trigger once the user turns the speak key on.

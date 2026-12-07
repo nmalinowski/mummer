@@ -309,3 +309,19 @@ test("|n becomes a space and |K...|k is removed from names", function()
   w.my.NA = "|Kq1|kHidden Ser"
   eq(ns.Persona.myName(), "Hidden Ser")
 end)
+
+test("a hostile profile field is cut and cleaned in linear time, and asked about once per resolve", function()
+  local ns, w = setup()
+  target("Vex")
+  w.chars["Vex-TestRealm"] = { field = { NA = string.rep("|K", 8000), RA = string.rep("|T", 8000) .. "x", PN = "she/her" } }
+  local started = os.clock()
+  local about = ns.Persona.about("target")
+  truthy(os.clock() - started < 5, "finishes quickly")
+  truthy(#about.name <= 300, "cut before cleaning")
+  local asked, real = 0, ns.Persona.about
+  ns.Persona.about = function(unit) asked = asked + 1 return real(unit) end
+  ns.Variables.resolve("{target.name} {target.race} {target.class} {target.they} {target.honorific}", {})
+  eq(asked, 1, "one provider read per unit per resolve")
+  ns.Variables.resolve("{target.they}", {})
+  eq(asked, 2, "a new resolve reads again")
+end)

@@ -584,3 +584,14 @@ test("thousands of same-named scenes import in linear time", function()
   eq(Store.voice().scenes[4000].name, "A 2000 2")
   truthy(os.clock() - started < 5, "took " .. (os.clock() - started) .. " s")
 end)
+
+test("filter strings are capped at 255 bytes on import and on repair", function()
+  local ns = setup()
+  local text = ns.Pack.encode({ kind = "scene", scenes = { { name = "Long", lines = { { text = "hi" } } } },
+    moments = { { type = "spell.cast", scene = "Long", filters = { spell = string.rep("(", 8000) } } } })
+  local plan = assert(ns.Pack.plan(text))
+  eq(#plan.data.moments[1].filters.spell, 255)
+  local db = { voices = { v1 = { name = "V", scenes = {}, moments = { { id = 1, type = "spell.cast", filters = { spell = string.rep("x", 1000) } } } } } }
+  local repaired = ns.Schema.repair(db)
+  eq(#repaired.voices.v1.moments[1].filters.spell, 255)
+end)

@@ -13,12 +13,45 @@ local function bare(name)
   return (name:gsub("%-.*$", ""))
 end
 
+local function isSpace(b) return b == 32 or (b >= 9 and b <= 13) end
+
 -- Lower case, without a trailing rank: "Fireball (Rank 3)" and "Fireball rank 3" read as "fireball".
+-- Plain finds and byte scans only: the text may be a pasted filter of any shape.
 local function plain(name)
   if type(name) ~= "string" then return "" end
-  name = name:lower():gsub("%s*%(.-%)%s*$", ""):gsub("%s+rank%s+%d+%s*$", "")
-  return (name:gsub("^%s+", ""):gsub("%s+$", ""))
+  local trim = ns.Schema.trim
+  name = trim(name:lower())
+  if name:byte(-1) == 41 then   -- ends in ")": drop from the first "(" on
+    local open = name:find("(", 1, true)
+    if open then name = trim(name:sub(1, open - 1)) end
+  end
+  local i = #name
+  while i > 0 and name:byte(i) >= 48 and name:byte(i) <= 57 do i = i - 1 end
+  if i < #name then   -- trailing digits: "<space>rank<space>N"?
+    local j = i
+    while j > 0 and isSpace(name:byte(j)) do j = j - 1 end
+    if j < i and j >= 4 and name:sub(j - 3, j) == "rank" then
+      local k = j - 4
+      local m = k
+      while m > 0 and isSpace(name:byte(m)) do m = m - 1 end
+      if m < k then name = name:sub(1, m) end
+    end
+  end
+  return trim(name)
 end
+
+-- A moment's spell filter is normalised once per distinct string, not on every cast.
+local plainCache, cached = {}, 0
+local function plainFilter(text)
+  local hit = plainCache[text]
+  if hit then return hit end
+  if cached >= 256 then plainCache, cached = {}, 0 end
+  hit = plain(text)
+  plainCache[text], cached = hit, cached + 1
+  return hit
+end
+
+ns.Spells = { plain = plain }
 
 local function remember(key, entry)
   local now = GetTime()
@@ -52,7 +85,7 @@ end
 
 local function fits(filters, cast)
   filters = filters or {}
-  if type(filters.spell) == "string" and filters.spell ~= "" and plain(filters.spell) ~= plain(cast.name) then return false end
+  if type(filters.spell) == "string" and filters.spell ~= "" and plainFilter(filters.spell) ~= cast.plain then return false end
   local on = filters.on
   if on == "self" and not cast.self then return false end
   if on == "friend" and not cast.friend then return false end
@@ -116,6 +149,7 @@ Moments.define({
       if not name then return end
       local cast = entry or aim(nil, spellID, name)
       cast.name = name
+      cast.plain = plain(name)   -- once per cast, whatever the number of moments
       -- The unit token is only passed on while that unit is still the one the cast was sent to.
       local unit2 = cast.unit
       if unit2 and not (UnitExists(unit2) and bare((UnitName(unit2))) == bare(cast.target)) then unit2 = nil end

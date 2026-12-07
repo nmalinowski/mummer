@@ -25,10 +25,20 @@ local function targetUnit(ctx)
   return "target"
 end
 
+-- During one resolve the provider is asked about each unit once: several variables read it.
+local aboutCache          -- [unit] = about table or false, only while resolve runs
+local cacheTable = {}
+
 local function about(ctx)
   local unit = targetUnit(ctx)
   if not unit or not UnitExists(unit) then return nil end
-  return ns.Persona.about(unit)
+  if not aboutCache then return ns.Persona.about(unit) end
+  local hit = aboutCache[unit]
+  if hit == nil then
+    hit = ns.Persona.about(unit) or false
+    aboutCache[unit] = hit
+  end
+  return hit or nil
 end
 
 local function unitText(unit, fn, index)
@@ -80,7 +90,8 @@ local DEFS = {
   { "player.health", "PLAYER", healthText },
   { "target.name", "TARGET", function(ctx)
       local a = about(ctx)
-      return nonEmpty(a and a.name) or nonEmpty(ctx and ctx.targetName)
+      -- A name from a chat event carries its realm ("Name-Realm"); only the name is spoken.
+      return nonEmpty(a and a.name) or nonEmpty(bareName(ctx and ctx.targetName))
         or nonEmpty(unitText(targetUnit(ctx), UnitName)) or ns.Store.voice().fallbackTarget
     end },
   { "target.gameName", "TARGET", function(ctx) return unitText(targetUnit(ctx), UnitName) end },
@@ -136,6 +147,8 @@ end
 
 function Variables.resolve(text, ctx)
   text = tostring(text or "")
+  for unit in pairs(cacheTable) do cacheTable[unit] = nil end
+  aboutCache = cacheTable
   text = text:gsub("{([%w%.]+)}", function(key)
     local def = BY_KEY[key]
     if not def then return nil end   -- unknown: left as typed
@@ -143,8 +156,16 @@ function Variables.resolve(text, ctx)
     if not ok or value == nil then return "" end
     return tostring(value)
   end)
+  aboutCache = nil
+  -- A stray "|" makes the chat send throw; escapes go and a lone pipe is sent as a literal one.
+  text = ns.Schema.stripEscapes(text, "double")
   text = text:gsub("[\r\n]+", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")
-  return ns.Schema.cut(text, MAX_TEXT)
+  text = ns.Schema.cut(text, MAX_TEXT)
+  -- Every pipe left is one of a "||" pair; the cut may have split the last pair.
+  local last = #text
+  while last > 0 and text:byte(last) == 124 do last = last - 1 end
+  if (#text - last) % 2 == 1 then text = text:sub(1, -2) end
+  return text
 end
 
 ns.Variables = Variables

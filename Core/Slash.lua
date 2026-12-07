@@ -16,6 +16,7 @@ local commands = {}
 function commands.mute()
   local settings = ns.Store.settings()
   settings.muted = not settings.muted
+  if settings.muted then ns.Prime.clear() end   -- a held line is not sent after muting
   say(ns.L(settings.muted and "SLASH_MUTED" or "SLASH_UNMUTED"))
 end
 
