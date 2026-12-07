@@ -13,7 +13,7 @@ node tests/run.js tests/wheel_test.lua    # one file
 npm run textures                          # rebuild Media/*.tga from tools/make_textures.js
 ```
 
-To try it in the game, copy the folder to `Interface/AddOns/Mummer` (the folder must be named Mummer) and walk `docs/in-game-checklist.md` for what the tests cannot prove.
+To try it in the game, copy the folder to `Interface/AddOns/Mummer` (the folder must be named Mummer) and check in the game what the tests cannot prove.
 
 ## How the code is laid out
 
@@ -30,7 +30,7 @@ To try it in the game, copy the folder to `Interface/AddOns/Mummer` (the folder 
 - Every function the game calls (scripts, events, timers, bindings, slash commands) is wrapped with `ns.Guard.wrap`. A Lua error popup is a bug.
 - Never call a protected function, and never show, move or re-parent anything in a way that taints.
 - Every string the player sees comes from `ns.L` (`Locale/enUS.lua`), with format strings rather than joined pieces, so it can be translated. `tests/release_test.lua` fails on a key that is used but missing, or defined but never used.
-- An API that may be missing on a client is checked before use, and a line is added to `docs/in-game-checklist.md`.
+- An API that may be missing on a client is checked before use.
 - Tests first: write the failing test, see it fail, then make it pass. `npm test` must print ALL PASSED for every file.
 
 ## Adding a moment
@@ -39,7 +39,7 @@ To try it in the game, copy the folder to `Interface/AddOns/Mummer` (the folder 
 2. Give it a silent baseline at world entry: logging in, reloading or a loading screen must not make it fire by itself.
 3. Add its strings to `Locale/enUS.lua` (`MOMENT_<type>`, `MOMENT_SENTENCE_<type>` and any filter choices).
 4. Write tests that drive it with mocked game events (see `tests/moments_*_test.lua`): it fires once when it should, not at world entry, and not on a client without its events.
-5. Add a line to `docs/in-game-checklist.md` so it is checked in the game.
+5. Say in the pull request what should be checked in the game.
 
 ## Adding a theme
 

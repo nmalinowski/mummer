@@ -3,7 +3,7 @@ local _, ns = ...
 -- Class scenes, per class token and locale. Each scene is tied to one signature spell id: the
 -- installer asks the client for the spell's own name and drops the scene when it has none. A later
 -- locale file replaces ns.Data.Classes[locale]; the installer falls back to enUS. Original text.
--- Spell ids (intended names) are listed in docs/in-game-checklist.md. Lua 5.1 only.
+-- Lua 5.1 only.
 ns.Data = ns.Data or {}
 
 ns.Data.Classes = {

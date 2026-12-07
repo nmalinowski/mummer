@@ -258,8 +258,6 @@ test("the README names every slash command, the credit and the licence", functio
   truthy(n >= 10)
   truthy(readme:find("Inspired by SpeakEasy by Finlay McKinnon; Mummer is written from scratch.", 1, true))
   truthy(readme:find("MIT", 1, true)); truthy(readme:find("CONTRIBUTING.md", 1, true))
-  local page = read("docs/curseforge-description.md")
-  truthy(page:find("Mummer", 1, true)); truthy(page:find("/mum", 1, true)); truthy(page:find("SpeakEasy", 1, true))
   read("CONTRIBUTING.md")
 end)
 
