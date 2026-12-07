@@ -1090,6 +1090,11 @@ function F.install(set, mock)
   local ui = CreateFrame("Frame", "UIParent")
   ui:SetSize(SCREEN_W, SCREEN_H)
   ui.points = { { point = "BOTTOMLEFT", rel = nil, relPoint = "BOTTOMLEFT", x = 0, y = 0 } }
+  -- As in the game, UIParent always covers the screen: scaled, it is that much larger in its own units.
+  function ui:SetScale(s)
+    Frame.SetScale(self, s)
+    self:SetSize(SCREEN_W / s, SCREEN_H / s)
+  end
   local clientFont = MOCK.clientFont or "Fonts\\FRIZQT__.TTF"
   set("CreateFont", function(name)
     local font = { kind = "font", objectType = "Font", name = name }
@@ -1171,6 +1176,22 @@ function F.update(elapsed)
 end
 
 local H = F.helpers
+
+-- A key pressed (down true) or let go (down false) that an override binding sends to a button
+-- (SetOverrideBindingClick): as in the game, the click reaches the button only for the half it is
+-- registered for ("AnyDown", "LeftButtonUp", ...). Returns whether an override took the key.
+function H.pressKey(key, down)
+  local o = MOCK.overrides and MOCK.overrides[key]
+  if not o then return false end
+  local b = _G[o.button]
+  if type(b) ~= "table" or b.objectType ~= "Button" then return true end
+  local mouse = o.mouse or "LeftButton"
+  local half = down and "Down" or "Up"
+  for _, name in ipairs(b.clicks or { "LeftButtonUp" }) do
+    if name == "Any" .. half or name == mouse .. half then b:Click(mouse, down and true or false) break end
+  end
+  return true
+end
 
 -- o lies wholly outside a ScrollFrame it scrolls in, or a frame above it that clips its children.
 local function clipped(o)

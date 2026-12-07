@@ -91,10 +91,63 @@ test("let go in the hub: the suggested scene, or nothing", function()
   WORLD.target = { name = "Innkeeper", guid = "Creature-0-2", hostile = false }
   down()
   truthy(hasText(ns.Wheel.hub, "Greeting"), "the hub names the suggestion")
+  up()   -- the pointer never left the press point
+  local said = sent()
+  eq(#said, 1); eq(said[1].text, "Greeting line", "a tap plays the suggestion")
+  advance(10)
+  down()
   point(30, 20)   -- moved, but still inside the hub
   up()
-  local said = sent()
+  said = sent()
   eq(#said, 1); eq(said[1].text, "Greeting line")
+end)
+
+test("the choice is measured from the press point, even where the ring was moved to stay on screen", function()
+  local ns = loaded()
+  local scenes = {}
+  for i = 1, 8 do scenes[i] = scene(ns, "S" .. i); pin(ns, 1, i, scenes[i]) end
+  local W = ns.Wheel
+  for _, at in ipairs({ { 512, 10 }, { 5, 5 } }) do
+    local where = at[1] .. "," .. at[2]
+    mouseTo(at[1], at[2]); Mummer_Wheel("down"); tick(0.01)
+    eq(W.selected(), 0, "a tap at " .. where .. " is in the hub")
+    up()
+    eq(#sent(), 0, "a tap at " .. where .. " with no suggestion plays nothing")
+    mouseTo(at[1], at[2]); Mummer_Wheel("down")
+    mouseTo(at[1], at[2] + 100)
+    up()
+    eq(sent()[1].text, "S1 line", "straight up from the press point at " .. where .. " is slot 1")
+  end
+  truthy(ns.Store.updateScene(scenes[5].id, { tags = { "friendlyTarget" } }))
+  WORLD.target = { name = "Innkeeper", guid = "Creature-0-2", hostile = false }
+  for _, at in ipairs({ { 512, 10 }, { 5, 5 } }) do
+    mouseTo(at[1], at[2]); Mummer_Wheel("down"); up()
+    eq(sent()[1].text, "S5 line", "a tap at " .. at[1] .. "," .. at[2] .. " plays the suggestion")
+  end
+end)
+
+test("at a UI scale of 0.75 the wheel opens at the pointer, stays on screen and picks by angle", function()
+  local ns = loaded()
+  UIParent:SetScale(0.75)
+  pin(ns, 1, 1, scene(ns, "Up")); pin(ns, 1, 3, scene(ns, "Right"))
+  local W = ns.Wheel
+  down()
+  local cx, cy = W.body:GetCenter()
+  local s = W.body:GetEffectiveScale()
+  truthy(math.abs(cx * s - CX) < 0.01 and math.abs(cy * s - CY) < 0.01, "centred on the pointer")
+  point(30, 30); tick(0.01)
+  eq(W.selected(), 0, "30 screen units out is inside the hub (45 at this scale)")
+  point(0, 100); tick(0.01)
+  eq(W.selected(), 1)
+  point(90, 100)
+  up()
+  eq(sent()[1].text, "Right line")
+  for _, at in ipairs({ { 2, 2 }, { 1022, 766 } }) do
+    mouseTo(at[1], at[2]); Mummer_Wheel("down")
+    truthy(within(W.body, UIParent), "on screen at " .. at[1] .. "," .. at[2])
+    for i, slot in ipairs(W.slots) do truthy(within(slot.glow, UIParent), "glow " .. i) end
+    up()
+  end
 end)
 
 test("an emote slot does the emote and says nothing; a switched-off or missing scene plays nothing", function()
@@ -182,6 +235,7 @@ test("opened in a screen corner the whole wheel stays on screen", function()
     Mummer_Wheel("down")
     for i, slot in ipairs(ns.Wheel.slots) do
       truthy(within(slot.frame, UIParent), "slot " .. i .. " at " .. at[1] .. "," .. at[2])
+      truthy(within(slot.glow, UIParent), "slot " .. i .. "'s glow at " .. at[1] .. "," .. at[2])
     end
     truthy(within(ns.Wheel.body, UIParent))
     up()
@@ -202,6 +256,8 @@ test("no slot labels overlap at scale 0.6 and 1.5 in each theme", function()
       eq(ns.Wheel.body:GetScale(), scale)
       for i = 1, 8 do
         truthy(within(slots[i].label, slots[i].frame), theme.name .. " " .. scale .. ": label " .. i .. " in its slot")
+        truthy(2 * slots[i].label:GetLineHeight() <= slots[i].label:GetHeight() + 0.01,
+          theme.name .. ": two lines of label " .. i .. " fit its slot")
         truthy(within(slots[i].frame, UIParent))
         for j = i + 1, 8 do
           eq(overlap(slots[i].label, slots[j].label), false, theme.name .. " " .. scale .. ": labels " .. i .. " and " .. j)
@@ -328,15 +384,15 @@ test("keys 1 to 9 jump to a page while open, never set or cleared in combat", fu
     local o = MOCK.overrides[tostring(n)]
     truthy(o and o.owner == W.frame, "key " .. n)
   end
-  local o = MOCK.overrides["3"]
-  _G[o.button]:Click(o.mouse or "LeftButton")
-  eq(W.page, 3)
-  o = MOCK.overrides["7"]
-  _G[o.button]:Click(o.mouse or "LeftButton")
+  truthy(pressKey("2", true)); eq(W.page, 2)
+  truthy(pressKey("3", false)); eq(W.page, 2, "a key's up does not click")
+  truthy(pressKey("3", true)); eq(W.page, 3)
+  pressKey("7", true)
   eq(W.page, 3, "no page 7: stays")
   point(0); up()
   eq(sent()[1].text, "Page 3 line")
-  eq(next(MOCK.overrides), nil, "cleared on close")
+  tick(0)
+  eq(next(MOCK.overrides), nil, "cleared on the next frame after close")
   -- In combat: paging by the mouse wheel only.
   WORLD.combat = true
   down()
@@ -353,6 +409,31 @@ test("keys 1 to 9 jump to a page while open, never set or cleared in combat", fu
   up()
   WORLD.combat = false
   eq(MOCK.overrideInCombat, nil, "never touched while InCombatLockdown()")
+end)
+
+test("a page key held as the wheel closes keeps its override until it is let go", function()
+  local ns = loaded()
+  ns.Store.addPage()
+  local W = ns.Wheel
+  down()
+  WORLD.keys = { ["2"] = true }
+  pressKey("2", true)
+  eq(W.page, 2)
+  up()
+  tick(0); tick(0.01)
+  truthy(MOCK.overrides["2"], "kept while 2 is held, so its key-up cannot reach an action button")
+  eq(pressKey("2", false), true, "the key-up goes to the wheel's button")
+  WORLD.keys = {}
+  tick(0.01)
+  eq(next(MOCK.overrides), nil, "cleared once no number key is held")
+  -- Opened again before the clear: the keys stay bound for the new wheel.
+  down(); WORLD.keys = { ["1"] = true }; up()
+  down()
+  WORLD.keys = {}
+  tick(0.01); tick(0.01)
+  truthy(MOCK.overrides["1"], "still bound while open")
+  up(); tick(0)
+  eq(next(MOCK.overrides), nil)
 end)
 
 ----------------------------------------------------------------------------------------------------

@@ -503,6 +503,8 @@ function MOCK.install()
   set("GetCurrentBindingSet", function() return WORLD.bindingSet or 2 end)
   -- Modifier keys held: WORLD.shift, WORLD.ctrl, WORLD.alt.
   set("IsShiftKeyDown", function() return WORLD.shift == true end)
+  -- Any other key held, by its binding name ("1", "Q"): WORLD.keys[name] = true.
+  set("IsKeyDown", function(key) return type(WORLD.keys) == "table" and WORLD.keys[key] == true end)
   set("IsControlKeyDown", function() return WORLD.ctrl == true end)
   set("IsAltKeyDown", function() return WORLD.alt == true end)
   -- The game's date(): os.date.

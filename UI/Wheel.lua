@@ -48,6 +48,8 @@ local open = false
 local openedAt, sinceRank = 0, 0
 local selected = 0  -- 0: the hub; 1 to 8: a slot
 local bound = false -- the 1-9 page keys are overridden
+local pressX, pressY = 0, 0   -- the pointer (GetCursorPosition) when the key went down
+local SLOT_LABEL_ROOM = SLOT_H - 2 * LABEL_INSET
 
 local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
@@ -83,13 +85,12 @@ end
 -- Choosing by the pointer
 ----------------------------------------------------------------------------------------------------
 
--- The slot the pointer is in: 0 inside the hub, else the slot whose sector holds its angle.
+-- The slot the pointer is in, measured from the press point (not the ring's centre, which may
+-- have been moved to keep it on screen): 0 inside the hub, else the slot whose sector holds its angle.
 local function pick()
-  local cx, cy = W.body:GetCenter()
-  if not cx then return 0 end
   local scale = W.body:GetEffectiveScale()
   local x, y = GetCursorPosition()
-  local dx, dy = x / scale - cx, y / scale - cy
+  local dx, dy = (x - pressX) / scale, (y - pressY) / scale
   if dx * dx + dy * dy <= HUB_R * HUB_R then return 0 end
   local deg = math.deg(atan2(dx, dy))   -- clockwise from straight up
   if deg < 0 then deg = deg + 360 end
@@ -154,12 +155,13 @@ end
 
 local function paintDots()
   local n = #pages()
-  W.dots = {}
+  local dots = W.dots
+  for k = #dots, 1, -1 do dots[k] = nil end
   for k, dot in ipairs(W.dotPool) do
     local shown = n > 1 and k <= n
     dot:SetShown(shown)
     if shown then
-      W.dots[k] = dot
+      dots[k] = dot
       local r, g, b, a = Theme.color(k == W.page and "accent" or "line")
       dot:SetVertexColor(r, g, b, a)
       dot:ClearAllPoints()
@@ -194,7 +196,10 @@ local function restyle()
   W.hubRim:SetVertexColor(Theme.color("line"))
   UI.font(W.hubName, "head"); W.hubName:SetTextColor(Theme.color("accent"))
   UI.font(W.hubText, "small"); W.hubText:SetTextColor(Theme.color("muted"))
-  for i = 1, SLOTS do UI.font(W.slots[i].label, "body") end
+  -- Two lines of a name must fit a slot: the small font where the body font is too tall for that.
+  local _, size = Theme.font("body")
+  local font = (tonumber(size) or 0) * 2 <= SLOT_LABEL_ROOM and "body" or "small"
+  for i = 1, SLOTS do UI.font(W.slots[i].label, font) end
   if open then paintAll() end
 end
 
@@ -286,7 +291,7 @@ local function build()
   for n = 1, PAGE_KEYS do
     local b = CreateFrame("Button", "MummerWheelPage" .. n, f)
     b:EnableMouse(false)
-    b:RegisterForClicks("AnyDown", "AnyUp")
+    b:RegisterForClicks("AnyDown")   -- a key's up never clicks: one press, one page
     script(b, "OnClick", function() W.jump(n) end, "Wheel.key")
   end
 
@@ -330,6 +335,32 @@ local function unbindKeys()
   bound = false
 end
 
+local function numberKeyHeld()
+  if type(IsKeyDown) ~= "function" then return false end
+  for n = 1, PAGE_KEYS do
+    if IsKeyDown(tostring(n)) then return true end
+  end
+  return false
+end
+
+-- The keys are let go of from the next frame on, once no number key is held: a key still down
+-- as they were cleared would send its key-up to the action button bound to it.
+local function unbindSoon()
+  if not bound then return end
+  if not W.keyWatch then
+    local f = CreateFrame("Frame")   -- no parent: runs with the interface hidden too
+    W.keyWatch = f
+    f:Hide()
+    script(f, "OnUpdate", function()
+      if open or not bound then f:Hide() return end
+      if numberKeyHeld() then return end
+      unbindKeys()
+      if not bound then f:Hide() end
+    end, "Wheel.keys")
+  end
+  W.keyWatch:Show()
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Opening, choosing, closing
 ----------------------------------------------------------------------------------------------------
@@ -343,7 +374,8 @@ local function placeAtPointer()
   x, y = x / scale, y / scale
   local ratio = UIParent:GetEffectiveScale() / scale
   local sw, sh = UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
-  local hw, hh = BODY_W / 2, BODY_H / 2
+  local hw = BODY_W / 2 + GLOW_PAD                                -- the lit slot's glow included
+  local hh = math.max(BODY_H / 2, RING_R + SLOT_H / 2 + GLOW_PAD)
   if x > sw - hw then x = sw - hw end
   if x < hw then x = hw end
   if y > sh - hh then y = sh - hh end
@@ -362,6 +394,7 @@ function Wheel.open()
   if open then return false end
   if not (ns.Store.ready and ns.Store.ready()) then return false end
   if not W.frame then build() end
+  pressX, pressY = GetCursorPosition()
   local n = #pages()
   if W.page > n or W.page < 1 then W.page = 1 end
   placeAtPointer()
@@ -379,7 +412,7 @@ function Wheel.close()
   if not W.frame then return end
   open = false
   W.frame:Hide()
-  unbindKeys()
+  unbindSoon()
 end
 
 local function play(slot)
@@ -434,7 +467,7 @@ ns.Client.listen("PLAYER_LEAVING_WORLD", function() if open then Wheel.close() e
 ns.Client.listen("PLAYER_REGEN_DISABLED", function()
   if bound and type(ClearOverrideBindings) == "function" then ClearOverrideBindings(W.frame); bound = false end
 end)
-ns.Client.listen("PLAYER_REGEN_ENABLED", function() if not open then unbindKeys() end end)
+ns.Client.listen("PLAYER_REGEN_ENABLED", function() if not open then unbindSoon() end end)
 
 ns.Bus.on("settings.changed", function(what)
   if what == "wheelScale" and open then placeAtPointer() end
