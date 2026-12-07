@@ -58,6 +58,7 @@ test("a forbidden keyboard call is recorded, said once in chat, and left off on 
   eq(r.build, BUILD); eq(r.flavor, "retail"); eq(r.lasting, true); truthy(r.at); truthy(r.date)
   eq(ns.Store.blockedFor(BUILD).SetPropagateKeyboardInput, true)
   eq(ns.Debug.isBlocked("SetPropagateKeyboardInput"), true)
+  advance(0)
   local out = printed()
   eq(#out, 1)
   eq(out[1], ns.L("DEBUG_BLOCKED_NOTICE", "SetPropagateKeyboardInput()", "SetPropagateKeyboardInput"))
@@ -89,6 +90,7 @@ test("an event forbidden before the saved data is loaded is kept once it is, and
   truthy(r, "recorded")
   eq(r.during, "RegisterEvent PLAYER_DEAD"); eq(r.lasting, true)
   eq(ns.Store.blockedFor(BUILD)["RegisterEvent PLAYER_DEAD"], true)
+  advance(0)
   eq(#printed(), 1, "one notice for the lot")
   MOCK.reset()
   MOCK.forbidden = { PLAYER_DEAD = true }
@@ -129,13 +131,44 @@ end)
 test("the chat notice is held to one per 30 seconds; the records are kept to the newest 20", function()
   local ns = loaded()
   for i = 1, 3 do fire("ADDON_ACTION_FORBIDDEN", "Mummer", "F" .. i .. "()") end
+  advance(0)
   eq(#printed(), 1)
   advance(31)
   fire("ADDON_ACTION_FORBIDDEN", "Mummer", "G()")
+  advance(0)
   eq(#printed(), 1)
   for i = 1, 30 do fire("ADDON_ACTION_BLOCKED", "Mummer", "H" .. i .. "()") end
   eq(#ns.Store.diagnostics(), 20)
   eq(ns.Store.diagnostics()[1].func, "H30()")
+end)
+
+test("the chat notice of a block is printed on the next frame, never inside the block's handler", function()
+  for _, debugOn in ipairs({ false, true }) do
+    local ns = loaded()
+    ns.Store.setDebug(debugOn)
+    printed()
+    local during
+    ns.Debug.run("SendChatMessage SAY", function()
+      local base = #MOCK.printedList   -- with debug on, the breadcrumb's own trace line is there
+      fire("ADDON_ACTION_BLOCKED", "Mummer", "SendChatMessage()")
+      during = #MOCK.printedList - base
+    end)
+    eq(during, 0, "nothing printed while the blocked call is under way")
+    eq(#printed(), debugOn and 1 or 0, "nor straight after the handler (only the breadcrumb's trace)")
+    eq(ns.Store.diagnostics()[1].func, "SendChatMessage()", "the record is kept at once")
+    advance(0)
+    eq(printed()[1], ns.L("DEBUG_BLOCKED_NOTICE", "SendChatMessage()", "SendChatMessage SAY"))
+  end
+end)
+
+test("Debug.blocks counts this addon's blocks and no one else's", function()
+  local ns = loaded()
+  local before = ns.Debug.blocks()
+  fire("ADDON_ACTION_BLOCKED", "SomeOtherAddon", "CastSpellByName()")
+  eq(ns.Debug.blocks(), before)
+  fire("ADDON_ACTION_BLOCKED", "Mummer", "SendChatMessage()")
+  fire("ADDON_ACTION_FORBIDDEN", "Mummer", "SetBinding()")
+  eq(ns.Debug.blocks(), before + 2)
 end)
 
 test("a blocked override binding leaves the wheel's page keys off; the mouse wheel still turns pages", function()

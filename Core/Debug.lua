@@ -24,6 +24,7 @@ local last, lastAt        -- the latest call and when it ended
 local waiting = {}        -- records made before the saved data was loaded
 local lastNotice
 local lastLine, lastLineAt
+local blocks = 0          -- how many times the game has blocked this addon since loading
 
 local function now() return GetTime and GetTime() or 0 end
 
@@ -107,19 +108,27 @@ local function lasting(record)
   return record.event == "ADDON_ACTION_FORBIDDEN" or not record.combat
 end
 
+-- The record is kept at once; the chat notice waits for the next frame (C_Timer), because the
+-- handler of a block runs inside the tainted call the game stopped, and writing to the chat frame
+-- from there spreads the taint to it.
 local function keep(record)
   ns.Store.addDiagnostic(record)
   if record.lasting then ns.Store.setBlocked(record.build, record.during) end
   local t = now()
   if Debug.on() or not lastNotice or t - lastNotice >= NOTICE_INTERVAL then
     lastNotice = t
-    local during = record.during or ns.L("DEBUG_NOTHING_MARKED")
-    print(ns.L("DEBUG_BLOCKED_NOTICE", record.func or "?", during))
+    local text = ns.L("DEBUG_BLOCKED_NOTICE", record.func or "?", record.during or ns.L("DEBUG_NOTHING_MARKED"))
+    ns.Client.after(0, function() print(text) end)
   end
 end
 
+-- How many times the game has blocked this addon since it loaded. A caller compares it before and
+-- after a call to learn whether the game stopped that call (the game raises no error for it).
+function Debug.blocks() return blocks end
+
 local function blocked(event, addon, func)
   if type(addon) ~= "string" or addon ~= ADDON then return end
+  blocks = blocks + 1
   local record = {
     event = event, func = type(func) == "string" and func or nil, during = Debug.during(),
     at = time and time() or nil, date = date and date("%Y-%m-%d %H:%M:%S") or nil,
