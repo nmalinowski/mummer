@@ -93,11 +93,13 @@ Moments.define({
     end)
 
     -- Where health is hidden the client's own warning stands in, fired when it appears.
-    Client.every(1, function()
-      local showing = Client.lowHealthWarning()
-      if Client.healthHidden() and showing and not warned then fire({}, always) end
-      warned = showing
-    end)
+    if Client.flavor == "retail" or Client.flavor == "forever" then   -- elsewhere health is never hidden
+      Client.every(1, function()
+        local showing = Client.lowHealthWarning()
+        if Client.healthHidden() and showing and not warned then fire({}, always) end
+        warned = showing
+      end)
+    end
   end,
 })
 
@@ -108,18 +110,18 @@ local function readable(value)
 end
 
 local function classificationOf(guid)
-  for _, unit in ipairs({ "target", "mouseover", "focus" }) do
+  for _, unit in ipairs({ "target", "mouseover" }) do
     if UnitExists(unit) and UnitGUID(unit) == guid then return UnitClassification(unit), unit end
   end
 end
 
 local function partyKill()
-  local info = { pcall(CombatLogGetCurrentEventInfo) }
-  if not info[1] then return nil end
-  local subevent, sourceGuid, destGuid, destName = info[3], info[5], info[9], info[10]
-  if not (readable(subevent) and readable(sourceGuid) and readable(destGuid) and readable(destName)) then return nil end
-  if subevent ~= "PARTY_KILL" or type(sourceGuid) ~= "string" or sourceGuid ~= UnitGUID("player") then return nil end
-  if type(destName) ~= "string" then return nil end
+  -- Read the subevent alone first; most combat-log events are not kills.
+  local ok, _, subevent = pcall(CombatLogGetCurrentEventInfo)
+  if not ok or not readable(subevent) or subevent ~= "PARTY_KILL" then return nil end
+  local ok2, _, _, _, sourceGuid, _, _, _, destGuid, destName = pcall(CombatLogGetCurrentEventInfo)
+  if not ok2 or not (readable(sourceGuid) and readable(destGuid) and readable(destName)) then return nil end
+  if type(sourceGuid) ~= "string" or sourceGuid ~= UnitGUID("player") or type(destName) ~= "string" then return nil end
   return destGuid, destName
 end
 

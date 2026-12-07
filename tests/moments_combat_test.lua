@@ -239,6 +239,10 @@ test("combat.kill sets the unit token when the victim is the target", function()
   WORLD.target = { name = "Defias Thug", guid = "Creature-0-1", classification = "rare" }
   kill("Player-1-0001", "Creature-0-1", "Defias Thug")
   eq(calls[1].ctx.targetUnit, "target")
+  WORLD.target = nil
+  WORLD.focus = { name = "Defias Thug", guid = "Creature-0-1", classification = "rare" }
+  kill("Player-1-0001", "Creature-0-1", "Defias Thug")
+  eq(calls[2].ctx.targetUnit, nil, "focus is never a targetUnit")
 end)
 
 test("combat.kill name filter matches part of the name ignoring case; rareOnly needs a rare", function()
@@ -301,6 +305,37 @@ test("spell.cast fires on success with the spell name and the target captured at
   eq(#sent(), 1)
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 133)
   eq(#calls, 1, "a cast counts once")
+end)
+
+test("the on filters use who the cast was sent to, even if the target changes before it lands", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  WORLD.target = { name = "Brother" }
+  fire("UNIT_SPELLCAST_SENT", "player", "Brother", "Cast-1", 2061)
+  WORLD.target = nil   -- cleared
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 2061)
+  WORLD.target = { name = "Thug", hostile = true }
+  fire("UNIT_SPELLCAST_SENT", "player", "Thug", "Cast-2", 133)
+  WORLD.target = { name = "Someone Else" }   -- replaced
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 133)
+  eq(calls[1].ctx.targetName, "Brother"); eq(calls[1].ctx.targetUnit, nil, "that unit is no longer Brother")
+  eq(calls[1].match({ on = "friend" }), true); eq(calls[1].match({ on = "enemy" }), false)
+  eq(calls[2].ctx.targetName, "Thug"); eq(calls[2].ctx.targetUnit, nil)
+  eq(calls[2].match({ on = "enemy" }), true); eq(calls[2].match({ on = "friend" }), false)
+  WORLD.target = { name = "Brother" }
+  fire("UNIT_SPELLCAST_SENT", "player", "Brother", "Cast-3", 2061)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", 2061)
+  eq(calls[3].ctx.targetUnit, "target", "still the same person")
+end)
+
+test("a helpful spell sent with no target counts as cast on self; a harmful one does not", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  cast("", 2061, "Cast-1")
+  cast("", 133, "Cast-2")
+  eq(calls[1].match({ on = "self" }), true)
+  eq(calls[1].match({ on = "friend" }), false)
+  eq(calls[2].match({ on = "self" }), false)
 end)
 
 test("spell.cast sets the unit token when the target is known", function()

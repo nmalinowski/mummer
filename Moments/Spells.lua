@@ -54,7 +54,7 @@ local function fits(filters, cast)
   filters = filters or {}
   if type(filters.spell) == "string" and filters.spell ~= "" and plain(filters.spell) ~= plain(cast.name) then return false end
   local on = filters.on
-  if on == "self" and cast.unit ~= "player" then return false end
+  if on == "self" and not cast.self then return false end
   if on == "friend" and not cast.friend then return false end
   if on == "enemy" and not cast.enemy then return false end
   local kind = filters.kind
@@ -74,13 +74,28 @@ Moments.define({
   start = function(fire)
     Client.listen("PLAYER_ENTERING_WORLD", function() wipe(sent) end)
 
+    -- Who the cast is aimed at is settled here, at the send: by the time it lands the target
+    -- may have changed, died or been cleared.
+    local function aim(target, spellID, name)
+      if target == "" then target = nil end
+      local unit = unitFor(target)
+      local helpful, harmful = helpfulOrHarmful(spellID, name)
+      local entry = { target = target, unit = unit, spellID = spellID, name = name, helpful = helpful, harmful = harmful }
+      entry.self = unit == "player" or (target == nil and helpful == true)
+      if unit and unit ~= "player" then
+        entry.friend = UnitIsFriend("player", unit) and true or false
+        entry.enemy = UnitCanAttack("player", unit) and true or false
+      end
+      return entry
+    end
+
     -- Modern: (unit, target, castGUID, spellID). Older clients: (unit, spell, rank, target).
     Client.listen("UNIT_SPELLCAST_SENT", function(unit, a, b, c)
       if unit ~= "player" then return end
       if type(c) == "number" then
-        remember(b, { target = a, spellID = c })
+        remember(b, aim(a, c, Client.spellName(c)))
       else
-        remember(a, { target = c, name = a })
+        remember(a, aim(c, nil, a))
       end
     end)
 
@@ -93,15 +108,12 @@ Moments.define({
       remember(a, { done = true })
       local name = Client.spellName(spellID) or (entry and entry.name) or (type(b) ~= "number" and type(a) == "string" and not a:find("^Cast%-") and a) or nil
       if not name then return end
-      local target = entry and entry.target
-      if target == "" then target = nil end
-      local unit2 = unitFor(target)
-      local helpful, harmful = helpfulOrHarmful(spellID, name)
-      local cast = { name = name, unit = unit2, helpful = helpful, harmful = harmful }
-      if unit2 and unit2 ~= "player" then
-        cast.friend, cast.enemy = UnitIsFriend("player", unit2) and true or false, UnitCanAttack("player", unit2) and true or false
-      end
-      fire({ spellName = name, targetName = target, targetUnit = unit2 }, function(filters) return fits(filters, cast) end)
+      local cast = entry or aim(nil, spellID, name)
+      cast.name = name
+      -- The unit token is only passed on while that unit is still the one the cast was sent to.
+      local unit2 = cast.unit
+      if unit2 and not (UnitExists(unit2) and bare((UnitName(unit2))) == bare(cast.target)) then unit2 = nil end
+      fire({ spellName = name, targetName = cast.target, targetUnit = unit2 }, function(filters) return fits(filters, cast) end)
     end)
   end,
 })
