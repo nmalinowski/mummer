@@ -64,6 +64,7 @@ end
 
 -- Register fn for a client event. Returns false (registering nothing) if the client rejects the event.
 function Client.listen(event, fn)
+  if Client.closed(event) then return false end
   ensureFrame()
   if not handlers[event] then
     if not pcall(frame.RegisterEvent, frame, event) then return false end
@@ -80,6 +81,7 @@ end
 local unitLists = {}   -- [event .. "|" .. unit] = handlers
 
 function Client.listenUnit(event, unit, fn)
+  if Client.closed(event) then return false end
   local key = event .. "|" .. unit
   local list = unitLists[key]
   if not list then
@@ -143,13 +145,44 @@ function Client.healthHidden()
   return UnitAffectingCombat("player") and true or false
 end
 
+-- Events the clients with secret values (Retail 12 and the Forever client built on it) close to
+-- addons: registering one is an action only the game's own UI may take, and the game says the addon
+-- was blocked, pcall or not. They are never registered there, not even to see if they exist.
+local CLOSED = { COMBAT_LOG_EVENT_UNFILTERED = true }
+
+-- Whether this is a client with secret values: issecretvalue exists there. The Classic clients
+-- may carry the function too, but their combat log is open, so they count only on Retail and Forever.
+function Client.secretValues()
+  return Client.has("issecretvalue") and (Client.flavor == "retail" or Client.flavor == "forever")
+end
+
+-- Why an event cannot be registered without asking the client ("closed"), or nil.
+function Client.closed(event)
+  if CLOSED[event] and Client.secretValues() then return "closed" end
+  return nil
+end
+
+-- The latest event supports() turned down and why ("closed", "rejected"), so a caller can say
+-- what made a detector unavailable. Cleared with Client.clearRefusal().
+local refusal
+function Client.refusal() return refusal end
+function Client.clearRefusal() refusal = nil end
+
 -- True when the client accepts every named event, so a detector can report itself unavailable.
 local probe
 function Client.supports(...)
+  for i = 1, select("#", ...) do
+    local event = select(i, ...)
+    local why = Client.closed(event)
+    if why then refusal = { event = event, why = why } return false end
+  end
   if not probe then probe = CreateFrame("Frame") end
   for i = 1, select("#", ...) do
     local event = select(i, ...)
-    if not pcall(probe.RegisterEvent, probe, event) then return false end
+    if not pcall(probe.RegisterEvent, probe, event) then
+      refusal = { event = event, why = "rejected" }
+      return false
+    end
     pcall(probe.UnregisterEvent, probe, event)
   end
   return true

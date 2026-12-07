@@ -143,7 +143,9 @@ Moments.define({
     { key = "name", kind = "text", default = "", label = "FILTER_name" },
     { key = "rareOnly", kind = "toggle", default = false, label = "FILTER_rareOnly" },
   },
-  -- The combat log is unreadable in combat on some clients; there the moment does not exist.
+  -- The combat log is closed to addons on Retail 12 and the Forever client (Client.closed: it is
+  -- never registered there) and unreadable where CombatLogGetCurrentEventInfo is gone; there the
+  -- moment does not exist.
   available = function() return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo") end,
   start = function(fire)
     -- Runs for every combat-log event in a raid: the subevent alone is read (a hidden one is never

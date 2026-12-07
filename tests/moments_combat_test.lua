@@ -56,7 +56,7 @@ test("every def is available on retail and the five other flavours", function()
     for _, momentType in ipairs({ "combat.enter", "combat.leave", "combat.lowHealth", "combat.death", "spell.cast", "gather" }) do
       eq(present(ns, momentType), true, flavor .. " " .. momentType)
     end
-    eq(present(ns, "combat.kill"), flavor ~= "forever", flavor .. " combat.kill")
+    eq(present(ns, "combat.kill"), flavor ~= "forever" and flavor ~= "retail", flavor .. " combat.kill")
   end
 end)
 
@@ -220,6 +220,7 @@ local function kill(sourceGuid, destGuid, destName)
 end
 
 test("combat.kill fires for the player's party kill with the victim's name", function()
+  MOCK.flavor = "mop"   -- a client whose combat log is open
   local ns, scene, calls = setup()
   add(ns, scene, "combat.kill")
   kill("Player-1-0001", "Creature-0-1", "Defias Thug")
@@ -234,6 +235,7 @@ test("combat.kill fires for the player's party kill with the victim's name", fun
 end)
 
 test("combat.kill sets the unit token when the victim is the target", function()
+  MOCK.flavor = "mop"   -- a client whose combat log is open
   local ns, scene, calls = setup()
   add(ns, scene, "combat.kill")
   WORLD.target = { name = "Defias Thug", guid = "Creature-0-1", classification = "rare" }
@@ -246,6 +248,7 @@ test("combat.kill sets the unit token when the victim is the target", function()
 end)
 
 test("combat.kill name filter matches part of the name ignoring case; rareOnly needs a rare", function()
+  MOCK.flavor = "mop"   -- a client whose combat log is open
   local ns, scene, calls = setup()
   local named = add(ns, scene, "combat.kill", { name = "thug" })
   kill("Player-1-0001", "Creature-0-1", "Defias Thug")
@@ -262,6 +265,7 @@ test("combat.kill name filter matches part of the name ignoring case; rareOnly n
 end)
 
 test("combat.kill never reads a secret combat-log value", function()
+  MOCK.flavor = "mop"   -- a client whose combat log is open
   local ns, scene, calls = setup()
   add(ns, scene, "combat.kill")
   issecretvalue = function() return true end
@@ -276,13 +280,25 @@ test("combat.kill never reads a secret combat-log value", function()
   eq(#calls, 0); eq(#printed(), 0)
 end)
 
-test("combat.kill is unavailable where the combat log cannot be read", function()
-  MOCK.flavor = "forever"
-  local ns = setup()
-  eq(present(ns, "combat.kill"), false)
+test("combat.kill is unavailable where the combat log is closed, and the log is never registered there", function()
+  for _, flavor in ipairs({ "retail", "forever" }) do
+    MOCK.flavor = flavor
+    local ns = setup()
+    eq(present(ns, "combat.kill"), false, flavor)
+    eq(#MOCK.forbids, 0, flavor .. ": nothing forbidden was tried")
+    for _, f in ipairs(MOCK.frames) do eq(f.events.COMBAT_LOG_EVENT_UNFILTERED, nil, flavor) end
+    eq(ns.Client.supports("COMBAT_LOG_EVENT_UNFILTERED"), false)
+    eq(ns.Client.refusal().why, "closed")
+    eq(ns.Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function() end), false)
+    eq(#MOCK.forbids, 0, flavor .. ": nor by listen")
+  end
+  MOCK.flavor = "mop"
+  eq(present(setup(), "combat.kill"), true)
+  -- A Retail client without secret values (before 12) still probes the event.
   MOCK.flavor = "retail"
-  local ns2 = fresh()
-  eq(present(ns2, "combat.kill"), true)
+  MOCK.missingApis = { issecretvalue = true }
+  MOCK.forbidden = {}
+  eq(present(setup(), "combat.kill"), true)
 end)
 
 local function spells()

@@ -55,6 +55,9 @@ function MOCK.reset()
   MOCK.ellesmere = nil
   MOCK.secretChecks = 0
   MOCK.gameMenu = nil
+  -- Actions the game forbids this addon (see forbid below); the client's build (GetBuildInfo);
+  -- every ADDON_ACTION_FORBIDDEN the mock raised, as { addon, func }.
+  MOCK.forbidden, MOCK.buildInfo, MOCK.forbids = nil, nil, {}
   MOCK.install()
 end
 
@@ -65,6 +68,23 @@ function MOCK.install()
 
   local now = 1000
   local sentList, printedList, frames, timers = {}, {}, {}, {}
+  MOCK.forbids = {}
+
+  -- An action only the game's own UI may take. The real client does not raise an error: it stops
+  -- the call, fires ADDON_ACTION_FORBIDDEN (addon, function) and tells the player. MOCK.forbidden
+  -- = { [what] = true } names them (an event for RegisterEvent, else the function's name); on
+  -- Retail and the Forever client the combat log is closed. forbid(what) is true when it was.
+  local function forbid(what)
+    local list = MOCK.forbidden
+    if not list then
+      list = (MOCK.flavor == "retail" or MOCK.flavor == "forever") and { COMBAT_LOG_EVENT_UNFILTERED = true } or {}
+    end
+    if not list[what] then return false end
+    MOCK.forbids[#MOCK.forbids + 1] = { addon = "Mummer", func = what }
+    MOCK.fire("ADDON_ACTION_FORBIDDEN", "Mummer", what .. "()")
+    return true
+  end
+  MOCK.forbid = forbid
   local timerSeq = 0
 
   MOCK.now = function() return now end
@@ -113,6 +133,7 @@ function MOCK.install()
     printedList[#printedList + 1] = table.concat(parts, " ")
   end)
   set("SendChatMessage", function(text, channel, language, target)
+    if forbid("SendChatMessage") then return end
     sentList[#sentList + 1] = { kind = "chat", text = text, channel = channel, target = target, via = "global" }
   end)
   set("DoEmote", function(token, target)
@@ -120,12 +141,15 @@ function MOCK.install()
   end)
   set("C_ChatInfo", {
     SendChatMessage = function(text, channel, language, target)
+      if forbid("SendChatMessage") then return end
       sentList[#sentList + 1] = { kind = "chat", text = text, channel = channel, target = target, via = "C_ChatInfo" }
     end,
     PerformEmote = function(token, target)
       sentList[#sentList + 1] = { kind = "emote", token = token, target = target, via = "C_ChatInfo" }
     end,
     AreOutgoingAddonChatMessagesRestricted = function() return WORLD.chatRestricted end,
+    -- Chat closed to addons (an encounter or a rated match on Retail 12): WORLD.chatLockdown.
+    InChatMessagingLockdown = function() return WORLD.chatLockdown == true end,
   })
   set("SlashCmdList", {})
   -- A click on a link in chat: the game's own handler (here it only records the link). Addons
@@ -152,7 +176,8 @@ function MOCK.install()
     function f:RegisterEvent(e)
       if REJECTED[e] or (MOCK.rejected and MOCK.rejected[e])
           or (NO_EVENT[MOCK.flavor] and NO_EVENT[MOCK.flavor][e])
-          or (MOCK.flavor == "forever" and e == "COMBAT_LOG_EVENT_UNFILTERED") then error("Frame:RegisterEvent(): Unknown event: " .. tostring(e)) end
+          then error("Frame:RegisterEvent(): Unknown event: " .. tostring(e)) end
+      if forbid(e) then return end
       self.events[e] = true
     end
     if not MOCK.noUnitEvents then
@@ -173,6 +198,7 @@ function MOCK.install()
     if not MOCK.noKeyboardApi then
       function f:EnableKeyboard(on) self.keyboard = on end
       function f:SetPropagateKeyboardInput(on)
+        if forbid("SetPropagateKeyboardInput") then return end
         self.propagate = on
         MOCK.propagateCalls = (MOCK.propagateCalls or 0) + 1
         if WORLD.combat then MOCK.propagateInCombat = true end
@@ -341,6 +367,7 @@ function MOCK.install()
   MOCK.overrides, MOCK.overrideInCombat = {}, nil
   set("SetOverrideBindingClick", function(owner, priority, key, button, mouse)
     if WORLD.combat then MOCK.overrideInCombat = true return end
+    if forbid("SetOverrideBindingClick") then return end
     if type(owner) ~= "table" or type(key) ~= "string" or type(button) ~= "string" then error("SetOverrideBindingClick: bad arguments", 2) end
     MOCK.overrides[key] = { owner = owner, button = button, mouse = mouse, priority = priority and true or false }
   end)
@@ -489,6 +516,7 @@ function MOCK.install()
   MOCK.bindingInCombat, MOCK.savedBindings = nil, nil
   set("SetBinding", function(key, command)
     if WORLD.combat then MOCK.bindingInCombat = true return false end
+    if forbid("SetBinding") then return false end
     if type(key) ~= "string" or key == "" then error("SetBinding: bad key", 2) end
     WORLD.bindings = WORLD.bindings or {}
     for c, bound in pairs(WORLD.bindings) do if bound == key then WORLD.bindings[c] = nil end end
@@ -498,6 +526,7 @@ function MOCK.install()
   end)
   set("SaveBindings", function(which)
     if which ~= 1 and which ~= 2 then error("SaveBindings: bad binding set", 2) end
+    if forbid("SaveBindings") then return end
     MOCK.savedBindings = which
     MOCK.fire("UPDATE_BINDINGS")
   end)
@@ -509,6 +538,12 @@ function MOCK.install()
   set("IsKeyDown", function(key) return type(WORLD.keys) == "table" and WORLD.keys[key] == true end)
   set("IsControlKeyDown", function() return WORLD.ctrl == true end)
   set("IsAltKeyDown", function() return WORLD.alt == true end)
+  -- The client's version, build, build date and interface: MOCK.buildInfo = { version, build, date,
+  -- interface } replaces the default, a Retail 12 client.
+  set("GetBuildInfo", function()
+    local b = MOCK.buildInfo or { "12.0.7", "65000", "Dec 1 2026", 120007 }
+    return b[1], b[2], b[3], b[4]
+  end)
   -- The game's date(): os.date.
   set("date", function(fmt, t) return os.date(fmt, t) end)
 
