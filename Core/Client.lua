@@ -247,19 +247,23 @@ function Client.addonLink(payload, label)
   return "|cff71d5ff|H" .. LINK_PREFIX .. tostring(payload) .. "|h[" .. tostring(label) .. "]|h|r"
 end
 
--- Call fn when a link made by addonLink(payload) is clicked. False where links are not carried.
-function Client.onAddonLink(payload, fn)
+-- Call fn(rest, button) when a link made by addonLink is clicked whose payload is name, or name
+-- followed by ":" and more (rest is what follows the ":", nil when nothing does); button is the
+-- mouse button ("LeftButton"). False where links are not carried.
+function Client.onAddonLink(name, fn)
   if not Client.addonLinks() then return false end
   if not linkHandlers then
     linkHandlers = {}
-    hooksecurefunc("SetItemRef", ns.Guard.wrap(function(link)
+    hooksecurefunc("SetItemRef", ns.Guard.wrap(function(link, _, button)
       if type(link) ~= "string" or Client.isSecret(link) then return end
       if link:sub(1, #LINK_PREFIX) ~= LINK_PREFIX then return end
-      local handler = linkHandlers[link:sub(#LINK_PREFIX + 1)]
-      if handler then handler() end
+      local payload = link:sub(#LINK_PREFIX + 1)
+      local head, rest = payload:match("^([^:]*):(.*)$")
+      local handler = linkHandlers[head or payload]
+      if handler then handler(rest, type(button) == "string" and button or nil) end
     end, "Client.link"))
   end
-  linkHandlers[tostring(payload)] = ns.Guard.wrap(fn, "Client.link:" .. tostring(payload))
+  linkHandlers[tostring(name)] = ns.Guard.wrap(fn, "Client.link:" .. tostring(name))
   return true
 end
 

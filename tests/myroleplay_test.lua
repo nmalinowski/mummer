@@ -149,7 +149,7 @@ test("an unlinked profile keeps the voice, pauses, tells you once and lets a sce
   advance(1)
   eq(unlinked, "Rogue")
   eq(ns.Moments.paused(), true)
-  eq(printed()[1], ns.L("MRP_UNLINKED_CLICK", "Rogue", ns.Client.addonLink("link", ns.L.MRP_LINK_LABEL)))
+  eq(printed()[1], ns.L("MRP_UNLINKED_CLICK", "Rogue", ns.Client.addonLink("link:Rogue", ns.L.MRP_LINK_LABEL)))
   eq(spoke(ns), "paused")
   eq(#sent(), 0)
   w.mrp.SelectedProfile = "Knight"; advance(1)
@@ -265,7 +265,7 @@ test("at login an unlinked profile pauses once something is linked, like a switc
   eq(ns.Store.voice().key, home)
   eq(ns.Moments.paused(), true)
   eq(unlinked, "Rogue")
-  eq(printed()[1], ns.L("MRP_UNLINKED_CLICK", "Rogue", ns.Client.addonLink("link", ns.L.MRP_LINK_LABEL)))
+  eq(printed()[1], ns.L("MRP_UNLINKED_CLICK", "Rogue", ns.Client.addonLink("link:Rogue", ns.L.MRP_LINK_LABEL)))
   SlashCmdList.MUMMER("link dismiss")
   eq(ns.Moments.paused(), false)
   ns.Moments.setPaused(true)
@@ -333,11 +333,14 @@ test("the unlinked notice is a link in chat that links the profile; Classic clie
   advance(1)
   local line = printed()[1]
   local ref = line and line:match("|H(.-)|h")
-  eq(ref, "garrmission:mummer:link", "a link the game passes to SetItemRef")
+  eq(ref, "garrmission:mummer:link:Rogue", "a link the game passes to SetItemRef, naming the profile")
   truthy(line:find("/mum link dismiss", 1, true), "dismiss is still named")
   SetItemRef("garrmission:12", "[Mission]", "LeftButton")
   eq(#printed(), 0, "another link passes by")
   eq(ns.Moments.paused(), true)
+  SetItemRef(ref, "[x]", "RightButton")
+  eq(ns.Store.voiceForProfile("Rogue"), nil, "a right click does nothing")
+  eq(#printed(), 0)
   SetItemRef(ref, "[x]", "LeftButton")
   eq(ns.Store.voiceForProfile("Rogue"), ns.Store.voice().key, "linked to the active voice")
   eq(ns.Moments.paused(), false)
@@ -358,3 +361,29 @@ test("the unlinked notice is a link in chat that links the profile; Classic clie
   advance(1)
   eq(printed()[1], ns.L("MRP_UNLINKED", "Rogue"), "no hooksecurefunc: the plain notice")
 end)
+
+test("the notice's link links the profile it named, even after another was chosen, and not once it is gone", function()
+  local ns, w = setup()
+  w.mrp.Profiles["Ser: |cffRed|r"] = {}
+  printed()
+  w.mrp.SelectedProfile = "Ser: |cffRed|r"
+  advance(1)
+  local ref = printed()[1]:match("|H(.-)|h")
+  truthy(ref and not ref:find("|", 1, true) and select(2, ref:gsub(":", "")) == 3, "the name is carried safely")
+  w.mrp.SelectedProfile = "Rogue"
+  advance(1)
+  local rogue = printed()[1]:match("|H(.-)|h")
+  w.mrp.SelectedProfile = "Knight"
+  advance(1)
+  printed()
+  SetItemRef(ref, "[x]", "LeftButton")
+  eq(ns.Store.voiceForProfile("Ser: |cffRed|r"), ns.Store.voice().key, "the named profile is linked")
+  eq(ns.Store.voiceForProfile("Knight"), nil, "not the one chosen now")
+  eq(ns.Moments.paused(), true, "Knight is still unlinked, so moments stay paused")
+  eq(printed()[1], ns.L("SLASH_LINK_DONE", "Ser: |cffRed|r", ns.Store.voice().name))
+  w.mrp.Profiles.Rogue = nil
+  SetItemRef(rogue, "[x]", "LeftButton")
+  eq(ns.Store.voiceForProfile("Rogue"), nil, "a profile that is gone is not linked")
+  eq(printed()[1], ns.L("MRP_LINK_GONE", "Rogue"))
+end)
+

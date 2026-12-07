@@ -24,6 +24,7 @@ local function script(f, name, fn, label)
 end
 
 local inert = ns.ScenePage.inert
+local applying = false        -- Transfer.apply is changing the voice: no re-plan meanwhile
 
 local function countText(n, oneKey, manyKey)
   if n == 1 then return L[oneKey] end
@@ -247,7 +248,7 @@ end
 -- line is printed.
 function Transfer.apply(mode)
   local d = Transfer.import
-  if not d then return false end
+  if not d or d.due then return false end   -- the text changed and has not been checked yet
   local plan, err = ns.Pack.plan(d.area:get())
   if not plan then
     d.status:setText(err or L.PACK_DAMAGED)
@@ -256,10 +257,21 @@ function Transfer.apply(mode)
     d:layout()
     return false
   end
+  -- Only a way the fresh plan offers: a new voice from a voice pack, replacing only what clashes.
+  local clashes = 0
+  for _, s in ipairs(plan.scenes or {}) do if s.clash then clashes = clashes + 1 end end
+  local allowed = mode == "merge" or (mode == "newVoice" and plan.kind == "voice") or (mode == "replace" and clashes > 0)
+  if not allowed then
+    Transfer.check()
+    return false
+  end
   local keys, before = {}, {}
   for _, voice in ipairs(ns.Store.voices()) do keys[voice.key] = true end
   for _, scene in ipairs(ns.Store.voice().scenes) do before[scene.id] = true end
-  local ok, msg = ns.Pack.apply(plan, mode)
+  applying = true
+  local done, ok, msg = pcall(ns.Pack.apply, plan, mode)
+  applying = false
+  if not done then error(ok, 0) end
   if not ok then
     d.status:setText(msg or L.PACK_DAMAGED)
     d.status:setColor("danger")
@@ -305,6 +317,12 @@ local function buildImport()
   -- for DEBOUNCE seconds (a long paste arrives in many pieces).
   d.area.onChange = function()
     d.due = GetTime() + DEBOUNCE
+    -- What was offered was for the old text: nothing is offered until the new one is checked.
+    if d.plan or d.newVoice.frame:IsShown() or d.merge.frame:IsShown() or d.replace.frame:IsShown() then
+      d.plan = nil
+      showButtons(d, nil)
+      d:layout()
+    end
   end
   script(d.frame, "OnUpdate", function()
     if d.due and GetTime() >= d.due then Transfer.check() end
@@ -325,6 +343,17 @@ function Transfer.showImport()
   d.area:focus()
   return true
 end
+
+-- The voice changed under an open import dialog (a scene renamed, another voice chosen): what the
+-- pack would do is checked again, unless the text is still waiting to be checked anyway.
+local function replan()
+  local d = Transfer.import
+  if applying or not d or not d.frame:IsShown() or d.due then return end
+  if ns.Schema.trim(d.area:get()) == "" then return end
+  Transfer.check()
+end
+ns.Bus.on("store.changed", replan)
+ns.Bus.on("persona.changed", replan)
 
 ns.Bus.on("ui.export", function(text) Transfer.showExport(text) end)
 ns.Bus.on("ui.import", function() Transfer.showImport() end)

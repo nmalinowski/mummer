@@ -341,8 +341,8 @@ local function buildHeader(parent)
 end
 
 ----------------------------------------------------------------------------------------------------
--- The first-run welcome: three lines over the header the first time the window opens on an
--- account (Window.welcome), until its close button is clicked.
+-- The first-run welcome: three lines over the header each time the window opens on an account
+-- (Window.welcome) until its close button is clicked or the player has made something.
 ----------------------------------------------------------------------------------------------------
 
 local WELCOME = { "WELCOME_LINES", "WELCOME_MOMENT", "WELCOME_WHEEL" }
@@ -379,9 +379,10 @@ local function layoutWelcome(width)
   return math.max(y - gap / 2 + inset, dh + 2 * inset)
 end
 
--- Put the welcome away for good (it is shown once an account in any case).
+-- Put the welcome away for good: saved as seen for the account.
 function ScenePage.dismissWelcome()
   ns.Window.welcome = false
+  ns.Store.setSeenWelcome(true)
   if P.welcome then P.welcome.frame:Hide() end
   ScenePage.layout()
 end

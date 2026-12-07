@@ -251,8 +251,8 @@ function Window.view(name, def)
                   frame = old and old.frame }
 end
 
--- Window.welcome: true while the first-run welcome is up on the scene page (from the first open on
--- the account until it is dismissed); ScenePage.dismissWelcome() puts it away.
+-- Window.welcome: true while the first-run welcome is up on the scene page (each open until
+-- settings.seenWelcome is saved); ScenePage.dismissWelcome() puts it away.
 Window.welcome = false
 
 function Window.isOpen()
@@ -271,11 +271,9 @@ function Window.open(view, arg, opts)
     return false
   end
   if not Window.frame then build() end
-  -- The first open on this account: the scene page shows the welcome until it is dismissed.
-  if not ns.Store.settings().seenWelcome then
-    ns.Store.setSeenWelcome(true)
-    Window.welcome = true
-  end
+  -- Until the player has dismissed the welcome (or made or changed something with the window
+  -- open), the scene page shows it each time the window opens.
+  Window.welcome = not ns.Store.settings().seenWelcome
   Window.frame:Show()
   Window.frame:Raise()
   ns.Sidebar.refresh()
@@ -329,6 +327,14 @@ for _, topic in ipairs({ "store.changed", "persona.changed", "theme.changed", "s
   ns.Bus.on(topic, render)
 end
 ns.Bus.on("ui.toggle", Window.toggle)
+
+-- Making or changing something with the window open means the player has found their way: the
+-- welcome is saved as seen (it stays up until the window next opens, so nothing jumps mid-edit).
+-- Choosing another voice is not a change.
+ns.Bus.on("store.changed", function(what)
+  if what == "active" or not Window.isOpen() then return end
+  if not ns.Store.settings().seenWelcome then ns.Store.setSeenWelcome(true) end
+end)
 
 -- While a menu, picker or question is open the window is not in UISpecialFrames: in combat the
 -- popup cannot keep the Escape from the game, and that Escape must close the popup, not the window.

@@ -177,11 +177,42 @@ test("pasting 190,000 bytes runs Pack.plan once per pause, not once per piece", 
   ns.Pack.plan = plan
 end)
 
+test("the mode buttons go as soon as the text changes, and apply refuses a mode the fresh plan does not allow", function()
+  local ns = loaded()
+  local greet = voice(ns)
+  local voiceText = assert(ns.Pack.exportVoice(ns.Store.voice().key))
+  local sceneText = assert(ns.Pack.exportScene(greet.id))
+  local before = #ns.Store.voices()
+  slash("import")
+  local d = ns.Transfer.import
+  paste(d.area.edit, voiceText)
+  tick(0.3)
+  truthy(shown(d.newVoice), "a voice pack offers a new voice")
+  -- Quickly swapped for a scene pack: nothing is offered until it has been checked.
+  typeInto(d.area.edit, sceneText)
+  eq(shown(d.newVoice) or shown(d.merge) or shown(d.replace), false, "the buttons go at once")
+  eq(ns.Transfer.apply("newVoice"), false, "the old plan's mode is refused")
+  eq(#ns.Store.voices(), before, "no voice made")
+  tick(0.3)
+  eq(shown(d.newVoice), false); truthy(shown(d.merge)); truthy(shown(d.replace))
+  eq(ns.Transfer.apply("newVoice"), false, "a scene pack cannot be a new voice")
+  eq(#ns.Store.voices(), before)
+  truthy(visible(d.frame), "still open")
+  -- The clashing scene is renamed while the dialog is open: checked again, nothing to replace.
+  truthy(ns.Store.updateScene(greet.id, { name = "Hello" }))
+  eq(shown(d.replace), false, "re-planned on store.changed")
+  truthy(shown(d.merge))
+  eq(ns.Transfer.apply("replace"), false, "replace refused when nothing clashes")
+  eq(ns.Store.scene(greet.id).name, "Hello", "nothing replaced")
+  eq(#ns.Store.voice().scenes, 2)
+  eq(#printed(), 0)
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- Welcome
 ----------------------------------------------------------------------------------------------------
 
-test("the first-run welcome shows once, dismisses, and stays dismissed after a reload", function()
+test("the first-run welcome stays until dismissed, across reloads, and stays dismissed after", function()
   local ns, saved = loaded()
   voice(ns)
   eq(ns.Store.settings().seenWelcome, false)
@@ -189,6 +220,7 @@ test("the first-run welcome shows once, dismisses, and stays dismissed after a r
   local P = ns.ScenePage
   local w = P.welcome
   truthy(w and visible(w.frame), "the welcome")
+  eq(ns.Store.settings().seenWelcome, false, "opening is not seeing it")
   truthy(findText(w.frame, ns.L.WELCOME_LINES)); truthy(findText(w.frame, ns.L.WELCOME_MOMENT))
   truthy(findText(w.frame, ns.L.WELCOME_WHEEL))
   truthy(within(w.frame, P.frame))
@@ -196,14 +228,38 @@ test("the first-run welcome shows once, dismisses, and stays dismissed after a r
     truthy(within(part, w.frame)); eq(overlap(part, w.dismiss.frame), false)
   end
   eq(overlap(w.frame, P.header.frame), false, "above the header, not over it")
-  click(w.dismiss.frame)
-  eq(visible(w.frame), false)
   ns.Window.close(); ns.Window.open()
-  eq(visible(w.frame), false, "stays dismissed")
-  eq(ns.Store.settings().seenWelcome, true)
+  truthy(visible(w.frame), "still there after closing and opening")
+  local ns2, saved2 = loaded(saved)
+  ns2.Window.open()
+  local w2 = ns2.ScenePage.welcome
+  truthy(w2 and visible(w2.frame), "and after a reload, not yet dismissed")
+  click(w2.dismiss.frame)
+  eq(visible(w2.frame), false)
+  eq(ns2.Store.settings().seenWelcome, true, "saved when dismissed")
+  ns2.Window.close(); ns2.Window.open()
+  eq(visible(w2.frame), false, "stays dismissed")
+  local ns3 = loaded(saved2)
+  ns3.Window.open()
+  eq(ns3.ScenePage.welcome ~= nil and visible(ns3.ScenePage.welcome.frame), false, "not after a reload")
+end)
+
+test("making or editing something with the window open counts as having seen the welcome", function()
+  local ns, saved = loaded()
+  local greet = voice(ns)
+  eq(ns.Store.settings().seenWelcome, false, "edits before the window opened do not count")
+  truthy(ns.Window.open())
+  truthy(visible(ns.ScenePage.welcome.frame))
+  ns.Store.useVoice(ns.Store.voice().key)
+  eq(ns.Store.settings().seenWelcome, false, "choosing a voice is not an edit")
+  ns.Store.addLine(greet.id, "Another")
+  eq(ns.Store.settings().seenWelcome, true, "saved")
+  truthy(visible(ns.ScenePage.welcome.frame), "not snatched away mid-edit")
+  ns.Window.close(); ns.Window.open()
+  eq(visible(ns.ScenePage.welcome.frame), false, "gone the next time the window opens")
   local ns2 = loaded(saved)
   ns2.Window.open()
-  eq(ns2.ScenePage.welcome ~= nil and visible(ns2.ScenePage.welcome.frame), false, "not after a reload")
+  eq(ns2.ScenePage.welcome ~= nil and visible(ns2.ScenePage.welcome.frame), false, "and after a reload")
 end)
 
 ----------------------------------------------------------------------------------------------------

@@ -146,6 +146,15 @@ local ready, started
 local lastStatus, lastProfile
 local warned = {}
 
+-- A profile name as it travels in a chat link: every byte but a letter or digit as %XX, so no
+-- "|", ":" or "]" in the name can break the link.
+local function encodeName(name)
+  return (name:gsub("[^%w]", function(c) return string.format("%%%02X", c:byte()) end))
+end
+local function decodeName(text)
+  return (text:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+end
+
 local function profileChanged(name)
   local key = ns.Store.voiceForProfile(name)
   if key then
@@ -157,7 +166,7 @@ local function profileChanged(name)
   ns.Moments.setPaused(true)
   if not warned[name] then
     warned[name] = true
-    local link = ns.Client.addonLink("link", ns.L.MRP_LINK_LABEL)
+    local link = ns.Client.addonLink("link:" .. encodeName(name), ns.L.MRP_LINK_LABEL)
     if link then print(ns.L("MRP_UNLINKED_CLICK", name, link)) else print(ns.L("MRP_UNLINKED", name)) end
   end
   ns.Bus.emit("persona.unlinked", name)
@@ -189,9 +198,23 @@ local function trySetup()
   ns.Client.every(POLL_SECONDS, poll)
 end
 
--- A click on the notice's link does what /mum link does: links the selected profile to the active
--- voice and lets moments speak again.
-ns.Client.onAddonLink("link", function() if ns.Slash then ns.Slash.handle("link") end end)
+-- A left click on the notice's link links the profile it named (if MyRolePlay still has it) to
+-- the active voice; moments speak again if that profile is the one chosen now.
+ns.Client.onAddonLink("link", function(encoded, button)
+  if button ~= "LeftButton" then return end
+  if type(encoded) ~= "string" or encoded == "" then
+    if ns.Slash then ns.Slash.handle("link") end
+    return
+  end
+  local name = decodeName(encoded)
+  local exists = false
+  for _, profile in ipairs(profileNames()) do if profile == name then exists = true break end end
+  if not exists then print(ns.L("MRP_LINK_GONE", name)) return end
+  local voice = ns.Store.voice()
+  ns.Store.linkProfile(voice.key, name)
+  if selectedProfile() == name then ns.Moments.setPaused(false) end
+  print(ns.L("SLASH_LINK_DONE", name, voice.name))
+end)
 
 ns.Bus.on("addon.loaded", function() ready = true; trySetup() end)
 ns.Client.listen("PLAYER_LOGIN", trySetup)

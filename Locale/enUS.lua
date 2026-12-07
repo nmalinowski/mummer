@@ -298,6 +298,7 @@ L.SLASH_LINK_USAGE = "Usage: /mum link, or /mum link dismiss."
 L.MRP_UNLINKED = "The MyRolePlay profile \"%s\" is not linked to a voice, so moments are paused. Type /mum link to link it to your current voice, or /mum link dismiss to carry on."
 L.MRP_UNLINKED_CLICK = "The MyRolePlay profile \"%s\" is not linked to a voice, so moments are paused. %s to link it to your current voice, or type /mum link dismiss to carry on."
 L.MRP_LINK_LABEL = "Click here"
+L.MRP_LINK_GONE = "The MyRolePlay profile \"%s\" is no longer there, so it was not linked."
 L.EXPORT_FAILED = "That could not be exported."
 
 -- Packs (text import and export).
