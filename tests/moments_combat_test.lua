@@ -544,17 +544,25 @@ test("a secret health value never fires low health and never errors", function()
   add(ns, scene, "combat.lowHealth")
   WORLD.player.health = 80
   fire("PLAYER_ENTERING_WORLD", false, false)
+  MOCK.secretChecks = 0
   health(MOCK.secret())
+  eq(MOCK.secretChecks, 1, "the detector reached the secret check")
   health(10)
   eq(#calls, 0, "the secret reading leaves the previous reading unknown")
   WORLD.player.healthMax = MOCK.secret()
+  MOCK.secretChecks = 0
   health(5)
+  truthy(MOCK.secretChecks >= 1, "the secret maximum was checked")
   eq(#calls, 0)
   eq(#printed(), 0)
+  MOCK.secretChecks = 0
   eq(ns.Variables.resolve("[{player.health}]", {}), "[]", "the variable is blank")
+  truthy(MOCK.secretChecks >= 1, "the variable reached the secret check")
   WORLD.player.healthMax = 100
   health(MOCK.secret())
+  MOCK.secretChecks = 0
   eq(ns.Variables.resolve("[{player.health}]", {}), "[]")
+  eq(MOCK.secretChecks, 1)
   eq(#printed(), 0)
 end)
 
@@ -576,14 +584,23 @@ test("spell.cast treats a secret target name as no target and never errors", fun
   add(ns, scene, "spell.cast", { on = "enemy" })
   add(ns, scene, "spell.cast")
   WORLD.target = { name = MOCK.secret(), hostile = true }
+  MOCK.secretChecks = 0
   fire("UNIT_SPELLCAST_SENT", "player", MOCK.secret(), "Cast-9", 133)
+  eq(MOCK.secretChecks, 1, "the secret target argument was checked")
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-9", 133)
   eq(#calls, 1)
   eq(calls[1].ctx.targetName, nil); eq(calls[1].ctx.targetUnit, nil)
   eq(calls[1].match({ on = "enemy" }), false)
   WORLD.target = { name = MOCK.secret(), hostile = true }
+  MOCK.secretChecks = 0
   fire("UNIT_SPELLCAST_SENT", "player", "Defias Thug", "Cast-10", 133)
+  truthy(MOCK.secretChecks >= 1, "the secret unit name was checked")
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-10", 133)
   eq(#calls, 2); eq(calls[2].ctx.targetUnit, nil, "a secret unit name never matches")
+  MOCK.secretChecks = 0
+  fire("UNIT_SPELLCAST_SENT", "player", "Wolf", MOCK.secret(), MOCK.secret())
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", MOCK.secret(), MOCK.secret())
+  truthy(MOCK.secretChecks >= 4, "secret cast ids and spell ids are checked")
+  eq(#calls, 2, "a cast whose ids are hidden is not followed")
   eq(#printed(), 0)
 end)

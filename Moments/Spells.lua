@@ -135,11 +135,14 @@ Moments.define({
     end
 
     -- Modern: (unit, target, castGUID, spellID). Older clients: (unit, spell, rank, target).
+    -- Every event value passes the secret check before it is compared, typed or used as a key.
+    local readable = Client.readable
     Client.listenUnit("UNIT_SPELLCAST_SENT", "player", function(unit, a, b, c)
       if unit ~= "player" then return end
+      a, b, c = readable(a), readable(b), readable(c)
       if type(c) == "number" then
-        remember(b, aim(a, c, Client.spellName(c)))
-      else
+        if b ~= nil then remember(b, aim(a, c, Client.spellName(c))) end
+      elseif a ~= nil then
         remember(a, aim(c, nil, a))
       end
     end)
@@ -147,6 +150,8 @@ Moments.define({
     -- Modern: (unit, castGUID, spellID). Older clients: (unit, spell, rank, lineID, spellID).
     Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, a, b, c, d)
       if unit ~= "player" then return end
+      a, b, d = readable(a), readable(b), readable(d)
+      if a == nil then return end
       local spellID = type(b) == "number" and b or (type(d) == "number" and d or nil)
       local entry = sent[a]
       if entry and entry.done then return end   -- this cast already fired

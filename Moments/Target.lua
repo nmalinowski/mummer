@@ -37,7 +37,9 @@ local function rangeToTarget()
   if not bandsAvailable or InCombatLockdown() then return nil end
   if hasSquared then
     local ok, squared, checked = pcall(UnitDistanceSquared, "target")
-    squared = ok and checked ~= false and Client.readNumber(squared)
+    -- Both results pass the secret check before either is compared.
+    squared = ok and not Client.isSecret(checked) and Client.readNumber(squared)
+    if squared and checked == false then squared = nil end
     if squared then
       local yards = math.sqrt(squared)
       return yards, yards
@@ -47,7 +49,7 @@ local function rangeToTarget()
   local low = 0
   for i = 1, #INTERACT do
     local ok, near = pcall(CheckInteractDistance, "target", INTERACT[i][1])
-    if not ok or (near ~= nil and Client.readable(near) == nil) then return nil end
+    if not ok or Client.isSecret(near) then return nil end
     if near then return low, INTERACT[i][2] end
     low = INTERACT[i][2]
   end

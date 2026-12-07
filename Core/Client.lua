@@ -101,23 +101,32 @@ end
 
 -- A value the client hides from addons (a secret value on Retail and the Forever client) reads as
 -- nil, "unknown": callers neither compare, change nor do arithmetic on it.
+-- The value is handed to issecretvalue before anything else touches it: no comparison, type check,
+-- index or concatenation happens on a value that has not passed. A failing check reads as secret.
+function Client.isSecret(value)
+  local check = _G.issecretvalue
+  if not check then return false end
+  local ok, hidden = pcall(check, value)
+  return not ok or hidden == true
+end
+
 function Client.readable(value)
-  if value == nil then return nil end
-  local secret = _G.issecretvalue
-  if secret and secret(value) then return nil end
+  if Client.isSecret(value) then return nil end
   return value
 end
 
--- A readable string, or nil.
+-- A readable string, or nil. The type is looked at only after the secret check.
 function Client.readString(value)
+  if Client.isSecret(value) then return nil end
   if type(value) ~= "string" then return nil end
-  return Client.readable(value)
+  return value
 end
 
 -- A readable number, or nil.
 function Client.readNumber(value)
+  if Client.isSecret(value) then return nil end
   if type(value) ~= "number" then return nil end
-  return Client.readable(value)
+  return value
 end
 
 function Client.after(seconds, fn)

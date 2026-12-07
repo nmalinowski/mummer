@@ -117,7 +117,7 @@ local LOOK_UNITS = { "target", "mouseover" }
 local function classificationOf(guid)
   for i = 1, #LOOK_UNITS do
     local unit = LOOK_UNITS[i]
-    if UnitExists(unit) and Client.readString(UnitGUID(unit)) == guid then return UnitClassification(unit), unit end
+    if UnitExists(unit) and Client.readString(UnitGUID(unit)) == guid then return Client.readString(UnitClassification(unit)), unit end
   end
 end
 

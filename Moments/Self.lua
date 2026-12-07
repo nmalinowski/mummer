@@ -218,11 +218,11 @@ local function readAura(modern, i)
   if modern then
     local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
     if not data then return nil end
-    return readString(data.name) or false, data.icon
+    return readString(data.name) or false, Client.readable(data.icon)
   end
   local auraName, auraIcon = UnitAura("player", i, "HELPFUL")
   if not auraName then return nil end
-  return readString(auraName) or false, auraIcon
+  return readString(auraName) or false, Client.readable(auraIcon)
 end
 
 -- Which of food and drink the player's helpful auras show, or nil when the auras cannot be read.
@@ -282,7 +282,7 @@ Moments.define({
   start = function(fire)
     Client.listen("PLAYER_LEVEL_UP", function(level)
       -- UnitLevel can lag behind this event, so the new level travels in ctx.
-      fire({ level = tonumber(level) })
+      fire({ level = tonumber(Client.readable(level)) })
     end)
   end,
 })

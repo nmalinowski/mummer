@@ -20,13 +20,31 @@ local MISSING = {
 
 local function set(name, value) installed[#installed + 1] = name; _G[name] = value end
 
-local SECRET_MT = { __index = function() error("attempt to read a secret value") end }
-function MOCK.secret() return setmetatable({ secret = true }, SECRET_MT) end
+-- A hidden (secret) value, as Retail and the Forever client hand out: issecretvalue() is true for
+-- it, and every comparison, arithmetic, concatenation, length, index, call or string method on it
+-- raises. Lua 5.3 calls __eq only between two tables, so comparing it with a string is false rather
+-- than an error; the code under test must not rely on that (Client.readable never compares).
+-- MOCK.secretChecks counts issecretvalue calls that answered true, so a test can show the secret
+-- path was taken.
+local SECRETS = setmetatable({}, { __mode = "k" })
+local function refuse() error("attempt to use a secret value", 2) end
+local SECRET_MT = {
+  __eq = refuse, __lt = refuse, __le = refuse, __add = refuse, __sub = refuse, __mul = refuse,
+  __div = refuse, __mod = refuse, __pow = refuse, __unm = refuse, __concat = refuse, __len = refuse,
+  __index = refuse, __newindex = refuse, __call = refuse, __tostring = refuse,
+}
+function MOCK.secret()
+  local value = setmetatable({}, SECRET_MT)
+  SECRETS[value] = true
+  return value
+end
+function MOCK.isSecret(v) return type(v) == "table" and SECRETS[v] == true end
 
 function MOCK.reset()
   MOCK.flavor = "retail"
   MOCK.noKeyboardApi, MOCK.propagateCalls, MOCK.propagateInCombat, MOCK.startInCombat = nil, nil, nil, nil
   MOCK.rejected, MOCK.missingApis, MOCK.globals, MOCK.noUnitEvents = nil, nil, nil, nil
+  MOCK.secretChecks = 0
   MOCK.install()
 end
 
@@ -302,7 +320,10 @@ function MOCK.install()
   set("UnitIsFriend", function(_, u) local d = unit(u); return d ~= nil and d.hostile ~= true end)
   -- A hidden (secret) value: MOCK.secret() makes one; issecretvalue tells it apart. Arithmetic,
   -- string methods and ordering on it raise, as on the real clients.
-  set("issecretvalue", function(v) return type(v) == "table" and rawget(v, "secret") == true end)
+  set("issecretvalue", function(v)
+    if MOCK.isSecret(v) then MOCK.secretChecks = (MOCK.secretChecks or 0) + 1 return true end
+    return false
+  end)
   set("LowHealthFrame", { IsShown = function() return WORLD.lowHealth == true end })
   -- Combat log: a test sets WORLD.cleu = { timestamp, subevent, hideCaster, srcGUID, srcName, ... }.
   set("CombatLogGetCurrentEventInfo", function() return unpack(WORLD.cleu or {}) end)

@@ -158,4 +158,23 @@ test("readable turns a secret value into nil and leaves others alone", function(
   eq(ns.Client.readString(5), nil); eq(ns.Client.readNumber("5"), nil)
   issecretvalue = nil
   eq(ns.Client.readable(false), false, "a client without secrets reads everything")
+  eq(ns.Client.isSecret("x"), false)
+  issecretvalue = function() error("restricted") end
+  eq(ns.Client.readable("x"), nil, "a failing check reads as secret")
+end)
+
+test("the mock secret raises on every use, and the readers never touch it", function()
+  local ns = fresh()
+  local s = MOCK.secret()
+  local uses = {
+    function() return s == MOCK.secret() end, function() return s < s end, function() return s <= s end,
+    function() return s + 1 end, function() return s .. "x" end, function() return #s end,
+    function() return s.x end, function() return s:lower() end, function() s.x = 1 end, function() return s() end,
+    function() return tostring(s) end,
+  }
+  for i, use in ipairs(uses) do eq(pcall(use), false, "use " .. i) end
+  MOCK.secretChecks = 0
+  eq(ns.Client.readable(s), nil); eq(ns.Client.readString(s), nil); eq(ns.Client.readNumber(s), nil)
+  eq(ns.Client.isSecret(s), true)
+  eq(MOCK.secretChecks, 4, "each reader asked issecretvalue first")
 end)

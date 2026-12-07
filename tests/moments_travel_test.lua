@@ -754,6 +754,19 @@ test("an NPC's band is read from CheckInteractDistance when UnitDistanceSquared 
   eq(calls[3].match(far.filters), true, "beyond 28 lies beyond 20")
 end)
 
+test("a secret answer from either range API reads as unknown distance and never errors", function()
+  local ns, scene, calls = setup("target.npc")
+  add(ns, scene, "target.npc", { maxYards = 10 })
+  enter()
+  UnitDistanceSquared = function() return MOCK.secret(), MOCK.secret() end
+  CheckInteractDistance = function() return MOCK.secret() end
+  MOCK.secretChecks = 0
+  target({ distance = 5, interactYards = 5 })
+  fire("PLAYER_TARGET_CHANGED"); advance(1)
+  truthy(MOCK.secretChecks >= 2, "both answers were checked")
+  eq(#calls, 0); eq(#printed(), 0)
+end)
+
 test("with only CheckInteractDistance the bands are still offered", function()
   MOCK.missingApis = { UnitDistanceSquared = true }
   local ns, scene, calls = setup("target.npc")
@@ -772,9 +785,13 @@ test("a target whose name or GUID is a secret value never fires and nothing erro
   enter()
   local t = target()
   t.name = MOCK.secret()
+  MOCK.secretChecks = 0
   fire("PLAYER_TARGET_CHANGED"); advance(1)
+  truthy(MOCK.secretChecks >= 1, "the secret name was checked")
   t.name = "Wolf"; t.guid = MOCK.secret()
+  MOCK.secretChecks = 0
   fire("PLAYER_TARGET_CHANGED"); advance(1)
+  truthy(MOCK.secretChecks >= 1, "the secret GUID was checked")
   local out = printed()
   eq(#calls, 0); eq(#out, 0, out[1])
   eq(ns.Moments.def("target.npc").holds({}), false)
