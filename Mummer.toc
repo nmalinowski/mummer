@@ -57,4 +57,6 @@ UI/Window.lua
 UI/Sidebar.lua
 UI/ScenePage.lua
 UI/Lines.lua
+UI/When.lua
+UI/MomentEditor.lua
 UI/Launcher.lua

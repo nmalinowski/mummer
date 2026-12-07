@@ -62,6 +62,17 @@ function ScenePage.emoteText(token)
   return L("EMOTE_COMMAND", inert(label or token:lower()))
 end
 
+-- How long ago GetTime() was at, in words: "Just now" under a minute, then minutes, then hours.
+function ScenePage.ago(at)
+  local seconds = GetTime() - (tonumber(at) or GetTime())
+  if seconds < 60 then return L.AGO_NOW end
+  if seconds < 3600 then return L("AGO_MINUTES", math.floor(seconds / 60)) end
+  return L("AGO_HOURS", math.floor(seconds / 3600))
+end
+
+-- Text a player typed (or a name the game gave), safe to draw as it is.
+ScenePage.inert = inert
+
 -- Lay frames out left to right from (x0, -y0) of parent, each { frame, width, height }, starting
 -- a new row when the next would pass width. Returns the height used.
 function ScenePage.flow(parent, items, width, y0, gap)

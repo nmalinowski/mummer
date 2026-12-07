@@ -320,6 +320,10 @@ function MOCK.install()
     return WORLD.group
   end)
   set("InCombatLockdown", function() return WORLD.combat end)
+  -- What the mouse cursor holds: WORLD.cursor = { "spell", spellIndex, bookType, spellID } or
+  -- { "item", itemID, itemLink }, as GetCursorInfo returns it; ClearCursor drops it.
+  set("GetCursorInfo", function() if WORLD.cursor then return unpack(WORLD.cursor) end end)
+  set("ClearCursor", function() WORLD.cursor = nil end)
   set("IsInRaid", function() return WORLD.raid end)
   set("IsInInstance", function() return WORLD.instance, WORLD.instance and (WORLD.instanceType or "party") or "none" end)
   set("IsMounted", function() return WORLD.mounted end)

@@ -201,8 +201,16 @@ local function ownHeight(o, widthUnits, constrained)
   return nil
 end
 
+-- While reflow works through the watchers nothing moves, so each region's rect is worked out once
+-- for the pass (memo); a script that runs ends the pass's memo, since it may move things.
+local memo
+
 -- left, bottom, width, height in screen units, or nil.
 resolve = function(o)
+  if memo then
+    local m = memo[o]
+    if m then return m[1], m[2], m[3], m[4] end
+  end
   if o.resolving then error("anchor cycle: a region is anchored, through others, to itself", 3) end
   o.resolving = true
   local ok, l, b, w, h = pcall(function()
@@ -260,6 +268,7 @@ resolve = function(o)
   end)
   o.resolving = nil
   if not ok then error(l, 0) end
+  if memo then memo[o] = { l, b, w, h } end
   return l, b, w, h
 end
 
@@ -292,15 +301,20 @@ local function reflow()
   if #watchers == 0 then return end
   local list = {}
   for i = 1, #watchers do list[i] = watchers[i] end
+  local outer = memo
+  memo = {}
   for _, o in ipairs(list) do
     if o.scripts.OnSizeChanged then
       local w, h = sizeNow(o)
       if w and not (o.toldW and math.abs(w - o.toldW) <= EPS and math.abs(h - o.toldH) <= EPS) then
         o.toldW, o.toldH = w, h
+        memo = nil
         run(o, "OnSizeChanged", w, h)
+        memo = {}
       end
     end
   end
+  memo = outer and {} or nil
 end
 
 ----------------------------------------------------------------------------------------------------

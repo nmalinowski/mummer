@@ -1,0 +1,372 @@
+-- Task 7: the scene page's moments (When), the moment editor, the wheel summary and "just now".
+
+local function loaded(db)
+  local ns = fresh()
+  ns.Store.load(db or {}, {}, "Aria-Realm")
+  ns.Bus.emit("addon.loaded")
+  return ns
+end
+
+-- A scene called Greeting with a line, shown on the page of an open window.
+local function page(db)
+  local ns = loaded(db)
+  local scene = assert(ns.Store.addScene("Greeting"))
+  ns.Store.addLine(scene.id, "Hello there")
+  truthy(ns.Window.showScene(scene.id))
+  return ns, scene, ns.When, ns.MomentEditor
+end
+
+local function moment(ns, scene, momentType, filters, fields)
+  local m = ns.Store.addMoment(momentType, scene.id, filters)
+  if fields then ns.Store.updateMoment(m.id, fields) end
+  return ns.Store.voice().moments[#ns.Store.voice().moments]
+end
+
+-- The visible row of a menu (or list) whose item says text.
+local function menuRow(list, text)
+  for i, item in ipairs(list.items) do
+    if item.text == text then list:scrollTo(i) break end
+  end
+  for _, row in ipairs(list.rows) do
+    if visible(row) and row.item and row.item.text == text then return row end
+  end
+  return nil
+end
+
+local function choose(ns, depth, text)
+  local row = menuRow(ns.UI.Menu.popup(depth).list, text)
+  truthy(row, "the menu offers " .. text)
+  click(row)
+end
+
+local function tipOf(frame)
+  frame:GetScript("OnEnter")(frame)
+  local text = GameTooltip.lines[1] and GameTooltip.lines[1].text or nil
+  frame:GetScript("OnLeave")(frame)
+  return text
+end
+
+----------------------------------------------------------------------------------------------------
+-- Rows
+----------------------------------------------------------------------------------------------------
+
+test("the When section lists each moment of the scene as its sentence", function()
+  local ns, scene, W = page()
+  local other = ns.Store.addScene("Farewell")
+  local a = moment(ns, scene, "combat.enter", {})
+  local b = moment(ns, scene, "spell.cast", { spell = "Fireball", on = "any", kind = "any" })
+  moment(ns, other, "combat.leave", {})
+  truthy(findText(W.frame, ns.L.WHEN_HEADING)); truthy(findText(W.frame, ns.L.ADD_MOMENT))
+  local defA, defB = ns.Moments.def("combat.enter"), ns.Moments.def("spell.cast")
+  local rowA, rowB = W.rowFor(a.id), W.rowFor(b.id)
+  truthy(rowA and rowB, "a row each")
+  eq(rowA.sentence:GetText(), defA.sentence(a.filters))
+  eq(rowB.sentence:GetText(), defB.sentence(b.filters))
+  truthy(rowB.sentence:GetText():find("Fireball", 1, true))
+  eq(W.rowFor(ns.Store.momentsFor(other.id)[1].id), nil, "another scene's moment is not here")
+  eq(#printed(), 0)
+end)
+
+test("the timing in force: the preset's under Moderate with a tag, the moment's own once pinned", function()
+  local ns, scene, W, E = page()
+  local m = moment(ns, scene, "spell.cast", { spell = "", on = "any", kind = "any" }, { chance = 80, cooldown = 10 })
+  local row = W.rowFor(m.id)
+  eq(row.timing:GetText(), "25% · once per 90s")
+  truthy(visible(row.tag.frame), "the preset tag"); truthy(findText(row.tag.frame, ns.L.PACING_NAME_moderate))
+  truthy(tipOf(row.tag.frame):find(ns.L.MOMENT_PINNED, 1, true), "its tooltip explains pinning")
+  click(row.sentence)
+  truthy(E.isOpen()); eq(E.momentId(), m.id)
+  eq(E.chance.enabled, false); eq(E.cooldown.enabled, false)
+  eq(E.chance:get(), 25, "the preset's numbers"); eq(E.cooldown:get(), "90")
+  click(E.pinned.frame)
+  eq(E.chance.enabled, true); eq(E.cooldown.enabled, true)
+  eq(E.chance:get(), 80, "the moment's own"); eq(E.cooldown:get(), "10")
+  eq(ns.Store.voice().moments[1].pinned, false, "nothing saved before Done")
+  click(E.done.frame)
+  eq(E.isOpen(), false)
+  eq(ns.Store.voice().moments[1].pinned, true)
+  row = W.rowFor(m.id)
+  eq(row.timing:GetText(), "80% · once per 10s")
+  eq(visible(row.tag.frame), false, "no preset tag once pinned")
+  eq(#printed(), 0)
+end)
+
+test("under Custom the timing controls are enabled; 100% with no cooldown reads always", function()
+  local ns, scene, W, E = page()
+  ns.Pacing.set("custom")
+  local m = moment(ns, scene, "spell.cast", { spell = "", on = "any", kind = "any" }, { chance = 100, cooldown = 0 })
+  ns.Window.showScene(scene.id)
+  local row = W.rowFor(m.id)
+  eq(row.timing:GetText(), ns.L.TIMING_ALWAYS)
+  eq(visible(row.tag.frame), false)
+  click(row.sentence)
+  eq(E.chance.enabled, true); eq(E.cooldown.enabled, true)
+  typeInto(E.cooldown.edit, "45")
+  E.chance:take(40)   -- as the player sets it
+  click(E.done.frame)
+  eq(ns.Store.voice().moments[1].cooldown, 45); eq(ns.Store.voice().moments[1].chance, 40)
+  eq(W.rowFor(m.id).timing:GetText(), "40% · once per 45s")
+end)
+
+test("off-default in-character setting shows on the row; the dot toggles and fills after speaking", function()
+  local ns, scene, W = page()
+  local m = moment(ns, scene, "combat.enter", {}, { icOnly = false })
+  local row = W.rowFor(m.id)
+  eq(row.timing:GetText(), ns.L("TIMING_ANY_STATE", "30% · once per 60s"), "also out of character")
+  local m2 = moment(ns, scene, "combat.enter", {})
+  eq(W.rowFor(m2.id).timing:GetText(), "30% · once per 60s", "the default says nothing more")
+  eq(visible(row.dot.fill), false)
+  ns.Log.add({ outcome = "said", sceneId = scene.id, momentId = m.id, type = m.type, text = "Hi" })
+  truthy(visible(W.rowFor(m.id).dot.fill), "filled after speaking")
+  tick(11)
+  eq(visible(W.rowFor(m.id).dot.fill), false, "empty again after 10 seconds")
+  click(W.rowFor(m.id).dot)
+  eq(ns.Store.voice().moments[1].enabled, false, "the dot switches it off")
+  truthy(tipOf(W.rowFor(m.id).dot))
+  click(W.rowFor(m.id).dot)
+  eq(ns.Store.voice().moments[1].enabled, true)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Adding and editing
+----------------------------------------------------------------------------------------------------
+
+test("+ Add a moment offers the types by group and creates one on this scene, its editor open", function()
+  local ns, scene, W, E = page()
+  click(W.addButton.frame)
+  choose(ns, 1, ns.L.MOMENT_GROUP_spell)
+  choose(ns, 2, ns.L["MOMENT_spell.cast"])
+  local list = ns.Store.momentsFor(scene.id)
+  eq(#list, 1); eq(list[1].type, "spell.cast")
+  eq(list[1].filters.spell, ""); eq(list[1].filters.on, "any"); eq(list[1].filters.kind, "any")
+  truthy(E.isOpen()); eq(E.momentId(), list[1].id)
+  truthy(W.rowFor(list[1].id))
+  truthy(within(E.frame, UIParent))
+end)
+
+test("a text filter updates the sentence as you type and the Store on Done; Escape gives up", function()
+  local ns, scene, W, E = page()
+  local m = moment(ns, scene, "spell.cast", { spell = "", on = "any", kind = "any" })
+  local def = ns.Moments.def("spell.cast")
+  click(W.rowFor(m.id).sentence)
+  local spell = E.controls.spell
+  eq(spell.kind, "edit")
+  typeInto(spell.widget.edit, "Fireball")
+  eq(E.sentence.text, def.sentence({ spell = "Fireball", on = "any", kind = "any" }), "live")
+  eq(ns.Store.voice().moments[1].filters.spell, "", "not saved yet")
+  click(E.done.frame)
+  eq(ns.Store.voice().moments[1].filters.spell, "Fireball")
+  truthy(W.rowFor(m.id).sentence:GetText():find("Fireball", 1, true))
+  click(W.rowFor(m.id).sentence)
+  typeInto(E.controls.spell.widget.edit, "Frostbolt")
+  press("ESCAPE")   -- the box lets go of the text
+  key("ESCAPE")     -- and the editor closes
+  eq(E.isOpen(), false)
+  eq(ns.Store.voice().moments[1].filters.spell, "Fireball", "Escape saved nothing")
+end)
+
+test("each filter kind gets its control: text, number, choice, toggle, and a spell dropped in", function()
+  local ns, scene, W, E = page()
+  local function open(momentType)
+    local def = ns.Moments.def(momentType)
+    truthy(def, momentType)
+    local filters = {}
+    for _, f in ipairs(def.filters) do filters[f.key] = f.default end
+    local m = moment(ns, scene, momentType, filters)
+    click(W.rowFor(m.id).sentence)
+    eq(E.momentId(), m.id)
+    return m
+  end
+  open("combat.lowHealth")
+  local threshold = E.controls.threshold
+  eq(threshold.kind, "slider"); eq(threshold.widget.min, 5); eq(threshold.widget.max, 90); eq(threshold.widget:get(), 30)
+  truthy(findText(E.frame, ns.L.FILTER_threshold))
+  E.close()
+  open("travel.steps")
+  eq(E.controls.count.kind, "edit", "a wide range is typed"); eq(E.controls.count.widget.numeric, true)
+  eq(E.controls.count.widget:get(), "1000")
+  eq(E.controls["repeat"].kind, "check"); eq(E.controls["repeat"].widget:get(), true)
+  truthy(findText(E.controls["repeat"].widget.frame, ns.L.FILTER_repeat))
+  E.close()
+  open("spell.cast")
+  local on = E.controls.on
+  eq(on.kind, "dropdown")
+  click(on.widget.frame)
+  choose(ns, 1, ns.L.CHOICE_self)
+  eq(on.widget:get(), "self")
+  local def = ns.Moments.def("spell.cast")
+  eq(E.sentence.text, def.sentence({ spell = "", on = "self", kind = "any" }))
+  -- A spell dragged from the spellbook onto the spell box.
+  local spell = E.controls.spell
+  eq(spell.kind, "edit"); eq(spell.drop, true)
+  MOCK.WORLD.spells[133] = { name = "Fireball" }
+  MOCK.WORLD.cursor = { "spell", 12, "spell", 133 }
+  spell.widget.edit:GetScript("OnReceiveDrag")(spell.widget.edit)
+  eq(spell.widget:get(), "Fireball"); eq(MOCK.WORLD.cursor, nil, "the cursor is emptied")
+  eq(E.sentence.text, def.sentence({ spell = "Fireball", on = "self", kind = "any" }))
+  MOCK.WORLD.cursor = { "item", 6948, "|cffffffff|Hitem:6948::::::::60:::::|h[Hearthstone]|h|r" }
+  spell.widget.edit:GetScript("OnReceiveDrag")(spell.widget.edit)
+  eq(spell.widget:get(), "Hearthstone")
+  E.close()
+  open("combat.kill")
+  eq(E.controls.rareOnly.kind, "check"); eq(E.controls.name.kind, "edit")
+  click(E.controls.rareOnly.widget.frame)
+  eq(E.sentence.text, ns.Moments.def("combat.kill").sentence({ name = "", rareOnly = true }))
+  eq(#printed(), 0)
+end)
+
+test("Test shows what it would say, sends nothing and logs nothing", function()
+  local ns, scene, W, E = page()
+  local m = moment(ns, scene, "combat.enter", {})
+  ns.Store.settings().muted = true   -- a dry run ignores mute, chance and cooldown
+  click(W.rowFor(m.id).sentence)
+  local before = #ns.Log.entries()
+  click(E.test.frame)
+  eq(E.result.text, ns.L("PREVIEW_SAYS", "Hello there"))
+  truthy(visible(E.result.frame))
+  eq(#sent(), 0, "nothing said"); eq(#ns.Log.entries(), before, "nothing logged"); eq(#printed(), 0)
+  eq(E.lastTest().outcome, "said")
+end)
+
+test("Delete asks first, then the moment and its row go", function()
+  local ns, scene, W, E = page()
+  local m = moment(ns, scene, "combat.enter", {})
+  click(W.rowFor(m.id).sentence)
+  click(E.delete.frame)
+  local dialog = ns.ScenePage.lastConfirm
+  truthy(dialog and visible(dialog.shade), "a question")
+  eq(#ns.Store.momentsFor(scene.id), 1, "not yet")
+  click(dialog.cancel.frame)
+  eq(#ns.Store.momentsFor(scene.id), 1)
+  click(E.delete.frame)
+  click(ns.ScenePage.lastConfirm.yes.frame)
+  eq(#ns.Store.momentsFor(scene.id), 0)
+  eq(E.isOpen(), false); eq(W.rowFor(m.id), nil)
+end)
+
+test("moving a moment to another scene takes its row off this page", function()
+  local ns, scene, W, E = page()
+  local other = ns.Store.addScene("Farewell")
+  local m = moment(ns, scene, "combat.enter", {})
+  click(W.rowFor(m.id).sentence)
+  click(E.scene.frame)
+  choose(ns, 1, "Farewell")
+  click(E.done.frame)
+  eq(W.rowFor(m.id), nil)
+  eq(ns.Store.momentsFor(other.id)[1].id, m.id)
+  eq(#ns.Store.momentsFor(scene.id), 0)
+end)
+
+test("a moment of a type this client does not know shows as unavailable and can only be deleted", function()
+  local ns, scene, W, E = page()
+  local m = moment(ns, scene, "made.up", { x = "y" })
+  local row = W.rowFor(m.id)
+  truthy(row)
+  eq(row.sentence:GetText(), ns.L.MOMENT_UNAVAILABLE)
+  click(row.sentence)
+  eq(E.isOpen(), false, "no editor")
+  truthy(visible(row.delete.frame))
+  click(row.delete.frame)
+  click(ns.ScenePage.lastConfirm.yes.frame)
+  eq(#ns.Store.momentsFor(scene.id), 0)
+  eq(#printed(), 0)
+end)
+
+test("when an import replaces the scene while its moment editor is open, the editor closes and writes nothing", function()
+  local ns, scene, W, E = page()
+  local m = moment(ns, scene, "spell.cast", { spell = "Old", on = "any", kind = "any" })
+  local text = assert(ns.Pack.exportScene(scene.id))
+  click(W.rowFor(m.id).sentence)
+  typeInto(E.controls.spell.widget.edit, "Draft")
+  local plan = assert(ns.Pack.plan(text))
+  ns.Pack.apply(plan, "replace")
+  eq(E.isOpen(), false, "the editor closed")
+  for _, each in ipairs(ns.Store.voice().moments) do
+    truthy(each.filters.spell ~= "Draft", "nothing written")
+  end
+  eq(ns.Store.scene(scene.id), nil, "the old scene is gone")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- On the wheel and just now
+----------------------------------------------------------------------------------------------------
+
+test("the wheel summary says where the scene is pinned and when it is suggested; Change opens Wheel", function()
+  local ns, scene = page()
+  local P = ns.ScenePage
+  local opened
+  ns.Window.view("wheel", { build = function(parent) return CreateFrame("Frame", nil, parent) end,
+                            show = function() opened = true end })
+  local summary = P.part("wheel")
+  truthy(findText(summary.frame, ns.L.WHEEL_HEADING)); truthy(findText(summary.frame, ns.L.WHEEL_NOT_ON))
+  ns.Store.setSlot(1, 3, { kind = "scene", id = scene.id })
+  truthy(findText(summary.frame, ns.L("WHEEL_PINNED", 1, 3)))
+  eq(findText(summary.frame, ns.L.WHEEL_NOT_ON), nil)
+  truthy(findText(summary.frame, ns.L.SUGGESTED_NEVER))
+  ns.Store.updateScene(scene.id, { tags = { "rest" } })
+  ns.Store.scene(scene.id).tags = { "rest" }
+  moment(ns, scene, "combat.enter", {})
+  truthy(findText(summary.frame, ns.L("SUGGESTED_WHEN", ns.L.TAG_combat .. ns.L.LIST_SEPARATOR .. ns.L.TAG_rest))
+         or findText(summary.frame, ns.L("SUGGESTED_WHEN", ns.L.TAG_rest .. ns.L.LIST_SEPARATOR .. ns.L.TAG_combat)))
+  click(summary.change.frame)
+  eq(ns.Window.current(), "wheel"); eq(opened, true)
+end)
+
+test("the just-now strip follows the log for this scene only, with a relative time", function()
+  local ns, scene = page()
+  local other = ns.Store.addScene("Farewell")
+  local strip = ns.ScenePage.part("justnow")
+  truthy(findText(strip.frame, ns.L.JUST_NOW_NONE))
+  local entry = ns.Log.add({ outcome = "said", sceneId = scene.id, text = "Hello there" })
+  local described = ns.Log.describe(entry)
+  eq(strip.label.text, ns.L("JUST_NOW", ns.L.AGO_NOW, described))
+  ns.Log.add({ outcome = "said", sceneId = other.id, text = "Bye" })
+  eq(strip.label.text, ns.L("JUST_NOW", ns.L.AGO_NOW, described), "another scene's entry changes nothing")
+  tick(125)
+  eq(strip.label.text, ns.L("JUST_NOW", ns.L("AGO_MINUTES", 2), described))
+  ns.Window.showScene(other.id)
+  truthy(strip.label.text:find("Bye", 1, true), "the other scene shows its own")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Layout
+----------------------------------------------------------------------------------------------------
+
+test("smallest size, each theme: a moment row and the editor have no overlaps and the editor stays on screen", function()
+  local ns, scene, W, E = page({ settings = { window = { w = 720, h = 460, scale = 1 } } })
+  local long = moment(ns, scene, "target.npc", { name = string.rep("Longname ", 6), rank = "elite", minYards = 5, maxYards = 40 },
+                      { icOnly = false })
+  moment(ns, scene, "made.up", {})
+  local target = moment(ns, scene, "spell.cast", { spell = "Fireball", on = "enemy", kind = "harmful" }, { chance = 55, cooldown = 3600 })
+  for _, theme in ipairs(ns.Theme.list()) do
+    truthy(ns.Theme.use(theme.name), theme.name)
+    for _, m in ipairs(ns.Store.momentsFor(scene.id)) do
+      local row = W.rowFor(m.id)
+      ns.ScenePage.reveal(W.part, row.top or 0, row:GetHeight())
+      local parts = {}
+      for _, p in ipairs({ row.dot, row.sentence, row.timing, row.tag.frame, row.delete.frame }) do
+        if visible(p) then parts[#parts + 1] = p end
+      end
+      for i = 1, #parts do
+        truthy(within(parts[i], row), theme.name .. ": inside the row")
+        for j = i + 1, #parts do eq(overlap(parts[i], parts[j]), false, theme.name .. ": row parts " .. i .. ", " .. j) end
+      end
+    end
+    -- The editor of the last row (lowest on the page) and of the long one.
+    for _, m in ipairs({ target, long }) do
+      local row = W.rowFor(m.id)
+      ns.ScenePage.reveal(W.part, row.top or 0, row:GetHeight())
+      click(row.sentence)
+      truthy(within(E.frame, UIParent), theme.name .. ": the editor is on the screen")
+      local shown = {}
+      for _, part in ipairs(E.parts()) do if visible(part) then shown[#shown + 1] = part end end
+      truthy(#shown > 10, "the editor's parts")
+      for i = 1, #shown do
+        truthy(within(shown[i], E.frame), theme.name .. ": editor part " .. i .. " inside")
+        for j = i + 1, #shown do eq(overlap(shown[i], shown[j]), false, theme.name .. ": editor parts " .. i .. ", " .. j) end
+      end
+      E.close()
+    end
+  end
+  eq(#printed(), 0)
+end)
