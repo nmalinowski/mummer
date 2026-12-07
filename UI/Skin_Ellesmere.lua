@@ -1,0 +1,118 @@
+local _, ns = ...
+
+-- The EllesmereUI theme. Through EllesmereUI's public skinning API (SKINNING_API.md,
+-- EllesmereUI.RegisterSkin) Mummer is handed the skin facade S once per session at login, and
+-- only while the user has EllesmereUI's skinning on for Mummer. From it a fourth theme,
+-- "ellesmere", is made: Modern's tokens with EllesmereUI's accent colour, panel colour and UI font
+-- put over them, made again whenever S.OnLooksChanged says the user changed them. The theme is
+-- available while S.IsEnabled() says yes, so "auto" falls back to Storybook when the user turns
+-- our skin off. Our own frames are drawn by our own widgets from these tokens; no S primitive is
+-- applied to them. Without EllesmereUI nothing here runs and no such theme exists.
+-- Lua 5.1 only.
+local Theme = ns.Theme
+local Guard = ns.Guard
+
+local NAME, BASE, ADDON = "ellesmere", "modern", "Mummer"
+local WHITE = { 1, 1, 1, 1 }
+local DARK_INK = { 0.05, 0.05, 0.06, 1 }
+
+local skin   -- the facade S
+local def    -- the registered theme's table, changed in place
+
+local function unit(v) return type(v) == "number" and v >= 0 and v <= 1 end
+
+-- r, g, b, a from one of the facade's colour getters, or nil when it is missing, fails or answers
+-- something that is not a colour. a is nil when the getter gives none or a bad one.
+local function color(getter)
+  if type(getter) ~= "function" then return nil end
+  local ok, r, g, b, a = pcall(getter)
+  if not (ok and unit(r) and unit(g) and unit(b)) then return nil end
+  return r, g, b, unit(a) and a or nil
+end
+
+local function mix(a, b, t)
+  return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, 1 }
+end
+
+local function luminance(c) return 0.299 * c[1] + 0.587 * c[2] + 0.114 * c[3] end
+
+local function copy(c) return { c[1], c[2], c[3], c[4] } end
+
+-- Make the tokens again from Modern's and what the skin says now.
+local function paint()
+  local base = Theme.get(BASE)
+  if not (base and def) then return end
+  local colors, fonts = def.colors, def.fonts
+  for key, c in pairs(base.colors) do colors[key] = copy(c) end
+  for key, f in pairs(base.fonts) do fonts[key] = { f[1], f[2], f[3] } end
+
+  local pr, pg, pb, pa = color(skin.GetPanelColor)
+  if pr then
+    local panel = { pr, pg, pb, pa or 1 }
+    colors.bg = panel
+    colors.page = { pr + (1 - pr) * 0.04, pg + (1 - pg) * 0.04, pb + (1 - pb) * 0.04, panel[4] }
+    colors.side = { pr * 0.75, pg * 0.75, pb * 0.75, panel[4] }
+    colors.title = colors.side
+  end
+
+  local r, g, b = color(skin.GetAccentColor)
+  if r then
+    local accent = { r, g, b, 1 }
+    local page = colors.page
+    colors.accent = accent
+    colors.btn = copy(accent)
+    colors.btnInk = luminance(accent) > 0.5 and copy(DARK_INK) or copy(WHITE)
+    colors.selInk = mix(accent, WHITE, 0.35)
+    colors.chipInk = mix(accent, WHITE, 0.35)
+    colors.sel = mix(page, accent, 0.25)
+    colors.chip = mix(page, accent, 0.15)
+    colors.sel[4], colors.chip[4] = 1, 1
+  end
+  if type(skin.GetFont) == "function" then
+    local ok, path, flag = pcall(skin.GetFont)
+    if ok and type(path) == "string" and path ~= "" then
+      if type(flag) ~= "string" then flag = "" end
+      for _, f in pairs(fonts) do f[1], f[3] = path, flag end
+    end
+  end
+end
+
+-- Whether the user still has our skin on in EllesmereUI.
+local function enabled()
+  if type(skin.IsEnabled) ~= "function" then return true end
+  return skin.IsEnabled() ~= false
+end
+
+-- The skin callback: EllesmereUI calls it once, at login (or at once when registered later).
+local function onSkin(S)
+  if type(S) ~= "table" or def then return end
+  skin = S
+  def = Theme.copy(BASE)
+  if not def then return end
+  def.label = "THEME_ELLESMERE"
+  def.available = enabled
+  paint()
+  if not Theme.register(NAME, def) then def = nil return end
+  if type(S.OnLooksChanged) == "function" then
+    S.OnLooksChanged(Guard.wrap(function()
+      paint()
+      if Theme.current() == NAME then Theme.refresh() end
+    end, "EllesmereUI looks"))
+  end
+  Theme.refresh()   -- "auto" now draws this theme
+end
+
+local registered = false
+
+-- Hand EllesmereUI our callback, once, if its skinning API is there.
+local function register()
+  if registered then return end
+  local eui = EllesmereUI
+  if type(eui) ~= "table" or type(eui.RegisterSkin) ~= "function" then return end
+  registered = true
+  eui.RegisterSkin(ADDON, Guard.wrap(onSkin, "EllesmereUI skin"))
+end
+
+register()
+-- EllesmereUI is an optional dependency so it loads first; should it load later, try again.
+ns.Bus.on("addon.loaded", Guard.wrap(register, "EllesmereUI skin"))

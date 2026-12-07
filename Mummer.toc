@@ -6,7 +6,7 @@
 ## IconTexture: Interface\AddOns\Mummer\Media\icon
 ## SavedVariables: MummerDB
 ## SavedVariablesPerCharacter: MummerCharDB
-## OptionalDeps: MyRolePlay
+## OptionalDeps: MyRolePlay, EllesmereUI
 
 Locale/enUS.lua
 Core/Guard.lua
@@ -39,6 +39,7 @@ Core/Premades.lua
 Integrations/MyRolePlay.lua
 Core/Slash.lua
 Core/Init.lua
+Data/Emotes.lua
 UI/Theme.lua
 UI/Themes/Storybook.lua
 UI/Themes/Modern.lua
@@ -48,3 +49,7 @@ UI/Widgets/Basic.lua
 UI/Widgets/Input.lua
 UI/Widgets/Menu.lua
 UI/Widgets/List.lua
+UI/Chips.lua
+UI/Pickers.lua
+UI/Skin_Ellesmere.lua
+UI/Gallery.lua

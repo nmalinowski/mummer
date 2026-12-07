@@ -3,7 +3,7 @@ local _, ns = ...
 -- Theme registry and token lookup. A theme is a table of tokens (colours, fonts, textures, metrics);
 -- every widget reads its look through Theme.color/font/tex/metric and repaints on "theme.changed".
 -- The saved choice is Store.settings().theme: a theme's name, or "auto" (EllesmereUI's theme when it
--- has been registered, otherwise Storybook). Lua 5.1 only.
+-- has been registered and is available, otherwise Storybook). Lua 5.1 only.
 local Theme = {}
 
 local AUTO, DEFAULT, PREFERRED = "auto", "storybook", "ellesmere"
@@ -51,12 +51,25 @@ local function complete(def)
     if type(m) ~= "number" or not (m > 0) then return false end
   end
   if def.untinted ~= nil and type(def.untinted) ~= "table" then return false end
+  if def.available ~= nil and type(def.available) ~= "function" then return false end
   return true
+end
+
+-- Whether a registered theme can be drawn now: a theme with an available() function (one that
+-- depends on another addon) asks it each time; an error in it counts as not available.
+local function usable(name)
+  local def = themes[name]
+  if not def then return false end
+  if not def.available then return true end
+  local ok, yes = pcall(def.available)
+  return ok and yes and true or false
 end
 
 -- Register (or replace) a theme. def = { label = locale key, colors, fonts, textures, metrics,
 -- untinted = { [textureKey] = true } (optional: textures drawn in their own colours rather than
--- multiplied by the colour token) }. Every token must be there; returns false when one is not.
+-- multiplied by the colour token), available = function() -> bool (optional: a theme that can come
+-- and go, such as one another addon supplies; while it answers false the theme is not listed, cannot
+-- be chosen and "auto" passes it by) }. Every token must be there; returns false when one is not.
 -- The table is kept as given, not copied.
 function Theme.register(name, def)
   if type(name) ~= "string" or name == "" or name == AUTO or not complete(def) then return false end
@@ -65,11 +78,19 @@ function Theme.register(name, def)
   return true
 end
 
--- { { name = , label = }, ... } in the order registered; label is the localised text.
+-- { { name = , label = }, ... } in the order registered, of the themes available now; label is the
+-- localised text.
 function Theme.list()
   local out = {}
-  for i, name in ipairs(order) do out[i] = { name = name, label = ns.L[themes[name].label] } end
+  for _, name in ipairs(order) do
+    if usable(name) then out[#out + 1] = { name = name, label = ns.L[themes[name].label] } end
+  end
   return out
+end
+
+-- Whether name is a theme that can be chosen now.
+function Theme.available(name)
+  return usable(name)
 end
 
 -- The definition table of a theme (do not change it), or nil.
@@ -99,9 +120,10 @@ end
 -- The theme being drawn. A choice that is not registered on this client draws as "auto".
 function Theme.current()
   local choice = Theme.setting()
-  if themes[choice] then return choice end
-  if themes[PREFERRED] then return PREFERRED end
-  if themes[DEFAULT] then return DEFAULT end
+  if usable(choice) then return choice end
+  if usable(PREFERRED) then return PREFERRED end
+  if usable(DEFAULT) then return DEFAULT end
+  for _, name in ipairs(order) do if usable(name) then return name end end
   return order[1]
 end
 
@@ -113,7 +135,7 @@ end
 -- Choose a registered theme or "auto". Saves the choice and emits "theme.changed" with the name
 -- of the theme now drawn. Returns false, changing nothing, for anything else.
 function Theme.use(name)
-  if type(name) ~= "string" or (name ~= AUTO and not themes[name]) then return false end
+  if type(name) ~= "string" or (name ~= AUTO and not usable(name)) then return false end
   local settings = saved()
   if settings then settings.theme = name else early = name end
   Theme.refresh()

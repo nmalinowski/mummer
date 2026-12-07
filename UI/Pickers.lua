@@ -1,0 +1,224 @@
+local _, ns = ...
+
+-- The emote picker (a popup with a filter box and a list of the client's emotes, "None" first) and
+-- the scene picker (a menu of the active voice's scenes). Shared by the line rows, the scene header
+-- and the wheel editor. The popup is built on first use and used again after. Lua 5.1 only.
+local Pickers = {}
+local UI = ns.UI
+local Theme = ns.Theme
+local Guard = ns.Guard
+local L = ns.L
+
+local STRATA = "FULLSCREEN_DIALOG"
+local CATCHER_LEVEL, POPUP_LEVEL = 2, 4   -- under the menu's (5 and up) and the question's (200)
+local WIDTH, HEIGHT = 230, 300
+local MARK = 6
+
+local popup   -- { frame, panel, catcher, filter, list, anchor, onPick, current }
+
+local function script(frame, name, fn, label)
+  frame:SetScript(name, Guard.wrap(fn, label))
+end
+
+-- Close the emote picker. Nothing is called.
+function Pickers.close()
+  if not popup then return end
+  popup.onPick, popup.anchor = nil, nil
+  if popup.frame:IsShown() then popup.frame:Hide() end
+  if popup.catcher:IsShown() then popup.catcher:Hide() end
+end
+
+function Pickers.isOpen()
+  return popup ~= nil and popup.frame:IsShown()
+end
+
+-- The emote picker's parts { frame, panel, catcher, filter, list }, or nil before it was first
+-- opened. For tests and for a caller that must know where it is.
+function Pickers.popup() return popup end
+
+local function pick(token)
+  local fn = popup.onPick
+  Pickers.close()   -- first: the caller may open something of its own
+  if fn then fn(token) end
+end
+
+-- The items for the filter text: "None", then the emotes whose label or token contains it.
+local function filtered(text)
+  local needle = (text or ""):lower()
+  local items = { { label = L.EMOTE_NONE, token = false, none = true,
+                    current = popup.current == nil or popup.current == false or popup.current == "" } }
+  for _, emote in ipairs(ns.Data.emotes()) do
+    if needle == "" or emote.label:lower():find(needle, 1, true) or emote.token:lower():find(needle, 1, true) then
+      items[#items + 1] = { label = emote.label, token = emote.token, current = emote.token == popup.current }
+    end
+  end
+  return items
+end
+
+local function refilter(text)
+  popup.list:setItems(filtered(text))
+  popup.list:scrollTo(1)
+end
+
+local function paintRow(row)
+  local item = row.item
+  if not item then return end
+  local lit = row.hover
+  if lit then UI.fillColor(row.hl, "sel"); row.hl:Show() else row.hl:Hide() end
+  local ink = lit and "selInk" or (item.none and "muted" or "ink")
+  row.text:SetTextColor(Theme.color(ink))
+  if item.current then UI.fillColor(row.mark, "accent"); row.mark:Show() else row.mark:Hide() end
+end
+
+local function createRow(row)
+  row.hl = row:CreateTexture(nil, "BACKGROUND")
+  row.hl:SetAllPoints(row)
+  row.hl:Hide()
+  row.mark = row:CreateTexture(nil, "ARTWORK")
+  row.mark:SetSize(MARK, MARK)
+  row.mark:SetPoint("LEFT", row, "LEFT", 4, 0)
+  row.mark:Hide()
+  row.text = row:CreateFontString(nil, "OVERLAY")
+  row.text:SetWordWrap(false)
+  row.text:SetJustifyH("LEFT")
+  row.text:SetJustifyV("MIDDLE")
+  row.text:SetPoint("LEFT", row, "LEFT", 4 + MARK + 4, 0)
+  row.text:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+  script(row, "OnEnter", function(r) r.hover = true; paintRow(r) end, "Pickers.enter")
+  script(row, "OnLeave", function(r) r.hover = false; paintRow(r) end, "Pickers.leave")
+end
+
+local function renderRow(row, item)
+  UI.font(row.text, "body")
+  row.text:SetText(item.label)
+  paintRow(row)
+end
+
+local function layout()
+  local pad, gap = Theme.metric("pad"), Theme.metric("gap")
+  local filter, list = popup.filter, popup.list
+  filter.frame:ClearAllPoints()
+  filter.frame:SetPoint("TOPLEFT", popup.frame, "TOPLEFT", pad, -pad)
+  filter.frame:SetPoint("TOPRIGHT", popup.frame, "TOPRIGHT", -pad, -pad)
+  list.frame:ClearAllPoints()
+  list.frame:SetPoint("TOPLEFT", filter.frame, "BOTTOMLEFT", 0, -gap)
+  list.frame:SetPoint("BOTTOMRIGHT", popup.frame, "BOTTOMRIGHT", -pad, pad)
+end
+
+local function build()
+  popup = {}
+  -- An invisible button over the screen under the popup: a click anywhere else closes it.
+  local catcher = CreateFrame("Button", nil, UIParent)
+  popup.catcher = catcher
+  catcher:SetAllPoints(UIParent)
+  catcher:SetFrameStrata(STRATA)
+  catcher:SetFrameLevel(CATCHER_LEVEL)
+  catcher:EnableMouse(true)
+  catcher:Hide()
+  script(catcher, "OnClick", function() Pickers.close() end, "Pickers.outside")
+  -- The anchor went away (its window closed): so does the picker.
+  script(catcher, "OnUpdate", function()
+    if popup.anchor and not popup.anchor:IsVisible() then Pickers.close() end
+  end, "Pickers.watch")
+
+  local panel = UI.Panel(UIParent, { kind = "popup" })
+  popup.panel, popup.frame = panel, panel.frame
+  local frame = panel.frame
+  frame:SetFrameStrata(STRATA)
+  frame:SetFrameLevel(POPUP_LEVEL)
+  if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
+  frame:SetSize(WIDTH, HEIGHT)
+  frame:Hide()
+  script(frame, "OnHide", function() Pickers.close() end, "Pickers.hidden")
+
+  popup.filter = UI.Edit(frame, {
+    placeholder = L.EMOTE_FILTER,
+    width = WIDTH - 2 * Theme.metric("pad"),
+    onChange = function(text) refilter(text) end,
+    -- Enter takes the first emote that matches what was typed.
+    onEnter = function(text)
+      if text == "" then return end
+      local first = popup.list.items[2]
+      if first then pick(first.token) end
+    end,
+    onEscape = function() Pickers.close() end,
+  })
+  popup.list = UI.List(frame, {
+    create = createRow,
+    render = renderRow,
+    onClick = function(item) pick(item.token) end,
+    empty = L.EMOTE_NO_MATCH,
+  })
+  UI.onEscape(frame, function() Pickers.close() end)
+  UI.restyle(layout)
+end
+
+-- Where the popup goes for its anchor: under it with left edges in line, above it when there is no
+-- room below, kept on the screen.
+local function place(anchor, scale)
+  local frame = popup.frame
+  local sw, sh = UIParent:GetWidth() / scale, UIParent:GetHeight() / scale
+  local w, h = frame:GetWidth(), frame:GetHeight()
+  local x, y = (sw - w) / 2, (sh + h) / 2
+  local l, b, t = nil, nil, nil
+  if anchor then l, b, t = anchor:GetLeft(), anchor:GetBottom(), anchor:GetTop() end
+  if l and b and t then
+    local s = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale() / scale
+    l, b, t = l * s, b * s, t * s
+    x, y = l, b
+    if y - h < 0 and t + h <= sh then y = t + h end
+  end
+  if x + w > sw then x = sw - w end
+  if x < 0 then x = 0 end
+  if y > sh then y = sh end
+  if y - h < 0 then y = h end
+  frame:ClearAllPoints()
+  frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+end
+
+-- Open the emote picker at anchor (nil: the middle of the screen). current: the token chosen now
+-- (nil or "" for none), marked in the list. onPick(token) is called with the token chosen, or with
+-- false for "None". Typing in the filter box narrows the list to labels and tokens containing the
+-- text, ignoring case; Enter takes the first match. Escape, a click elsewhere, or the anchor
+-- hiding closes it without a call. The filter box has the keyboard while it is open.
+function Pickers.emote(anchor, current, onPick)
+  if not popup then build() end
+  UI.Menu.close()
+  Pickers.close()
+  popup.anchor, popup.onPick, popup.current = anchor, onPick, current
+  local scale = 1
+  local uiScale = UIParent:GetEffectiveScale()
+  if anchor and uiScale > 0 then
+    local s = anchor:GetEffectiveScale() / uiScale
+    if s > 0 then scale = s end
+  end
+  if popup.frame:GetScale() ~= scale then
+    popup.frame:SetScale(scale)
+    popup.panel.border:paint()
+  end
+  place(anchor, scale)
+  popup.catcher:Show()
+  popup.frame:Show()
+  popup.filter:set("")
+  refilter("")
+  for i, item in ipairs(popup.list.items) do
+    if item.current then popup.list:scrollTo(i) break end
+  end
+  popup.filter:focus()
+  return true
+end
+
+-- Open a menu of the active voice's scenes at anchor; a choice calls onPick(sceneId). A voice with
+-- no scenes shows a line saying so. Returns what UI.Menu.open does.
+function Pickers.scene(anchor, onPick)
+  Pickers.close()
+  local items = {}
+  for _, scene in ipairs(ns.Store.voice().scenes) do
+    local id = scene.id
+    items[#items + 1] = { text = scene.name, onClick = function() if onPick then onPick(id) end end }
+  end
+  if #items == 0 then items[1] = { text = L.SCENE_PICKER_EMPTY, disabled = true } end
+  return UI.Menu.open(anchor, items)
+end
+
+ns.Pickers = Pickers

@@ -332,6 +332,57 @@ L.SLASH_TEST_NOLINES = "%s has no line to preview."
 L.THEME_STORYBOOK = "Storybook"
 L.THEME_MODERN = "Modern Dark"
 L.THEME_BLIZZARD = "Blizzard"
+L.THEME_ELLESMERE = "EllesmereUI"
+L.THEME_AUTO = "Automatic"
+
+-- /mum theme.
+L.SLASH_THEME_NOW = "Theme: %s."
+L.SLASH_THEME_USAGE = "Theme is %s. Type /mum theme and one of: %s."
+L.SLASH_THEME_UNKNOWN = "There is no theme called %s. Choose one of: %s."
+
+-- Chips: a variable in a line, drawn as its label in a colour (hex) inside thin brackets; an
+-- unknown variable as typed, in the danger colour.
+L.CHIP = "|cff%s[%s]|r"
+L.CHIP_UNKNOWN = "|cff%s{%s}|r"
+L.INSERT_VARIABLE = "Insert variable"
+
+-- Pickers.
+L.EMOTE_NONE = "None"
+L.EMOTE_FILTER = "Filter emotes"
+L.EMOTE_NO_MATCH = "No emote matches that."
+L.SCENE_PICKER_EMPTY = "This voice has no scenes yet."
+
+-- The widget gallery (/mum gallery).
+L.GALLERY_TITLE = "Mummer widget gallery"
+L.GALLERY_THEME = "Theme"
+L.CLOSE = "Close"
+L.GALLERY_PRIMARY = "Primary"
+L.GALLERY_PLAIN = "Plain"
+L.GALLERY_DANGER = "Danger"
+L.GALLERY_DISABLED = "Disabled"
+L.GALLERY_DISABLED_TIP = "A disabled button still shows its tooltip."
+L.GALLERY_TIP = "A tooltip, wrapped when it runs long enough to need it."
+L.GALLERY_CHECK = "A check"
+L.GALLERY_CHECK_OFF = "A disabled check"
+L.GALLERY_EDIT_HINT = "Type here"
+L.GALLERY_SAY = "Say"
+L.GALLERY_YELL = "Yell"
+L.GALLERY_EMOTE_CHANNEL = "Emote"
+L.GALLERY_SAMPLE = "Well met, %s. A {nope} stays as typed, and so does a | pipe."
+L.GALLERY_MENU = "Open a menu"
+L.GALLERY_MENU_HEADER = "A heading"
+L.GALLERY_MENU_ITEM = "An item"
+L.GALLERY_MENU_CHECKED = "A checked item"
+L.GALLERY_MENU_DISABLED = "A disabled item"
+L.GALLERY_MENU_SUB = "A submenu"
+L.GALLERY_EMOTE = "Emote: %s"
+L.GALLERY_SCENE = "Pick a scene"
+L.GALLERY_PICKED = "Picked: %s"
+L.GALLERY_CONFIRM = "Ask first"
+L.GALLERY_CONFIRM_TEXT = "Delete nothing at all? This is only a test."
+L.GALLERY_CONFIRM_YES = "Delete"
+L.GALLERY_CONFIRMED = "Confirmed."
+L.GALLERY_ROW = "Row %d"
 
 -- Widgets.
 L.CANCEL = "Cancel"

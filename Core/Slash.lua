@@ -118,6 +118,29 @@ function commands.pace(name)
   say(ns.L("SLASH_PACE_CURRENT", ns.Pacing.current(), table.concat(ns.Pacing.names, ", ")))
 end
 
+-- Opens (or closes) the widget gallery.
+function commands.gallery()
+  ns.Bus.emit("ui.gallery")
+end
+
+-- Chooses a theme by name, or "auto"; without a name says which is chosen and what there is.
+function commands.theme(name)
+  local Theme = ns.Theme
+  if not Theme then return end
+  local names, labels = { "auto" }, { auto = ns.L("THEME_AUTO") }
+  for _, t in ipairs(Theme.list()) do
+    names[#names + 1] = t.name
+    labels[t.name] = t.label
+  end
+  local lower = name:lower()
+  if lower ~= "" and Theme.use(lower) then
+    say(ns.L("SLASH_THEME_NOW", labels[lower] or lower))
+    return
+  end
+  if lower == "" then say(ns.L("SLASH_THEME_USAGE", Theme.setting(), table.concat(names, ", ")))
+  else say(ns.L("SLASH_THEME_UNKNOWN", name, table.concat(names, ", "))) end
+end
+
 local function playScene(name)
   local scene = ns.Store.scene(name)
   if not scene then

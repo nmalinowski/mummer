@@ -50,6 +50,9 @@ function MOCK.reset()
   MOCK.locale, MOCK.standardFont, MOCK.allowTemplates = nil, nil, nil
   -- UI: a client whose frames have no EnableMouseMotion; where the mouse is, and whether its left button is held.
   MOCK.noMouseMotion, MOCK.cursorX, MOCK.cursorY, MOCK.mouseDown = nil, nil, nil, nil
+  -- UI: EllesmereUI's skinning API, as { accent = {r,g,b}, panel = {r,g,b,a}, font = {path, flag},
+  -- enabled = bool, style }: nil is no EllesmereUI.
+  MOCK.ellesmere = nil
   MOCK.secretChecks = 0
   MOCK.install()
 end
@@ -170,6 +173,68 @@ function MOCK.install()
   if MOCK.frameModel then MOCK.frameModel.install(set, MOCK) end
 
   set("WorldFrame", _G.CreateFrame("Frame"))
+
+  -- EllesmereUI's third-party skinning API (SKINNING_API.md, apiVersion 4), when MOCK.ellesmere is
+  -- set. As the real one: RegisterSkin queues (first registration of a name wins); each callback
+  -- runs once, at PLAYER_LOGIN or at once when registered later, and only while the user has the
+  -- skin for that addon on; it is handed a facade S whose getters read MOCK.ellesmere live.
+  -- MOCK.ellesmereLooksChanged() calls what was given to S.OnLooksChanged.
+  MOCK.ellesmereRegistered, MOCK.ellesmereLooksChanged = {}, function() end
+  if MOCK.ellesmere then
+    local cfg = MOCK.ellesmere
+    local registry, fired, looks, loginDone = {}, {}, {}, false
+    local function enabled() return cfg.enabled ~= false end
+    local function noop() end
+    local function facade()
+      local S = {
+        apiVersion = 4,
+        IsEnabled = function() return enabled() end,
+        GetStyle = function() return cfg.style or "eui" end,
+        GetAccentColor = function()
+          local c = cfg.accent or { 0.047, 0.824, 0.616 }
+          return c[1], c[2], c[3]
+        end,
+        GetPanelColor = function()
+          local c = cfg.panel
+          if type(c) == "table" then return c[1], c[2], c[3], c[4] end
+        end,
+        GetFont = function()
+          local f = cfg.font
+          if type(f) == "table" then return f[1], f[2] end
+        end,
+        OnLooksChanged = function(fn) if type(fn) == "function" then looks[#looks + 1] = fn end end,
+      }
+      for _, name in ipairs({ "Shell", "Panel", "Inset", "FadeRegions", "FadeNineSlice", "Button", "WhiteButtonLabel",
+          "StateButtonLabel", "EditBox", "Checkbox", "Dropdown", "ScrollBar", "Tab", "SetTabSelection", "CloseButton",
+          "PageButton", "SquareIcon", "ItemButton", "SortHeaderBar", "Font", "White", "ApplyBarFill" }) do
+        S[name] = noop
+      end
+      return S
+    end
+    local function dispatch(entry)
+      if fired[entry.name] or not enabled() then return end
+      fired[entry.name] = true
+      entry.apply(facade())   -- the real one reports an error through the error handler: a test sees it
+    end
+    set("EllesmereUI", {
+      RegisterSkin = function(name, applyFn)
+        if type(name) ~= "string" or name == "" or type(applyFn) ~= "function" then return end
+        for _, entry in ipairs(registry) do if entry.name == name then return end end
+        local entry = { name = name, apply = applyFn }
+        registry[#registry + 1] = entry
+        MOCK.ellesmereRegistered[#MOCK.ellesmereRegistered + 1] = name
+        if loginDone then dispatch(entry) end
+        return true
+      end,
+    })
+    local boot = _G.CreateFrame("Frame")
+    boot:RegisterEvent("PLAYER_LOGIN")
+    boot:SetScript("OnEvent", function()
+      loginDone = true
+      for _, entry in ipairs(registry) do dispatch(entry) end
+    end)
+    MOCK.ellesmereLooksChanged = function() for _, fn in ipairs(looks) do fn() end end
+  end
 
   -- timers, driven by advance() (tick() is the same call)
   local function addTimer(delay, fn, iterations)

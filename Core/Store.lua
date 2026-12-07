@@ -10,10 +10,10 @@ local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
 
--- Words the slash command handles itself (plus "export", "import", "pace" and "link").
+-- Words the slash command handles itself.
 local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
-  export = true, import = true, pace = true, link = true, classes = true,
+  export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
 }
 
 local db, charDb, charKey
