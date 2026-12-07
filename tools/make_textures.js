@@ -119,7 +119,33 @@ function logo() {
     console.error("pngjs is needed to read assets/logo.png: npm install --no-save fengari pngjs");
     process.exit(1);
   }
-  const png = PNG.sync.read(fs.readFileSync(path.join(root, "assets", "logo.png")));
+  const src = PNG.sync.read(fs.readFileSync(path.join(root, "assets", "logo.png")));
+  // The in-game copy: alpha snapped (the source's body is 253 of 255, its background 0 or 1), cropped
+  // to what is drawn and centred in a square, so the texture's width is all logo.
+  const snap = (a) => (a <= 8 ? 0 : a >= 240 ? 255 : a);
+  let minX = src.width, minY = src.height, maxX = -1, maxY = -1;
+  for (let y = 0; y < src.height; y++) {
+    for (let x = 0; x < src.width; x++) {
+      if (snap(src.data[(y * src.width + x) * 4 + 3]) > 0) {
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+    }
+  }
+  const cw = maxX - minX + 1, ch = maxY - minY + 1, side = Math.max(cw, ch);
+  const ox = Math.floor((side - cw) / 2), oy = Math.floor((side - ch) / 2);
+  const png = new PNG({ width: side, height: side });   // starts fully transparent
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const from = ((y + minY) * src.width + x + minX) * 4, to = ((y + oy) * side + x + ox) * 4;
+      const a = snap(src.data[from + 3]);
+      if (a === 0) continue;
+      png.data[to] = src.data[from]; png.data[to + 1] = src.data[from + 1]; png.data[to + 2] = src.data[from + 2];
+      png.data[to + 3] = a;
+    }
+  }
+  fs.writeFileSync(path.join(root, "assets", "logo-ingame.png"), PNG.sync.write(png));
+  console.log("wrote assets/logo-ingame.png (" + side + "x" + side + "); drawn rows " + (oy / side).toFixed(4)
+    + " to " + ((oy + ch) / side).toFixed(4) + " (UI/Window.lua LOGO_TOP and LOGO_BOTTOM)");
   const sw = png.width, sh = png.height, data = png.data;
   const scaled = (name, size) => {
     const rx = sw / size, ry = sh / size;

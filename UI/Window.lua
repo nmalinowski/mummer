@@ -18,6 +18,9 @@ local MIN_SCALE, MAX_SCALE = 0.6, 1.5
 local GRIP = 16
 local GRIP_LEVEL = 100          -- above whatever a view builds in the content area
 local LOGO = "Interface\\AddOns\\Mummer\\Media\\logo"
+-- The logo is a wide picture centred in a square texture: these rows hold it (tools/make_textures.js
+-- prints them), so it is drawn at its own shape, not squeezed into a square.
+local LOGO_TOP, LOGO_BOTTOM = 0.1368, 0.8624
 
 local views = {}      -- name -> { build, show, refresh, frame }
 local current         -- the name of the view in front
@@ -131,7 +134,7 @@ local function layout()
   title:SetPoint("TOPLEFT", f, "TOPLEFT", e, -e)
   title:SetPoint("TOPRIGHT", f, "TOPRIGHT", -e, -e)
   title:SetHeight(bar)
-  Window.logo:SetSize(bar - 8, bar - 8)
+  Window.logo:SetSize((bar - 6) / (LOGO_BOTTOM - LOGO_TOP), bar - 6)
   Window.logo:ClearAllPoints()
   Window.logo:SetPoint("LEFT", title, "LEFT", gap, 0)
   Window.titleLabel.frame:ClearAllPoints()
@@ -191,6 +194,7 @@ local function build()
   end, "Window.moved")
   Window.logo = title:CreateTexture(nil, "ARTWORK")
   Window.logo:SetTexture(LOGO)
+  Window.logo:SetTexCoord(0, 1, LOGO_TOP, LOGO_BOTTOM)
   Window.titleLabel = UI.Label(title, { text = L.WINDOW_TITLE, font = "head", color = "titleInk" })
   Window.closeButton = UI.IconButton(title, { glyph = L.GLYPH_CLOSE, color = "titleInk", tooltip = L.CLOSE,
                                               onClick = function() Window.close() end })
