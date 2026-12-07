@@ -256,6 +256,25 @@ test("the welcome's wheel line opens the Wheel view", function()
   eq(#printed(), 0)
 end)
 
+test("the welcome's wheel line lights up and explains itself under the mouse", function()
+  local ns = loaded()
+  voice(ns)
+  truthy(ns.Window.open())
+  local w = ns.ScenePage.welcome
+  local link, line = w.wheelLink, w.lines[3]
+  local function color() return table.concat({ line.fontString:GetTextColor() }, ",") end
+  local ink, accent = table.concat({ ns.Theme.color("ink") }, ","), table.concat({ ns.Theme.color("accent") }, ",")
+  eq(color(), ink); eq(visible(w.wheelUnderline), false)
+  link:GetScript("OnEnter")(link)
+  eq(color(), accent, "the line takes the accent colour")
+  truthy(visible(w.wheelUnderline), "and is underlined")
+  truthy(within(w.wheelUnderline, w.frame))
+  eq(GameTooltip:IsShown(), true); eq(GameTooltip.lines[1].text, ns.L.WELCOME_WHEEL_TIP)
+  link:GetScript("OnLeave")(link)
+  eq(color(), ink); eq(visible(w.wheelUnderline), false); eq(GameTooltip:IsShown(), false)
+  eq(#printed(), 0)
+end)
+
 test("making or editing something with the window open counts as having seen the welcome", function()
   local ns, saved = loaded()
   local greet = voice(ns)

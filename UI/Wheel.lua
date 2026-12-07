@@ -85,13 +85,34 @@ end
 -- Choosing by the pointer
 ----------------------------------------------------------------------------------------------------
 
--- The slot the pointer is in, measured from the press point (not the ring's centre, which may
--- have been moved to keep it on screen): 0 inside the hub, else the slot whose sector holds its angle.
+-- Whether the screen point x, y lies on slot i as drawn.
+local function onSlot(i, x, y)
+  local f = W.slots[i].frame
+  local l, b, w, h = f:GetRect()
+  if not l then return false end
+  local s = f:GetEffectiveScale()
+  x, y = x / s, y / s
+  return x >= l and x <= l + w and y >= b and y <= b + h
+end
+
+-- The slot the pointer is in. 0 while it is within the hub's radius of where the key went down,
+-- so a tap that never moved is always the centre, unless it has gone onto a drawn slot the press
+-- was not on (a ring moved to stay on screen can put one near the press). Past that, the slot
+-- whose sector holds its angle, measured from the ring's centre as drawn, so the slot the pointer
+-- is over is the slot chosen.
 local function pick()
   local scale = W.body:GetEffectiveScale()
   local x, y = GetCursorPosition()
-  local dx, dy = (x - pressX) / scale, (y - pressY) / scale
-  if dx * dx + dy * dy <= HUB_R * HUB_R then return 0 end
+  local px, py = (x - pressX) / scale, (y - pressY) / scale
+  if px * px + py * py <= HUB_R * HUB_R then
+    for i = 1, SLOTS do
+      if onSlot(i, x, y) and not onSlot(i, pressX, pressY) then return i end
+    end
+    return 0
+  end
+  local cx, cy = W.body:GetCenter()
+  if not cx then return 0 end
+  local dx, dy = x / scale - cx, y / scale - cy
   local deg = math.deg(atan2(dx, dy))   -- clockwise from straight up
   if deg < 0 then deg = deg + 360 end
   return math.floor((deg + STEP / 2) / STEP) % SLOTS + 1

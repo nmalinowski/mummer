@@ -362,6 +362,21 @@ local function buildWelcome(parent)
   link:SetAllPoints(w.lines[3].frame)
   link:RegisterForClicks("LeftButtonUp")
   link:SetScript("OnClick", Guard.wrap(function() ns.Window.open("wheel") end, "ScenePage.welcomeWheel"))
+  -- Under the mouse it reads as a link: the accent colour, underlined, and a tooltip.
+  local under = w.frame:CreateTexture(nil, "ARTWORK")
+  w.wheelUnderline = under
+  under:SetHeight(1)
+  under:SetPoint("TOPLEFT", w.lines[3].frame, "BOTTOMLEFT", 0, -1)
+  under:SetPoint("TOPRIGHT", w.lines[3].frame, "BOTTOMRIGHT", 0, -1)
+  under:Hide()
+  local function lit(on)
+    w.lines[3]:setColor(on and "accent" or "ink")
+    if on then under:SetColorTexture(Theme.color("accent")) end
+    under:SetShown(on)
+  end
+  link:SetScript("OnEnter", Guard.wrap(function() lit(true) end, "ScenePage.welcomeWheelEnter"))
+  link:SetScript("OnLeave", Guard.wrap(function() lit(false) end, "ScenePage.welcomeWheelLeave"))
+  link:SetScript("OnHide", Guard.wrap(function() lit(false) end, "ScenePage.welcomeWheelHide"))
   UI.Tooltip.attach(link, L.WELCOME_WHEEL_TIP)
   w.dismiss = UI.IconButton(w.frame, { glyph = L.GLYPH_CLOSE, tooltip = L.WELCOME_DISMISS_TIP,
     onClick = function() ScenePage.dismissWelcome() end })

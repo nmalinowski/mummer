@@ -91,25 +91,118 @@ local function enUSKeys()
   return keys
 end
 
+-- The first argument of an argument list "(a, b)" or an index "[a]", brackets stripped.
+local function firstArg(list)
+  local inner, depth, quote = list:sub(2, -2), 0, nil
+  for i = 1, #inner do
+    local c = inner:sub(i, i)
+    if quote then
+      if c == quote and inner:sub(i - 1, i - 1) ~= "\\" then quote = nil end
+    elseif c == '"' or c == "'" then quote = c
+    elseif c == "(" or c == "[" or c == "{" then depth = depth + 1
+    elseif c == ")" or c == "]" or c == "}" then depth = depth - 1
+    elseif c == "," and depth == 0 then return inner:sub(1, i - 1) end
+  end
+  return inner
+end
+
+local function quotedIn(text, into, f)
+  for key in text:gmatch('"([%w_%.]+)"') do into[key] = into[key] or f end
+end
+
+-- The string keys sources ({ { file, text } }, comments already stripped) use: L.X, L("X", L["X"],
+-- a quoted key inside what is looked up (L[a and "X" or "Y"]), and a quoted key that reaches L through
+-- a name: the constructor of a table looked up (L[T[k]]) or walked (for _, k in ipairs(T) do L[k]),
+-- a field read (L[def.label]: every label = "X"), or a parameter (countText(n, "X") with L[oneKey]).
+-- Any other quoted string, however much it looks like a key, is not a use.
+local function keysUsed(sources)
+  local used, fields, direct = {}, {}, {}
+  local function constructor(text, name, f)
+    for body in text:gmatch("%f[%w_]" .. name .. "%s*=%s*(%b{})") do quotedIn(body, used, f) end
+  end
+  for _, s in ipairs(sources) do
+    local f, text = s[1], s[2]
+    for key in text:gmatch("%f[%w_]L%.([%u_%d]+)") do direct[key] = direct[key] or f end
+    local looked = {}
+    local at = 1
+    while true do   -- every L( and L[, nested ones too
+      local _, last = text:find("%f[%w_]L%s*[%(%[]", at)
+      if not last then break end
+      local list = text:match("^%b()", last) or text:match("^%b[]", last)
+      if list then
+        local arg = firstArg(list)
+        looked[#looked + 1] = arg
+        local key = arg:match('^%s*"([%w_%.]+)"%s*$')
+        if key then direct[key] = direct[key] or f end
+      end
+      at = last + 1
+    end
+    for _, arg in ipairs(looked) do
+      quotedIn(arg, used, f)
+      for name in arg:gmatch("%f[%w_]([%a_][%w_]*)%s*%[") do constructor(text, name, f) end
+      for field in arg:gmatch("[%.:]([%a_][%w_]*)%s*$") do fields[field] = true end
+      local bare = arg:match("^%s*([%a_][%w_]*)%s*$")
+      if bare then
+        for list in text:gmatch("for%s+[%w_]+%s*,%s*" .. bare .. "%s+in%s+i?pairs%(%s*([%a_][%w_]*)%s*%)") do
+          constructor(text, list, f)
+        end
+        for fn, params in text:gmatch("function%s+([%w_%.:]+)%s*(%b())") do
+          if ("," .. params:sub(2, -2):gsub("%s", "") .. ","):find("," .. bare .. ",", 1, true) then
+            local short = fn:match("([%w_]+)$")
+            for args in text:gmatch("%f[%w_]" .. short .. "%s*(%b())") do
+              if args ~= params then quotedIn(args, used, f) end
+            end
+          end
+        end
+      end
+    end
+  end
+  for _, s in ipairs(sources) do
+    for field in pairs(fields) do
+      for key in s[2]:gmatch("%f[%w_]" .. field .. '%s*=%s*"([%w_%.]+)"') do used[key] = used[key] or s[1] end
+    end
+  end
+  for key, f in pairs(direct) do used[key] = used[key] or f end
+  return used, direct
+end
+
+test("a key counts as used only when it reaches L", function()
+  local used = keysUsed({ { "a.lua", table.concat({
+    'local stray = "STRAY_KEY"',
+    'print(L.DOT, L("CALL", "NOT_FMT"), L["INDEX"], ns.L(on and "YES" or "NO"))',
+    'local LIST = { "WALKED" }',
+    'for _, key in ipairs(LIST) do print(L[key]) end',
+    'local MAP = { a = "MAPPED" }',
+    'print(L[MAP[x]])',
+    'local function count(n, oneKey) return L[oneKey] end',
+    'print(count(2, "COUNTED"))',
+    'local def = { label = "LABELLED", other = "OTHER" }',
+    'print(L[def.label])',
+  }, "\n") } })
+  for _, key in ipairs({ "DOT", "CALL", "INDEX", "YES", "NO", "WALKED", "MAPPED", "COUNTED", "LABELLED" }) do
+    truthy(used[key], key)
+  end
+  for _, key in ipairs({ "STRAY_KEY", "NOT_FMT", "OTHER" }) do eq(used[key], nil, key) end
+end)
+
 test("every string key the code uses is in enUS, and enUS has none that nothing uses", function()
   local keys = enUSKeys()
-  local used, quoted = {}, {}
   local sources = {}
   for _, f in ipairs(codeFiles()) do
     if f ~= "Locale/enUS.lua" then sources[#sources + 1] = { f, read(f) } end
   end
   sources[#sources + 1] = { "Locale/enUS.lua", (read("Locale/enUS.lua"):gsub("\nL[%.%[][^\n]*", "\n")) }
+  local quoted = {}
   for _, s in ipairs(sources) do
-    local f, text = s[1], s[2]:gsub("%-%-[^\n]*", "")   -- comments name keys as examples
-    for key in text:gmatch("L%.([%u_%d]+)") do used[key] = used[key] or f end
-    for key in text:gmatch('L%("([%w_%.]+)"') do used[key] = used[key] or f end
-    for key in text:gmatch('"([%w_%.]+)"') do quoted[key] = true end
+    s[2] = s[2]:gsub("%-%-[^\n]*", "")   -- comments name keys as examples
+    quotedIn(s[2], quoted, s[1])
   end
+  local used, direct = keysUsed(sources)
   -- Code that builds a key from a quoted prefix ("PACING_NAME_" .. name) names that prefix too.
   local prefixes = {}
   for _, p in ipairs(DYNAMIC) do prefixes[#prefixes + 1] = p end
   for key in pairs(quoted) do if key:sub(-1) == "_" then prefixes[#prefixes + 1] = key end end
-  for key, f in pairs(used) do
+  for key, f in pairs(direct) do
     -- "L.LOG_" .. outcome and the like: a dynamic prefix, not a key.
     if key:sub(-1) ~= "_" then truthy(keys[key], f .. " uses L." .. key .. ", which enUS lacks") end
   end
@@ -117,7 +210,7 @@ test("every string key the code uses is in enUS, and enUS has none that nothing 
   for key in pairs(keys) do
     local dynamic = false
     for _, prefix in ipairs(prefixes) do if key:sub(1, #prefix) == prefix then dynamic = true end end
-    if not dynamic and not used[key] and not quoted[key] then unused[#unused + 1] = key end
+    if not dynamic and not used[key] then unused[#unused + 1] = key end
   end
   table.sort(unused)
   eq(#unused, 0, "enUS keys nothing uses: " .. table.concat(unused, ", "))

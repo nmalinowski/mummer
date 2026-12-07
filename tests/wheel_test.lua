@@ -102,7 +102,7 @@ test("let go in the hub: the suggested scene, or nothing", function()
   eq(#said, 1); eq(said[1].text, "Greeting line")
 end)
 
-test("the choice is measured from the press point, even where the ring was moved to stay on screen", function()
+test("pointing at a slot where it is drawn chooses it, even where the ring was moved to stay on screen", function()
   local ns = loaded()
   local scenes = {}
   for i = 1, 8 do scenes[i] = scene(ns, "S" .. i); pin(ns, 1, i, scenes[i]) end
@@ -113,10 +113,16 @@ test("the choice is measured from the press point, even where the ring was moved
     eq(W.selected(), 0, "a tap at " .. where .. " is in the hub")
     up()
     eq(#sent(), 0, "a tap at " .. where .. " with no suggestion plays nothing")
-    mouseTo(at[1], at[2]); Mummer_Wheel("down")
-    mouseTo(at[1], at[2] + 100)
-    up()
-    eq(sent()[1].text, "S1 line", "straight up from the press point at " .. where .. " is slot 1")
+    for i = 1, 8 do
+      mouseTo(at[1], at[2]); Mummer_Wheel("down")
+      local f = W.slots[i].frame
+      local x, y = f:GetCenter()
+      local s = f:GetEffectiveScale()
+      mouseTo(x * s, y * s); tick(0.01)
+      eq(W.selected(), i, "slot " .. i .. " where it is drawn, opened at " .. where)
+      up()
+      eq(sent()[1].text, "S" .. i .. " line", "slot " .. i .. " plays, opened at " .. where)
+    end
   end
   truthy(ns.Store.updateScene(scenes[5].id, { tags = { "friendlyTarget" } }))
   WORLD.target = { name = "Innkeeper", guid = "Creature-0-2", hostile = false }
