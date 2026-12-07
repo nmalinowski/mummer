@@ -102,7 +102,12 @@ Moments.define({
     if high and high > 0 then text = text .. ns.L("MOMENT_SENTENCE_target.npcMax", high) end
     return text
   end,
-  bandsAvailable = bandsAvailable,
+  bandsAvailable = bandsAvailable, tags = { "npcTarget" },
+  -- Read-only: whether the NPC targeted now fits these filters. The wheel asks; nothing is fired.
+  holds = function(filters)
+    local npc = npcTarget()
+    return npc ~= nil and fits(filters, npc, yardsToTarget)
+  end,
   filters = npcFilters,
   available = function() return Client.supports("PLAYER_TARGET_CHANGED") and Client.has("UnitClassification") end,
   start = function(fire)

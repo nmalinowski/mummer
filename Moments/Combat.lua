@@ -10,6 +10,7 @@ local function always() return true end
 Moments.define({
   type = "combat.enter", group = "combat", family = "combat", label = "MOMENT_combat.enter",
   sentence = Moments.plain("MOMENT_SENTENCE_combat.enter"), tags = { "combat" },
+  holds = function() return UnitAffectingCombat("player") and true or false end,
   available = function() return Client.supports("PLAYER_REGEN_DISABLED") end,
   start = function(fire)
     Client.listen("PLAYER_REGEN_DISABLED", function() fire({}) end)

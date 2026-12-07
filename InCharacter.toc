@@ -29,5 +29,6 @@ Moments/Social.lua
 Moments/Self.lua
 Moments/World.lua
 Moments/Progress.lua
+Core/Suggest.lua
 Core/Slash.lua
 Core/Init.lua

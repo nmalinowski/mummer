@@ -104,6 +104,11 @@ zoneDef = {
     { key = "district", kind = "text", default = "", label = "FILTER_district" },
     { key = "delay", kind = "number", min = 0, max = 60, default = 0, label = "FILTER_delay" },
   },
+  -- Read-only: the player is in a place this moment names. A moment that names none holds nowhere in particular.
+  holds = function(filters)
+    if not (Moments.filterText(filters, "zone") or Moments.filterText(filters, "district")) then return false end
+    return placeFits(filters, readPlace())
+  end,
   available = function() return Client.supports("ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS") end,
   start = function(fire)
     local here              -- where the player is; nil until the world is entered
@@ -162,6 +167,7 @@ Moments.define(zoneDef)
 Moments.define({
   type = "travel.rest", group = "travel", family = "place", label = "MOMENT_travel.rest",
   sentence = Moments.plain("MOMENT_SENTENCE_travel.rest"), tags = { "rest" },
+  holds = function() return IsResting and IsResting() and true or false end,
   available = function() return Client.supports("PLAYER_UPDATE_RESTING") and Client.has("IsResting") end,
   start = function(fire)
     local resting
