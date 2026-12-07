@@ -5,4 +5,7 @@
   <Binding name="MUMMER_TOGGLE" category="ADDONS">
     Mummer_Toggle()
   </Binding>
+  <Binding name="MUMMER_WHEEL" category="ADDONS" runOnUp="true">
+    Mummer_Wheel(keystate)
+  </Binding>
 </Bindings>

@@ -22,7 +22,7 @@ local function validDb()
     chars = { ["Aria-Realm"] = "v1" },
     settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, nextId = 4, nextVoice = 2,
                  theme = "auto", window = { w = 820, h = 520, scale = 1 }, minimapAngle = 225, minimapHidden = false,
-                 seenWelcome = false },
+                 seenWelcome = false, wheelScale = 1 },
   }
 end
 

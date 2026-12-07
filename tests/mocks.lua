@@ -335,6 +335,18 @@ function MOCK.install()
     return WORLD.group
   end)
   set("InCombatLockdown", function() return WORLD.combat end)
+  -- Override bindings: MOCK.overrides[key] = { owner, button, mouse, priority }. The game refuses
+  -- them in combat lockdown; a call made then is recorded in MOCK.overrideInCombat and changes nothing.
+  MOCK.overrides, MOCK.overrideInCombat = {}, nil
+  set("SetOverrideBindingClick", function(owner, priority, key, button, mouse)
+    if WORLD.combat then MOCK.overrideInCombat = true return end
+    if type(owner) ~= "table" or type(key) ~= "string" or type(button) ~= "string" then error("SetOverrideBindingClick: bad arguments", 2) end
+    MOCK.overrides[key] = { owner = owner, button = button, mouse = mouse, priority = priority and true or false }
+  end)
+  set("ClearOverrideBindings", function(owner)
+    if WORLD.combat then MOCK.overrideInCombat = true return end
+    for key, o in pairs(MOCK.overrides) do if o.owner == owner then MOCK.overrides[key] = nil end end
+  end)
   -- What the mouse cursor holds: WORLD.cursor = { "spell", spellIndex, bookType, spellID } or
   -- { "item", itemID, itemLink }, as GetCursorInfo returns it; ClearCursor drops it.
   set("GetCursorInfo", function() if WORLD.cursor then return unpack(WORLD.cursor) end end)

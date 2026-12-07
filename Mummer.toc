@@ -63,3 +63,4 @@ UI/ActivityView.lua
 UI/SettingsView.lua
 UI/Transfer.lua
 UI/Launcher.lua
+UI/Wheel.lua

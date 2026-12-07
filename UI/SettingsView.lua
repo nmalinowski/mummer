@@ -4,7 +4,7 @@ local _, ns = ...
 -- pacing presets and what the active one means for each kind of moment, Mute all), In character
 -- (the switch, MyRolePlay's profiles and the voice each is linked to), Voices (use, rename,
 -- duplicate, delete, a new one, the voice's own words, the class scenes), Speaking outdoors (how
--- long a line waits for a key press, the Speak key), Look (theme, window size, minimap button),
+-- long a line waits for a key press, the Speak key), Look (theme, window size, wheel size, minimap button),
 -- Share (export, import) and About. Built on the window's first use of the view; everything is
 -- read from the saved data each time it is drawn and changed only through the Store and friends.
 -- Window.open("settings", name) scrolls to the group of that name. Lua 5.1 only.
@@ -619,6 +619,11 @@ local function buildLook()
     if value then ns.Window.setScale(value) end
   end
   K.scale.frame:HookScript("OnHide", Guard.wrap(function() pendingScale = nil end, "Settings.scaleHide"))
+  K.wheelScaleCaption = UI.Label(g.frame, { text = L.SETTINGS_WHEEL_SCALE, wrap = true })
+  K.wheelScale = UI.Slider(g.frame, { min = 0.6, max = 1.5, step = 0.05, format = L.SETTINGS_SCALE_FORMAT,
+    width = WIDGET_W, value = ns.Store.settings().wheelScale, onChange = function(value)
+      ns.Store.setWheelScale(value)
+    end })
   K.minimap = UI.Check(g.frame, { label = L.SETTINGS_MINIMAP, onChange = function(value)
     if ns.Launcher then ns.Launcher.setHidden(not value) else ns.Store.setMinimap({ hidden = not value }) end
   end })
@@ -629,6 +634,7 @@ local function buildLook()
     if choice ~= "auto" and not ns.Theme.available(choice) then choice = "auto" end
     K.theme:set(choice)
     if not K.scale.dragging and not pendingScale then K.scale:set(s.window.scale) end
+    if not K.wheelScale.dragging then K.wheelScale:set(s.wheelScale) end
     K.minimap:set(not s.minimapHidden)
   end
 
@@ -638,6 +644,8 @@ local function buildLook()
     y = pair(g, K.themeCaption, K.theme.frame, width, y)
     K.scale.width = math.min(WIDGET_W, width); K.scale:paint()
     y = pair(g, K.scaleCaption, K.scale.frame, width, y)
+    K.wheelScale.width = math.min(WIDGET_W, width); K.wheelScale:paint()
+    y = pair(g, K.wheelScaleCaption, K.wheelScale.frame, width, y)
     y = line(g, K.minimap.frame, y)
     return y
   end

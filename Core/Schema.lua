@@ -392,6 +392,8 @@ local function repairSettings(ctx, db)
   field(ctx, s, "minimapHidden", isBoolean, false)
   -- The first-run welcome on the scene page has been shown on this account.
   field(ctx, s, "seenWelcome", isBoolean, false)
+  -- The context wheel's own scale.
+  field(ctx, s, "wheelScale", isNumber, 1); clamp(ctx, s, "wheelScale", 0.6, 1.5)
 end
 
 local function repairDb(ctx, db)

@@ -618,6 +618,7 @@ L.SETTINGS_THEME = "Theme"
 L.SETTINGS_SCALE = "Window size"
 L.SETTINGS_SCALE_FORMAT = "%.2f"
 L.SETTINGS_MINIMAP = "Show the minimap button"
+L.SETTINGS_WHEEL_SCALE = "Wheel size"
 L.SETTINGS_SHARE = "Share"
 L.SETTINGS_SHARE_WHY = "A voice travels as a block of text: export it to keep a copy or give it to a friend, and import one to add its scenes."
 L.SETTINGS_EXPORT = "Export this voice"
@@ -660,13 +661,24 @@ L.WELCOME_MOMENT = "Add a moment, and the scene speaks by itself when it happens
 L.WELCOME_WHEEL = "Bind a key to the wheel (Key Bindings, AddOns, Mummer) to say any scene in a click."
 L.WELCOME_DISMISS_TIP = "Got it: hide this welcome."
 
+-- The context wheel (hold its key, point, let go).
+L.WHEEL_EMPTY = "Nothing here yet. Open Mummer to fill the wheel."
+L.WHEEL_CANCEL = "Let go to cancel"
+L.WHEEL_NEXT = "next: \"%s\""
+L.WHEEL_EMOTE_NAME = "/%s"
+L.WHEEL_EMOTE = "An emote"
+L.WHEEL_OFF = "This scene is switched off."
+L.WHEEL_NO_LINES = "This scene has no lines yet."
+
 -- Key bindings.
 L.BINDING_HEADER = "Mummer"
 L.BINDING_SPEAK = "Say the waiting line"
 L.BINDING_TOGGLE = "Open Mummer"
+L.BINDING_WHEEL = "Hold for the wheel"
 
 BINDING_HEADER_MUMMER = L.BINDING_HEADER
 BINDING_NAME_MUMMER_SPEAK = L.BINDING_SPEAK
 BINDING_NAME_MUMMER_TOGGLE = L.BINDING_TOGGLE
+BINDING_NAME_MUMMER_WHEEL = L.BINDING_WHEEL
 
 ns.L = L

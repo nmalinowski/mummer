@@ -1,0 +1,446 @@
+local _, ns = ...
+
+-- The context wheel: hold its key, point, let go. Eight slots on a ring hold a scene or an emote,
+-- in pages; the slot whose 45 degree sector holds the pointer (however far out) is chosen, the hub
+-- in the middle cancels or plays the suggestion. Suggest lights the best slot and marks a second;
+-- slots never move. The key's release is a hardware event, so a scene is said at once outdoors.
+-- An ordinary frame that takes no clicks (only the mouse wheel, to turn pages) and is built on its
+-- first use. Lua 5.1 only.
+local Wheel = {}
+local W = Wheel
+local UI = ns.UI
+local Theme = ns.Theme
+local Guard = ns.Guard
+local L = ns.L
+
+local SLOTS = 8
+local STEP = 360 / SLOTS
+local RING_R = 118               -- slot centres from the wheel's centre
+local HUB_R = 60                 -- inside this the pointer is "in the centre"
+local RIM_R = 112                -- the drawn rim and body
+local SLOT_W, SLOT_H = 74, 40
+local LABEL_INSET = 3
+local GLOW_PAD = 14              -- the glow round the lit slot, beyond its edges
+local DOT, DOT_GAP = 6, 6        -- the page dots under the ring
+local DOTS_Y = RING_R + SLOT_H / 2 + 10
+local BODY_W = 2 * (RING_R + SLOT_W / 2)
+local BODY_H = 2 * (DOTS_Y + DOT)
+local HUB_TEXT_W = 2 * HUB_R - 20
+local HUB_NEXT_H = 44
+local REFRESH = 0.2              -- seconds between suggestion updates
+local MAX_OPEN = 15              -- seconds; a wheel held longer closes by itself
+local DIM = 0.4
+local PAGE_KEYS = 9
+local MAX_PAGES = 10
+local THIN, THICK = 1, 3         -- slot edges: the second suggestion, the slot pointed at
+local MEDIA = "Interface\\AddOns\\Mummer\\Media\\"
+local RING_TEX, GLOW_TEX, DISC_TEX = MEDIA .. "ring", MEDIA .. "glow", MEDIA .. "disc"
+local RING_SPAN = 240 / 256      -- the circle drawn in ring.tga and disc.tga spans this much of it
+local DISC_SPAN = 252 / 256      -- (tools/make_textures.js)
+local CTX = {}                   -- a wheel press has no event behind it: no context, as /mum <scene>
+
+local atan2 = math.atan2 or math.atan   -- Lua 5.1 has atan2; math.atan(y, x) elsewhere
+
+W.page = 1          -- the page in front; remembered for the session
+W.best, W.second = nil, nil
+W.slots, W.dots = {}, {}
+local open = false
+local openedAt, sinceRank = 0, 0
+local selected = 0  -- 0: the hub; 1 to 8: a slot
+local bound = false -- the 1-9 page keys are overridden
+
+local function script(frame, name, fn, label)
+  frame:SetScript(name, Guard.wrap(fn, label))
+end
+
+local function inCombat() return InCombatLockdown ~= nil and InCombatLockdown() and true or false end
+
+local function pages() return ns.Store.voice().wheel.pages end
+local function currentPage() return pages()[W.page] end
+
+-- An emote's label as the player types it ("/wave"); the token in lower case where unknown.
+local function emoteName(token)
+  local label
+  for _, e in ipairs(ns.Data and ns.Data.emotes and ns.Data.emotes() or {}) do
+    if e.token == token then label = e.label break end
+  end
+  return L("WHEEL_EMOTE_NAME", label or tostring(token):lower())
+end
+
+-- What a slot holds: { kind, scene, token, name, live } or nil for an empty slot.
+local function describe(slot)
+  if type(slot) ~= "table" then return nil end
+  if slot.kind == "scene" then
+    local scene = ns.Store.scene(slot.id)
+    return { kind = "scene", scene = scene, name = scene and scene.name or "", live = scene ~= nil and scene.enabled }
+  elseif slot.kind == "emote" and type(slot.token) == "string" then
+    return { kind = "emote", token = slot.token, name = emoteName(slot.token), live = true }
+  end
+  return nil
+end
+
+----------------------------------------------------------------------------------------------------
+-- Choosing by the pointer
+----------------------------------------------------------------------------------------------------
+
+-- The slot the pointer is in: 0 inside the hub, else the slot whose sector holds its angle.
+local function pick()
+  local cx, cy = W.body:GetCenter()
+  if not cx then return 0 end
+  local scale = W.body:GetEffectiveScale()
+  local x, y = GetCursorPosition()
+  local dx, dy = x / scale - cx, y / scale - cy
+  if dx * dx + dy * dy <= HUB_R * HUB_R then return 0 end
+  local deg = math.deg(atan2(dx, dy))   -- clockwise from straight up
+  if deg < 0 then deg = deg + 360 end
+  return math.floor((deg + STEP / 2) / STEP) % SLOTS + 1
+end
+
+----------------------------------------------------------------------------------------------------
+-- Drawing
+----------------------------------------------------------------------------------------------------
+
+local function paintSlot(i)
+  local s = W.slots[i]
+  local info = s.info
+  local best, second, pointed = W.best == i, W.second == i, selected == i
+  s.glow:SetShown(best)
+  if best then
+    local r, g, b = Theme.color("accent")
+    s.glow:SetVertexColor(r, g, b, 0.8)
+  end
+  local edge = (pointed or best or second) and "accent" or "line"
+  s.border.thickness = pointed and THICK or THIN
+  s.border:setColors(edge, best and "sel" or "side")
+  s.label:SetTextColor(Theme.color(best and "selInk" or "ink"))
+  s.label:SetText(info and ns.ScenePage.inert(info.name) or "")
+  s.frame:SetAlpha(info and info.live and 1 or DIM)
+end
+
+local function paintHub()
+  local name, sub = "", L.WHEEL_CANCEL
+  local page = currentPage()
+  local empty = true
+  for i = 1, SLOTS do if W.slots[i].info then empty = false break end end
+  if empty then
+    sub = L.WHEEL_EMPTY
+  else
+    local index = selected ~= 0 and selected or W.best
+    local info = index and page and W.slots[index].info
+    if info and info.kind == "emote" then
+      name, sub = info.name, L.WHEEL_EMOTE
+    elseif info and info.scene then
+      name = ns.ScenePage.inert(info.scene.name)
+      if not info.scene.enabled then
+        sub = L.WHEEL_OFF
+      else
+        local text, emote = ns.Speaker.preview(info.scene, CTX)
+        if text and text ~= "" then sub = L("WHEEL_NEXT", ns.ScenePage.inert(text))
+        elseif emote then sub = L("WHEEL_NEXT", emoteName(emote))
+        else sub = L.WHEEL_NO_LINES end
+      end
+    end
+  end
+  W.hubName:SetText(name)
+  W.hubName:SetShown(name ~= "")
+  W.hubText:SetText(sub)
+  W.hubText:ClearAllPoints()
+  if name ~= "" then
+    W.hubText:SetPoint("TOP", W.hub, "CENTER", 0, -2)
+  else
+    W.hubText:SetPoint("CENTER", W.hub, "CENTER", 0, 0)
+  end
+end
+
+local function paintDots()
+  local n = #pages()
+  W.dots = {}
+  for k, dot in ipairs(W.dotPool) do
+    local shown = n > 1 and k <= n
+    dot:SetShown(shown)
+    if shown then
+      W.dots[k] = dot
+      local r, g, b, a = Theme.color(k == W.page and "accent" or "line")
+      dot:SetVertexColor(r, g, b, a)
+      dot:ClearAllPoints()
+      dot:SetPoint("CENTER", W.body, "CENTER", (k - (n + 1) / 2) * (DOT + DOT_GAP), -DOTS_Y)
+    end
+  end
+end
+
+local function paintAll()
+  for i = 1, SLOTS do paintSlot(i) end
+  paintHub()
+  paintDots()
+end
+
+-- The page's slots read again from the saved data.
+local function load()
+  local page = currentPage() or {}
+  for i = 1, SLOTS do W.slots[i].info = describe(page[i]) end
+end
+
+local function rank()
+  W.best, W.second = ns.Suggest.rank(currentPage())
+end
+
+-- Fonts and theme colours: on build and on every theme change.
+local function restyle()
+  if not W.body then return end
+  local r, g, b = Theme.color("side")
+  W.disc:SetVertexColor(r, g, b, 0.85)
+  W.rim:SetVertexColor(Theme.color("line"))
+  W.hubFill:SetVertexColor(Theme.color("bg"))
+  W.hubRim:SetVertexColor(Theme.color("line"))
+  UI.font(W.hubName, "head"); W.hubName:SetTextColor(Theme.color("accent"))
+  UI.font(W.hubText, "small"); W.hubText:SetTextColor(Theme.color("muted"))
+  for i = 1, SLOTS do UI.font(W.slots[i].label, "body") end
+  if open then paintAll() end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Building
+----------------------------------------------------------------------------------------------------
+
+local function circle(parent, path, layer, sublevel, radius, span)
+  local t = parent:CreateTexture(nil, layer, nil, sublevel)
+  t:SetTexture(path)
+  local size = 2 * radius / span
+  t:SetSize(size, size)
+  t:SetPoint("CENTER", parent, "CENTER", 0, 0)
+  return t
+end
+
+local function buildSlot(i)
+  local s = {}
+  local f = CreateFrame("Frame", nil, W.body)
+  s.frame = f
+  f:SetSize(SLOT_W, SLOT_H)
+  local a = math.rad((i - 1) * STEP)
+  f:SetPoint("CENTER", W.body, "CENTER", math.sin(a) * RING_R, math.cos(a) * RING_R)
+  s.glow = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+  s.glow:SetTexture(GLOW_TEX)
+  s.glow:SetPoint("TOPLEFT", f, "TOPLEFT", -GLOW_PAD, GLOW_PAD)
+  s.glow:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", GLOW_PAD, -GLOW_PAD)
+  s.glow:Hide()
+  s.border = UI.border(f, "line", "side", nil, THIN)
+  s.label = f:CreateFontString(nil, "OVERLAY")
+  s.label:SetPoint("TOPLEFT", f, "TOPLEFT", LABEL_INSET, -LABEL_INSET)
+  s.label:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -LABEL_INSET, LABEL_INSET)
+  s.label:SetWordWrap(true)
+  s.label:SetJustifyH("CENTER")
+  s.label:SetJustifyV("MIDDLE")
+  if s.label.SetMaxLines then s.label:SetMaxLines(2) end
+  UI.font(s.label, "body")
+  W.slots[i] = s
+end
+
+local function build()
+  -- A full-screen layer that takes the mouse wheel (pages turn wherever the pointer is) and no clicks.
+  local f = CreateFrame("Frame", "MummerWheel", UIParent)
+  W.frame = f
+  f:Hide()
+  f:SetFrameStrata("FULLSCREEN_DIALOG")
+  f:SetAllPoints(UIParent)
+  f:EnableMouse(false)
+  f:EnableMouseWheel(true)
+  script(f, "OnMouseWheel", function(_, delta) W.flip(delta < 0 and 1 or -1) end, "Wheel.flip")
+
+  local body = CreateFrame("Frame", nil, f)
+  W.body = body
+  body:SetSize(BODY_W, BODY_H)
+  body:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  W.disc = circle(body, DISC_TEX, "BACKGROUND", -8, RIM_R, DISC_SPAN)
+  W.rim = circle(body, RING_TEX, "BORDER", 0, RIM_R, RING_SPAN)
+  for i = 1, SLOTS do buildSlot(i) end
+
+  local hub = CreateFrame("Frame", nil, body)
+  W.hub = hub
+  hub:SetSize(2 * HUB_R, 2 * HUB_R)
+  hub:SetPoint("CENTER", body, "CENTER", 0, 0)
+  W.hubFill = circle(hub, DISC_TEX, "BACKGROUND", 0, HUB_R, DISC_SPAN)
+  W.hubRim = circle(hub, RING_TEX, "BORDER", 0, HUB_R, RING_SPAN)
+  local name = hub:CreateFontString(nil, "OVERLAY")
+  W.hubName = name
+  name:SetWordWrap(false)
+  name:SetJustifyH("CENTER")
+  name:SetWidth(HUB_TEXT_W)
+  name:SetPoint("BOTTOM", hub, "CENTER", 0, 2)
+  local sub = hub:CreateFontString(nil, "OVERLAY")
+  W.hubText = sub
+  sub:SetWordWrap(true)
+  sub:SetJustifyH("CENTER")
+  sub:SetJustifyV("TOP")
+  sub:SetSize(HUB_TEXT_W, HUB_NEXT_H)
+
+  W.dotPool = {}
+  for k = 1, MAX_PAGES do
+    local dot = body:CreateTexture(nil, "ARTWORK")
+    dot:SetTexture(DISC_TEX)
+    dot:SetSize(DOT, DOT)
+    dot:Hide()
+    W.dotPool[k] = dot
+  end
+
+  -- The buttons keys 1 to 9 click while the wheel is open (override bindings, out of combat).
+  for n = 1, PAGE_KEYS do
+    local b = CreateFrame("Button", "MummerWheelPage" .. n, f)
+    b:EnableMouse(false)
+    b:RegisterForClicks("AnyDown", "AnyUp")
+    script(b, "OnClick", function() W.jump(n) end, "Wheel.key")
+  end
+
+  script(f, "OnUpdate", function(_, elapsed)
+    if not open then f:Hide() return end
+    if GetTime() - openedAt >= MAX_OPEN then W.close() return end
+    sinceRank = sinceRank + (elapsed or 0)
+    local changed = false
+    if sinceRank >= REFRESH - 1e-6 then
+      sinceRank = 0
+      local best, second = W.best, W.second
+      rank()
+      changed = best ~= W.best or second ~= W.second
+    end
+    local s = pick()
+    if s ~= selected then selected = s; changed = true end
+    if changed then
+      for i = 1, SLOTS do paintSlot(i) end
+      paintHub()
+    end
+  end, "Wheel.update")
+
+  UI.restyle(restyle)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Keys 1-9
+----------------------------------------------------------------------------------------------------
+
+-- Never while InCombatLockdown(): override bindings are refused then. Combat beginning with the
+-- wheel open clears them as PLAYER_REGEN_DISABLED arrives, before the lockdown starts.
+local function bindKeys()
+  if bound or inCombat() or type(SetOverrideBindingClick) ~= "function" then return end
+  for n = 1, PAGE_KEYS do SetOverrideBindingClick(W.frame, true, tostring(n), "MummerWheelPage" .. n) end
+  bound = true
+end
+
+local function unbindKeys()
+  if not bound or inCombat() or type(ClearOverrideBindings) ~= "function" then return end
+  ClearOverrideBindings(W.frame)
+  bound = false
+end
+
+----------------------------------------------------------------------------------------------------
+-- Opening, choosing, closing
+----------------------------------------------------------------------------------------------------
+
+-- Centre the wheel on the pointer, the whole of it kept on the screen.
+local function placeAtPointer()
+  local body = W.body
+  body:SetScale(ns.Store.settings().wheelScale or 1)
+  local scale = body:GetEffectiveScale()
+  local x, y = GetCursorPosition()
+  x, y = x / scale, y / scale
+  local ratio = UIParent:GetEffectiveScale() / scale
+  local sw, sh = UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
+  local hw, hh = BODY_W / 2, BODY_H / 2
+  if x > sw - hw then x = sw - hw end
+  if x < hw then x = hw end
+  if y > sh - hh then y = sh - hh end
+  if y < hh then y = hh end
+  body:ClearAllPoints()
+  body:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+end
+
+function Wheel.isOpen() return open end
+
+-- The slot the pointer is in now (0: the hub), as last drawn.
+function Wheel.selected() return selected end
+
+-- Open the wheel at the pointer. Nothing before the saved data is ready, nothing if already open.
+function Wheel.open()
+  if open then return false end
+  if not (ns.Store.ready and ns.Store.ready()) then return false end
+  if not W.frame then build() end
+  local n = #pages()
+  if W.page > n or W.page < 1 then W.page = 1 end
+  placeAtPointer()
+  open, openedAt, sinceRank = true, GetTime(), 0
+  W.frame:Show()
+  load()
+  rank()
+  selected = pick()
+  paintAll()
+  bindKeys()
+  return true
+end
+
+function Wheel.close()
+  if not W.frame then return end
+  open = false
+  W.frame:Hide()
+  unbindKeys()
+end
+
+local function play(slot)
+  if type(slot) ~= "table" then return end
+  if slot.kind == "emote" then
+    if type(slot.token) == "string" and slot.token ~= "" then ns.Client.emote(slot.token) end
+    return
+  end
+  local scene = slot.kind == "scene" and ns.Store.scene(slot.id)
+  if not scene then return end
+  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true })
+  local wait = outcome == "cooldown" and ns.Speaker.cooldownLeft(scene) or nil
+  ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text, wait = wait })
+end
+
+-- Choose what the pointer is on and close. In the hub: the suggestion, or nothing. Past the time
+-- limit (a wheel left open with no frame drawn to close it): nothing.
+function Wheel.release()
+  if not open then return end
+  local page = currentPage()
+  local slot
+  if GetTime() - openedAt < MAX_OPEN and page then
+    local s = pick()
+    if s == 0 then slot = ns.Suggest.centre(page) else slot = page[s] end
+  end
+  W.close()   -- first: what is played cannot leave the wheel up
+  play(slot)
+end
+
+-- Turn the page by step (1 next, -1 back), wrapping.
+function Wheel.flip(step)
+  if not open then return end
+  local n = #pages()
+  W.page = (W.page - 1 + step) % n + 1
+  load(); rank(); paintAll()
+end
+
+-- Go to page n where there is one.
+function Wheel.jump(n)
+  if not open or not pages()[n] then return end
+  W.page = n
+  load(); rank(); paintAll()
+end
+
+-- The key binding (Bindings.xml, runOnUp): "down" opens, "up" chooses and closes.
+Mummer_Wheel = Guard.wrap(function(keystate)
+  if keystate == "up" then Wheel.release() else Wheel.open() end
+end, "Mummer_Wheel")
+
+ns.Client.listen("PLAYER_ENTERING_WORLD", function() if open then Wheel.close() end end)
+ns.Client.listen("PLAYER_LEAVING_WORLD", function() if open then Wheel.close() end end)
+ns.Client.listen("PLAYER_REGEN_DISABLED", function()
+  if bound and type(ClearOverrideBindings) == "function" then ClearOverrideBindings(W.frame); bound = false end
+end)
+ns.Client.listen("PLAYER_REGEN_ENABLED", function() if not open then unbindKeys() end end)
+
+ns.Bus.on("settings.changed", function(what)
+  if what == "wheelScale" and open then placeAtPointer() end
+end)
+ns.Bus.on("store.changed", function()
+  if open then load(); rank(); paintAll() end
+end)
+
+ns.Wheel = Wheel

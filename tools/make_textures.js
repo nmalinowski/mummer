@@ -98,6 +98,16 @@ function glow() {
   });
 }
 
+// Disc: a solid white circle with an anti-aliased edge (radius 126 of 256), for the wheel's body,
+// its hub and the page dots.
+function disc() {
+  const size = 256, centre = (size - 1) / 2, radius = 126;
+  writeTga("disc.tga", size, (x, y) => {
+    const d = Math.hypot(x - centre, y - centre);
+    return [1, 1, 1, 1 - smoothstep(radius - 1, radius + 1, d)];
+  });
+}
+
 function white() {
   writeTga("white.tga", 8, () => [1, 1, 1, 1]);
 }
@@ -138,5 +148,6 @@ fs.mkdirSync(out, { recursive: true });
 parchment();
 ring();
 glow();
+disc();
 white();
 logo();

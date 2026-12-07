@@ -126,6 +126,14 @@ function Store.setMinimap(fields)
   if isNumber(fields.angle) then s.minimapAngle = fields.angle % 360 end
   if type(fields.hidden) == "boolean" then s.minimapHidden = fields.hidden end
 end
+-- The context wheel's scale (0.6 to 1.5), saved. Announces settings.changed ("wheelScale").
+function Store.setWheelScale(scale)
+  if not isNumber(scale) then return false end
+  db.settings.wheelScale = clampNumber(scale, 0.6, 1.5)
+  ns.Bus.emit("settings.changed", "wheelScale")
+  return true
+end
+
 -- The first-run welcome has been shown (saved for the account).
 function Store.setSeenWelcome(seen)
   db.settings.seenWelcome = seen and true or false
