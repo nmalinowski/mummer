@@ -7,16 +7,32 @@ local MAX_TEXT = 255
 
 local function L(key) return ns.L(key) end
 
-local function targetUnit(ctx) return (ctx and ctx.targetUnit) or "target" end
+local function bareName(name)
+  if type(name) ~= "string" then return nil end
+  return (name:gsub("%-.*$", ""))
+end
+
+-- The unit to read target details from, or nil for none. A cast target sent by name only
+-- is read from "target" only while "target" really is that person.
+local function targetUnit(ctx)
+  if ctx and ctx.targetUnit then return ctx.targetUnit end
+  if ctx and ctx.targetName then
+    if UnitExists("target") and bareName((UnitName("target"))) == bareName(ctx.targetName) then
+      return "target"
+    end
+    return nil
+  end
+  return "target"
+end
 
 local function about(ctx)
   local unit = targetUnit(ctx)
-  if not UnitExists(unit) then return nil end
+  if not unit or not UnitExists(unit) then return nil end
   return ns.Persona.about(unit)
 end
 
 local function unitText(unit, fn, index)
-  if not UnitExists(unit) then return nil end
+  if not unit or not UnitExists(unit) then return nil end
   local a, b = fn(unit)
   if index == 2 then return b end
   return a

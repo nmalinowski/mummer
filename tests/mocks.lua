@@ -19,6 +19,7 @@ local function set(name, value) installed[#installed + 1] = name; _G[name] = val
 
 function MOCK.reset()
   MOCK.flavor = "retail"
+  MOCK.noKeyboardApi, MOCK.propagateCalls, MOCK.propagateInCombat, MOCK.startInCombat = nil, nil, nil, nil
   MOCK.install()
 end
 
@@ -67,6 +68,7 @@ function MOCK.install()
     chatRestricted = true, group = false, raid = false, instance = false, combat = false, mounted = false, resting = false,
   }
   MOCK.WORLD = WORLD
+  WORLD.combat = MOCK.startInCombat == true
 
   -- recorders
   set("print", function(...)
@@ -107,6 +109,14 @@ function MOCK.install()
       local old = self.scripts[k]
       self.scripts[k] = old and function(...) old(...); fn(...) end or fn
     end
+    if not MOCK.noKeyboardApi then
+      function f:EnableKeyboard(on) self.keyboard = on end
+      function f:SetPropagateKeyboardInput(on)
+        self.propagate = on
+        MOCK.propagateCalls = (MOCK.propagateCalls or 0) + 1
+        if WORLD.combat then MOCK.propagateInCombat = true end
+      end
+    end
     function f:Show() self.shown = true end
     function f:Hide() self.shown = false end
     function f:IsShown() return self.shown end
@@ -114,6 +124,8 @@ function MOCK.install()
     if name then _G[name] = f end
     return f
   end)
+
+  set("WorldFrame", _G.CreateFrame("Frame"))
 
   -- timers, driven by advance()
   local function addTimer(delay, fn, iterations)
@@ -184,7 +196,12 @@ function MOCK.install()
   set("GetZoneText", function() return WORLD.zone end)
   set("GetSubZoneText", function() return WORLD.subzone end)
   set("GetRealmName", function() return WORLD.realm end)
-  set("IsInGroup", function() return WORLD.group end)
+  set("LE_PARTY_CATEGORY_HOME", 1); set("LE_PARTY_CATEGORY_INSTANCE", 2)
+  set("IsInGroup", function(category)
+    if category == 2 then return WORLD.instanceGroup == true end
+    return WORLD.group
+  end)
+  set("InCombatLockdown", function() return WORLD.combat end)
   set("IsInRaid", function() return WORLD.raid end)
   set("IsInInstance", function() return WORLD.instance, WORLD.instance and "party" or "none" end)
   set("IsMounted", function() return WORLD.mounted end)

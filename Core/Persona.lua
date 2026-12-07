@@ -60,16 +60,20 @@ function Persona.providerStatusChanged()
   ns.Bus.emit("persona.changed")
 end
 
--- Whole words only, first match wins; anything else (they/them, empty, nil) gives nil.
+-- Whole words only. Words from one set give that set; words from both ("he/she"), they/them,
+-- empty and nil give nil (neutral).
 function Persona.pronouns(text)
   if type(text) ~= "string" then return nil end
+  local found
   for word in text:lower():gmatch("%a+") do
     local p = PRONOUNS[word]
     if p then
-      return { they = p.they, them = p.them, their = p.their, honorific = ns.L(p.key) }
+      if found and found.key ~= p.key then return nil end
+      found = p
     end
   end
-  return nil
+  if not found then return nil end
+  return { they = found.they, them = found.them, their = found.their, honorific = ns.L(found.key) }
 end
 
 ns.Persona = Persona

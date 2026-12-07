@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="INCHARACTER_SPEAK" header="INCHARACTER" category="ADDONS">
+    InCharacter_Speak()
+  </Binding>
+</Bindings>

@@ -15,3 +15,6 @@ Core/Store.lua
 Core/Rotation.lua
 Core/Persona.lua
 Core/Variables.lua
+Core/Log.lua
+Core/Prime.lua
+Core/Speaker.lua

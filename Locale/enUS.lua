@@ -68,4 +68,26 @@ L["VAR_time"] = "Time of day"
 L["VAR_spell"] = "Spell name"
 L["VAR_steps"] = "Steps taken"
 
+-- Activity log sentences. Arguments: scene name, line text, roll, chance, seconds left.
+L.LOG_SAID = "Said a line from %s: %s"
+L.LOG_PRIMED = "A line from %s is ready; press a key or click to say it."
+L.LOG_EXPIRED = "A line from %s was not said in time."
+L.LOG_CHANCE = "%s did not fire (rolled %d, needed %d or less)."
+L.LOG_COOLDOWN = "%s is cooling down (%d s left)."
+L.LOG_GLOBAL = "Held back to avoid chatter (%d s left)."
+L.LOG_MUTED = "Muted, so nothing was said."
+L.LOG_OOC = "Out of character, so nothing was said."
+L.LOG_PAUSED = "Paused, so nothing was said."
+L.LOG_DISABLED = "%s is switched off."
+L.LOG_NOLINES = "%s has no line that can be said right now."
+L.LOG_NOSCENE = "The moment has no scene to play."
+L.LOG_SETTLING = "Just logged in, so nothing was said yet."
+
+-- Key bindings.
+L.BINDING_HEADER = "In Character"
+L.BINDING_SPEAK = "Say the waiting line"
+
+BINDING_HEADER_INCHARACTER = L.BINDING_HEADER
+BINDING_NAME_INCHARACTER_SPEAK = L.BINDING_SPEAK
+
 ns.L = L

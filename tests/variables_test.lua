@@ -157,3 +157,15 @@ test("newlines and runs of spaces are tidied, pipes are untouched", function()
   eq(r(V, "  a \r\n  b   c  "), "a b c")
   eq(r(V, "x||y |cffff0000z"), "x||y |cffff0000z")
 end)
+
+test("a cast target by name reads class, race and pronouns only from a matching target", function()
+  local _, V, Persona = setup()
+  Persona.setProvider({ about = function() return { race = "Elf", class = "Ranger", pronouns = "she/her" } end })
+  local ctx = { targetName = "Bob-TestRealm" }
+  eq(r(V, "{target.class} {target.race} {target.they} {target.honorific}", ctx), "Ranger Elf she madam")
+  ctx = { targetName = "Carol" }
+  eq(r(V, "[{target.class}] [{target.race}] {target.they} {target.honorific} {target.name}", ctx),
+    "[] [] they friend Carol")
+  WORLD.target = nil
+  eq(r(V, "[{target.class}] {target.honorific}", { targetName = "Bob" }), "[] friend")
+end)

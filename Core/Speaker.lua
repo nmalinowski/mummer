@@ -1,0 +1,76 @@
+local _, ns = ...
+
+-- Chooses the channel, resolves a line and sends it, or primes it when the client demands a
+-- hardware event. Lua 5.1 only.
+local Speaker = {}
+
+local lastPlayed = {}   -- [sceneId] = GetTime() of the last said or primed line
+
+local HARDWARE_CHANNELS = { SAY = true, YELL = true, EMOTE = true }
+
+local function inGroup(category)
+  if not IsInGroup then return false end
+  return IsInGroup(category) and true or false
+end
+
+function Speaker.channelFor(scene)
+  if scene.channel == "INSTANCE" then return "INSTANCE_CHAT" end
+  if scene.channel ~= "AUTO" then return scene.channel end
+  if inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) then return "INSTANCE_CHAT" end
+  if IsInRaid and IsInRaid() then return "RAID" end
+  if inGroup() then return "PARTY" end
+  return "SAY"
+end
+
+local function emoteFor(scene, line) return line.emote or scene.emote end
+
+function Speaker.preview(scene, ctx, line)
+  line = line or ns.Rotation.peek(scene)
+  if not line then return nil, nil, Speaker.channelFor(scene) end
+  return ns.Variables.resolve(line.text, ctx), emoteFor(scene, line), Speaker.channelFor(scene)
+end
+
+function Speaker.play(scene, ctx, opts)
+  opts = opts or {}
+  if not scene then return "noscene" end
+  if not scene.enabled then return "disabled" end
+  local now = GetTime()
+  local last = lastPlayed[scene.id]
+  if not opts.ignoreCooldown and (scene.cooldown or 0) > 0 and last and now - last < scene.cooldown then
+    return "cooldown"
+  end
+
+  local chosen, chosenText
+  local line = ns.Rotation.next(scene, function(candidate)
+    local text = ns.Variables.resolve(candidate.text, ctx)
+    if text ~= "" or emoteFor(scene, candidate) then
+      chosen, chosenText = candidate, text
+      return true
+    end
+    return false
+  end)
+  if not line then return "nolines" end
+
+  local text, emote, channel = chosenText, emoteFor(scene, chosen), Speaker.channelFor(scene)
+  local function send()
+    if text ~= "" then ns.Client.chat(text, channel) end
+    if emote then ns.Client.emote(emote) end
+  end
+
+  lastPlayed[scene.id] = now
+  local restricted = HARDWARE_CHANNELS[channel] or emote
+  if restricted and not opts.hardware and ns.Client.chatNeedsHardware() then
+    local onResult = opts.onResult
+    ns.Prime.hold(function()
+      send()
+      if onResult then onResult("said", text) end
+    end, function()
+      if onResult then onResult("expired", text) end
+    end)
+    return "primed", text
+  end
+  send()
+  return "said", text
+end
+
+ns.Speaker = Speaker

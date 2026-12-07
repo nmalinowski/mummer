@@ -1,0 +1,268 @@
+local function setup(opts)
+  opts = opts or {}
+  local ns = fresh()
+  ns.Store.load({}, {}, "Aria-Realm")
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.updateScene(scene.id, { channel = opts.channel or "SAY", emote = opts.emote, cooldown = opts.cooldown or 0 })
+  for _, text in ipairs(opts.lines or { "Hello there" }) do ns.Store.addLine(scene.id, text) end
+  return ns, ns.Store.scene(scene.id)
+end
+
+local function keyboardFrame()
+  for _, f in ipairs(MOCK.frames) do if f.scripts.OnKeyUp then return f end end
+end
+
+test("AUTO picks instance, raid, party, then say", function()
+  local ns, scene = setup({ channel = "AUTO" })
+  eq(ns.Speaker.channelFor(scene), "SAY")
+  WORLD.group = true
+  eq(ns.Speaker.channelFor(scene), "PARTY")
+  WORLD.raid = true
+  eq(ns.Speaker.channelFor(scene), "RAID")
+  WORLD.instanceGroup = true
+  eq(ns.Speaker.channelFor(scene), "INSTANCE_CHAT")
+  local _, inst = setup({ channel = "INSTANCE" })
+  eq(ns.Speaker.channelFor(inst), "INSTANCE_CHAT")
+  local _, yell = setup({ channel = "YELL" })
+  eq(ns.Speaker.channelFor(yell), "YELL")
+end)
+
+test("outdoors a say line waits for a hardware event, then sends one chat and one emote", function()
+  local ns, scene = setup({ emote = "WAVE" })
+  local outcome, text = ns.Speaker.play(scene, {})
+  eq(outcome, "primed"); eq(text, "Hello there")
+  eq(#sent(), 0); truthy(ns.Prime.pending())
+  ns.Prime.flush()
+  local list = sent()
+  eq(#list, 2)
+  eq(list[1].kind, "chat"); eq(list[1].text, "Hello there"); eq(list[1].channel, "SAY")
+  eq(list[2].kind, "emote"); eq(list[2].token, "WAVE")
+  eq(ns.Prime.pending(), false)
+  ns.Prime.flush(); eq(#sent(), 0, "flush twice sends nothing")
+end)
+
+test("a line's own emote beats the scene's", function()
+  local ns, scene = setup({ emote = "WAVE", channel = "PARTY" })
+  WORLD.instance = true
+  ns.Store.updateLine(scene.id, scene.lines[1].id, { emote = "BOW" })
+  ns.Speaker.play(scene, {})
+  local list = sent()
+  eq(#list, 2); eq(list[2].token, "BOW")
+end)
+
+test("the emote channel sends its text through the emote channel", function()
+  local ns, scene = setup({ channel = "EMOTE" })
+  WORLD.instance = true
+  eq(ns.Speaker.play(scene, {}), "said")
+  local list = sent()
+  eq(#list, 1); eq(list[1].channel, "EMOTE")
+end)
+
+test("in an instance a say line is sent at once", function()
+  local ns, scene = setup()
+  WORLD.instance = true
+  eq(ns.Speaker.play(scene, {}), "said")
+  eq(#sent(), 1); eq(ns.Prime.pending(), false)
+end)
+
+test("a party line outdoors is sent at once", function()
+  local ns, scene = setup({ channel = "PARTY" })
+  eq(ns.Speaker.play(scene, {}), "said")
+  local list = sent()
+  eq(#list, 1); eq(list[1].channel, "PARTY")
+end)
+
+test("a hardware call sends at once outdoors", function()
+  local ns, scene = setup()
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  eq(#sent(), 1)
+end)
+
+test("a held line is dropped after the expiry and reported", function()
+  local ns, scene = setup()
+  local results = {}
+  eq(ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end }), "primed")
+  advance(9)
+  eq(results[1], "expired"); eq(#results, 1)
+  eq(ns.Prime.pending(), false)
+  ns.Prime.flush(); eq(#sent(), 0)
+end)
+
+test("a flushed line reports said", function()
+  local ns, scene = setup()
+  local results = {}
+  ns.Speaker.play(scene, {}, { onResult = function(o, t) results[#results + 1] = o .. ":" .. t end })
+  ns.Prime.flush()
+  eq(results[1], "said:Hello there")
+  advance(9); eq(#results, 1, "no late expiry after sending")
+end)
+
+test("a second hold expires the first and only the second sends", function()
+  local ns, scene = setup()
+  local other = ns.Store.addScene("Other")
+  ns.Store.updateScene(other.id, { channel = "SAY" })
+  ns.Store.addLine(other.id, "Second")
+  local results = {}
+  ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = "first " .. o end })
+  ns.Speaker.play(ns.Store.scene(other.id), {}, { onResult = function(o) results[#results + 1] = "second " .. o end })
+  eq(results[1], "first expired")
+  ns.Prime.flush()
+  local list = sent()
+  eq(#list, 1); eq(list[1].text, "Second")
+  eq(results[2], "second said")
+end)
+
+test("the first hold's timer does not expire a later hold early", function()
+  local ns, scene = setup()
+  local results = {}
+  ns.Speaker.play(scene, {})
+  advance(5)
+  ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end })
+  advance(5)
+  eq(#results, 0, "still held 5 s into the second hold")
+  advance(4)
+  eq(results[1], "expired")
+end)
+
+test("death expires a held line", function()
+  local ns, scene = setup()
+  local results = {}
+  ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end })
+  fire("PLAYER_DEAD")
+  eq(results[1], "expired")
+  ns.Prime.flush(); eq(#sent(), 0)
+end)
+
+test("scene cooldown blocks a second play at 3 s and allows it at 6 s", function()
+  local ns, scene = setup({ cooldown = 5, lines = { "a", "b" } })
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  advance(3)
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "cooldown")
+  advance(3)
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "cooldown")
+  eq(ns.Speaker.play(scene, {}, { hardware = true, ignoreCooldown = true }), "said")
+end)
+
+test("a disabled scene, a missing scene and an empty line give their outcomes", function()
+  local ns, scene = setup({ lines = { "{spell}" } })
+  eq(ns.Speaker.play(nil, {}), "noscene")
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "nolines")
+  eq(#sent(), 0)
+  eq(ns.Speaker.play(scene, { spellName = "Fireball" }, { hardware = true }), "said")
+  ns.Store.updateScene(scene.id, { enabled = false })
+  eq(ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true }), "disabled")
+end)
+
+test("an empty line with an emote still plays the emote", function()
+  local ns, scene = setup({ lines = { "{spell}" }, emote = "WAVE" })
+  WORLD.instance = true
+  eq(ns.Speaker.play(scene, {}), "said")
+  local list = sent()
+  eq(#list, 1); eq(list[1].kind, "emote")
+end)
+
+test("preview twice gives the same text and does not advance the rotation", function()
+  local ns, scene = setup({ lines = { "one", "two", "three" }, emote = "WAVE" })
+  local t1, e1, c1 = ns.Speaker.preview(scene, {})
+  local t2 = ns.Speaker.preview(scene, {})
+  eq(t1, t2); eq(e1, "WAVE"); eq(c1, "SAY")
+  eq(ns.Rotation.peek(scene).text, t1)
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  eq(sent()[1].text, t1, "play uses the previewed line")
+  local forced = ns.Speaker.preview(scene, {}, { text = "forced", emote = "BOW" })
+  eq(forced, "forced")
+end)
+
+test("the hardware hooks flush a held line", function()
+  local ns, scene = setup()
+  local frame = keyboardFrame()
+  truthy(frame, "a keyboard frame exists")
+  eq(frame.keyboard, true); eq(frame.propagate, true)
+  ns.Speaker.play(scene, {})
+  frame.scripts.OnKeyUp(frame, "A")
+  eq(#sent(), 1)
+  ns.Speaker.play(scene, {})
+  WorldFrame.scripts.OnMouseUp(WorldFrame, "LeftButton")
+  eq(#sent(), 1)
+end)
+
+test("with the speak key on only the binding flushes", function()
+  local ns, scene = setup()
+  ns.Store.settings().speakKey = true
+  ns.Speaker.play(scene, {})
+  keyboardFrame().scripts.OnKeyUp(keyboardFrame(), "A")
+  WorldFrame.scripts.OnMouseUp(WorldFrame, "LeftButton")
+  eq(#sent(), 0); truthy(ns.Prime.pending())
+  InCharacter_Speak()
+  eq(#sent(), 1)
+end)
+
+test("the speak binding is declared and labelled", function()
+  local xml = READ_FILE("Bindings.xml")
+  truthy(xml and xml:find('name="INCHARACTER_SPEAK"', 1, true))
+  truthy(xml:find('header="INCHARACTER"', 1, true))
+  fresh()
+  eq(type(InCharacter_Speak), "function")
+  eq(BINDING_HEADER_INCHARACTER, "In Character")
+  truthy(BINDING_NAME_INCHARACTER_SPEAK ~= nil)
+end)
+
+test("an error in the speak binding is reported, not thrown", function()
+  local ns, scene = setup()
+  ns.Speaker.play(scene, {})
+  ns.Client.chat = function() error("boom") end
+  InCharacter_Speak()
+  eq(#printed(), 1)
+end)
+
+test("the keyboard frame is never touched in combat", function()
+  MOCK.startInCombat = true
+  local ns = fresh()
+  truthy(WORLD.combat)
+  eq(MOCK.propagateCalls, nil, "not set while in combat")
+  WORLD.combat = false
+  fire("PLAYER_REGEN_ENABLED")
+  eq(MOCK.propagateCalls, 1)
+  fire("PLAYER_REGEN_ENABLED")
+  eq(MOCK.propagateCalls, 1, "set once")
+  eq(MOCK.propagateInCombat, nil)
+end)
+
+test("a client without keyboard methods skips that hook and keeps the mouse hook", function()
+  MOCK.noKeyboardApi = true
+  local ns = fresh()
+  ns.Store.load({}, {}, "Aria-Realm")
+  eq(keyboardFrame(), nil)
+  eq(#printed(), 0)
+  local scene = ns.Store.addScene("S"); ns.Store.addLine(scene.id, "hi")
+  ns.Speaker.play(ns.Store.scene(scene.id), {})
+  WorldFrame.scripts.OnMouseUp(WorldFrame, "LeftButton")
+  eq(#sent(), 1)
+end)
+
+test("the log keeps 200 of 250 entries, newest first", function()
+  local ns = setup()
+  local added = 0
+  ns.Bus.on("log.added", function() added = added + 1 end)
+  for i = 1, 250 do ns.Log.add({ momentId = i, outcome = "said", sceneId = i % 2, text = "t" .. i }) end
+  local entries = ns.Log.entries()
+  eq(#entries, 200); eq(added, 250)
+  eq(entries[1].text, "t250"); eq(entries[200].text, "t51")
+  eq(ns.Log.latestFor(0).text, "t250"); eq(ns.Log.latestFor(1).text, "t249")
+  eq(ns.Log.latestFor(99), nil)
+  truthy(entries[1].at and entries[1].wall, "timestamps are filled in")
+end)
+
+test("describe builds a sentence for every outcome", function()
+  local ns, scene = setup()
+  local function d(e) e.sceneId = scene.id; return ns.Log.describe(e) end
+  eq(d({ outcome = "said", text = "Hi" }), "Said a line from Greeting: Hi")
+  eq(d({ outcome = "chance", roll = 80, chance = 25 }), "Greeting did not fire (rolled 80, needed 25 or less).")
+  eq(d({ outcome = "cooldown", wait = 12.2 }), "Greeting is cooling down (13 s left).")
+  eq(d({ outcome = "global", wait = 4 }), "Held back to avoid chatter (4 s left).")
+  for _, o in ipairs({ "primed", "expired", "muted", "ooc", "paused", "disabled", "nolines", "noscene", "settling" }) do
+    local text = d({ outcome = o })
+    truthy(not text:find("^LOG_"), o .. " has a sentence")
+  end
+end)
