@@ -233,6 +233,148 @@ test("pages: + Page stops at 10, a page with slots asks before it goes, the only
 end)
 
 ----------------------------------------------------------------------------------------------------
+-- After review: pending actions keep to their voice; the key is bound before the old one goes
+----------------------------------------------------------------------------------------------------
+
+test("a question, menu, picker or drag left over from another voice does nothing, and popups close on a voice switch or the window hiding", function()
+  local ns = loaded()
+  local V = wheelView(ns)
+  local a = ns.Store.voice().key
+  ns.Store.addPage(); ns.Store.addPage()
+  for p = 1, 3 do truthy(ns.Store.setSlot(p, 1, { kind = "emote", token = "BOW" })) end
+  local b = ns.Store.newVoice("Other")
+  ns.Store.useVoice(b.key)
+  ns.Store.addPage(); ns.Store.addPage()
+  for p = 1, 3 do truthy(ns.Store.setSlot(p, 1, { kind = "emote", token = "WAVE" })) end
+  ns.Store.useVoice(a)
+  V.page = 3
+  ns.WheelView.refresh()
+
+  -- The question: up on voice A page 3, the voice switched to B, Yes clicked.
+  local confirm, onYes = ns.UI.Confirm, nil
+  ns.UI.Confirm = function(text, yes, fn) onYes = fn; return confirm(text, yes, fn) end
+  click(V.removePage.frame)
+  ns.UI.Confirm = confirm
+  local q = V.lastConfirm
+  truthy(q and visible(q.shade) and onYes)
+  ns.Store.useVoice(b.key)
+  eq(visible(q.shade), false, "the question closes when the voice changes")
+  onYes()   -- even were its Yes still reached
+  eq(#pages(ns), 3, "voice B keeps its pages")
+  eq(pages(ns)[3][1].token, "WAVE")
+  ns.Store.useVoice(a)
+  eq(#pages(ns), 3, "voice A keeps its pages")
+
+  -- The slot menu and what it opens.
+  V.page = 1
+  ns.WheelView.refresh()
+  click(V.slots[1].frame)
+  truthy(ns.UI.Menu.isOpen())
+  local items = ns.UI.Menu.popup(1).list.items
+  local clear
+  for _, item in ipairs(items) do if item.text == ns.L.WHEELVIEW_CLEAR then clear = item end end
+  ns.Store.useVoice(b.key)
+  eq(ns.UI.Menu.isOpen(), false, "the menu closes when the voice changes")
+  clear.onClick(clear)
+  eq(pages(ns)[1][1].token, "WAVE", "Clear from voice A's menu leaves voice B alone")
+  ns.Store.useVoice(a)
+  eq(pages(ns)[1][1].token, "BOW")
+
+  click(V.slots[2].frame)
+  chooseInMenu(ns, ns.L.WHEELVIEW_PUT_EMOTE)
+  local picker = ns.Pickers.popup()
+  truthy(visible(picker.frame))
+  ns.Store.useVoice(b.key)
+  if visible(picker.frame) then
+    typeInto(picker.filter.edit, "bow")
+    press("ENTER")
+  end
+  eq(pages(ns)[1][2], false, "the emote picker opened for voice A writes nothing to voice B")
+  ns.Pickers.close()
+  ns.Store.useVoice(a)
+  eq(pages(ns)[1][2], false)
+
+  -- A drag begun on voice A and dropped after the switch.
+  local dragStart, dragStop = V.slots[1].frame:GetScript("OnDragStart"), V.slots[1].frame:GetScript("OnDragStop")
+  dragStart(V.slots[1].frame)
+  ns.Store.useVoice(b.key)
+  dragStop(V.slots[1].frame)
+  eq(pages(ns)[1][1].token, "WAVE")
+  eq(pages(ns)[1][2], false)
+  ns.Store.useVoice(a)
+
+  -- The window hiding closes a menu and a question.
+  click(V.slots[1].frame)
+  truthy(ns.UI.Menu.isOpen())
+  ns.Window.close()
+  eq(ns.UI.Menu.isOpen(), false, "the menu closes with the window")
+  wheelView(ns)
+  click(V.removePage.frame)
+  truthy(visible(V.lastConfirm.shade))
+  ns.Window.close()
+  eq(visible(V.lastConfirm.shade), false, "the question closes with the window")
+  eq(#pages(ns), 3)
+end)
+
+test("Set key binds the new key first: a refusal (nil or false) keeps the old key and saves nothing", function()
+  local ns = loaded()
+  local V = wheelView(ns)
+  local L = ns.L
+  click(V.setKey.frame)
+  key("F7")
+  eq(GetBindingKey("MUMMER_WHEEL"), "F7")
+  local real = SetBinding
+  for _, refusal in ipairs({ "nil", "false" }) do
+    local calls = {}
+    SetBinding = function(k, command)
+      calls[#calls + 1] = { k, command }
+      if command ~= nil then
+        if refusal == "nil" then return nil end
+        return false
+      end
+      return real(k, command)
+    end
+    MOCK.savedBindings = nil
+    click(V.setKey.frame)
+    key("F8")
+    eq(calls[1][1], "F8", refusal .. ": the new key is tried first")
+    eq(calls[1][2], "MUMMER_WHEEL")
+    eq(#calls, 1, refusal .. ": nothing let go")
+    eq(GetBindingKey("MUMMER_WHEEL"), "F7", refusal .. ": the old key still opens the wheel")
+    eq(MOCK.savedBindings, nil, refusal .. ": nothing saved")
+    truthy(findText(V.frame, L.WHEELVIEW_BIND_FAILED), refusal .. ": says so")
+  end
+  SetBinding = real
+end)
+
+test("a replaced key is named as the game writes it, and the Meta key is part of a captured key", function()
+  local ns = loaded()
+  local V = wheelView(ns)
+  local L = ns.L
+  GetBindingText = function(k) return "Pretty " .. k end
+  BINDING_NAME_TOGGLEWORLDMAP = "Open the map"
+  SetBinding("M", "TOGGLEWORLDMAP")
+  click(V.setKey.frame)
+  key("M")
+  eq(GetBindingKey("MUMMER_WHEEL"), "M")
+  truthy(findText(V.frame, L("WHEELVIEW_REPLACED", "Pretty M", "Open the map")), "the key in the game's words")
+
+  WORLD.alt, WORLD.ctrl, WORLD.shift, WORLD.meta = true, true, true, true
+  click(V.setKey.frame)
+  key("K")
+  eq(GetBindingKey("MUMMER_WHEEL"), "ALT-CTRL-SHIFT-META-K", "the game's order of modifiers")
+  WORLD.alt, WORLD.ctrl, WORLD.shift = false, false, false
+  click(V.setKey.frame)
+  key("J")
+  eq(GetBindingKey("MUMMER_WHEEL"), "META-J")
+  IsMetaKeyDown = nil
+  click(V.setKey.frame)
+  key("L")
+  eq(GetBindingKey("MUMMER_WHEEL"), "L", "no Meta where the client has no IsMetaKeyDown")
+  WORLD.meta = false
+end)
+
+----------------------------------------------------------------------------------------------------
 -- Layout
 ----------------------------------------------------------------------------------------------------
 
@@ -241,6 +383,7 @@ test("smallest window, each theme: the ring, page controls and key panel stay in
   for _ = 1, 9 do ns.Store.addPage() end
   local s = assert(ns.Store.addScene("A scene with quite a long name for a slot"))
   for i = 1, 8 do ns.Store.setSlot(1, i, { kind = "scene", id = s.id }) end
+  ns.L.WHEELVIEW_HEADING = string.rep("A very long heading for the wheel ", 8)   -- truncated, not over the key panel
   local V = wheelView(ns)
   WORLD.combat = true
   click(V.setKey.frame)   -- the combat message showing, the longest the panel gets
@@ -248,7 +391,7 @@ test("smallest window, each theme: the ring, page controls and key panel stay in
   for _, theme in ipairs(ns.Theme.list()) do
     truthy(ns.Theme.use(theme.name))
     local label = theme.name
-    local groups = { { V.ring }, V.pageParts(), V.keyParts() }
+    local groups = { { V.heading.frame, V.ring }, V.pageParts(), V.keyParts() }
     local all = {}
     for g, group in ipairs(groups) do
       for _, part in ipairs(group) do

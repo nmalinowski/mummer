@@ -227,7 +227,12 @@ local function build()
   end, "Window.sized")
 
   -- A move or a resize cut short by the window closing still ends.
-  script(f, "OnHide", function() f:StopMovingOrSizing() end, "Window.hide")
+  -- A menu or question left up when the window closes goes with it, unanswered.
+  script(f, "OnHide", function()
+    f:StopMovingOrSizing()
+    UI.Menu.close()
+    UI.closeConfirm()
+  end, "Window.hide")
   UI.restyle(layout)
   place()
 end

@@ -617,3 +617,16 @@ function UI.Confirm(text, yesText, onYes)
   dialog.shade:Show()
   return dialog
 end
+
+-- Put the question away unanswered (nothing is called). Does nothing when none is up.
+function UI.closeConfirm()
+  if dialog and dialog.shade:IsShown() then closeDialog() end
+end
+
+-- A menu or question asked about one voice means nothing for another: switching voices puts
+-- both away unanswered.
+ns.Bus.on("store.changed", function(what)
+  if what ~= "active" then return end
+  Menu.close()
+  UI.closeConfirm()
+end)

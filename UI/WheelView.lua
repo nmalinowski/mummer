@@ -37,7 +37,7 @@ local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LA
 V.page = 1          -- the page shown; remembered for the session
 V.slots, V.dots = {}, {}
 local capturing = false
-local dragFrom, dropOn
+local dragFrom, dropOn, dragVoice   -- dragVoice: the voice the drag began on
 
 local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
@@ -46,6 +46,22 @@ end
 local function inCombat() return InCombatLockdown ~= nil and InCombatLockdown() and true or false end
 
 local function pages() return ns.Store.voice().wheel.pages end
+
+-- The active voice's key. A question, menu, picker or drag remembers it, and does nothing once
+-- the player has switched to another voice.
+local function voiceKey()
+  local voice = ns.Store.voice()
+  return voice and voice.key
+end
+
+-- fn, made to do nothing unless the voice is still the one active now.
+local function forVoice(fn)
+  local key = voiceKey()
+  return function(...)
+    if voiceKey() ~= key then return end
+    return fn(...)
+  end
+end
 local function currentPage() return pages()[V.page] end
 
 local function countText(n, oneKey, manyKey)
@@ -178,6 +194,10 @@ function View.layout()
   if not width or width <= 0 then return end
   local pad, gap, row = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
 
+  -- The heading keeps to the room left of the key panel (a long one is cut short).
+  local room = RING_W + pad
+  V.heading:setWidth(nil)
+  if V.heading.frame:GetWidth() > room then V.heading:setWidth(room) end
   V.heading.frame:ClearAllPoints()
   V.heading.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -pad)
   local y = pad + V.heading.frame:GetHeight() + gap
@@ -256,16 +276,16 @@ local function openMenu(i)
   local info = V.slots[i].info
   local page = V.page
   UI.Menu.open(anchor, {
-    { text = L.WHEELVIEW_PUT_SCENE, onClick = function()
-      ns.Pickers.scene(anchor, function(id) ns.Store.setSlot(page, i, { kind = "scene", id = id }) end)
-    end },
-    { text = L.WHEELVIEW_PUT_EMOTE, onClick = function()
-      ns.Pickers.emote(anchor, info and info.kind == "emote" and info.token or nil, function(token)
+    { text = L.WHEELVIEW_PUT_SCENE, onClick = forVoice(function()
+      ns.Pickers.scene(anchor, forVoice(function(id) ns.Store.setSlot(page, i, { kind = "scene", id = id }) end))
+    end) },
+    { text = L.WHEELVIEW_PUT_EMOTE, onClick = forVoice(function()
+      ns.Pickers.emote(anchor, info and info.kind == "emote" and info.token or nil, forVoice(function(token)
         if token then ns.Store.setSlot(page, i, { kind = "emote", token = token })
         else ns.Store.setSlot(page, i, false) end
-      end)
-    end },
-    { text = L.WHEELVIEW_CLEAR, disabled = info == nil, onClick = function() ns.Store.setSlot(page, i, false) end },
+      end))
+    end) },
+    { text = L.WHEELVIEW_CLEAR, disabled = info == nil, onClick = forVoice(function() ns.Store.setSlot(page, i, false) end) },
   })
 end
 
@@ -279,7 +299,7 @@ local function slotUnderMouse()
 end
 
 local function endDrag()
-  dragFrom, dropOn = nil, nil
+  dragFrom, dropOn, dragVoice = nil, nil, nil
   if V.frame then V.frame:SetScript("OnUpdate", nil) end
 end
 
@@ -323,15 +343,16 @@ local function buildSlot(i)
     if not describe((currentPage() or {})[i]) then return end   -- an empty slot has nothing to move
     UI.Menu.close()
     UI.Tooltip.hide(f)
-    dragFrom, dropOn = i, nil
+    dragFrom, dropOn, dragVoice = i, nil, voiceKey()
     paintSlot(i)
     V.frame:SetScript("OnUpdate", following)
   end, "WheelView.dragStart")
   script(f, "OnDragStop", function()
     if dragFrom ~= i then return end
     local to = slotUnderMouse()
+    local sameVoice = dragVoice == voiceKey()
     endDrag()
-    if to and to ~= i then swap(i, to) end
+    if sameVoice and to and to ~= i then swap(i, to) end
     paintSlots()
   end, "WheelView.dragStop")
   UI.Tooltip.attach(f, L.WHEELVIEW_SLOT_TIP)
@@ -368,7 +389,7 @@ local function askRemove()
   local n = filled(pages()[page])
   if n == 0 then removePage(page) return end
   V.lastConfirm = UI.Confirm(L("WHEELVIEW_REMOVE_Q", page, countText(n, "WHEELVIEW_SLOT_ONE", "WHEELVIEW_SLOTS")),
-    L.WHEELVIEW_REMOVE_PAGE, function() removePage(page) end)
+    L.WHEELVIEW_REMOVE_PAGE, forVoice(function() removePage(page) end))
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -411,17 +432,20 @@ local function stopCapture()
   end
 end
 
+-- The new key is bound first; only once the game took it are the wheel's other keys let go and the
+-- bindings saved, so a refusal (nil or false: clients differ) loses nothing.
 local function bind(key)
   local before = actionOf(key)
-  for _, old in ipairs(keysNow()) do
-    if old ~= key then SetBinding(old) end
-  end
-  if SetBinding(key, COMMAND) == false then
+  local ok = SetBinding(key, COMMAND)
+  if not ok then
     setStatus(L.WHEELVIEW_BIND_FAILED)
     return
   end
+  for _, old in ipairs(keysNow()) do
+    if old ~= key then SetBinding(old) end
+  end
   save()
-  setStatus(before and L("WHEELVIEW_REPLACED", key, before) or nil)
+  setStatus(before and L("WHEELVIEW_REPLACED", ns.Client.bindingText(COMMAND) or key, before) or nil)
 end
 
 local function startCapture()
@@ -452,7 +476,9 @@ local function captured(key)
     return
   end
   if MODIFIERS[key] then return end
+  -- Written as the game writes a key: ALT-CTRL-SHIFT-META-K.
   local combo = key
+  if IsMetaKeyDown and IsMetaKeyDown() then combo = "META-" .. combo end
   if IsShiftKeyDown and IsShiftKeyDown() then combo = "SHIFT-" .. combo end
   if IsControlKeyDown and IsControlKeyDown() then combo = "CTRL-" .. combo end
   if IsAltKeyDown and IsAltKeyDown() then combo = "ALT-" .. combo end

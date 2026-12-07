@@ -501,8 +501,9 @@ function MOCK.install()
     MOCK.fire("UPDATE_BINDINGS")
   end)
   set("GetCurrentBindingSet", function() return WORLD.bindingSet or 2 end)
-  -- Modifier keys held: WORLD.shift, WORLD.ctrl, WORLD.alt.
+  -- Modifier keys held: WORLD.shift, WORLD.ctrl, WORLD.alt, WORLD.meta (the Mac's Command key).
   set("IsShiftKeyDown", function() return WORLD.shift == true end)
+  set("IsMetaKeyDown", function() return WORLD.meta == true end)
   -- Any other key held, by its binding name ("1", "Q"): WORLD.keys[name] = true.
   set("IsKeyDown", function(key) return type(WORLD.keys) == "table" and WORLD.keys[key] == true end)
   set("IsControlKeyDown", function() return WORLD.ctrl == true end)
