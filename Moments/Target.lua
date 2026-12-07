@@ -93,6 +93,15 @@ end
 
 Moments.define({
   type = "target.npc", group = "target", family = "target", label = "MOMENT_target.npc",
+  sentence = function(filters)
+    local name, rank = Moments.filterText(filters, "name"), Moments.filterChoice(filters, "rank")
+    local low, high = Moments.filterNumber(filters, "minYards"), Moments.filterNumber(filters, "maxYards")
+    local text = ns.L("MOMENT_SENTENCE_target.npc", ns.L("MOMENT_SENTENCE_target.npc_" .. (rank or "any")))
+    if name then text = text .. ns.L("MOMENT_SENTENCE_target.npcCalled", name) end
+    if low and low > 0 then text = text .. ns.L("MOMENT_SENTENCE_target.npcMin", low) end
+    if high and high > 0 then text = text .. ns.L("MOMENT_SENTENCE_target.npcMax", high) end
+    return text
+  end,
   bandsAvailable = bandsAvailable,
   filters = npcFilters,
   available = function() return Client.supports("PLAYER_TARGET_CHANGED") and Client.has("UnitClassification") end,
@@ -140,7 +149,8 @@ local function playerTarget()
 end
 
 Moments.define({
-  type = "target.rpFirst", group = "target", family = "target", label = "MOMENT_target.rpFirst", tags = { "friendlyTarget" },
+  type = "target.rpFirst", group = "target", family = "target", label = "MOMENT_target.rpFirst",
+  sentence = Moments.plain("MOMENT_SENTENCE_target.rpFirst"), tags = { "friendlyTarget" },
   available = function() return Client.supports("PLAYER_TARGET_CHANGED") end,
   start = function(fire)
     -- Silent marks a profile seen at world entry as met without saying anything.

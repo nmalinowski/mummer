@@ -37,6 +37,7 @@ end
 
 Moments.define({
   type = "self.login", group = "self", family = "milestone", label = "MOMENT_self.login",
+  sentence = Moments.plain("MOMENT_SENTENCE_self.login"),
   available = function() return Client.supports("PLAYER_ENTERING_WORLD") end,
   start = function(fire)
     Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin)
@@ -49,6 +50,7 @@ Moments.define({
 
 Moments.define({
   type = "self.resurrect", group = "self", family = "alarm", label = "MOMENT_self.resurrect",
+  sentence = Moments.plain("MOMENT_SENTENCE_self.resurrect"),
   available = function() return Client.supports("PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST") end,
   start = function(fire)
     local wasDead = false
@@ -70,6 +72,7 @@ Moments.define({
 
 Moments.define({
   type = "self.stealth", group = "self", family = "routine", label = "MOMENT_self.stealth",
+  sentence = Moments.plain("MOMENT_SENTENCE_self.stealth"),
   available = function() return Client.supports("UPDATE_STEALTH") and Client.has("IsStealthed") end,
   start = function(fire)
     Client.listen("UPDATE_STEALTH", transition(function() return IsStealthed() and true or false end, true, fire))
@@ -89,6 +92,10 @@ end
 
 Moments.define({
   type = "self.shapeshift", group = "self", family = "routine", label = "MOMENT_self.shapeshift",
+  sentence = function(filters)
+    local form = Moments.filterText(filters, "form")
+    return ns.L("MOMENT_SENTENCE_self.shapeshift" .. (form and "Named" or ""), form)
+  end,
   filters = { { key = "form", kind = "text", default = "", label = "FILTER_form" } },
   available = function() return Client.supports("UPDATE_SHAPESHIFT_FORM") and Client.has("GetShapeshiftForm") end,
   start = function(fire)
@@ -113,6 +120,7 @@ Moments.define({
 
 Moments.define({
   type = "self.pet", group = "self", family = "routine", label = "MOMENT_self.pet",
+  sentence = Moments.plain("MOMENT_SENTENCE_self.pet"),
   available = function() return Client.supports("UNIT_PET") end,
   start = function(fire)
     local present   -- whether a pet was there at the last look; nil before the world is entered
@@ -133,6 +141,10 @@ local STAGES = { "tipsy", "drunk", "smashed" }   -- DRUNK_MESSAGE_SELF1..3; SELF
 
 Moments.define({
   type = "self.drunk", group = "self", family = "milestone", label = "MOMENT_self.drunk",
+  sentence = function(filters)
+    local stage = Moments.filterChoice(filters, "stage")
+    return ns.L("MOMENT_SENTENCE_self.drunk" .. (stage and ("_" .. stage) or ""))
+  end,
   filters = { { key = "stage", kind = "choice", default = "any", choices = { "any", "tipsy", "drunk", "smashed" }, label = "FILTER_stage" } },
   available = function()
     if not Client.supports("CHAT_MSG_SYSTEM") then return false end
@@ -165,6 +177,7 @@ Moments.define({
 
 Moments.define({
   type = "self.afkReturn", group = "self", family = "routine", label = "MOMENT_self.afkReturn",
+  sentence = Moments.plain("MOMENT_SENTENCE_self.afkReturn"),
   available = function() return Client.supports("PLAYER_FLAGS_CHANGED") and Client.has("UnitIsAFK") end,
   start = function(fire)
     local look = transition(function() return UnitIsAFK("player") and true or false end, false, fire)
@@ -237,6 +250,10 @@ end
 
 Moments.define({
   type = "self.eat", group = "self", family = "routine", label = "MOMENT_self.eat",
+  sentence = function(filters)
+    local kind = Moments.filterChoice(filters, "kind")
+    return ns.L("MOMENT_SENTENCE_self.eat" .. (kind and ("_" .. kind) or ""))
+  end,
   filters = { { key = "kind", kind = "choice", default = "any", choices = { "any", "food", "drink" }, label = "FILTER_eatKind" } },
   available = function()
     return Client.supports("UNIT_AURA") and (Client.has("C_UnitAuras.GetAuraDataByIndex") or Client.has("UnitAura"))
@@ -266,6 +283,7 @@ Moments.define({
 
 Moments.define({
   type = "self.levelUp", group = "self", family = "milestone", label = "MOMENT_self.levelUp",
+  sentence = Moments.plain("MOMENT_SENTENCE_self.levelUp"),
   available = function() return Client.supports("PLAYER_LEVEL_UP") end,
   start = function(fire)
     Client.listen("PLAYER_LEVEL_UP", function(level)

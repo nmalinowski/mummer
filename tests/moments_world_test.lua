@@ -80,12 +80,56 @@ test("every def on every flavour has a real label, group, sentence and the famil
           truthy(ns.L("CHOICE_" .. choice) ~= "CHOICE_" .. choice, where .. " choice " .. choice)
         end
       end
-      local sentence = type(def.sentence) == "function" and def.sentence(defaults)
+      local sentence = def.sentence(defaults)
       truthy(type(sentence) == "string" and sentence ~= "", where .. " has a sentence")
-      truthy(sentence ~= def.label, where .. " sentence is text, not the key")
+      truthy(not sentence:find("MOMENT_SENTENCE_", 1, true), where .. " sentence is a locale key: " .. sentence)
+      eq(def.sentence(nil), def.sentence({}), where .. " reads the same with no filters")
+      -- A text, number or spell filter set to a marker shows up in the sentence.
+      for _, f in ipairs(def.filters or {}) do
+        if f.kind == "text" or f.kind == "number" or f.kind == "spell" then
+          local marker = f.kind == "number" and ((f.min or 0) + 7) or "Zq9x"
+          local said = def.sentence({ [f.key] = marker })
+          truthy(said:find(tostring(marker), 1, true), where .. " sentence shows " .. f.key .. ": " .. said)
+        end
+      end
     end
   end
   for momentType in pairs(FAMILY) do truthy(seen[momentType], momentType .. " is defined on at least one flavour") end
+end)
+
+-- Sentences -------------------------------------------------------------------------------------------
+
+local function sentenceOf(ns, momentType, filters) return ns.Moments.def(momentType).sentence(filters or {}) end
+
+test("sentences are in the player's words and reflect the filters that are set", function()
+  local ns = setup()
+  local function has(text, ...)
+    for _, part in ipairs({ ... }) do truthy(text:find(part, 1, true), "'" .. text .. "' should contain " .. part) end
+  end
+  has(sentenceOf(ns, "target.npc", { name = "innkeeper" }), "I target", "innkeeper")
+  has(sentenceOf(ns, "target.npc", { rank = "elite" }), "elite")
+  has(sentenceOf(ns, "travel.zone", { zone = "Stormwind", delay = 5 }), "Stormwind", "5")
+  has(sentenceOf(ns, "spell.cast", { spell = "Holy Light", on = "friend" }), "Holy Light", "friend")
+  has(sentenceOf(ns, "combat.lowHealth", { threshold = 30 }), "30")
+  has(sentenceOf(ns, "combat.enter"), "I enter combat")
+  eq(sentenceOf(ns, "social.emoteAtMe"), "Someone emotes at me")
+  eq(sentenceOf(ns, "travel.zone", {}), "I enter a place")
+  eq(sentenceOf(ns, "travel.zone", { zone = "Stormwind", delay = 5 }), "I enter Stormwind, after 5s")
+  has(sentenceOf(ns, "gather", { skill = "mining" }), "mine")
+  has(sentenceOf(ns, "progress.loot", { quality = "epic" }), "epic")
+  has(sentenceOf(ns, "travel.steps", { count = 500, ["repeat"] = false }), "500", "once")
+  eq(ns.L("MOMENT_world.timeOfDay"), "I notice the time of day change")
+  eq(ns.L("MOMENT_world.holiday"), "I find a holiday is on")
+end)
+
+test("every def without filters has its own sentence string", function()
+  local ns = setup()
+  for _, def in ipairs(ns.Moments.types()) do
+    if not def.filters or #def.filters == 0 then
+      local key = "MOMENT_SENTENCE_" .. def.type
+      truthy(ns.L(key) ~= key, def.type .. " has " .. key)
+    end
+  end
 end)
 
 -- Task 13 defs ----------------------------------------------------------------------------------------
@@ -365,6 +409,29 @@ test("loot fires for the player's own loot with the quality from the link colour
   fire("CHAT_MSG_LOOT", "You receive loot: " .. link("0070dd") .. "x3.", "Tester")
   eq(#calls, 3)
   eq(calls[1].ctx.quality, 4); eq(calls[2].ctx.quality, 5); eq(calls[3].ctx.quality, 3)
+end)
+
+test("loot reads the multiple-item strings first so the link never carries the count", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.loot")
+  enter()
+  local item = link("a335ee")
+  fire("CHAT_MSG_LOOT", "You receive loot: " .. item .. "x3.", "Tester")
+  fire("CHAT_MSG_LOOT", "You receive item: " .. item .. "x12.", "Tester")
+  fire("CHAT_MSG_LOOT", "You receive loot: " .. item .. ".", "Tester")
+  eq(#calls, 3)
+  for i = 1, 3 do eq(calls[i].ctx.itemLink, item, "link " .. i) end
+end)
+
+test("loot reads the quality from the newer |cnIQ colour form", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.loot")
+  enter()
+  fire("CHAT_MSG_LOOT", "You receive loot: |cnIQ4:|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r.")
+  fire("CHAT_MSG_LOOT", "You receive loot: |cnIQ2:|Hitem:19019::::::::60:::::|h[Plain]|h|rx2.")
+  eq(#calls, 2)
+  eq(calls[1].ctx.quality, 4); eq(calls[2].ctx.quality, 2)
+  eq(calls[2].ctx.itemLink, "|cnIQ2:|Hitem:19019::::::::60:::::|h[Plain]|h|r")
 end)
 
 test("loot ignores other players' loot and unrelated text", function()

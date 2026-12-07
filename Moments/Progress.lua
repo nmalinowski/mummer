@@ -46,6 +46,10 @@ end
 local function questMoment(momentType, event, accepting)
   Moments.define({
     type = momentType, group = "progress", family = "routine", label = "MOMENT_" .. momentType,
+    sentence = function(filters)
+      local name = Moments.filterText(filters, "name")
+      return ns.L("MOMENT_SENTENCE_" .. momentType .. (name and "Named" or ""), name)
+    end,
     filters = { { key = "name", kind = "text", default = "", label = "FILTER_name" } },
     available = function() return Client.supports(event) end,
     start = function(fire)
@@ -67,6 +71,7 @@ questMoment("progress.questDone", "QUEST_TURNED_IN", false)
 
 Moments.define({
   type = "progress.achievement", group = "progress", family = "milestone", label = "MOMENT_progress.achievement",
+  sentence = Moments.plain("MOMENT_SENTENCE_progress.achievement"),
   available = function() return Client.supports("ACHIEVEMENT_EARNED") end,
   start = function(fire)
     Client.listen("ACHIEVEMENT_EARNED", function() fire({}) end)
@@ -84,6 +89,9 @@ local DEFAULT_MINIMUM = "rare"
 
 -- The item's quality from its link's colour code, else from the client's item data; nil when unknown.
 local function itemQuality(link)
+  -- Newer clients write the quality into the colour code itself: |cnIQ4:
+  local direct = link:match("|cnIQ(%d+):")
+  if direct then return tonumber(direct) end
   local colour = link:match("|c%x%x(%x%x%x%x%x%x)|Hitem:")
   local quality = colour and QUALITY_BY_COLOUR[colour:lower()]
   if quality then return quality end
@@ -98,7 +106,8 @@ local function itemQuality(link)
 end
 
 -- The player's own loot messages, each with its item link first. The other players' messages differ.
-local LOOT_STRINGS = { "LOOT_ITEM_SELF", "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_PUSHED_SELF_MULTIPLE" }
+-- The multiple-item strings come first: tried after the single ones, their "x3" would stay on the link.
+local LOOT_STRINGS = { "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF" }
 
 local function lootMatchers()
   local list = {}
@@ -111,6 +120,10 @@ end
 
 Moments.define({
   type = "progress.loot", group = "progress", family = "routine", label = "MOMENT_progress.loot",
+  sentence = function(filters)
+    local quality = Moments.filterChoice(filters, "quality") or DEFAULT_MINIMUM
+    return ns.L("MOMENT_SENTENCE_progress.loot", ns.L("CHOICE_" .. quality):lower())
+  end,
   filters = { { key = "quality", kind = "choice", default = DEFAULT_MINIMUM, choices = { "uncommon", "rare", "epic", "legendary" }, label = "FILTER_quality" } },
   available = function()
     return Client.supports("CHAT_MSG_LOOT") and Moments.matcherFor(_G.LOOT_ITEM_SELF) ~= nil
@@ -119,17 +132,17 @@ Moments.define({
   start = function(fire)
     local matchers = lootMatchers()
     Client.listen("CHAT_MSG_LOOT", function(text)
-      local ok, quality = pcall(function()
+      local ok, quality, link = pcall(function()
         local message = readString(text)
         if not message then return nil end
         for _, match in ipairs(matchers) do
           local found = match(message)
           local link = found and found[1]
-          if type(link) == "string" then return itemQuality(link) end
+          if type(link) == "string" then return itemQuality(link), link end
         end
       end)
       if not ok or not quality then return end
-      fire({ quality = quality }, function(filters)
+      fire({ quality = quality, itemLink = link }, function(filters)
         local wanted = filters and filters.quality
         return quality >= (MINIMUM[wanted] or MINIMUM[DEFAULT_MINIMUM])
       end)

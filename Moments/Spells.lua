@@ -65,6 +65,12 @@ end
 
 Moments.define({
   type = "spell.cast", group = "spell", family = "spell", label = "MOMENT_spell.cast",
+  sentence = function(filters)
+    local spell = Moments.filterText(filters, "spell")
+    local on, kind = Moments.filterChoice(filters, "on"), Moments.filterChoice(filters, "kind")
+    local what = spell or ns.L("MOMENT_SENTENCE_spell.cast_" .. (kind or "any"))
+    return ns.L("MOMENT_SENTENCE_spell.cast", what) .. (on and ns.L("MOMENT_SENTENCE_spell.on_" .. on) or "")
+  end,
   filters = {
     { key = "spell", kind = "text", default = "", label = "FILTER_spell" },
     { key = "on", kind = "choice", default = "any", choices = { "any", "self", "friend", "enemy" }, label = "FILTER_on" },

@@ -105,7 +105,11 @@ Moments.matcherFor = matcherFor   -- Self.lua builds its drunk patterns the same
 -- social.emoteAtMe ----------------------------------------------------------------------------------
 
 Moments.define({
-  type = "social.emoteAtMe", group = "social", family = "social", label = "MOMENT_social.emoteAtMe", tags = { "friendlyTarget" },
+  type = "social.emoteAtMe", group = "social", family = "social", label = "MOMENT_social.emoteAtMe",
+  sentence = function(filters)
+    local emote = Moments.filterText(filters, "emote")
+    return ns.L("MOMENT_SENTENCE_social.emoteAtMe" .. (emote and "Named" or ""), emote)
+  end, tags = { "friendlyTarget" },
   filters = { { key = "emote", kind = "text", default = "", label = "FILTER_emote" } },
   available = function() return Client.supports("CHAT_MSG_TEXT_EMOTE") end,
   start = function(fire)
@@ -151,7 +155,11 @@ local function anyWord(text, words)
 end
 
 Moments.define({
-  type = "social.nameSpoken", group = "social", family = "social", label = "MOMENT_social.nameSpoken", tags = { "friendlyTarget" },
+  type = "social.nameSpoken", group = "social", family = "social", label = "MOMENT_social.nameSpoken",
+  sentence = function(filters)
+    local words = Moments.filterText(filters, "words")
+    return ns.L("MOMENT_SENTENCE_social.nameSpoken" .. (words and "Words" or ""), words)
+  end, tags = { "friendlyTarget" },
   filters = { { key = "words", kind = "text", default = "", label = "FILTER_words" } },
   available = function() return Client.supports("CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE") end,
   start = function(fire)
@@ -181,7 +189,7 @@ Moments.define({
 
 local function groupMoment(momentType, joining)
   Moments.define({
-    type = momentType, group = "social", family = "social", label = "MOMENT_" .. momentType,
+    type = momentType, group = "social", family = "social", label = "MOMENT_" .. momentType, sentence = Moments.plain("MOMENT_SENTENCE_" .. momentType),
     available = function() return Client.supports("GROUP_ROSTER_UPDATE") and Client.has("IsInGroup") end,
     start = function(fire)
       local previous   -- whether the player was in a group at the last look; nil before the world is entered
@@ -203,6 +211,7 @@ groupMoment("social.groupLeave", false)
 
 Moments.define({
   type = "social.trade", group = "social", family = "social", label = "MOMENT_social.trade",
+  sentence = Moments.plain("MOMENT_SENTENCE_social.trade"),
   available = function() return Client.supports("TRADE_SHOW") end,
   start = function(fire)
     Client.listen("TRADE_SHOW", function()
@@ -220,6 +229,7 @@ Moments.define({
 
 Moments.define({
   type = "social.duelStart", group = "social", family = "social", label = "MOMENT_social.duelStart",
+  sentence = Moments.plain("MOMENT_SENTENCE_social.duelStart"),
   available = function() return Client.supports("DUEL_REQUESTED", "START_TIMER") end,
   start = function(fire)
     local challenger, asked   -- who challenged, and GetTime() when
@@ -242,7 +252,7 @@ Moments.define({
 
 local function duelResult(momentType, playerWins)
   Moments.define({
-    type = momentType, group = "social", family = "milestone", label = "MOMENT_" .. momentType,
+    type = momentType, group = "social", family = "milestone", label = "MOMENT_" .. momentType, sentence = Moments.plain("MOMENT_SENTENCE_" .. momentType),
     available = function()
       return Client.supports("CHAT_MSG_SYSTEM") and matcherFor(_G.DUEL_WINNER_KNOCKOUT) ~= nil
     end,

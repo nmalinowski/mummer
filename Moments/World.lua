@@ -38,6 +38,10 @@ end
 
 Moments.define({
   type = "world.timeOfDay", group = "world", family = "milestone", label = "MOMENT_world.timeOfDay",
+  sentence = function(filters)
+    local part = Moments.filterChoice(filters, "when")
+    return ns.L("MOMENT_SENTENCE_world.timeOfDay" .. (part and ("_" .. part) or ""))
+  end,
   filters = { { key = "when", kind = "choice", default = "any", choices = { "any", "dawn", "midday", "dusk", "midnight" }, label = "FILTER_when" } },
   available = function() return Client.has("GetGameTime") and Client.has("C_Timer.NewTicker") end,
   start = function(fire)
@@ -62,6 +66,7 @@ Moments.define({
 
 Moments.define({
   type = "world.mailbox", group = "world", family = "routine", label = "MOMENT_world.mailbox",
+  sentence = Moments.plain("MOMENT_SENTENCE_world.mailbox"),
   available = function() return Client.supports("MAIL_SHOW") end,
   start = function(fire)
     Client.listen("MAIL_SHOW", function() fire({}) end)
@@ -72,6 +77,10 @@ Moments.define({
 
 Moments.define({
   type = "world.vendor", group = "world", family = "target", label = "MOMENT_world.vendor",
+  sentence = function(filters)
+    local name = Moments.filterText(filters, "name")
+    return ns.L("MOMENT_SENTENCE_world.vendor" .. (name and "Named" or ""), name)
+  end,
   filters = { { key = "name", kind = "text", default = "", label = "FILTER_name" } },
   available = function() return Client.supports("MERCHANT_SHOW") end,
   start = function(fire)
@@ -108,6 +117,10 @@ end
 
 Moments.define({
   type = "world.holiday", group = "world", family = "milestone", label = "MOMENT_world.holiday",
+  sentence = function(filters)
+    local name = Moments.filterText(filters, "name")
+    return ns.L("MOMENT_SENTENCE_world.holiday" .. (name and "Named" or ""), name)
+  end,
   filters = { { key = "name", kind = "text", default = "", label = "FILTER_name" } },
   available = function()
     return Client.supports("PLAYER_ENTERING_WORLD") and Client.has("C_DateAndTime.GetCurrentCalendarTime")

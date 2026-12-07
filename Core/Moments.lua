@@ -138,8 +138,28 @@ Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
   end
 end, "Moments.fire")
 
+-- Helpers for the detectors' sentence builders. A filter that is not set reads as nil.
+function Moments.plain(key) return function() return ns.L(key) end end
+
+function Moments.filterText(filters, key)
+  local value = filters and filters[key]
+  if type(value) ~= "string" then return nil end
+  value = value:match("^%s*(.-)%s*$")
+  if value ~= "" then return value end
+end
+
+function Moments.filterChoice(filters, key)
+  local value = Moments.filterText(filters, key)
+  if value ~= "any" then return value end
+end
+
+function Moments.filterNumber(filters, key)
+  local value = filters and tonumber(filters[key])
+  if value then return math.floor(value) end
+end
+
 function Moments.define(def)
-  -- A moment reads as a sentence from the player's side; its label already is one.
+  -- Every shipped def builds its own sentence; this guard is for a def that does not (a test's).
   def.sentence = def.sentence or function() return ns.L(def.label) end
   if defs[def.type] then
     for i, old in ipairs(order) do

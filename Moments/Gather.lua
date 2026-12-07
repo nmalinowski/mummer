@@ -40,6 +40,10 @@ end
 
 Moments.define({
   type = "gather", group = "gather", family = "gather", label = "MOMENT_gather",
+  sentence = function(filters)
+    local skill = Moments.filterChoice(filters, "skill")
+    return ns.L("MOMENT_SENTENCE_gather" .. (skill and ("_" .. skill) or ""))
+  end,
   filters = {
     { key = "skill", kind = "choice", default = "any", choices = { "any", "herbalism", "mining", "skinning", "fishing" }, label = "FILTER_skill" },
   },

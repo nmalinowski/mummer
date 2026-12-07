@@ -8,7 +8,8 @@ local Client, Moments = ns.Client, ns.Moments
 local function always() return true end
 
 Moments.define({
-  type = "combat.enter", group = "combat", family = "combat", label = "MOMENT_combat.enter", tags = { "combat" },
+  type = "combat.enter", group = "combat", family = "combat", label = "MOMENT_combat.enter",
+  sentence = Moments.plain("MOMENT_SENTENCE_combat.enter"), tags = { "combat" },
   available = function() return Client.supports("PLAYER_REGEN_DISABLED") end,
   start = function(fire)
     Client.listen("PLAYER_REGEN_DISABLED", function() fire({}) end)
@@ -17,6 +18,7 @@ Moments.define({
 
 Moments.define({
   type = "combat.leave", group = "combat", family = "routine", label = "MOMENT_combat.leave",
+  sentence = Moments.plain("MOMENT_SENTENCE_combat.leave"),
   available = function() return Client.supports("PLAYER_REGEN_ENABLED") end,
   start = function(fire)
     Client.listen("PLAYER_REGEN_ENABLED", function()
@@ -28,6 +30,7 @@ Moments.define({
 
 Moments.define({
   type = "combat.death", group = "combat", family = "alarm", label = "MOMENT_combat.death",
+  sentence = Moments.plain("MOMENT_SENTENCE_combat.death"),
   available = function() return Client.supports("PLAYER_DEAD") end,
   start = function(fire)
     Client.listen("PLAYER_DEAD", function() fire({}) end)
@@ -49,7 +52,10 @@ local function healthPercent()
 end
 
 Moments.define({
-  type = "combat.lowHealth", group = "combat", family = "alarm", label = "MOMENT_combat.lowHealth", tags = { "combat" },
+  type = "combat.lowHealth", group = "combat", family = "alarm", label = "MOMENT_combat.lowHealth",
+  sentence = function(filters)
+    return ns.L("MOMENT_SENTENCE_combat.lowHealth", Moments.filterNumber(filters, "threshold") or 30)
+  end, tags = { "combat" },
   filters = { { key = "threshold", kind = "number", min = 5, max = 90, default = 30, label = "FILTER_threshold" } },
   available = function() return Client.supports("UNIT_HEALTH", "PLAYER_ENTERING_WORLD") end,
   start = function(fire)
@@ -127,6 +133,11 @@ end
 
 Moments.define({
   type = "combat.kill", group = "combat", family = "routine", label = "MOMENT_combat.kill",
+  sentence = function(filters)
+    local name = Moments.filterText(filters, "name")
+    local rare = filters and filters.rareOnly == true
+    return ns.L("MOMENT_SENTENCE_combat.kill" .. (rare and "Rare" or "") .. (name and "Named" or ""), name)
+  end,
   filters = {
     { key = "name", kind = "text", default = "", label = "FILTER_name" },
     { key = "rareOnly", kind = "toggle", default = false, label = "FILTER_rareOnly" },

@@ -91,6 +91,14 @@ end
 
 zoneDef = {
   type = "travel.zone", group = "travel", family = "place", label = "MOMENT_travel.zone",
+  sentence = function(filters)
+    local zone, district = Moments.filterText(filters, "zone"), Moments.filterText(filters, "district")
+    local delay = Moments.filterNumber(filters, "delay")
+    local text = zone and ns.L("MOMENT_SENTENCE_travel.zoneNamed", zone) or ns.L("MOMENT_SENTENCE_travel.zone")
+    if district then text = text .. ns.L("MOMENT_SENTENCE_travel.zoneDistrict", district) end
+    if delay and delay > 0 then text = text .. ns.L("MOMENT_SENTENCE_travel.zoneDelay", delay) end
+    return text
+  end,
   filters = {
     { key = "zone", kind = "text", default = "", label = "FILTER_zone" },
     { key = "district", kind = "text", default = "", label = "FILTER_district" },
@@ -152,7 +160,8 @@ Moments.define(zoneDef)
 -- rest, mounts, flight, swimming ---------------------------------------------------------------
 
 Moments.define({
-  type = "travel.rest", group = "travel", family = "place", label = "MOMENT_travel.rest", tags = { "rest" },
+  type = "travel.rest", group = "travel", family = "place", label = "MOMENT_travel.rest",
+  sentence = Moments.plain("MOMENT_SENTENCE_travel.rest"), tags = { "rest" },
   available = function() return Client.supports("PLAYER_UPDATE_RESTING") and Client.has("IsResting") end,
   start = function(fire)
     local resting
@@ -170,6 +179,7 @@ local function mounted() return api("IsMounted") and true or false end
 
 Moments.define({
   type = "travel.mount", group = "travel", family = "routine", label = "MOMENT_travel.mount",
+  sentence = Moments.plain("MOMENT_SENTENCE_travel.mount"),
   available = function() return Client.has("IsMounted") end,
   start = function(fire)
     watch(mounted, function(now) if now then fire({}) end end)
@@ -178,6 +188,7 @@ Moments.define({
 
 Moments.define({
   type = "travel.dismount", group = "travel", family = "routine", label = "MOMENT_travel.dismount",
+  sentence = Moments.plain("MOMENT_SENTENCE_travel.dismount"),
   available = function() return Client.has("IsMounted") end,
   start = function(fire)
     watch(mounted, function(now) if not now then fire({}) end end)
@@ -186,6 +197,7 @@ Moments.define({
 
 Moments.define({
   type = "travel.flight", group = "travel", family = "routine", label = "MOMENT_travel.flight",
+  sentence = Moments.plain("MOMENT_SENTENCE_travel.flight"),
   available = function() return Client.has("UnitOnTaxi") end,
   start = function(fire)
     watch(function() return api("UnitOnTaxi", "player") and true or false end, function(now) if now then fire({}) end end)
@@ -196,6 +208,7 @@ local SWIM_SECONDS = 30
 
 Moments.define({
   type = "travel.swim", group = "travel", family = "routine", label = "MOMENT_travel.swim",
+  sentence = Moments.plain("MOMENT_SENTENCE_travel.swim"),
   available = function() return Client.has("IsSwimming") end,
   start = function(fire)
     local last
@@ -217,6 +230,10 @@ local function instanceKind(kind) return kind == "arena" and "pvp" or kind end
 
 Moments.define({
   type = "travel.instance", group = "travel", family = "milestone", label = "MOMENT_travel.instance",
+  sentence = function(filters)
+    local kind = Moments.filterChoice(filters, "kind")
+    return ns.L("MOMENT_SENTENCE_travel.instance" .. (kind and ("_" .. kind) or ""))
+  end,
   filters = {
     { key = "kind", kind = "choice", default = "any", choices = { "any", "party", "raid", "pvp", "scenario" }, label = "FILTER_instanceKind" },
   },
@@ -248,6 +265,10 @@ Moments.define({
 
 Moments.define({
   type = "travel.hearth", group = "travel", family = "milestone", label = "MOMENT_travel.hearth",
+  sentence = function(filters)
+    local place = Moments.filterText(filters, "place")
+    return place and ns.L("MOMENT_SENTENCE_travel.hearthNamed", place) or ns.L("MOMENT_SENTENCE_travel.hearth")
+  end,
   filters = { { key = "place", kind = "text", default = "", label = "FILTER_place" } },
   available = function() return Client.supports("HEARTHSTONE_BOUND") and Client.has("GetBindLocation") end,
   start = function(fire)
@@ -293,6 +314,11 @@ end
 
 Moments.define({
   type = "travel.steps", group = "travel", family = "milestone", label = "MOMENT_travel.steps",
+  sentence = function(filters)
+    local count = Moments.filterNumber(filters, "count") or 1000
+    local once = filters and filters["repeat"] == false
+    return ns.L("MOMENT_SENTENCE_travel.steps" .. (once and "Once" or ""), count)
+  end,
   filters = {
     { key = "count", kind = "number", min = 100, max = 100000, default = 1000, label = "FILTER_count" },
     { key = "repeat", kind = "toggle", default = true, label = "FILTER_repeat" },
