@@ -25,11 +25,11 @@ It is for roleplayers who want their character to talk without typing every line
 
 ### Getting started
 
-Type **/mum** to open the window. Write lines in a scene, add a moment under When, and choose a wheel key in the Wheel view. `/mum <scene>` says a scene's next line (good in a macro); `/mum mute`, `/mum ooc`, `/mum pace`, `/mum wait`, `/mum log`, `/mum export` and `/mum import` do what they say. If the game ever says Mummer was blocked, `/mum debug report` shows what it was doing, and `/mum debug` turns on debug messages.
+Type **/mum** to open the window. Write lines in a scene, add a moment under When, and choose a wheel key in the Wheel view. `/mum <scene>` says a scene's next line (good in a macro); `/mum mute`, `/mum ooc`, `/mum pace`, `/mum log`, `/mum export` and `/mum import` do what they say. If the game ever says Mummer was blocked, `/mum debug report` shows what it was doing, and `/mum debug` turns on debug messages.
 
-### Why are some lines sent as emotes outdoors?
+### Why do lines wait for a key press outdoors?
 
-Outdoors, the game only lets an addon /say or /yell in response to a key press or a click, so a Say or Yell line from a moment goes out at once as an emote there: *Thrall says, "For the Horde!"*. Prefer the real thing? Turn on the outdoor wait in Settings (or `/mum wait on`) and Mummer holds the line for your next key press or click and says it aloud. In dungeons and on group channels lines go at once as they are, and the wheel says them aloud everywhere.
+Outdoors, the game only lets an addon /say, /yell or /e in response to a key press or a click, so a Say, Yell or Emote line from a moment waits for your next key press or click and goes out then, as itself. In dungeons and on group channels lines go at once, and the wheel and `/mum <scene>` speak at once everywhere.
 
 ### Supported clients
 

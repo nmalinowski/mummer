@@ -41,7 +41,6 @@ Screenshots to take for this page and the CurseForge page:
 | `/mum` | Open or close the window (`/mummer` works everywhere `/mum` does). |
 | `/mum <scene>` | Say the next line of a scene, for example `/mum Greeting`. Put it in a macro of your own. |
 | `/mum mute` | Turn every moment off, or back on. The wheel and `/mum <scene>` still speak. |
-| `/mum wait` | Outdoors, choose whether Say and Yell lines from moments go out at once as emotes (off, the default) or wait for your next key press and are said aloud (on); `/mum wait on` or `/mum wait off` sets it. |
 | `/mum ic`, `/mum ooc` | Say you are in character, or out of character (moments marked "only in character" go quiet). |
 | `/mum voice <name>` | Switch to another voice; without a name, list them. |
 | `/mum pace quiet` | Choose a pacing preset: `quiet`, `moderate`, `chatty` or `custom`. |
@@ -61,11 +60,9 @@ Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel"
 
 One download runs on all six: Retail (12.x), Mists of Pandaria Classic, Wrath of the Lich King Classic, Burning Crusade Classic (Anniversary), Classic Era and the WoW Forever client (interface 16001). A moment whose game events a client lacks is left out there.
 
-## Why are some lines sent as emotes outdoors?
+## Why do lines wait for a key press outdoors?
 
-Outdoors, the game only lets an addon /say or /yell in response to a key press or a mouse click; emotes are not restricted. So when a moment fires outdoors with a Say or Yell scene, Mummer sends the line at once as an emote instead, which reads in chat as `Thrall says, "For the Horde!"` (or `yells`). The Activity view notes it. Emote scenes and emotes such as /wave go out as they are.
-
-If you would rather have the real /say or /yell, turn on "Wait for a key press and say lines aloud outdoors" in Settings, Speaking outdoors (or `/mum wait on`). Then Mummer holds the line for a few seconds and says it with your next key press or click (or only on the "Say the waiting line" key, if you prefer); if you do nothing it expires and the Activity view says so.
+Outdoors, the game only lets an addon /say, /yell or /e straight from a key press or a mouse click; a moment is an event, which does not count. So when a moment fires outdoors with a Say, Yell or Emote scene (or a line that is only an emote such as /wave), Mummer holds the line for your next key press or click and sends it then, on its own channel and with its emote. If you do nothing it expires after a few seconds (Settings, Speaking outdoors: how long, and whether only the "Say the waiting line" key sends it) and the Activity view says so. If the game blocks a line anyway, the Activity view says that too, and the scene's cooldown does not start.
 
 Inside dungeons and raids, and on Party, Raid and Instance channels, lines go out at once as they are. The context wheel and `/mum <scene>` are key presses themselves, so they say and yell aloud at once everywhere.
 
