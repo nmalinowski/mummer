@@ -1,0 +1,53 @@
+-- Test harness: test(), eq(), truthy(), fresh(), fire(), advance(), sent(), printed().
+local out = print
+loadstring = loadstring or load   -- Fengari is Lua 5.3
+unpack = unpack or table.unpack
+local tests, failures = {}, 0
+
+local MOCKS = assert(loadstring(READ_FILE("tests/mocks.lua"), "@tests/mocks.lua"))
+MOCK = MOCKS()
+
+function test(name, fn) tests[#tests + 1] = { name = name, fn = fn } end
+
+function eq(actual, expected, msg)
+  if actual ~= expected then
+    error((msg and (msg .. ": ") or "") .. "expected " .. tostring(expected) .. ", got " .. tostring(actual), 2)
+  end
+end
+
+function truthy(v, msg)
+  if not v then error(msg or "expected a truthy value", 2) end
+end
+
+function fresh()
+  MOCK.install()
+  local ns = {}
+  local toc = READ_FILE("InCharacter.toc")
+  if not toc then error("InCharacter.toc is missing", 2) end
+  for line in toc:gmatch("[^\r\n]+") do
+    line = line:match("^%s*(.-)%s*$")
+    if line ~= "" and line:sub(1, 1) ~= "#" and line:match("%.lua$") then
+      local src = READ_FILE(line)
+      if not src then error("TOC lists " .. line .. " but it is missing on disk", 2) end
+      local chunk, err = loadstring(src, "@" .. line)
+      if not chunk then error(err, 2) end
+      chunk("InCharacter", ns)
+    end
+  end
+  return ns
+end
+
+function fire(event, ...) return MOCK.fire(event, ...) end
+function advance(seconds) return MOCK.advance(seconds) end
+function sent() return MOCK.take("sent") end
+function printed() return MOCK.take("printed") end
+
+function __finish()
+  for _, t in ipairs(tests) do
+    MOCK.reset()
+    local ok, err = pcall(t.fn)
+    if not ok then failures = failures + 1; out("FAIL " .. t.name .. ": " .. tostring(err)) end
+  end
+  if failures == 0 then out("ALL PASSED") else out(failures .. " FAILED") end
+  return failures == 0
+end

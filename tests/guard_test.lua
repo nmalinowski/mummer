@@ -1,0 +1,21 @@
+test("guard reports once per 10s and never throws", function()
+  local ns = fresh()
+  local f = ns.Guard.wrap(function() error("boom") end, "t")
+  f(); f(); eq(#printed(), 1)
+  advance(11); f(); eq(#printed(), 1)   -- printed() clears on read
+end)
+test("guard passes arguments and results through", function()
+  local ns = fresh()
+  local a, b = ns.Guard.wrap(function(x, y) return y, x end, "t")(1, nil)
+  eq(a, nil); eq(b, 1)
+end)
+test("bus keeps going after a failing subscriber", function()
+  local ns, hit = fresh(), 0
+  ns.Bus.on("x", function() error("bad") end); ns.Bus.on("x", function(a) hit = a end)
+  ns.Bus.emit("x", 7); eq(hit, 7)
+end)
+test("missing locale key returns the key", function() eq(fresh().L.NOPE, "NOPE") end)
+test("locale call formats", function() eq(fresh().L("ERROR", "a", "b"), "In Character: error in a: b") end)
+test("every TOC file exists and loads on all six flavours", function()
+  for _, f in ipairs{"retail","era","tbc","wrath","mop","forever"} do MOCK.flavor = f; truthy(fresh()) end
+end)

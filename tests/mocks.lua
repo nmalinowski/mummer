@@ -1,0 +1,184 @@
+-- Mocked WoW environment. Returns the MOCK table; MOCK.install() (re)creates the globals.
+local MOCK = { flavor = "retail" }
+local realprint = print
+local installed = {}
+
+local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 14 }
+-- APIs a flavour lacks, removed after install.
+local MISSING = {
+  era     = { "GetSpecialization", "C_Spell" },
+  tbc     = { "GetSpecialization", "C_Spell" },
+  wrath   = { "GetSpecialization", "C_Spell" },
+  mop     = { "C_Spell" },
+  forever = { "C_Spell" },
+}
+
+local function set(name, value) installed[#installed + 1] = name; _G[name] = value end
+
+function MOCK.reset()
+  MOCK.flavor = "retail"
+  MOCK.install()
+end
+
+function MOCK.install()
+  for _, name in ipairs(installed) do _G[name] = nil end
+  installed = {}
+  InCharacterDB, InCharacterCharDB = nil, nil
+
+  local now = 1000
+  local sentList, printedList, frames, timers = {}, {}, {}, {}
+  local timerSeq = 0
+
+  MOCK.now = function() return now end
+  MOCK.frames = frames
+  MOCK.sentList, MOCK.printedList = sentList, printedList
+
+  -- WoW string/table aliases
+  set("wipe", function(t) for k in pairs(t) do t[k] = nil end return t end)
+  set("tinsert", table.insert); set("tremove", table.remove)
+  set("strlower", string.lower); set("strupper", string.upper)
+  set("strfind", string.find); set("strsub", string.sub); set("strlen", string.len)
+  set("format", string.format); set("gsub", string.gsub)
+  set("floor", math.floor); set("ceil", math.ceil); set("abs", math.abs)
+  set("max", math.max); set("min", math.min); set("random", math.random)
+  set("strtrim", function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end)
+  set("strsplit", function(sep, s, n)
+    local out, pos = {}, 1
+    while true do
+      if n and #out == n - 1 then break end
+      local a, b = s:find(sep, pos, true)
+      if not a then break end
+      out[#out + 1] = s:sub(pos, a - 1); pos = b + 1
+    end
+    out[#out + 1] = s:sub(pos)
+    return unpack(out)
+  end)
+
+  -- clock
+  set("GetTime", function() return now end)
+  set("time", function() return 1700000000 + math.floor(now) end)
+
+  -- recorders
+  set("print", function(...)
+    local parts = {}
+    for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
+    printedList[#printedList + 1] = table.concat(parts, " ")
+  end)
+  set("SendChatMessage", function(text, channel, language, target)
+    sentList[#sentList + 1] = { kind = "chat", text = text, channel = channel, target = target }
+  end)
+  set("DoEmote", function(token, target)
+    sentList[#sentList + 1] = { kind = "emote", token = token, target = target }
+  end)
+  set("SlashCmdList", {})
+
+  -- frames
+  set("CreateFrame", function(frameType, name)
+    local f = { frameType = frameType, name = name, events = {}, scripts = {}, shown = true }
+    function f:RegisterEvent(e) self.events[e] = true end
+    function f:RegisterUnitEvent(e) self.events[e] = true end
+    function f:UnregisterEvent(e) self.events[e] = nil end
+    function f:UnregisterAllEvents() self.events = {} end
+    function f:SetScript(k, fn) self.scripts[k] = fn end
+    function f:GetScript(k) return self.scripts[k] end
+    function f:HookScript(k, fn)
+      local old = self.scripts[k]
+      self.scripts[k] = old and function(...) old(...); fn(...) end or fn
+    end
+    function f:Show() self.shown = true end
+    function f:Hide() self.shown = false end
+    function f:IsShown() return self.shown end
+    frames[#frames + 1] = f
+    if name then _G[name] = f end
+    return f
+  end)
+
+  -- timers, driven by advance()
+  local function addTimer(delay, fn, iterations)
+    timerSeq = timerSeq + 1
+    local t = { due = now + delay, delay = delay, fn = fn, left = iterations, seq = timerSeq }
+    function t:Cancel() self.cancelled = true end
+    function t:IsCancelled() return self.cancelled == true end
+    timers[#timers + 1] = t
+    return t
+  end
+  set("C_Timer", {
+    After = function(delay, fn) addTimer(delay, fn, 1) end,
+    NewTicker = function(delay, fn, iterations) return addTimer(delay, fn, iterations or math.huge) end,
+  })
+
+  function MOCK.advance(seconds)
+    local target = now + seconds
+    while true do
+      local nextT
+      for _, t in ipairs(timers) do
+        if not t.cancelled and t.due <= target and (not nextT or t.due < nextT.due or (t.due == nextT.due and t.seq < nextT.seq)) then
+          nextT = t
+        end
+      end
+      if not nextT then break end
+      now = math.max(now, nextT.due)
+      nextT.left = nextT.left - 1
+      if nextT.left <= 0 then nextT.cancelled = true else nextT.due = nextT.due + nextT.delay end
+      nextT.fn(nextT)
+    end
+    now = target
+    for i = #timers, 1, -1 do if timers[i].cancelled then table.remove(timers, i) end end
+  end
+
+  function MOCK.fire(event, ...)
+    for _, f in ipairs(frames) do
+      local handler = f.scripts.OnEvent
+      if f.events[event] and handler then handler(f, event, ...) end
+    end
+  end
+
+  function MOCK.take(which)
+    local list = which == "sent" and sentList or printedList
+    local copy = {}
+    for i = 1, #list do copy[i] = list[i]; list[i] = nil end
+    return copy
+  end
+
+  -- world and unit API
+  local WORLD = {
+    player = { name = "Tester", sex = 2, class = "WARRIOR", classLocal = "Warrior", race = "Human", raceLocal = "Human", level = 60, guid = "Player-1-0001" },
+    zone = "Elwynn Forest", subzone = "", realm = "TestRealm",
+    group = false, raid = false, instance = false, combat = false, mounted = false, resting = false,
+  }
+  MOCK.WORLD = WORLD
+  set("WORLD", WORLD)
+  local function unit(u) return WORLD[u] end
+  set("UnitExists", function(u) return unit(u) ~= nil end)
+  set("UnitName", function(u) local d = unit(u); if d then return d.name, nil end end)
+  set("UnitSex", function(u) local d = unit(u); return d and d.sex or 1 end)
+  set("UnitClass", function(u) local d = unit(u); if d then return d.classLocal, d.class end end)
+  set("UnitRace", function(u) local d = unit(u); if d then return d.raceLocal, d.race end end)
+  set("UnitLevel", function(u) local d = unit(u); return d and d.level or 0 end)
+  set("UnitGUID", function(u) local d = unit(u); return d and d.guid end)
+  set("UnitIsPlayer", function(u) local d = unit(u); return d ~= nil and d.guid ~= nil and d.guid:find("^Player") ~= nil end)
+  set("UnitIsDead", function(u) local d = unit(u); return d ~= nil and d.dead == true end)
+  set("UnitAffectingCombat", function() return WORLD.combat end)
+  set("UnitIsUnit", function(a, b) return unit(a) ~= nil and unit(a) == unit(b) end)
+  set("GetZoneText", function() return WORLD.zone end)
+  set("GetSubZoneText", function() return WORLD.subzone end)
+  set("GetRealmName", function() return WORLD.realm end)
+  set("IsInGroup", function() return WORLD.group end)
+  set("IsInRaid", function() return WORLD.raid end)
+  set("IsInInstance", function() return WORLD.instance, WORLD.instance and "party" or "none" end)
+  set("IsMounted", function() return WORLD.mounted end)
+  set("IsResting", function() return WORLD.resting end)
+  set("GetLocale", function() return "enUS" end)
+  set("GetSpecialization", function() return 1 end)
+  set("C_Spell", { GetSpellInfo = function() return nil end })
+
+  -- flavour
+  local id = PROJECT[MOCK.flavor] or error("unknown flavor " .. tostring(MOCK.flavor))
+  set("WOW_PROJECT_ID", id)
+  set("WOW_PROJECT_MAINLINE", 1); set("WOW_PROJECT_CLASSIC", 2)
+  set("WOW_PROJECT_BURNING_CRUSADE_CLASSIC", 5); set("WOW_PROJECT_WRATH_CLASSIC", 11)
+  set("WOW_PROJECT_CATACLYSM_CLASSIC", 14); set("WOW_PROJECT_MISTS_CLASSIC", 19)
+  for _, name in ipairs(MISSING[MOCK.flavor] or {}) do _G[name] = nil end
+end
+
+return MOCK

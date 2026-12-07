@@ -1,0 +1,56 @@
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require("fengari");
+
+const root = path.resolve(__dirname, "..");
+process.chdir(root);
+
+function runFile(file) {
+  const L = lauxlib.luaL_newstate();
+  lualib.luaL_openlibs(L);
+  lua.lua_pushcfunction(L, (L) => {
+    const p = lua.lua_tojsstring(L, 1);
+    let text;
+    try { text = fs.readFileSync(path.resolve(root, p), "utf8"); } catch (e) { lua.lua_pushnil(L); return 1; }
+    lua.lua_pushstring(L, to_luastring(text));
+    return 1;
+  });
+  lua.lua_setglobal(L, to_luastring("READ_FILE"));
+  lua.lua_pushcfunction(L, (L) => {
+    const p = lua.lua_tojsstring(L, 1);
+    let names = [];
+    try { names = fs.readdirSync(path.resolve(root, p)); } catch (e) { /* empty */ }
+    lua.lua_createtable(L, names.length, 0);
+    names.forEach((n, i) => { lua.lua_pushstring(L, to_luastring(n)); lua.lua_rawseti(L, -2, i + 1); });
+    return 1;
+  });
+  lua.lua_setglobal(L, to_luastring("LIST_DIR"));
+
+  const load = (name, src) => {
+    const buf = to_luastring(src);
+    if (lauxlib.luaL_loadbuffer(L, buf, buf.length, to_luastring("@" + name)) !== 0 ||
+        lua.lua_pcall(L, 0, 0, 0) !== 0) {
+      console.log(to_jsstring(lua.lua_tostring(L, -1)));
+      return false;
+    }
+    return true;
+  };
+  if (!load("tests/harness.lua", fs.readFileSync(path.join(__dirname, "harness.lua"), "utf8"))) return false;
+  if (!load(file, fs.readFileSync(path.resolve(root, file), "utf8"))) return false;
+  lua.lua_getglobal(L, to_luastring("__finish"));
+  if (lua.lua_pcall(L, 0, 1, 0) !== 0) { console.log(to_jsstring(lua.lua_tostring(L, -1))); return false; }
+  return lua.lua_toboolean(L, -1);
+}
+
+const arg = process.argv[2];
+const files = arg
+  ? [arg.replace(/\\/g, "/")]
+  : fs.readdirSync(__dirname).filter((f) => f.endsWith("_test.lua")).sort().map((f) => "tests/" + f);
+
+let ok = true;
+for (const f of files) {
+  if (files.length > 1) console.log("== " + f);
+  if (!runFile(f)) ok = false;
+}
+process.exit(ok ? 0 : 1);

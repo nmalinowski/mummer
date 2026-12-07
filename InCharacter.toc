@@ -1,0 +1,11 @@
+## Interface: 120107, 11509, 50504, 38002, 20506, 16001
+## Title: In Character
+## Notes: Speak in your character's voice with scenes, lines and moments.
+## Author: Nathan Malinowski
+## Version: 0.1.0
+## SavedVariables: InCharacterDB
+## SavedVariablesPerCharacter: InCharacterCharDB
+
+Locale/enUS.lua
+Core/Guard.lua
+Core/Bus.lua
