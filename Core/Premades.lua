@@ -24,8 +24,18 @@ function Premades.installStarter(voice)
   for _, def in ipairs(localised(ns.Data and ns.Data.Starter)) do addScene(def, "starter") end
 end
 
+-- True when the active voice holds class scenes (the state lives in the voice, so a voice switch shows its own).
 function Premades.hasClassSet()
-  return ns.Store.char().classPremades == true
+  for _, scene in ipairs(ns.Store.voice().scenes) do
+    if scene.premade == "class" then return true end
+  end
+  return false
+end
+
+-- True when this character's class has a set of scenes.
+function Premades.classAvailable()
+  local sets = localised(ns.Data and ns.Data.Classes)[(select(2, UnitClass("player")))]
+  return sets ~= nil and #sets > 0
 end
 
 local function classToken()
@@ -61,7 +71,7 @@ local function removeClassSet()
       for _, moment in ipairs(moments) do
         if not installedMoment(moment) then plain = false end
       end
-      if plain then doomed[#doomed + 1] = { scene = scene, moments = moments } end
+      if plain then doomed[#doomed + 1] = { scene = scene, moments = moments } else scene.premade = nil end
     end
   end
   for _, entry in ipairs(doomed) do
@@ -70,12 +80,11 @@ local function removeClassSet()
   end
 end
 
--- On copies this class's scenes into the active voice; off removes the ones still untouched.
+-- On copies this class's scenes into the active voice; off removes the ones still untouched and
+-- hands any it keeps (because the player added a moment to them) over to the player.
 function Premades.setClassSet(on)
-  on = on and true or false
-  ns.Store.char().classPremades = on
   if on then installClassSet() else removeClassSet() end
-  return on
+  return Premades.hasClassSet()
 end
 
 ns.Premades = Premades

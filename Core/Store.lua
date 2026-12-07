@@ -13,7 +13,7 @@ local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = t
 -- Words the slash command handles itself (plus "export", "import", "pace" and "link").
 local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
-  export = true, import = true, pace = true, link = true,
+  export = true, import = true, pace = true, link = true, classes = true,
 }
 
 local db, charDb, charKey
@@ -426,6 +426,8 @@ function Store.updateMoment(id, fields)
   if type(fields.icOnly) == "boolean" then moment.icOnly = fields.icOnly end
   if type(fields.pinned) == "boolean" then moment.pinned = fields.pinned end
   if type(fields.filters) == "table" then moment.filters = copyTable(fields.filters) end
+  local scene = moment.sceneId and findScene(voice, moment.sceneId)
+  if scene then touched(scene) end   -- an edited moment makes its premade scene the player's own
   emit("moment", voice.key, id)
   return true
 end

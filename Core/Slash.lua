@@ -96,6 +96,18 @@ function commands.link(arg)
   end
 end
 
+function commands.classes(arg)
+  arg = arg:lower()
+  if not ns.Premades or not ns.Premades.classAvailable() then say(ns.L("SLASH_CLASSES_NONE")) return end
+  if arg == "on" or arg == "off" then
+    local active = ns.Premades.setClassSet(arg == "on")
+    if arg == "on" and not active then say(ns.L("SLASH_CLASSES_NOTHING")) return end
+    say(ns.L(arg == "on" and "SLASH_CLASSES_ON" or "SLASH_CLASSES_OFF"))
+  else
+    say(ns.L(ns.Premades.hasClassSet() and "SLASH_CLASSES_IS_ON" or "SLASH_CLASSES_IS_OFF"))
+  end
+end
+
 function commands.pace(name)
   name = name:lower()
   if name ~= "" and ns.Pacing.set(name) then

@@ -52,7 +52,7 @@ end)
 
 test("reserved words cannot be scene names and run their command instead", function()
   local ns = setup()
-  for _, word in ipairs({ "mute", "ooc", "ic", "voice", "log", "test", "export", "import", "pace", "link", "MUTE", " Test " }) do
+  for _, word in ipairs({ "mute", "ooc", "ic", "voice", "log", "test", "export", "import", "pace", "link", "classes", "MUTE", " Test " }) do
     local scene, err = ns.Store.addScene(word)
     eq(scene, nil, word); eq(err, ns.L("SCENE_NAME_RESERVED"), word)
   end
@@ -204,4 +204,29 @@ test("link links the selected MyRolePlay profile to the active voice and dismiss
   printed()
   SlashCmdList.INCHARACTER("link nonsense")
   eq(printed()[1], ns.L("SLASH_LINK_USAGE"))
+end)
+
+test("/inchar classes reports, turns the class set on and off, and says when there is none", function()
+  local ns = fresh(true)
+  MOCK.WORLD.player.class = "MAGE"
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  for _, set in ipairs(ns.Data.Classes.enUS.MAGE) do MOCK.WORLD.spells[set.spell] = { name = "S" .. set.spell } end
+  printed()
+  slash("classes"); eq(printed()[1], ns.L("SLASH_CLASSES_IS_OFF"))
+  slash("classes on"); eq(printed()[1], ns.L("SLASH_CLASSES_ON"))
+  eq(ns.Premades.hasClassSet(), true)
+  slash("classes"); eq(printed()[1], ns.L("SLASH_CLASSES_IS_ON"))
+  slash("classes off"); eq(printed()[1], ns.L("SLASH_CLASSES_OFF"))
+  eq(ns.Premades.hasClassSet(), false)
+  MOCK.WORLD.player.class = "GOBLIN"
+  slash("classes on"); eq(printed()[1], ns.L("SLASH_CLASSES_NONE"))
+  eq(ns.Premades.hasClassSet(), false)
+end)
+
+test("/inchar classes on says so when no scene could be added", function()
+  local ns = fresh(true)
+  MOCK.WORLD.player.class = "MAGE"
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  printed()
+  slash("classes on"); eq(printed()[1], ns.L("SLASH_CLASSES_NOTHING"))
 end)
