@@ -8,12 +8,12 @@ local REJECTED = { NOT_AN_EVENT = true }
 local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
 -- APIs a flavour lacks, removed after install.
 local MISSING = {
-  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell" },
-  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo" },
-  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo" },
-  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo" },
-  mop     = { "C_Spell", "C_ChatInfo" },
-  forever = { "C_Spell", "CombatLogGetCurrentEventInfo" },
+  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura" },
+  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras" },
+  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras" },
+  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras" },
+  mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras" },
+  forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura" },
 }
 
 local function set(name, value) installed[#installed + 1] = name; _G[name] = value end
@@ -21,7 +21,7 @@ local function set(name, value) installed[#installed + 1] = name; _G[name] = val
 function MOCK.reset()
   MOCK.flavor = "retail"
   MOCK.noKeyboardApi, MOCK.propagateCalls, MOCK.propagateInCombat, MOCK.startInCombat = nil, nil, nil, nil
-  MOCK.rejected, MOCK.missingApis = nil, nil
+  MOCK.rejected, MOCK.missingApis, MOCK.globals = nil, nil, nil
   MOCK.install()
 end
 
@@ -220,6 +220,32 @@ function MOCK.install()
   -- Range: a unit table's distance field is yards; no field means the client cannot say.
   set("UnitDistanceSquared", function(u) local d = unit(u); if d and d.distance then return d.distance * d.distance, true end return 0, false end)
   set("IsResting", function() return WORLD.resting end)
+  -- Self state a test sets on WORLD or WORLD.player: afk, ghost, stealthed, form, forms, pet, auras.
+  set("UnitIsAFK", function(u) local d = unit(u); return d ~= nil and d.afk == true end)
+  set("UnitIsGhost", function(u) local d = unit(u); return d ~= nil and d.ghost == true end)
+  set("IsStealthed", function() return WORLD.stealthed == true end)
+  set("GetShapeshiftForm", function() return WORLD.form or 0 end)
+  -- WORLD.forms[i] = { name, spell }: retail answers the spell id, the other clients the name.
+  set("GetShapeshiftFormInfo", function(i)
+    local f = WORLD.forms and WORLD.forms[i]
+    if not f then return nil end
+    if MOCK.flavor == "retail" or MOCK.flavor == "forever" then return "icon", false, true, f.spell end
+    return "icon", f.name, false, true
+  end)
+  -- WORLD.auras = { { name, icon }, ... }, helpful auras on the player.
+  set("UnitAura", function(u, i)
+    local a = u == "player" and WORLD.auras and WORLD.auras[i]
+    if a then return a.name, a.icon end
+  end)
+  set("C_UnitAuras", {
+    GetAuraDataByIndex = function(u, i) return u == "player" and WORLD.auras and WORLD.auras[i] or nil end,
+  })
+  -- Client global strings the system-message detectors read.
+  set("DUEL_WINNER_KNOCKOUT", "%1$s has defeated %2$s in a duel.")
+  set("DRUNK_MESSAGE_SELF1", "You feel tipsy.")
+  set("DRUNK_MESSAGE_SELF2", "You feel drunk.")
+  set("DRUNK_MESSAGE_SELF3", "You feel completely smashed.")
+  set("DRUNK_MESSAGE_SELF4", "You feel sober again.")
   set("GetLocale", function() return "enUS" end)
   set("GetSpecialization", function() return 1 end)
   local function spell(id) return WORLD.spells[id] end
@@ -254,6 +280,8 @@ function MOCK.install()
   for _, name in ipairs(MISSING[MOCK.flavor] or {}) do _G[name] = nil end
   -- APIs a test says this client lacks, as { Name = true }.
   for name in pairs(MOCK.missingApis or {}) do _G[name] = nil end
+  -- Globals a test replaces after install, as { NAME = value } (a client's own strings, say).
+  for name, value in pairs(MOCK.globals or {}) do set(name, value) end
 end
 
 return MOCK

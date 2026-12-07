@@ -12,7 +12,8 @@ local function setup(only, pacing)
   ns.Store.addLine(scene.id, "Hello there")
   local calls, real = {}, ns.Moments.fire
   ns.Moments.fire = function(momentType, ctx, match)
-    if not only or only == momentType then calls[#calls + 1] = { type = momentType, ctx = ctx, match = match } end
+    -- self.login is timed from the same initial entry the travel tests drive; it is not a travel call.
+    if (not only and momentType ~= "self.login") or only == momentType then calls[#calls + 1] = { type = momentType, ctx = ctx, match = match } end
     return real(momentType, ctx, match)
   end
   return ns, scene, calls

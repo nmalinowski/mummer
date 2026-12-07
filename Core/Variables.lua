@@ -74,7 +74,8 @@ local DEFS = {
   { "player.gameName", "PLAYER", function() return UnitName("player") end },
   { "player.class", "PLAYER", function() return className("player") end },
   { "player.race", "PLAYER", function() return raceName("player") end },
-  { "player.level", "PLAYER", function() return tostring(UnitLevel("player")) end },
+  -- A level-up carries the new level: UnitLevel can lag behind PLAYER_LEVEL_UP.
+  { "player.level", "PLAYER", function(ctx) return tostring(ctx and ctx.level or UnitLevel("player")) end },
   { "player.guild", "PLAYER", function() return (GetGuildInfo("player")) end },
   { "player.health", "PLAYER", healthText },
   { "target.name", "TARGET", function(ctx)

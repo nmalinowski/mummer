@@ -1,0 +1,606 @@
+-- Social and self moments. Each test drives the mocked client events and checks what the
+-- detector handed to Moments.fire, and what then came out of the chat.
+
+local function setup(only)
+  local ns = fresh()
+  WORLD.chatRestricted = false
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.addLine(scene.id, "Hello there")
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(momentType, ctx, match)
+    if not only or only == momentType then calls[#calls + 1] = { type = momentType, ctx = ctx, match = match } end
+    return real(momentType, ctx, match)
+  end
+  return ns, scene, calls
+end
+
+local function add(ns, scene, kind, filters)
+  local m = ns.Store.addMoment(kind, scene.id, filters)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  return m
+end
+
+local function present(ns, momentType)
+  for _, def in ipairs(ns.Moments.types()) do if def.type == momentType then return true end end
+  return false
+end
+
+-- Enter the world quietly and let the settling window pass.
+local function enter(initial, reload)
+  fire("PLAYER_ENTERING_WORLD", initial or false, reload or false)
+  advance(6)
+end
+
+local ALL = { "social.emoteAtMe", "social.nameSpoken", "social.groupJoin", "social.groupLeave", "social.trade",
+  "social.duelStart", "social.duelWon", "social.duelLost", "self.login", "self.resurrect", "self.stealth",
+  "self.shapeshift", "self.pet", "self.drunk", "self.afkReturn", "self.eat", "self.levelUp" }
+
+test("every def has the pacing family the table gives, a label and a group", function()
+  local ns = setup()
+  local families = {
+    ["social.emoteAtMe"] = "social", ["social.nameSpoken"] = "social", ["social.trade"] = "social",
+    ["social.groupJoin"] = "social", ["social.groupLeave"] = "social", ["social.duelStart"] = "social",
+    ["social.duelWon"] = "milestone", ["social.duelLost"] = "milestone",
+    ["self.login"] = "milestone", ["self.levelUp"] = "milestone", ["self.drunk"] = "milestone",
+    ["self.resurrect"] = "alarm", ["self.stealth"] = "routine", ["self.shapeshift"] = "routine",
+    ["self.pet"] = "routine", ["self.eat"] = "routine", ["self.afkReturn"] = "routine",
+  }
+  for momentType, family in pairs(families) do
+    local def = ns.Moments.def(momentType)
+    truthy(def, momentType .. " is defined")
+    eq(def.family, family, momentType)
+    truthy(def.group and def.label, momentType .. " group and label")
+    truthy(ns.L(def.label) ~= def.label, momentType .. " label is in the locale")
+    truthy(ns.L("MOMENT_GROUP_" .. def.group) ~= "MOMENT_GROUP_" .. def.group, momentType .. " group is in the locale")
+    for _, f in ipairs(def.filters or {}) do
+      truthy(ns.L(f.label) ~= f.label, momentType .. " filter label " .. f.label)
+      for _, choice in ipairs(f.choices or {}) do truthy(ns.L("CHOICE_" .. choice) ~= "CHOICE_" .. choice, "choice " .. choice) end
+    end
+  end
+end)
+
+test("every def is available on retail and the five other flavours", function()
+  for _, flavor in ipairs({ "retail", "era", "tbc", "wrath", "mop", "forever" }) do
+    MOCK.flavor = flavor
+    local ns = setup()
+    for _, momentType in ipairs(ALL) do eq(present(ns, momentType), true, flavor .. " " .. momentType) end
+  end
+end)
+
+test("a def whose event the client rejects is unavailable and nothing errors", function()
+  MOCK.rejected = { CHAT_MSG_TEXT_EMOTE = true, TRADE_SHOW = true, PLAYER_LEVEL_UP = true, UPDATE_STEALTH = true,
+    UNIT_PET = true, GROUP_ROSTER_UPDATE = true, START_TIMER = true }
+  local ns = setup()
+  for _, momentType in ipairs({ "social.emoteAtMe", "social.trade", "self.levelUp", "self.stealth", "self.pet",
+      "social.groupJoin", "social.groupLeave", "social.duelStart" }) do
+    eq(present(ns, momentType), false, momentType)
+  end
+  eq(present(ns, "social.nameSpoken"), true)
+  eq(present(ns, "self.login"), true)
+  eq(#printed(), 0)
+end)
+
+test("a def whose API or client string is missing is unavailable and nothing errors", function()
+  MOCK.missingApis = { IsStealthed = true, UnitIsAFK = true, DUEL_WINNER_KNOCKOUT = true, DRUNK_MESSAGE_SELF3 = true,
+    GetShapeshiftForm = true, UnitAura = true, C_UnitAuras = true }
+  local ns = setup()
+  for _, momentType in ipairs({ "self.stealth", "self.afkReturn", "social.duelWon", "social.duelLost", "self.drunk",
+      "self.shapeshift", "self.eat" }) do
+    eq(present(ns, momentType), false, momentType)
+  end
+  eq(present(ns, "social.emoteAtMe"), true)
+  eq(#printed(), 0)
+end)
+
+-- social.emoteAtMe ----------------------------------------------------------------------------------
+
+test("emoteAtMe fires for an emote naming the player, with the sender as the target", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.emoteAtMe")
+  enter()
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at Tester.", "Bob")
+  eq(#calls, 1); eq(calls[1].type, "social.emoteAtMe"); eq(calls[1].ctx.targetName, "Bob")
+  eq(#sent(), 1)
+end)
+
+test("emoteAtMe fires for an emote that says you, whole word only", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.emoteAtMe")
+  enter()
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
+  eq(#calls, 1)
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob mourns the youth of the land.", "Bob")
+  eq(#calls, 1, "youth is not you")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob dances.", "Bob")
+  eq(#calls, 1, "an emote at nobody")
+end)
+
+test("emoteAtMe ignores emotes the player sent, with or without a realm suffix", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.emoteAtMe")
+  enter()
+  fire("CHAT_MSG_TEXT_EMOTE", "Tester waves at you.", "Tester")
+  fire("CHAT_MSG_TEXT_EMOTE", "Tester waves at Tester.", "Tester-TestRealm")
+  eq(#calls, 0)
+end)
+
+test("emoteAtMe sets targetUnit when the sender is the target", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.emoteAtMe")
+  WORLD.target = { name = "Bob", guid = "Player-1-0002" }
+  enter()
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob-OtherRealm")
+  eq(calls[1].ctx.targetUnit, "target")
+  eq(calls[1].ctx.targetName, "Bob-OtherRealm")
+end)
+
+test("the emote filter is a part match on the emote text", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.emoteAtMe", { emote = "wave" })
+  enter()
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
+  eq(calls[1].match({ emote = "wave" }), true)
+  eq(calls[1].match({ emote = "WAVES" }), true)
+  eq(calls[1].match({ emote = "bow" }), false)
+  eq(calls[1].match({ emote = "" }), true)
+  eq(calls[1].match({}), true)
+end)
+
+test("emoteAtMe ignores a message the client hides, and a message that is not text", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.emoteAtMe")
+  enter()
+  _G.issecretvalue = function(v) return v == "SECRET" end
+  fire("CHAT_MSG_TEXT_EMOTE", "SECRET", "Bob")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "SECRET")
+  _G.issecretvalue = nil
+  fire("CHAT_MSG_TEXT_EMOTE", nil, "Bob")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", nil)
+  eq(#calls, 0)
+  eq(#printed(), 0)
+end)
+
+-- social.nameSpoken ---------------------------------------------------------------------------------
+
+test("nameSpoken fires on Say, Yell and Emote naming the player, case-insensitively", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.nameSpoken")
+  enter()
+  fire("CHAT_MSG_SAY", "Hello tester, well met", "Bob")
+  fire("CHAT_MSG_YELL", "TESTER!", "Bob")
+  fire("CHAT_MSG_EMOTE", "Bob looks for Tester.", "Bob")
+  eq(#calls, 3)
+  eq(calls[1].type, "social.nameSpoken"); eq(calls[1].ctx.targetName, "Bob")
+end)
+
+test("nameSpoken matches whole words only", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.nameSpoken")
+  enter()
+  fire("CHAT_MSG_SAY", "The testers are here", "Bob")
+  fire("CHAT_MSG_SAY", "Contested ground", "Bob")
+  eq(#calls, 0)
+  fire("CHAT_MSG_SAY", "Hey, Tester. Hi", "Bob")
+  eq(#calls, 1)
+end)
+
+test("nameSpoken also matches the RP first name from the provider", function()
+  local ns, scene, calls = setup()
+  ns.Persona.setProvider({ myName = function() return "Aria Windrider" end })
+  add(ns, scene, "social.nameSpoken")
+  enter()
+  fire("CHAT_MSG_SAY", "Good day, Aria!", "Bob")
+  eq(#calls, 1)
+  fire("CHAT_MSG_SAY", "Good day, Windrider!", "Bob")
+  eq(#calls, 1, "the first word only")
+end)
+
+test("nameSpoken ignores the player's own messages", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.nameSpoken")
+  enter()
+  fire("CHAT_MSG_SAY", "I am Tester", "Tester")
+  fire("CHAT_MSG_SAY", "I am Tester", "Tester-TestRealm")
+  eq(#calls, 0)
+end)
+
+test("the words filter matches any listed word, and a moment without words needs the name", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.nameSpoken", { words = "dragon, wyrm" })
+  add(ns, scene, "social.nameSpoken")
+  enter()
+  fire("CHAT_MSG_SAY", "A Wyrm approaches!", "Bob")
+  eq(#calls, 1)
+  eq(calls[1].match({ words = "dragon, wyrm" }), true)
+  eq(calls[1].match({ words = "elf" }), false)
+  eq(calls[1].match({}), false, "no name was spoken")
+  fire("CHAT_MSG_SAY", "Tester, look", "Bob")
+  eq(#calls, 2)
+  eq(calls[2].match({}), true)
+  eq(calls[2].match({ words = "dragon" }), false)
+  eq(calls[2].match({ words = "look" }), true)
+  fire("CHAT_MSG_SAY", "Nothing of note", "Bob")
+  eq(#calls, 2, "nothing matched at all")
+end)
+
+test("nameSpoken skips text the client hides and never errors", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.nameSpoken")
+  enter()
+  _G.issecretvalue = function(v) return v == "SECRET" end
+  fire("CHAT_MSG_SAY", "SECRET", "Bob")
+  fire("CHAT_MSG_SAY", "Hello Tester", "SECRET")
+  _G.issecretvalue = nil
+  fire("CHAT_MSG_SAY", nil, nil)
+  fire("CHAT_MSG_YELL", 42, {})
+  eq(#calls, 0)
+  eq(#printed(), 0)
+end)
+
+-- groups, trade, duels ------------------------------------------------------------------------------
+
+test("groupJoin and groupLeave fire when IsInGroup changes, once each", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.groupJoin"); add(ns, scene, "social.groupLeave")
+  enter()
+  fire("GROUP_ROSTER_UPDATE")
+  eq(#calls, 0)
+  WORLD.group = true
+  fire("GROUP_ROSTER_UPDATE"); fire("GROUP_ROSTER_UPDATE")
+  eq(#calls, 1); eq(calls[1].type, "social.groupJoin")
+  WORLD.group = false
+  fire("GROUP_ROSTER_UPDATE"); fire("GROUP_ROSTER_UPDATE")
+  eq(#calls, 2); eq(calls[2].type, "social.groupLeave")
+end)
+
+test("groups: being in a group when the world is entered does not fire a join", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.groupJoin"); add(ns, scene, "social.groupLeave")
+  WORLD.group = true
+  enter()
+  fire("GROUP_ROSTER_UPDATE")
+  eq(#calls, 0)
+  WORLD.group = false
+  fire("GROUP_ROSTER_UPDATE")
+  eq(#calls, 1); eq(calls[1].type, "social.groupLeave")
+end)
+
+test("trade fires on TRADE_SHOW with the partner as the target", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.trade")
+  WORLD.npc = { name = "Bob", guid = "Player-1-0002" }
+  enter()
+  fire("TRADE_SHOW")
+  eq(#calls, 1); eq(calls[1].type, "social.trade")
+  eq(calls[1].ctx.targetName, "Bob"); eq(calls[1].ctx.targetUnit, "npc")
+  eq(#sent(), 1)
+end)
+
+test("duelStart fires when the countdown starts after a request, once", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelStart")
+  enter()
+  fire("START_TIMER", 1, 3, 3)
+  eq(#calls, 0, "no duel was requested")
+  fire("DUEL_REQUESTED", "Bob")
+  eq(#calls, 0, "a request alone is not a duel")
+  fire("START_TIMER", 1, 3, 3)
+  eq(#calls, 1); eq(calls[1].type, "social.duelStart"); eq(calls[1].ctx.targetName, "Bob")
+  fire("START_TIMER", 1, 2, 3)
+  eq(#calls, 1)
+end)
+
+test("a declined or finished duel request does not start a duel later", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelStart")
+  enter()
+  fire("DUEL_REQUESTED", "Bob")
+  fire("DUEL_FINISHED")
+  fire("START_TIMER", 1, 3, 3)
+  eq(#calls, 0)
+  fire("DUEL_REQUESTED", "Bob")
+  advance(120)
+  fire("START_TIMER", 1, 3, 3)
+  eq(#calls, 0, "a stale request is dropped")
+end)
+
+test("duelWon and duelLost read the client's own duel string", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelWon"); add(ns, scene, "social.duelLost")
+  enter()
+  fire("CHAT_MSG_SYSTEM", "Tester has defeated Bob in a duel.")
+  eq(#calls, 1); eq(calls[1].type, "social.duelWon"); eq(calls[1].ctx.targetName, "Bob")
+  advance(11)
+  fire("CHAT_MSG_SYSTEM", "Bob has defeated Tester in a duel.")
+  eq(#calls, 2); eq(calls[2].type, "social.duelLost"); eq(calls[2].ctx.targetName, "Bob")
+  fire("CHAT_MSG_SYSTEM", "Bob has defeated Carol in a duel.")
+  fire("CHAT_MSG_SYSTEM", "Something else entirely")
+  eq(#calls, 2)
+end)
+
+test("the duel pattern copes with magic characters and a client's own word order", function()
+  MOCK.globals = { DUEL_WINNER_KNOCKOUT = "%2$s (loser) lost to %1$s! [duel]" }
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelWon")
+  enter()
+  fire("CHAT_MSG_SYSTEM", "Bob (loser) lost to Tester! [duel]")
+  eq(#calls, 1); eq(calls[1].ctx.targetName, "Bob")
+end)
+
+test("duel detection ignores a message the client hides", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelWon")
+  enter()
+  _G.issecretvalue = function(v) return v == "SECRET" end
+  fire("CHAT_MSG_SYSTEM", "SECRET")
+  _G.issecretvalue = nil
+  fire("CHAT_MSG_SYSTEM", nil)
+  eq(#calls, 0); eq(#printed(), 0)
+end)
+
+-- self moments --------------------------------------------------------------------------------------
+
+test("login fires 6 seconds after an initial login only", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.login")
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(5)
+  eq(#calls, 0)
+  advance(1.5)
+  eq(#calls, 1); eq(calls[1].type, "self.login")
+  eq(#sent(), 1, "login is exempt from the settling window")
+  fire("PLAYER_ENTERING_WORLD", false, true)
+  advance(10)
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(10)
+  eq(#calls, 1)
+end)
+
+test("resurrect fires after having been dead, and not for a ghost", function()
+  local ns, scene, calls = setup("self.resurrect")
+  add(ns, scene, "self.resurrect")
+  enter()
+  fire("PLAYER_ALIVE")
+  fire("PLAYER_UNGHOST")
+  eq(#calls, 0, "never dead")
+  fire("PLAYER_DEAD")
+  WORLD.player.ghost = true
+  fire("PLAYER_ALIVE")
+  eq(#calls, 0, "released to a ghost")
+  WORLD.player.ghost = false
+  fire("PLAYER_UNGHOST")
+  eq(#calls, 1); eq(calls[1].type, "self.resurrect")
+  fire("PLAYER_UNGHOST")
+  eq(#calls, 1, "once per death")
+  fire("PLAYER_DEAD")
+  fire("PLAYER_ALIVE")
+  eq(#calls, 2, "resurrected by another player")
+end)
+
+test("stealth fires when stealth begins, not while it holds and not at world entry", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.stealth")
+  WORLD.stealthed = true
+  enter()
+  fire("UPDATE_STEALTH")
+  eq(#calls, 0, "already stealthed")
+  WORLD.stealthed = false
+  fire("UPDATE_STEALTH")
+  eq(#calls, 0)
+  WORLD.stealthed = true
+  fire("UPDATE_STEALTH"); fire("UPDATE_STEALTH")
+  eq(#calls, 1); eq(calls[1].type, "self.stealth")
+end)
+
+test("shapeshift fires on a new non-zero form and the form filter is a part match", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.shapeshift", { form = "bear" })
+  WORLD.spells[5487] = { name = "Bear Form" }
+  WORLD.spells[768] = { name = "Cat Form" }
+  WORLD.forms = { { name = "Bear Form", spell = 5487 }, { name = "Cat Form", spell = 768 } }
+  enter()
+  fire("UPDATE_SHAPESHIFT_FORM")
+  eq(#calls, 0, "no form")
+  WORLD.form = 1
+  fire("UPDATE_SHAPESHIFT_FORM"); fire("UPDATE_SHAPESHIFT_FORM")
+  eq(#calls, 1); eq(calls[1].type, "self.shapeshift"); eq(calls[1].ctx.form, "Bear Form")
+  eq(calls[1].match({ form = "bear" }), true)
+  eq(calls[1].match({ form = "CAT" }), false)
+  eq(calls[1].match({}), true)
+  WORLD.form = 0
+  fire("UPDATE_SHAPESHIFT_FORM")
+  eq(#calls, 1, "leaving a form is not a shapeshift")
+  WORLD.form = 2
+  fire("UPDATE_SHAPESHIFT_FORM")
+  eq(#calls, 2); eq(calls[2].ctx.form, "Cat Form")
+end)
+
+test("shapeshift reads the form name on the clients that return it directly", function()
+  for _, flavor in ipairs({ "era", "wrath" }) do
+    MOCK.flavor = flavor
+    local ns, scene, calls = setup()
+    add(ns, scene, "self.shapeshift")
+    WORLD.forms = { { name = "Dire Bear Form" } }
+    enter()
+    WORLD.form = 1
+    fire("UPDATE_SHAPESHIFT_FORM")
+    eq(calls[1].ctx.form, "Dire Bear Form", flavor)
+  end
+end)
+
+test("shapeshift does not fire for a form held when the world was entered", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.shapeshift")
+  WORLD.forms = { { name = "Cat Form", spell = 768 } }
+  WORLD.form = 1
+  enter()
+  fire("UPDATE_SHAPESHIFT_FORM")
+  eq(#calls, 0)
+end)
+
+test("pet fires when a pet newly appears, and not for one present at world entry", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.pet")
+  WORLD.pet = { name = "Rex", guid = "Pet-1-0001" }
+  enter()
+  fire("UNIT_PET", "player")
+  eq(#calls, 0)
+  WORLD.pet = nil
+  fire("UNIT_PET", "player")
+  eq(#calls, 0)
+  WORLD.pet = { name = "Rex", guid = "Pet-1-0001" }
+  fire("UNIT_PET", "target")
+  eq(#calls, 0, "another unit's pet")
+  fire("UNIT_PET", "player")
+  eq(#calls, 1); eq(calls[1].type, "self.pet")
+  fire("UNIT_PET", "player")
+  eq(#calls, 1)
+end)
+
+test("drunk fires for each drunk message and the stage filter picks the stage", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.drunk", { stage = "smashed" })
+  enter()
+  fire("CHAT_MSG_SYSTEM", "You feel tipsy.")
+  eq(#calls, 1); eq(calls[1].type, "self.drunk"); eq(calls[1].ctx.stage, "tipsy")
+  eq(calls[1].match({ stage = "tipsy" }), true)
+  eq(calls[1].match({ stage = "smashed" }), false)
+  eq(calls[1].match({ stage = "any" }), true)
+  eq(calls[1].match({}), true)
+  fire("CHAT_MSG_SYSTEM", "You feel drunk.")
+  eq(calls[2].ctx.stage, "drunk")
+  fire("CHAT_MSG_SYSTEM", "You feel completely smashed.")
+  eq(calls[3].ctx.stage, "smashed")
+  eq(calls[3].match({ stage = "smashed" }), true)
+  fire("CHAT_MSG_SYSTEM", "You feel sober again.")
+  eq(#calls, 3, "sobering up is not a drunk moment")
+end)
+
+test("afkReturn fires when AFK goes from true to false", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.afkReturn")
+  WORLD.player.afk = true
+  enter()
+  fire("PLAYER_FLAGS_CHANGED", "player")
+  eq(#calls, 0, "still afk")
+  WORLD.player.afk = false
+  fire("PLAYER_FLAGS_CHANGED", "target")
+  eq(#calls, 0, "another unit")
+  fire("PLAYER_FLAGS_CHANGED", "player")
+  eq(#calls, 1); eq(calls[1].type, "self.afkReturn")
+  fire("PLAYER_FLAGS_CHANGED", "player")
+  eq(#calls, 1)
+  WORLD.player.afk = true
+  fire("PLAYER_FLAGS_CHANGED", "player")
+  WORLD.player.afk = false
+  fire("PLAYER_FLAGS_CHANGED", "player")
+  eq(#calls, 2)
+end)
+
+local function eatSetup()
+  local ns, scene, calls = setup()
+  WORLD.spells[433] = { name = "Food" }
+  WORLD.spells[430] = { name = "Drink" }
+  return ns, scene, calls
+end
+
+test("eat fires once when a Food aura appears, not on every UNIT_AURA", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  enter()
+  WORLD.auras = { { name = "Mark of the Wild", icon = "Interface\\Icons\\Spell_Nature_Regeneration" } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0)
+  WORLD.auras[2] = { name = "Food", icon = "Interface\\Icons\\INV_Misc_Fork&Knife" }
+  fire("UNIT_AURA", "player"); fire("UNIT_AURA", "player")
+  eq(#calls, 1); eq(calls[1].type, "self.eat")
+  eq(calls[1].match({ kind = "food" }), true)
+  eq(calls[1].match({ kind = "drink" }), false)
+  eq(calls[1].match({ kind = "any" }), true)
+  WORLD.auras[3] = { name = "Rejuvenation", icon = "x" }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1, "an unrelated aura changes nothing")
+  WORLD.auras = {}
+  fire("UNIT_AURA", "player")
+  WORLD.auras = { { name = "Food", icon = "x" } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 2, "eating again")
+end)
+
+test("eat tells Drink from Food and ignores other units", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  enter()
+  WORLD.auras = { { name = "Drink", icon = "x" } }
+  fire("UNIT_AURA", "target")
+  eq(#calls, 0)
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1)
+  eq(calls[1].match({ kind = "drink" }), true)
+  eq(calls[1].match({ kind = "food" }), false)
+end)
+
+test("eat recognises the aura by its icon when the name is unknown", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  enter()
+  WORLD.auras = { { name = "Gourmet Feast", icon = "Interface\\Icons\\INV_Misc_Fork&Knife" } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1)
+  eq(calls[1].match({ kind = "food" }), true)
+end)
+
+test("eat does not fire for food already being eaten at world entry", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  WORLD.auras = { { name = "Food", icon = "x" } }
+  enter()
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0)
+end)
+
+test("eat skips silently where aura data is restricted", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  enter()
+  WORLD.auras = { { name = "SECRET", icon = "x" } }
+  _G.issecretvalue = function(v) return v == "SECRET" end
+  fire("UNIT_AURA", "player")
+  _G.issecretvalue = nil
+  eq(#calls, 0); eq(#printed(), 0)
+end)
+
+test("eat works on every flavour's aura API", function()
+  for _, flavor in ipairs({ "retail", "era", "mop", "forever" }) do
+    MOCK.flavor = flavor
+    local ns, scene, calls = eatSetup()
+    add(ns, scene, "self.eat")
+    enter()
+    WORLD.auras = { { name = "Food", icon = "x" } }
+    fire("UNIT_AURA", "player")
+    eq(#calls, 1, flavor)
+  end
+end)
+
+test("levelUp fires with the new level in ctx, and {player.level} reads it", function()
+  local ns, scene, calls = setup()
+  ns.Store.addLine(scene.id, "Level {player.level}!")
+  add(ns, scene, "self.levelUp")
+  enter()
+  fire("PLAYER_LEVEL_UP", 61)
+  eq(#calls, 1); eq(calls[1].type, "self.levelUp"); eq(calls[1].ctx.level, 61)
+  eq(ns.Variables.resolve("{player.level}", calls[1].ctx), "61", "UnitLevel still says 60")
+end)
+
+test("a moment fires from a type and says its line end to end", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.pet")
+  enter()
+  WORLD.pet = { name = "Rex", guid = "Pet-1-0001" }
+  fire("UNIT_PET", "player")
+  local out = sent()
+  eq(#out, 1); eq(out[1].text, "Hello there")
+end)

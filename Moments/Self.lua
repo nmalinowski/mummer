@@ -1,0 +1,274 @@
+local _, ns = ...
+
+-- Self moments: login, resurrection, stealth, forms, pets, drink, AFK, eating and levels. Lua 5.1 only.
+-- Detector state is run-time only and is set silently on PLAYER_ENTERING_WORLD, so nothing
+-- fires for something that was already true when the addon loaded or the world was entered.
+local Client, Moments = ns.Client, ns.Moments
+
+local LOGIN_DELAY = 6
+
+local function readable(value)
+  if _G.issecretvalue and _G.issecretvalue(value) then return false end
+  return true
+end
+
+local function readString(value)
+  local ok, text = pcall(function()
+    if type(value) ~= "string" or not readable(value) then return nil end
+    return value
+  end)
+  return ok and text or nil
+end
+
+-- A value that is on or off at world entry and changes later; fires on the change into "wanted".
+-- read() gives the current boolean. Returns the listener to call on the changing event.
+local function transition(read, wanted, fire)
+  local previous
+  Client.listen("PLAYER_ENTERING_WORLD", function() previous = read() end)
+  return function()
+    local now = read()
+    local before = previous
+    previous = now
+    if before ~= nil and before ~= now and now == wanted then fire({}) end
+  end
+end
+
+-- self.login ------------------------------------------------------------------------------------------
+
+Moments.define({
+  type = "self.login", group = "self", family = "milestone", label = "MOMENT_self.login",
+  available = function() return Client.supports("PLAYER_ENTERING_WORLD") end,
+  start = function(fire)
+    Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin)
+      if isInitialLogin then Client.after(LOGIN_DELAY, function() fire({}) end) end
+    end)
+  end,
+})
+
+-- self.resurrect --------------------------------------------------------------------------------------
+
+Moments.define({
+  type = "self.resurrect", group = "self", family = "alarm", label = "MOMENT_self.resurrect",
+  available = function() return Client.supports("PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST") end,
+  start = function(fire)
+    local wasDead = false
+    local function ghost() return UnitIsGhost and UnitIsGhost("player") and true or false end
+    local function returned()
+      if not wasDead then return end
+      wasDead = false
+      fire({})
+    end
+    Client.listen("PLAYER_ENTERING_WORLD", function() wasDead = (UnitIsDead("player") or ghost()) and true or false end)
+    Client.listen("PLAYER_DEAD", function() wasDead = true end)
+    -- PLAYER_ALIVE also fires when the spirit is released; only a living player counts.
+    Client.listen("PLAYER_ALIVE", function() if not ghost() then returned() end end)
+    Client.listen("PLAYER_UNGHOST", returned)
+  end,
+})
+
+-- self.stealth ----------------------------------------------------------------------------------------
+
+Moments.define({
+  type = "self.stealth", group = "self", family = "routine", label = "MOMENT_self.stealth",
+  available = function() return Client.supports("UPDATE_STEALTH") and Client.has("IsStealthed") end,
+  start = function(fire)
+    Client.listen("UPDATE_STEALTH", transition(function() return IsStealthed() and true or false end, true, fire))
+  end,
+})
+
+-- self.shapeshift -------------------------------------------------------------------------------------
+
+-- The name of form i. Retail answers a spell id, the other clients the name itself.
+local function formName(index)
+  if not GetShapeshiftFormInfo then return nil end
+  local ok, _, second, _, spellId = pcall(GetShapeshiftFormInfo, index)
+  if not ok then return nil end
+  if type(second) == "string" and second ~= "" then return second end
+  return Client.spellName(spellId)
+end
+
+Moments.define({
+  type = "self.shapeshift", group = "self", family = "routine", label = "MOMENT_self.shapeshift",
+  filters = { { key = "form", kind = "text", default = "", label = "FILTER_form" } },
+  available = function() return Client.supports("UPDATE_SHAPESHIFT_FORM") and Client.has("GetShapeshiftForm") end,
+  start = function(fire)
+    local previous   -- the form index at the last look; nil before the world is entered
+    Client.listen("PLAYER_ENTERING_WORLD", function() previous = GetShapeshiftForm() or 0 end)
+    Client.listen("UPDATE_SHAPESHIFT_FORM", function()
+      local now = GetShapeshiftForm() or 0
+      local before = previous
+      previous = now
+      if before == nil or now == 0 or now == before then return end
+      local name = formName(now)
+      fire({ form = name }, function(filters)
+        local wanted = filters and filters.form
+        if type(wanted) ~= "string" or wanted == "" then return true end
+        return name ~= nil and name:lower():find(wanted:lower(), 1, true) ~= nil
+      end)
+    end)
+  end,
+})
+
+-- self.pet --------------------------------------------------------------------------------------------
+
+Moments.define({
+  type = "self.pet", group = "self", family = "routine", label = "MOMENT_self.pet",
+  available = function() return Client.supports("UNIT_PET") end,
+  start = function(fire)
+    local present   -- whether a pet was there at the last look; nil before the world is entered
+    Client.listen("PLAYER_ENTERING_WORLD", function() present = UnitExists("pet") and true or false end)
+    Client.listen("UNIT_PET", function(unit)
+      if unit ~= "player" then return end
+      local now = UnitExists("pet") and true or false
+      local before = present
+      present = now
+      if before == false and now then fire({}) end
+    end)
+  end,
+})
+
+-- self.drunk ------------------------------------------------------------------------------------------
+
+local STAGES = { "tipsy", "drunk", "smashed" }   -- DRUNK_MESSAGE_SELF1..3; SELF4 is sobering up
+
+Moments.define({
+  type = "self.drunk", group = "self", family = "milestone", label = "MOMENT_self.drunk",
+  filters = { { key = "stage", kind = "choice", default = "any", choices = { "any", "tipsy", "drunk", "smashed" }, label = "FILTER_stage" } },
+  available = function()
+    if not Client.supports("CHAT_MSG_SYSTEM") then return false end
+    for i = 1, 4 do
+      if not Moments.matcherFor(_G["DRUNK_MESSAGE_SELF" .. i]) then return false end
+    end
+    return true
+  end,
+  start = function(fire)
+    local matchers = {}
+    for i, stage in ipairs(STAGES) do matchers[i] = { stage = stage, match = Moments.matcherFor(_G["DRUNK_MESSAGE_SELF" .. i]) } end
+    Client.listen("CHAT_MSG_SYSTEM", function(text)
+      local ok, stage = pcall(function()
+        local message = readString(text)
+        if not message then return nil end
+        for _, entry in ipairs(matchers) do
+          if entry.match(message) then return entry.stage end
+        end
+      end)
+      if not ok or not stage then return end
+      fire({ stage = stage }, function(filters)
+        local wanted = filters and filters.stage
+        return wanted == nil or wanted == "" or wanted == "any" or wanted == stage
+      end)
+    end)
+  end,
+})
+
+-- self.afkReturn --------------------------------------------------------------------------------------
+
+Moments.define({
+  type = "self.afkReturn", group = "self", family = "routine", label = "MOMENT_self.afkReturn",
+  available = function() return Client.supports("PLAYER_FLAGS_CHANGED") and Client.has("UnitIsAFK") end,
+  start = function(fire)
+    local look = transition(function() return UnitIsAFK("player") and true or false end, false, fire)
+    Client.listen("PLAYER_FLAGS_CHANGED", function(unit) if unit == "player" then look() end end)
+  end,
+})
+
+-- self.eat --------------------------------------------------------------------------------------------
+
+-- Well-known Food and Drink aura spells. Their names come from the client, so the match works in
+-- every game language. Anything else falls back on the aura's icon.
+local FOOD_SPELLS = { 433, 434, 435 }
+local DRINK_SPELLS = { 430, 431, 432, 1133, 1135, 1137, 167152 }
+local FOOD_ICON, DRINK_ICON = "fork", "inv_drink"
+
+local function nameSet(ids)
+  local set, any = {}, false
+  for _, id in ipairs(ids) do
+    local name = Client.spellName(id)
+    if name then set[name:lower()] = true any = true end
+  end
+  return set, any
+end
+
+local names   -- { food = set, drink = set }, built once the client can name the spells
+local function auraNames()
+  if names then return names end
+  local food, haveFood = nameSet(FOOD_SPELLS)
+  local drink, haveDrink = nameSet(DRINK_SPELLS)
+  if haveFood or haveDrink then names = { food = food, drink = drink } end
+  return names or { food = {}, drink = {} }
+end
+
+local function kindOf(name, icon)
+  local known = auraNames()
+  local lowered = name:lower()
+  if known.food[lowered] then return "food" end
+  if known.drink[lowered] then return "drink" end
+  if type(icon) == "string" then
+    icon = icon:lower()
+    if icon:find(DRINK_ICON, 1, true) then return "drink" end
+    if icon:find(FOOD_ICON, 1, true) then return "food" end
+  end
+end
+
+-- Which of food and drink the player's helpful auras show, or nil when the auras cannot be read.
+local function eating()
+  local state = { food = false, drink = false }
+  local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
+  if not modern and not UnitAura then return nil end
+  for i = 1, 255 do
+    local ok, name, icon = pcall(function()
+      if modern then
+        local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+        if not data then return nil end
+        return readString(data.name) or false, data.icon
+      end
+      local auraName, auraIcon = UnitAura("player", i, "HELPFUL")
+      if not auraName then return nil end
+      return readString(auraName) or false, auraIcon
+    end)
+    if not ok then return nil end
+    if name == nil then break end
+    if name == false then return nil end   -- restricted: skip silently
+    local kind = kindOf(name, icon)
+    if kind then state[kind] = true end
+  end
+  return state
+end
+
+Moments.define({
+  type = "self.eat", group = "self", family = "routine", label = "MOMENT_self.eat",
+  filters = { { key = "kind", kind = "choice", default = "any", choices = { "any", "food", "drink" }, label = "FILTER_eatKind" } },
+  available = function()
+    return Client.supports("UNIT_AURA") and (Client.has("C_UnitAuras.GetAuraDataByIndex") or Client.has("UnitAura"))
+  end,
+  start = function(fire)
+    local previous   -- the state at the last good look; nil before the world is entered
+    Client.listen("PLAYER_ENTERING_WORLD", function() previous = eating() end)
+    Client.listen("UNIT_AURA", function(unit)
+      if unit ~= "player" or not previous then return end
+      local now = eating()
+      if not now then return end
+      local before = previous
+      previous = now
+      local gained = { food = now.food and not before.food, drink = now.drink and not before.drink }
+      if not (gained.food or gained.drink) then return end
+      fire({ eatKind = gained.drink and "drink" or "food" }, function(filters)
+        local wanted = filters and filters.kind
+        return wanted == nil or wanted == "" or wanted == "any" or gained[wanted] == true
+      end)
+    end)
+  end,
+})
+
+-- self.levelUp ----------------------------------------------------------------------------------------
+
+Moments.define({
+  type = "self.levelUp", group = "self", family = "milestone", label = "MOMENT_self.levelUp",
+  available = function() return Client.supports("PLAYER_LEVEL_UP") end,
+  start = function(fire)
+    Client.listen("PLAYER_LEVEL_UP", function(level)
+      -- UnitLevel can lag behind this event, so the new level travels in ctx.
+      fire({ level = tonumber(level) })
+    end)
+  end,
+})

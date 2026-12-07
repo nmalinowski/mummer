@@ -25,5 +25,7 @@ Moments/Spells.lua
 Moments/Gather.lua
 Moments/Travel.lua
 Moments/Target.lua
+Moments/Social.lua
+Moments/Self.lua
 Core/Slash.lua
 Core/Init.lua
