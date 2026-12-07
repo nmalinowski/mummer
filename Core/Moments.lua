@@ -115,7 +115,8 @@ function Moments.evaluate(moment, ctx, opts)
 end
 
 -- Outcomes that stop before the chance roll for this moment alone; the next, less specific
--- moment still gets its turn. Anything else (muted, settling, global, a roll) ends the event.
+-- moment still gets its turn. Anything else ends the event, including every outcome reached
+-- at or after the roll (result.roll is set), such as the scene's own cooldown.
 local MOMENT_ONLY = { ooc = true, paused = true, noscene = true, cooldown = true }
 
 Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
@@ -133,11 +134,16 @@ Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
   end)
   for _, candidate in ipairs(candidates) do
     local result = Moments.evaluate(candidate.moment, ctx)
-    if not MOMENT_ONLY[result.outcome] then return result end
+    if result.roll ~= nil or not MOMENT_ONLY[result.outcome] then return result end
   end
 end, "Moments.fire")
 
 function Moments.define(def)
+  if defs[def.type] then
+    for i, old in ipairs(order) do
+      if old == defs[def.type] then table.remove(order, i) break end
+    end
+  end
   defs[def.type] = def
   local ok, available = pcall(def.available or function() return true end)
   if not (ok and available) then return end

@@ -413,3 +413,36 @@ test("every moment's cooldown is kept separately", function()
   ns.Moments.fire("t.y", {})
   eq(#sent(), 2)
 end)
+
+test("a moment that wins its roll ends the event even when its scene is on cooldown", function()
+  local ns, scene = setup()
+  local other = ns.Store.addScene("Other")
+  ns.Store.addLine(other.id, "From the other scene")
+  ns.Store.updateScene(scene.id, { cooldown = 100 })
+  add(ns, scene, "t.x", { filters = { zone = "a" } })
+  local plain = add(ns, other, "t.x")
+  ns.Speaker.play(scene, {}, { hardware = true })
+  sent()
+  advance(20)
+  local r = ns.Moments.fire("t.x", {}, function() return true end)
+  eq(r.outcome, "cooldown"); eq(r.wait, 80)
+  eq(#sent(), 0)
+  for _, e in ipairs(ns.Log.entries()) do eq(e.momentId ~= plain.id, true, "the plain moment was not evaluated") end
+end)
+
+test("defining a type twice replaces the earlier definition", function()
+  local ns = setup()
+  local first, second = 0, 0
+  ns.Moments.define({ type = "t.dup", family = "spell", label = "A",
+    available = function() return true end, start = function() first = first + 1 end })
+  ns.Moments.define({ type = "t.dup", family = "combat", label = "B",
+    available = function() return true end, start = function() second = second + 1 end })
+  local n = 0
+  for _, def in ipairs(ns.Moments.types()) do if def.type == "t.dup" then n = n + 1 end end
+  eq(n, 1); eq(ns.Moments.def("t.dup").label, "B"); eq(second, 1)
+  ns.Moments.define({ type = "t.dup", family = "combat", label = "C",
+    available = function() return false end, start = function() end })
+  n = 0
+  for _, def in ipairs(ns.Moments.types()) do if def.type == "t.dup" then n = n + 1 end end
+  eq(n, 0)
+end)
