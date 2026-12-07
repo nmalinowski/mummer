@@ -14,7 +14,7 @@ local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = t
 local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
   export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
-  wait = true,
+  wait = true, debug = true,
 }
 
 local db, charDb, charKey
@@ -100,6 +100,8 @@ function Store.load(rawDb, rawCharDb, key)
     db.chars[charKey] = voice.key
     if ns.Premades and ns.Premades.installStarter then ns.Premades.installStarter(voice) end
   end
+  -- What waited for the saved data (the moments' detectors, a record of a blocked action) goes on now.
+  ns.Bus.emit("store.loaded")
   return db, charDb
 end
 
@@ -171,6 +173,50 @@ end
 function Store.setSpeakKey(on)
   db.settings.speakKey = on and true or false
   ns.Bus.emit("settings.changed", "speakKey")
+end
+
+-- Debug messages in chat, saved. Announces settings.changed ("debug").
+function Store.setDebug(on)
+  db.settings.debug = on and true or false
+  ns.Bus.emit("settings.changed", "debug")
+end
+
+-- What the game blocked (Core/Debug.lua): the records, newest first, and per client build the
+-- features it forbade. Announce settings.changed ("diagnostics").
+local MAX_DIAGNOSTICS = 20
+local DIAGNOSTIC_TEXT = { "event", "func", "during", "date", "build", "flavor" }
+
+function Store.diagnostics() return db.diagnostics end
+
+function Store.addDiagnostic(record)
+  if type(record) ~= "table" or type(record.event) ~= "string" then return false end
+  local clean = { at = isNumber(record.at) and record.at or nil, combat = record.combat == true or nil,
+    lasting = record.lasting == true or nil }
+  for _, k in ipairs(DIAGNOSTIC_TEXT) do
+    if type(record[k]) == "string" then clean[k] = ns.Schema.cut(record[k], MAX_TEXT) end
+  end
+  table.insert(db.diagnostics, 1, clean)
+  for i = #db.diagnostics, MAX_DIAGNOSTICS + 1, -1 do db.diagnostics[i] = nil end
+  ns.Bus.emit("settings.changed", "diagnostics")
+  return true
+end
+
+-- The features forbidden on a build ({ [name] = true }), or nil.
+function Store.blockedFor(build) return db.blocked[build] end
+
+function Store.setBlocked(build, name)
+  if type(build) ~= "string" or type(name) ~= "string" then return false end
+  db.blocked[build] = db.blocked[build] or {}
+  db.blocked[build][name] = true
+  ns.Bus.emit("settings.changed", "diagnostics")
+  return true
+end
+
+-- Forget every record and every forbidden feature: each is tried again from the next load.
+function Store.clearDiagnostics()
+  db.diagnostics = {}
+  db.blocked = {}
+  ns.Bus.emit("settings.changed", "diagnostics")
 end
 
 function Store.char() return charDb end

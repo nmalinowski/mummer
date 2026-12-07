@@ -77,8 +77,9 @@ function UI.onEscape(frame, fn, closedBy)
   local passing   -- what SetPropagateKeyboardInput was last told; nil: nothing yet
   local function pass(on)
     if passing == on then return true end
-    if inCombat() then return false end
-    frame:SetPropagateKeyboardInput(on)
+    -- Where the game forbade the call on this build, the frame takes no keys, as in combat.
+    if inCombat() or ns.Debug.isBlocked("SetPropagateKeyboardInput") then return false end
+    ns.Debug.run("SetPropagateKeyboardInput", frame.SetPropagateKeyboardInput, frame, on)
     passing = on
     return true
   end

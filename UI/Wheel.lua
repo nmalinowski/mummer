@@ -345,10 +345,14 @@ end
 ----------------------------------------------------------------------------------------------------
 
 -- Never while InCombatLockdown(): override bindings are refused then. Combat beginning with the
--- wheel open clears them as PLAYER_REGEN_DISABLED arrives, before the lockdown starts.
+-- wheel open clears them as PLAYER_REGEN_DISABLED arrives, before the lockdown starts. Where the
+-- game forbade them on this build the keys are left alone and pages turn with the mouse wheel.
 local function bindKeys()
   if bound or inCombat() or type(SetOverrideBindingClick) ~= "function" then return end
-  for n = 1, PAGE_KEYS do SetOverrideBindingClick(W.frame, true, tostring(n), "MummerWheelPage" .. n) end
+  if ns.Debug.isBlocked("SetOverrideBindingClick") then return end
+  for n = 1, PAGE_KEYS do
+    ns.Debug.run("SetOverrideBindingClick", SetOverrideBindingClick, W.frame, true, tostring(n), "MummerWheelPage" .. n)
+  end
   bound = true
 end
 

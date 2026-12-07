@@ -56,24 +56,23 @@ end
 
 Mummer_Speak = ns.Guard.wrap(function() Prime.flush() end, "Mummer_Speak")
 
+-- Hooked once the saved data is loaded, so a build where the game forbade the keyboard call is
+-- known (Debug.isBlocked); there no key is heard and a waiting line goes with a click or the Speak
+-- key. Never in combat (the call is protected there): then once combat ends.
+local hooked = false
 local function hookKeyboard()
+  if hooked or (InCombatLockdown and InCombatLockdown()) then return end
+  hooked = true
+  if ns.Debug.isBlocked("SetPropagateKeyboardInput") then return end
   local frame = CreateFrame("Frame")
   if not (frame.EnableKeyboard and frame.SetPropagateKeyboardInput) then return end
-  frame:SetPropagateKeyboardInput(true)   -- once, here; never in combat (it is protected there)
+  ns.Debug.run("SetPropagateKeyboardInput", frame.SetPropagateKeyboardInput, frame, true)
   frame:EnableKeyboard(true)
   frame:SetScript("OnKeyUp", ns.Guard.wrap(hardware, "Prime:OnKeyUp"))
 end
 
-if InCombatLockdown and InCombatLockdown() then
-  local done = false
-  ns.Client.listen("PLAYER_REGEN_ENABLED", function()
-    if done then return end
-    done = true
-    hookKeyboard()
-  end)
-else
-  hookKeyboard()
-end
+ns.Bus.on("store.loaded", hookKeyboard)
+ns.Client.listen("PLAYER_REGEN_ENABLED", hookKeyboard)
 
 if WorldFrame and WorldFrame.HookScript then
   WorldFrame:HookScript("OnMouseUp", ns.Guard.wrap(hardware, "Prime:OnMouseUp"))

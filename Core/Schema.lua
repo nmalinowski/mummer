@@ -396,6 +396,47 @@ local function repairSettings(ctx, db)
   field(ctx, s, "seenWelcome", isBoolean, false)
   -- The context wheel's own scale.
   field(ctx, s, "wheelScale", isNumber, 1); clamp(ctx, s, "wheelScale", 0.6, 1.5)
+  -- Debug messages in chat (Core/Debug.lua).
+  field(ctx, s, "debug", isBoolean, false)
+end
+
+-- What the game blocked (Core/Debug.lua): diagnostics, the newest first, at most MAX_DIAGNOSTICS,
+-- each { event, func, during, at, date, build, flavor, combat, lasting }; and blocked[build][name]
+-- = true for each feature the game forbade on a client build.
+local MAX_DIAGNOSTICS = 20
+local DIAGNOSTIC_TEXT = { "event", "func", "during", "date", "build", "flavor" }
+
+local function repairDiagnostics(ctx, db)
+  field(ctx, db, "diagnostics", isTable, {})
+  local kept = {}
+  for _, r in ipairs(db.diagnostics) do
+    if isTable(r) and isString(r.event) then
+      if #kept < MAX_DIAGNOSTICS then
+        local clean = { at = isNumber(r.at) and r.at or nil, combat = r.combat == true or nil, lasting = r.lasting == true or nil }
+        for _, k in ipairs(DIAGNOSTIC_TEXT) do
+          if isString(r[k]) then clean[k] = Schema.cut(r[k], MAX_TEXT) end
+        end
+        kept[#kept + 1] = clean
+      end
+    else
+      note(ctx, "dropped")
+    end
+  end
+  db.diagnostics = kept
+  field(ctx, db, "blocked", isTable, {})
+  local blocked = {}
+  for build, names in pairs(db.blocked) do
+    if isString(build) and isTable(names) then
+      local list = {}
+      for name, on in pairs(names) do
+        if isString(name) and on == true then list[name] = true else note(ctx, "dropped") end
+      end
+      blocked[build] = list
+    else
+      note(ctx, "dropped")
+    end
+  end
+  db.blocked = blocked
 end
 
 local function repairDb(ctx, db)
@@ -405,6 +446,7 @@ local function repairDb(ctx, db)
   end
   field(ctx, db, "version", isNumber, 1)
   repairSettings(ctx, db)
+  repairDiagnostics(ctx, db)
 
   field(ctx, db, "voices", isTable, {})
   local voices = {}

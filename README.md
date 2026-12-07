@@ -53,6 +53,7 @@ Screenshots to take for this page and the CurseForge page:
 | `/mum classes on` | Add the premade scenes for your class (`/mum classes off` removes them). |
 | `/mum theme <name>` | Choose a theme: `storybook`, `modern`, `blizzard`, `ellesmere` or `auto`. |
 | `/mum gallery` | Show every widget in one window, for checking a theme. |
+| `/mum debug` | Turn debug messages on or off (`/mum debug on`, `/mum debug off`): a chat line for each moment that fires or is skipped and why, and each line sent. `/mum debug report` prints the client, the moments it cannot have and anything the game blocked; `/mum debug reset` forgets what was blocked. |
 
 Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel" and "Say the waiting line".
 
@@ -67,6 +68,12 @@ Outdoors, the game only lets an addon /say or /yell in response to a key press o
 If you would rather have the real /say or /yell, turn on "Wait for a key press and say lines aloud outdoors" in Settings, Speaking outdoors (or `/mum wait on`). Then Mummer holds the line for a few seconds and says it with your next key press or click (or only on the "Say the waiting line" key, if you prefer); if you do nothing it expires and the Activity view says so.
 
 Inside dungeons and raids, and on Party, Raid and Instance channels, lines go out at once as they are. The context wheel and `/mum <scene>` are key presses themselves, so they say and yell aloud at once everywhere.
+
+## If something is blocked
+
+If the game says Mummer "has been blocked from an action only available to the Blizzard UI", Mummer notes what it was doing at that moment and prints a line saying so. Type `/mum debug report` to see it, with your client's version and build and the moments this client cannot have. A feature the game forbade (a key binding, a keyboard hook, an event) is left off on that game build from then on; `/mum debug reset` lets Mummer try it again. On Retail 12 and the Forever client the combat log is closed to addons, so the "I kill an enemy" moment is not offered there.
+
+For more detail, type `/console taintLog 1`, `/reload`, play until the message appears, then look in `Logs/taint.log` in your World of Warcraft folder. `/console taintLog 0` turns it off again. Please include the report and the log in a GitHub issue.
 
 ## MyRolePlay
 

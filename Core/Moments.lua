@@ -45,9 +45,18 @@ local function nonDefaultCount(def, filters)
   return count
 end
 
+-- With debug messages on, what became of a moment: its type, its scene and the log's words.
+local function trace(moment, entry)
+  if not ns.Debug.on() then return end
+  local scene = ns.Store.scene(moment.sceneId)
+  ns.Debug.trace(ns.L("DEBUG_MOMENT", tostring(moment.type), scene and scene.name or ns.L("LOG_SCENE_UNKNOWN"),
+    ns.Log.describe(entry, 1)))
+end
+
 local function log(moment, outcome, fields)
   local entry = fields or {}
   entry.outcome, entry.sceneId, entry.momentId, entry.type = outcome, moment.sceneId, moment.id, moment.type
+  trace(moment, entry)
   ns.Log.add(entry)
 end
 
@@ -72,6 +81,7 @@ function Moments.evaluate(moment, ctx, opts)
     return { outcome = "muted" }
   end
   if enteredAt and now - enteredAt < SETTLE_SECONDS and moment.type ~= "self.login" then
+    trace(moment, { outcome = "settling", sceneId = moment.sceneId })
     return { outcome = "settling" }
   end
   if moment.icOnly and not ns.Persona.isIC() then
@@ -210,6 +220,26 @@ function Moments.matcherFor(format)
   end
 end
 
+local missing = {}    -- the defined types this client cannot have: { def, why = Client.refusal() }
+local waiting = {}    -- defs defined before the saved data was loaded
+
+-- Ask whether the client has def, and start its detector if so.
+local function activate(def)
+  if defs[def.type] ~= def then return end   -- defined again since
+  ns.Client.clearRefusal()
+  local ok, available = pcall(def.available or function() return true end)
+  if not (ok and available) then
+    missing[#missing + 1] = { def = def, why = ns.Client.refusal() }
+    return
+  end
+  order[#order + 1] = def
+  if def.start then
+    ns.Guard.wrap(def.start, "Moments:" .. def.type)(function(ctx, match) return Moments.fire(def.type, ctx, match) end)
+  end
+end
+
+-- A def is asked about and started once the saved data is loaded: the game builds it remembers
+-- forbidding an event in are known only then (Client.closed), and nothing can fire before it.
 function Moments.define(def)
   -- Every shipped def builds its own sentence; this guard is for a def that does not (a test's).
   def.sentence = def.sentence or function() return ns.L(def.label) end
@@ -217,14 +247,26 @@ function Moments.define(def)
     for i, old in ipairs(order) do
       if old == defs[def.type] then table.remove(order, i) break end
     end
+    for i, old in ipairs(missing) do
+      if old.def == defs[def.type] then table.remove(missing, i) break end
+    end
   end
   defs[def.type] = def
-  local ok, available = pcall(def.available or function() return true end)
-  if not (ok and available) then return end
-  order[#order + 1] = def
-  if def.start then
-    ns.Guard.wrap(def.start, "Moments:" .. def.type)(function(ctx, match) return Moments.fire(def.type, ctx, match) end)
-  end
+  if ns.Store.ready() then activate(def) else waiting[#waiting + 1] = def end
+end
+
+ns.Bus.on("store.loaded", function()
+  local list = waiting
+  waiting = {}
+  for _, def in ipairs(list) do activate(def) end
+end)
+
+-- The defined types this client cannot have, in the order defined: { def, why }, why being
+-- { event, why = "closed" | "blocked" | "rejected" } when an event was the reason, else nil.
+function Moments.unavailable()
+  local list = {}
+  for i, item in ipairs(missing) do list[i] = item end
+  return list
 end
 
 ns.Client.listen("PLAYER_ENTERING_WORLD", function() enteredAt = GetTime() end)

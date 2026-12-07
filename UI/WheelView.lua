@@ -405,13 +405,19 @@ local function keysNow()
   return out
 end
 
+-- Not where the game forbade binding keys on this build: the player binds the wheel in Key Bindings.
 local function canBind()
   return type(SetBinding) == "function" and type(SaveBindings) == "function"
+    and not ns.Debug.isBlocked("SetBinding") and not ns.Debug.isBlocked("SaveBindings")
+end
+
+local function setBinding(key, command)
+  return ns.Debug.run("SetBinding", SetBinding, key, command)
 end
 
 local function save()
   local set = type(GetCurrentBindingSet) == "function" and GetCurrentBindingSet() or nil
-  SaveBindings(set or 2)   -- 2: the character's own bindings, where the client cannot say
+  ns.Debug.run("SaveBindings", SaveBindings, set or 2)   -- 2: the character's own bindings, where the client cannot say
 end
 
 -- The action a key does now, in words; nil when nothing or the wheel.
@@ -436,13 +442,13 @@ end
 -- bindings saved, so a refusal (nil or false: clients differ) loses nothing.
 local function bind(key)
   local before = actionOf(key)
-  local ok = SetBinding(key, COMMAND)
+  local ok = setBinding(key, COMMAND)
   if not ok then
     setStatus(L.WHEELVIEW_BIND_FAILED)
     return
   end
   for _, old in ipairs(keysNow()) do
-    if old ~= key then SetBinding(old) end
+    if old ~= key then setBinding(old) end
   end
   save()
   setStatus(before and L("WHEELVIEW_REPLACED", ns.Client.bindingText(COMMAND) or key, before) or nil)
@@ -452,7 +458,8 @@ local function startCapture()
   if capturing then return end
   if inCombat() then setStatus(L.WHEELVIEW_COMBAT); paintAll() return end
   local c = V.catcher
-  if not (canBind() and c.EnableKeyboard and c.SetPropagateKeyboardInput) then
+  if not (canBind() and c.EnableKeyboard and c.SetPropagateKeyboardInput)
+      or ns.Debug.isBlocked("SetPropagateKeyboardInput") then
     setStatus(L.WHEELVIEW_BIND_FAILED); paintAll() return
   end
   UI.Menu.close()
@@ -460,7 +467,8 @@ local function startCapture()
   if focus and focus.ClearFocus then focus:ClearFocus() end
   capturing = true
   c:Show()
-  c:SetPropagateKeyboardInput(false)   -- out of combat only: every key stops here, none goes on
+  -- Out of combat only: every key stops here, none goes on.
+  ns.Debug.run("SetPropagateKeyboardInput", c.SetPropagateKeyboardInput, c, false)
   c:EnableKeyboard(true)
   setStatus(L.WHEELVIEW_CAPTURE)
   paintAll()
@@ -492,7 +500,7 @@ local function clearKey()
   if not canBind() then return end
   local keys = keysNow()
   if #keys == 0 then return end
-  for _, key in ipairs(keys) do SetBinding(key) end
+  for _, key in ipairs(keys) do setBinding(key) end
   save()
   setStatus(nil)
   paintAll()

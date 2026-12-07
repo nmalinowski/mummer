@@ -22,7 +22,10 @@ local function validDb()
     chars = { ["Aria-Realm"] = "v1" },
     settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, outdoorWait = false, nextId = 4, nextVoice = 2,
                  theme = "auto", window = { w = 820, h = 520, scale = 1 }, minimapAngle = 225, minimapHidden = false,
-                 seenWelcome = false, wheelScale = 1 },
+                 seenWelcome = false, wheelScale = 1, debug = false },
+    diagnostics = { { event = "ADDON_ACTION_FORBIDDEN", func = "SetBinding()", during = "SetBinding", at = 1700000000,
+                      date = "2026-12-07 10:00:00", build = "12.0.7.65000", flavor = "retail", lasting = true } },
+    blocked = { ["12.0.7.65000"] = { SetBinding = true } },
   }
 end
 
@@ -40,6 +43,27 @@ test("repair of nil gives a valid empty db with no notes", function()
   eq(db.settings.speakKey, false); eq(db.settings.outdoorWait, false); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
   eq(charDb.steps, 0); eq(charDb.classPremades, nil, "no longer filled in"); eq(type(charDb.metRP), "table")
   eq(#notes, 0)
+end)
+
+test("the blocked-action records are kept to the newest 20 and junk in them is dropped", function()
+  local ns = fresh()
+  local db = validDb()
+  for i = 1, 25 do db.diagnostics[#db.diagnostics + 1] = { event = "ADDON_ACTION_BLOCKED", func = "F" .. i, during = 5, extra = {} } end
+  db.diagnostics[#db.diagnostics + 1] = "junk"
+  db.blocked["12.0.8.1"] = { SetBinding = "yes", ["RegisterEvent X"] = true }
+  db.blocked[3] = { SetBinding = true }
+  db.blocked["12.0.9.1"] = "junk"
+  local fixed, _, notes = ns.Schema.repair(db, nil)
+  eq(#fixed.diagnostics, 20)
+  eq(fixed.diagnostics[1].during, "SetBinding")
+  eq(fixed.diagnostics[2].func, "F1"); eq(fixed.diagnostics[2].during, nil, "a field of the wrong type is left out")
+  eq(fixed.diagnostics[2].extra, nil)
+  eq(fixed.blocked["12.0.8.1"].SetBinding, nil); eq(fixed.blocked["12.0.8.1"]["RegisterEvent X"], true)
+  eq(fixed.blocked[3], nil); eq(fixed.blocked["12.0.9.1"], nil)
+  eq(fixed.blocked["12.0.7.65000"].SetBinding, true)
+  truthy(#notes >= 1)
+  local fresh2 = ns.Schema.repair({ diagnostics = "x", blocked = 4 }, nil)
+  eq(#fresh2.diagnostics, 0); eq(next(fresh2.blocked), nil); eq(fresh2.settings.debug, false)
 end)
 
 test("repair of junk gives the same valid shape and reports it", function()

@@ -25,17 +25,17 @@ end
 
 function Client.chat(text, channel)
   if Client.has("C_ChatInfo.SendChatMessage") then
-    C_ChatInfo.SendChatMessage(text, channel)
+    ns.Debug.run("SendChatMessage " .. tostring(channel), C_ChatInfo.SendChatMessage, text, channel)
   elseif SendChatMessage then
-    SendChatMessage(text, channel)
+    ns.Debug.run("SendChatMessage " .. tostring(channel), SendChatMessage, text, channel)
   end
 end
 
 function Client.emote(token)
   if Client.has("C_ChatInfo.PerformEmote") then
-    C_ChatInfo.PerformEmote(token)
+    ns.Debug.run("PerformEmote", C_ChatInfo.PerformEmote, token)
   elseif DoEmote then
-    DoEmote(token)
+    ns.Debug.run("DoEmote", DoEmote, token)
   end
 end
 
@@ -67,7 +67,7 @@ function Client.listen(event, fn)
   if Client.closed(event) then return false end
   ensureFrame()
   if not handlers[event] then
-    if not pcall(frame.RegisterEvent, frame, event) then return false end
+    if not pcall(ns.Debug.run, "RegisterEvent " .. event, frame.RegisterEvent, frame, event) then return false end
     handlers[event] = {}
   end
   local list = handlers[event]
@@ -86,7 +86,7 @@ function Client.listenUnit(event, unit, fn)
   local list = unitLists[key]
   if not list then
     local f = CreateFrame("Frame")
-    if not (f.RegisterUnitEvent and pcall(f.RegisterUnitEvent, f, event, unit)) then
+    if not (f.RegisterUnitEvent and pcall(ns.Debug.run, "RegisterEvent " .. event, f.RegisterUnitEvent, f, event, unit)) then
       return Client.listen(event, function(u, ...)
         if u == unit then return fn(u, ...) end
       end)
@@ -156,13 +156,15 @@ function Client.secretValues()
   return Client.has("issecretvalue") and (Client.flavor == "retail" or Client.flavor == "forever")
 end
 
--- Why an event cannot be registered without asking the client ("closed"), or nil.
+-- Why an event is not to be registered, without asking the client, or nil: "closed" (above), or
+-- "blocked" when the game forbade registering it on this build before (Debug.isBlocked).
 function Client.closed(event)
   if CLOSED[event] and Client.secretValues() then return "closed" end
+  if ns.Debug.isBlocked("RegisterEvent " .. tostring(event)) then return "blocked" end
   return nil
 end
 
--- The latest event supports() turned down and why ("closed", "rejected"), so a caller can say
+-- The latest event supports() turned down and why ("closed", "blocked", "rejected"), so a caller can say
 -- what made a detector unavailable. Cleared with Client.clearRefusal().
 local refusal
 function Client.refusal() return refusal end
@@ -179,7 +181,7 @@ function Client.supports(...)
   if not probe then probe = CreateFrame("Frame") end
   for i = 1, select("#", ...) do
     local event = select(i, ...)
-    if not pcall(probe.RegisterEvent, probe, event) then
+    if not pcall(ns.Debug.run, "RegisterEvent " .. event, probe.RegisterEvent, probe, event) then
       refusal = { event = event, why = "rejected" }
       return false
     end

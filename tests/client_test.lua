@@ -134,7 +134,7 @@ test("listenUnit hears only its unit, with and without RegisterUnitEvent", funct
 end)
 
 test("no detector hears another unit's UNIT_HEALTH, UNIT_AURA, casts, pets or flags", function()
-  fresh()
+  fresh().Store.load({}, {}, "Aria-Realm")   -- the detectors start once the saved data is there
   local watched = { UNIT_HEALTH = true, UNIT_AURA = true, UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_SUCCEEDED = true,
     UNIT_PET = true, PLAYER_FLAGS_CHANGED = true }
   local seen = {}

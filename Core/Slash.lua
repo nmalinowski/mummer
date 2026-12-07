@@ -31,6 +31,24 @@ function commands.wait(arg)
   say(ns.L(on and "SLASH_WAIT_ON" or "SLASH_WAIT_OFF"))
 end
 
+-- Debug messages on or off, the report of what the game blocked, or forgetting it.
+function commands.debug(arg)
+  arg = arg:lower()
+  if arg == "report" then ns.Debug.report() return end
+  if arg == "reset" then
+    ns.Store.clearDiagnostics()
+    say(ns.L("SLASH_DEBUG_RESET"))
+    return
+  end
+  local on
+  if arg == "on" then on = true
+  elseif arg == "off" then on = false
+  elseif arg == "" then on = not ns.Store.settings().debug
+  else say(ns.L("SLASH_DEBUG_USAGE")) return end
+  ns.Store.setDebug(on)
+  say(ns.L(on and "SLASH_DEBUG_ON" or "SLASH_DEBUG_OFF"))
+end
+
 function commands.ooc()
   ns.Persona.setManual(true)
   say(ns.L("SLASH_NOW_OOC"))

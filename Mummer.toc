@@ -18,6 +18,7 @@ Locale/enUS.lua
 Locale/locales.lua
 Core/Guard.lua
 Core/Bus.lua
+Core/Debug.lua
 Core/Client.lua
 Core/Schema.lua
 Core/Store.lua

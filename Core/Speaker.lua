@@ -10,6 +10,8 @@ local lastPlayed = {}   -- [sceneId] = GetTime() of the last said or primed line
 
 local MAX_TEXT = 255   -- bytes in one chat message
 local RESTRICTED = { SAY = true, YELL = true }   -- the channels that need a key press outdoors
+-- How a line went, in the debug message.
+local HOW = { aloud = "DEBUG_ALOUD", emote = "DEBUG_AS_EMOTE", primed = "DEBUG_PRIMED" }
 
 -- A Say or Yell line as the text of an emote: says, "text".
 local function asEmote(channel, text)
@@ -74,10 +76,12 @@ function Speaker.play(scene, ctx, opts)
 
   local text, emote, channel = chosenText, emoteFor(scene, chosen), Speaker.channelFor(scene)
   local message = text
+  local how = "aloud"
   local function send()
     if message ~= "" then ns.Client.chat(message, channel) end
     if emote then ns.Client.emote(emote) end
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through without error
+    ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L(opts.hardware and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
   end
 
   if RESTRICTED[channel] and not opts.hardware and ns.Client.chatNeedsHardware() then
@@ -85,6 +89,7 @@ function Speaker.play(scene, ctx, opts)
       -- Held, with its emote, for the next key press or click, and said aloud then. A line that is
       -- only an emote token has nothing restricted to wait for.
       local onResult = opts.onResult
+      how = "primed"
       ns.Prime.hold(function()
         send()
         if onResult then onResult("said", text) end
@@ -99,6 +104,7 @@ function Speaker.play(scene, ctx, opts)
       message = asEmote(channel, ns.Variables.fit(text, room))
     end
     channel = "EMOTE"
+    how = "emote"
   end
   send()
   return "said", text, emote, channel

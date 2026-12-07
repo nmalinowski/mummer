@@ -5,7 +5,7 @@ local _, ns = ...
 -- (the switch, MyRolePlay's profiles and the voice each is linked to), Voices (use, rename,
 -- duplicate, delete, a new one, the voice's own words, the class scenes), Speaking outdoors (Say
 -- and Yell lines from moments as emotes, or waiting for a key press: how long, the Speak key), Look (theme, window size, wheel size, minimap button),
--- Share (export, import) and About. Built on the window's first use of the view; everything is
+-- Share (export, import), Troubleshooting (debug messages, the blocked-action report) and About. Built on the window's first use of the view; everything is
 -- read from the saved data each time it is drawn and changed only through the Store and friends.
 -- Window.open("settings", name) scrolls to the group of that name. Lua 5.1 only.
 local Settings = {}
@@ -704,6 +704,27 @@ local function buildShare()
   end
 end
 
+local function buildTroubleshooting()
+  local g = addGroup("troubleshooting", L.SETTINGS_TROUBLESHOOTING)
+  local T = {}
+  S.troubleshooting = T
+  T.why = UI.Label(g.frame, { text = L.SETTINGS_TROUBLESHOOTING_WHY, color = "muted", wrap = true })
+  T.debug = UI.Check(g.frame, { label = L.SETTINGS_DEBUG, tooltip = L.SETTINGS_DEBUG_TIP,
+    onChange = function(value) ns.Store.setDebug(value) end })
+  T.report = UI.Button(g.frame, { text = L.SETTINGS_REPORT, kind = "plain", tooltip = L.SETTINGS_REPORT_TIP,
+    onClick = function() ns.Debug.report() end })
+  function g.refresh()
+    T.debug:set(ns.Store.settings().debug)
+  end
+  function g.layout(width)
+    local y = start(g)
+    y = para(g, T.why, width, y)
+    y = line(g, T.debug.frame, y)
+    y = line(g, T.report.frame, y)
+    return y
+  end
+end
+
 local function buildAbout()
   local g = addGroup("about", L.SETTINGS_ABOUT)
   local B = {}
@@ -835,6 +856,7 @@ function Settings.build(parent)
   buildOutdoors()
   buildLook()
   buildShare()
+  buildTroubleshooting()
   buildAbout()
   for _, name in ipairs(S.order) do   -- wrapped once here, not on every draw
     local g = S.groups[name]

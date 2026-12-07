@@ -25,7 +25,7 @@ It is for roleplayers who want their character to talk without typing every line
 
 ### Getting started
 
-Type **/mum** to open the window. Write lines in a scene, add a moment under When, and choose a wheel key in the Wheel view. `/mum <scene>` says a scene's next line (good in a macro); `/mum mute`, `/mum ooc`, `/mum pace`, `/mum wait`, `/mum log`, `/mum export` and `/mum import` do what they say.
+Type **/mum** to open the window. Write lines in a scene, add a moment under When, and choose a wheel key in the Wheel view. `/mum <scene>` says a scene's next line (good in a macro); `/mum mute`, `/mum ooc`, `/mum pace`, `/mum wait`, `/mum log`, `/mum export` and `/mum import` do what they say. If the game ever says Mummer was blocked, `/mum debug report` shows what it was doing, and `/mum debug` turns on debug messages.
 
 ### Why are some lines sent as emotes outdoors?
 

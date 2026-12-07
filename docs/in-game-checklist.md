@@ -40,6 +40,15 @@ What the headless tests cannot prove. Copy the folder to `Interface/AddOns/Mumme
 - [ ] A holiday moment: the calendar holiday read does not move or open the calendar UI.
 - [ ] Level up gives the level in `{player.level}`.
 
+## Debug mode and blocked actions
+
+- [ ] Login on Retail 12 and the Forever client shows no "blocked from an action only available to the Blizzard UI" message, and `/mum debug report` lists "I kill an enemy" as not available because the game closes COMBAT_LOG_EVENT_UNFILTERED to addons.
+- [ ] `/mum debug report` prints the client flavour, version, build and interface (matching `/run print(GetBuildInfo())`), "Nothing has been blocked." and "Nothing is switched off on this build."
+- [ ] `/mum debug` turns debug messages on (and says so); a moment firing prints `Mummer debug: <type> -> <scene>: ...`, a skipped one says why (chance, cooldown, held back, muted, out of character), and a line sent prints its channel, whether it came from a key press, and whether it went as it is, as an emote or held for a key press. `/mum debug off` stops them.
+- [ ] Settings, Troubleshooting: the "Debug messages" check follows `/mum debug`, and "Show report" prints the same report.
+- [ ] If the game does block something: one chat line names the function and what Mummer was doing; the report lists it with the build; after a `/reload` on the same build the feature is left off (for the keyboard hook: a waiting line goes with a click or the Speak key; for the wheel's page keys: pages turn with the mouse wheel; for binding the wheel key: set it in Key Bindings); `/mum debug reset` and a `/reload` try it again.
+- [ ] With `/console taintLog 1` and a `/reload`, `Logs/taint.log` names nothing of Mummer's during normal play.
+
 ## Pacing
 
 - [ ] `/mum pace quiet`, `moderate`, `chatty` and `custom` each change how often lines fire (try combat and spell casts over a few minutes).
