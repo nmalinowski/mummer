@@ -334,7 +334,7 @@ end
 local function cleanName(raw, taken)
   local name = trim(plain(ns.Schema.cut(str(raw) or "", MAX_NAME)))
   if name == "" then name = "Scene" end
-  if ns.Store.isReservedName(name) then name = name .. " scene" end
+  if ns.Store.isReservedName(name) then name = "Scene " .. name end
   local final, n = name, 2
   while taken[final:lower()] do final = name .. " " .. n; n = n + 1 end
   taken[final:lower()] = true

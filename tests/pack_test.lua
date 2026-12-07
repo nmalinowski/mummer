@@ -437,7 +437,7 @@ test("imported data passes the same validation as saved data", function()
   eq(plan.moments, 3)
   local names = {}
   for _, s in ipairs(plan.scenes) do names[#names + 1] = s.name end
-  eq(table.concat(names, "|"), "Loud|Mute scene|Test Drive scene|export scene|loud 2|Scene")
+  eq(table.concat(names, "|"), "Loud|Scene Mute|Scene Test Drive|Scene export|loud 2|Scene")
   truthy(Pack.apply(plan, "newVoice"))
   local made
   for _, voice in ipairs(Store.voices()) do if voice.key ~= Store.voice().key then made = voice end end
@@ -453,6 +453,7 @@ test("imported data passes the same validation as saved data", function()
   local m = made.moments[1]
   eq(m.chance, 100); eq(m.cooldown, 0); eq(m.enabled, true); eq(m.icOnly, true); eq(m.pinned, false)
   eq(type(m.filters), "table"); eq(m.sceneId, loud.id); eq(#made.moments, 3)
+  eq(made.moments[2].sceneId, made.scenes[2].id, "a moment follows its renamed scene")
   eq(made.moments[3].sceneId, nil)
   for s = 1, 8 do eq(made.wheel.pages[1][s], false) end
   for i = 1, 8 do truthy(made.wheel.pages[1][i] == false) end
