@@ -46,13 +46,39 @@ local function paint()
   for key, c in pairs(base.colors) do colors[key] = copy(c) end
   for key, f in pairs(base.fonts) do fonts[key] = { f[1], f[2], f[3] } end
 
+  local light = false   -- whether the text goes dark: the panel is a light one
   local pr, pg, pb, pa = color(skin.GetPanelColor)
   if pr then
     local panel = { pr, pg, pb, pa or 1 }
+    light = luminance(panel) > 0.5
     colors.bg = panel
-    colors.page = { pr + (1 - pr) * 0.04, pg + (1 - pg) * 0.04, pb + (1 - pb) * 0.04, panel[4] }
-    colors.side = { pr * 0.75, pg * 0.75, pb * 0.75, panel[4] }
+    if light then
+      -- A light panel: the page a shade lighter still, the side and title bar a shade darker.
+      colors.page = { pr + (1 - pr) * 0.3, pg + (1 - pg) * 0.3, pb + (1 - pb) * 0.3, panel[4] }
+      colors.side = { pr * 0.9, pg * 0.9, pb * 0.9, panel[4] }
+    else
+      colors.page = { pr + (1 - pr) * 0.04, pg + (1 - pg) * 0.04, pb + (1 - pb) * 0.04, panel[4] }
+      colors.side = { pr * 0.75, pg * 0.75, pb * 0.75, panel[4] }
+    end
     colors.title = colors.side
+    -- The text takes the opposite lightness to the panel it is drawn on.
+    if light then
+      colors.ink = copy(DARK_INK)
+      colors.titleInk = copy(DARK_INK)
+      colors.btnPlainInk = copy(DARK_INK)
+      colors.muted = mix(DARK_INK, panel, 0.45)
+      colors.selInk = copy(DARK_INK)
+      colors.chipInk = copy(DARK_INK)
+      -- Modern's dark plain buttons, rules and stripes would sit on it as black bars.
+      colors.btnPlain = mix(panel, DARK_INK, 0.12)
+      colors.line = mix(panel, DARK_INK, 0.25)
+      colors.stripe = { 0, 0, 0, 0.04 }
+    else
+      colors.ink = { 0.92, 0.92, 0.93, 1 }
+      colors.titleInk = { 0.95, 0.95, 0.96, 1 }
+      colors.btnPlainInk = { 0.92, 0.92, 0.93, 1 }
+      colors.muted = mix(colors.ink, panel, 0.4)
+    end
   end
 
   local r, g, b = color(skin.GetAccentColor)
@@ -62,8 +88,10 @@ local function paint()
     colors.accent = accent
     colors.btn = copy(accent)
     colors.btnInk = luminance(accent) > 0.5 and copy(DARK_INK) or copy(WHITE)
-    colors.selInk = mix(accent, WHITE, 0.35)
-    colors.chipInk = mix(accent, WHITE, 0.35)
+    -- Selected rows and chips: the accent pulled toward the text's side so it reads on the panel.
+    local toward = light and DARK_INK or WHITE
+    colors.selInk = mix(accent, toward, light and 0.6 or 0.35)
+    colors.chipInk = mix(accent, toward, light and 0.6 or 0.35)
     colors.sel = mix(page, accent, 0.25)
     colors.chip = mix(page, accent, 0.15)
     colors.sel[4], colors.chip[4] = 1, 1
@@ -77,10 +105,29 @@ local function paint()
   end
 end
 
--- Whether the user still has our skin on in EllesmereUI.
+-- Whether the user still has our skin on in EllesmereUI. An error in asking counts as off.
 local function enabled()
   if type(skin.IsEnabled) ~= "function" then return true end
-  return skin.IsEnabled() ~= false
+  local ok, on = pcall(skin.IsEnabled)
+  return ok and on ~= false
+end
+
+local wasOn   -- what enabled() said when last looked at
+
+-- Whether the user turned our skin on or off in EllesmereUI since the last look.
+local function flipped()
+  if not def then return false end
+  local on = enabled()
+  if on == wasOn then return false end
+  wasOn = on
+  return true
+end
+
+-- Looked at when EllesmereUI says its looks changed, when combat ends and when an addon loads (the
+-- moments its options can have been changed), not every frame: a flip repaints everything, in the
+-- fallback theme when the skin went off.
+local function recheck()
+  if flipped() then Theme.refresh() end
 end
 
 -- The skin callback: EllesmereUI calls it once, at login (or at once when registered later).
@@ -93,12 +140,15 @@ local function onSkin(S)
   def.available = enabled
   paint()
   if not Theme.register(NAME, def) then def = nil return end
+  wasOn = enabled()
   if type(S.OnLooksChanged) == "function" then
     S.OnLooksChanged(Guard.wrap(function()
       paint()
-      if Theme.current() == NAME then Theme.refresh() end
+      if flipped() or Theme.current() == NAME then Theme.refresh() end
     end, "EllesmereUI looks"))
   end
+  ns.Client.listen("PLAYER_REGEN_ENABLED", recheck)
+  ns.Client.listen("ADDON_LOADED", recheck)
   Theme.refresh()   -- "auto" now draws this theme
 end
 

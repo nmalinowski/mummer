@@ -114,6 +114,7 @@ local function build()
   catcher:SetFrameStrata(STRATA)
   catcher:SetFrameLevel(CATCHER_LEVEL)
   catcher:EnableMouse(true)
+  catcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")   -- either button outside closes it
   catcher:Hide()
   script(catcher, "OnClick", function() Pickers.close() end, "Pickers.outside")
   -- The anchor went away (its window closed): so does the picker.

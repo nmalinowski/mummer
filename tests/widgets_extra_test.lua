@@ -208,6 +208,19 @@ test("the emote picker closes on Escape and on a click outside without picking, 
   eq(UI.restyleCount(), before, "the picker is built once")
 end)
 
+test("a right click outside the emote picker closes it too", function()
+  MOCK.globals = EMOTES
+  local ns, UI = loaded()
+  local parent = host()
+  local anchor = UI.Button(parent, { text = "Emote" })
+  anchor.frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 10, -10)
+  local picked = {}
+  ns.Pickers.emote(anchor.frame, nil, function(t) picked[#picked + 1] = t end)
+  local p = ns.Pickers.popup()
+  click(p.catcher, "RightButton")
+  eq(visible(p.frame), false); eq(#picked, 0)
+end)
+
 test("the scene picker offers the active voice's scenes", function()
   local ns, UI = loaded()
   local a = ns.Store.addScene("Greeting")
@@ -312,6 +325,60 @@ test("our skin turned off during the session sends auto back to storybook", func
   eq(Theme.current(), "ellesmere")
   cfg.enabled = false
   eq(Theme.current(), "storybook"); eq(listed(Theme, "ellesmere"), nil); eq(Theme.use("ellesmere"), false)
+end)
+
+test("our skin turned off or on again during play repaints everything at once", function()
+  local cfg = ellesmere()
+  local ns, _, Theme = loaded()
+  fire("PLAYER_LOGIN")
+  local changed = {}
+  ns.Bus.on("theme.changed", function(name) changed[#changed + 1] = name end)
+  local function accent() return hex(Theme.color("accent")) end
+  eq(accent(), hex(0.9, 0.2, 0.1))
+  cfg.enabled = false
+  MOCK.ellesmereLooksChanged()
+  eq(#changed, 1); eq(changed[1], "storybook")
+  eq(accent(), hex(unpack(Theme.get("storybook").colors.accent)), "the tokens are the fallback's")
+  cfg.enabled = true
+  fire("PLAYER_REGEN_ENABLED")
+  eq(#changed, 2); eq(changed[2], "ellesmere"); eq(accent(), hex(0.9, 0.2, 0.1))
+  cfg.enabled = false
+  fire("ADDON_LOADED", "SomeOtherAddon")
+  eq(#changed, 3); eq(changed[3], "storybook")
+  fire("PLAYER_REGEN_ENABLED"); fire("ADDON_LOADED", "YetAnother")
+  eq(#changed, 3, "nothing flipped: no repaint")
+  eq(#printed(), 0)
+end)
+
+test("the ellesmere text colours follow the panel's lightness", function()
+  local function lum(r, g, b) return 0.299 * r + 0.587 * g + 0.114 * b end
+  for _, case in ipairs({ { panel = { 0.92, 0.9, 0.85, 1 }, light = true }, { panel = { 0.05, 0.06, 0.07, 1 }, light = false } }) do
+    ellesmere({ panel = case.panel })
+    local _, _, Theme = loaded()
+    fire("PLAYER_LOGIN")
+    eq(Theme.current(), "ellesmere")
+    for _, key in ipairs({ "ink", "titleInk", "muted", "btnPlainInk", "selInk", "chipInk" }) do
+      local l = lum(Theme.color(key))
+      if case.light then truthy(l < 0.45, key .. " is dark on a light panel: " .. l)
+      else truthy(l > 0.55, key .. " is light on a dark panel: " .. l) end
+    end
+    truthy(math.abs(lum(Theme.color("btnPlainInk")) - lum(Theme.color("btnPlain"))) > 0.4, "a plain button's label reads")
+    local bgL = lum(Theme.color("page"))
+    truthy(math.abs(lum(Theme.color("ink")) - bgL) > 0.5, "the ink stands out from the page")
+  end
+end)
+
+test("token lookups do not ask EllesmereUI each time", function()
+  local cfg = ellesmere()
+  cfg.enabled = nil
+  local asked = 0
+  setmetatable(cfg, { __index = function(_, k) if k == "enabled" then asked = asked + 1; return true end end })
+  local _, _, Theme = loaded()
+  fire("PLAYER_LOGIN")
+  eq(Theme.current(), "ellesmere")
+  asked = 0
+  for _ = 1, 50 do Theme.color("ink"); Theme.font("body"); Theme.metric("pad"); Theme.tex("bg") end
+  eq(asked, 0)
 end)
 
 test("an EllesmereUI without the skin API is left alone", function()
@@ -429,7 +496,12 @@ test("/mum theme modern switches the theme and says so", function()
   eq(Theme.current(), "blizzard")
   truthy(printed()[1]:find("nope", 1, true))
   slash("theme")
-  truthy(printed()[1]:find("storybook", 1, true), "usage lists the themes")
+  local usage = printed()[1]
+  truthy(usage:find("storybook", 1, true), "usage lists the themes")
+  truthy(usage:find(ns.L.THEME_BLIZZARD, 1, true), "the theme chosen is named by its label")
+  slash("theme auto"); printed()
+  slash("theme")
+  truthy(printed()[1]:find(ns.L.THEME_AUTO, 1, true), "auto is named as Automatic")
   slash("theme auto")
   eq(ns.Store.settings().theme, "auto"); eq(Theme.current(), "storybook")
 end)

@@ -138,7 +138,10 @@ function commands.theme(name)
     say(ns.L("SLASH_THEME_NOW", labels[lower] or lower))
     return
   end
-  if lower == "" then say(ns.L("SLASH_THEME_USAGE", Theme.setting(), table.concat(names, ", ")))
+  if lower == "" then
+    local setting = Theme.setting()
+    local label = labels[setting] or (Theme.get(setting) and ns.L[Theme.get(setting).label]) or setting
+    say(ns.L("SLASH_THEME_USAGE", label, table.concat(names, ", ")))
   else say(ns.L("SLASH_THEME_UNKNOWN", name, table.concat(names, ", "))) end
 end
 

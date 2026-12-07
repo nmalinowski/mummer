@@ -15,6 +15,7 @@ local METRICS = { "pad", "gap", "row", "edge", "titleBar" }
 
 local themes, order = {}, {}
 local early = AUTO   -- the choice made before the saved data was there; never saved
+local drawn          -- the theme the token lookups read, worked out once per repaint pass (nil: not yet)
 
 -- The saved settings, or nil before Store.load has run.
 local function saved()
@@ -75,6 +76,7 @@ function Theme.register(name, def)
   if type(name) ~= "string" or name == "" or name == AUTO or not complete(def) then return false end
   if not themes[name] then order[#order + 1] = name end
   themes[name] = def
+  drawn = nil   -- "auto" may draw it now
   return true
 end
 
@@ -118,6 +120,8 @@ function Theme.setting()
 end
 
 -- The theme being drawn. A choice that is not registered on this client draws as "auto".
+-- Worked out afresh on each call (a theme's available() is asked); the token lookups below read
+-- the answer kept from the last repaint pass instead.
 function Theme.current()
   local choice = Theme.setting()
   if usable(choice) then return choice end
@@ -129,7 +133,8 @@ end
 
 -- Tell everything to repaint (a theme's tokens changed in place, or the saved data arrived).
 function Theme.refresh()
-  ns.Bus.emit("theme.changed", Theme.current())
+  drawn = Theme.current()
+  ns.Bus.emit("theme.changed", drawn)
 end
 
 -- Choose a registered theme or "auto". Saves the choice and emits "theme.changed" with the name
@@ -142,8 +147,17 @@ function Theme.use(name)
   return true
 end
 
+-- The definition the lookups read: the theme drawn as of the last repaint pass (Theme.refresh,
+-- which every theme.changed comes from), so a lookup never asks another addon whether its theme is
+-- still there. Whatever can change the answer (a choice, a registration, the saved data arriving,
+-- another addon's theme coming or going) goes through Theme.refresh or clears it.
+local function active()
+  if not drawn or not themes[drawn] then drawn = Theme.current() end
+  return themes[drawn]
+end
+
 local function tokens(kind)
-  local def = themes[Theme.current()]
+  local def = active()
   return def and def[kind]
 end
 
@@ -165,14 +179,14 @@ end
 
 -- path, or false for a flat colour (and for an unknown key).
 function Theme.tex(key)
-  local def = themes[Theme.current()]
+  local def = active()
   return def and def.textures[key] or false
 end
 
 -- Whether the colour token should tint the texture of key: true unless the theme lists it as
 -- untinted. false where there is no texture to tint.
 function Theme.texTint(key)
-  local def = themes[Theme.current()]
+  local def = active()
   if not (def and def.textures[key]) then return false end
   return not (def.untinted and def.untinted[key])
 end
