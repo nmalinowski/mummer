@@ -60,9 +60,27 @@ function commands.test(name)
     .. (emote and ns.L("SLASH_TEST_EMOTE", emote) or ""))
 end
 
--- Reserved for later tasks: never a scene name, nothing to do yet.
+-- A chat line cannot carry a pack: the window's copy box shows it. Until that window exists, say so.
+function commands.export(name)
+  local text, err
+  if name ~= "" then
+    local scene = ns.Store.scene(name)
+    if not scene then say(ns.L("NO_SCENE", name)) return end
+    text, err = ns.Pack.exportScene(scene.id)
+  else
+    text, err = ns.Pack.exportVoice(ns.Store.voice().key)
+  end
+  if not text then say(err) return end
+  if ns.Bus.emit("ui.export", text) == 0 then say(ns.L("EXPORT_NEEDS_WINDOW")) end
+end
+
+function commands.import()
+  if ns.Bus.emit("ui.import") == 0 then say(ns.L("IMPORT_NEEDS_WINDOW")) end
+end
+
+-- Reserved for a later task: never a scene name, nothing to do yet.
 local function notYet() say(ns.L("SLASH_NOT_YET")) end
-commands.export, commands.import, commands.link = notYet, notYet, notYet
+commands.link = notYet
 
 function commands.pace(name)
   name = name:lower()

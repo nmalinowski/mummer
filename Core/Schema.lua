@@ -338,6 +338,18 @@ local function repairCharDb(ctx, charDb)
   return charDb
 end
 
+-- One record at a time, for data that arrives from outside (an imported pack). Each returns the
+-- repaired record, or nil when it is unusable.
+function Schema.cleanScene(scene)
+  local ctx = { counts = {} }
+  return repairScene(ctx, scene)
+end
+
+function Schema.cleanMoment(moment)
+  local ctx = { counts = {} }
+  return repairMoment(ctx, moment)
+end
+
 -- Accepts anything; returns tables of the shared shape and a list of locale-formatted notes.
 function Schema.repair(db, charDb)
   local ctx = { counts = {} }

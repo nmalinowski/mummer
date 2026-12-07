@@ -1,0 +1,413 @@
+local _, ns = ...
+
+-- Text import and export. A pack is shared between strangers, so decoding is a security boundary:
+-- it parses characters and never executes them. Lua 5.1 only.
+--
+-- Grammar after the "!InCharacter:1!" prefix:
+--   value  = table | string | number | "true" | "false"
+--   table  = "{" [ item { "," item } ] "}"        item = value | (string | number) "=" value
+--   string = '"' ... '"' with \\ \" \n \r \t and \ddd (three decimal digits) escapes
+-- Positional values count 1, 2, 3...; every other key is written out. Line breaks are ignored
+-- everywhere because the encoder never writes a raw one.
+local Pack = {}
+
+local VERSION = 1
+local PREFIX = "!InCharacter:"
+local MAX_BYTES = 200000
+local MAX_DEPTH = 12
+local MAX_WHEEL_PAGES = 10
+local WHEEL_SLOTS = 8
+local MAX_NAME = 64
+
+local function L(key) return ns.L(key) end
+
+-- Encoding ---------------------------------------------------------------
+
+local ESCAPES = { ["\\"] = "\\\\", ['"'] = '\\"', ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+
+local function encodeString(s)
+  return '"' .. s:gsub('[%c\\"]', function(c)
+    return ESCAPES[c] or string.format("\\%03d", c:byte())
+  end) .. '"'
+end
+
+-- Integers carry no decimal point; other numbers keep all 17 digits, with "." whatever the locale.
+local function encodeNumber(n)
+  if n ~= n or n == math.huge or n == -math.huge then error("number", 0) end
+  if n == 0 then return "0" end
+  if n == math.floor(n) and n > -1e15 and n < 1e15 then return (string.format("%.0f", n)) end
+  return (string.format("%.17g", n):gsub(",", "."))
+end
+
+local function keyLess(a, b)
+  local ta, tb = type(a), type(b)
+  if ta ~= tb then return ta == "number" end
+  return a < b
+end
+
+local function encodeValue(v, depth, out)
+  local t = type(v)
+  if t == "string" then out[#out + 1] = encodeString(v)
+  elseif t == "number" then out[#out + 1] = encodeNumber(v)
+  elseif t == "boolean" then out[#out + 1] = v and "true" or "false"
+  elseif t == "table" then
+    if depth >= MAX_DEPTH then error("depth", 0) end
+    local run = 0
+    while v[run + 1] ~= nil do run = run + 1 end
+    local keys = {}
+    for k in pairs(v) do
+      local kt = type(k)
+      if kt ~= "string" and kt ~= "number" then error("key", 0) end
+      if not (kt == "number" and k == math.floor(k) and k >= 1 and k <= run) then keys[#keys + 1] = k end
+    end
+    table.sort(keys, keyLess)
+    out[#out + 1] = "{"
+    local first = true
+    for i = 1, run do
+      if not first then out[#out + 1] = "," end
+      first = false
+      encodeValue(v[i], depth + 1, out)
+    end
+    for _, k in ipairs(keys) do
+      if not first then out[#out + 1] = "," end
+      first = false
+      out[#out + 1] = type(k) == "string" and encodeString(k) or encodeNumber(k)
+      out[#out + 1] = "="
+      encodeValue(v[k], depth + 1, out)
+    end
+    out[#out + 1] = "}"
+  else
+    error("type", 0)
+  end
+end
+
+-- Tables of strings, numbers, booleans and nested tables only; returns nil for anything else.
+function Pack.encode(value)
+  local out = { PREFIX .. VERSION .. "!" }
+  local ok = pcall(encodeValue, value, 0, out)
+  if not ok then return nil end
+  return table.concat(out)
+end
+
+-- Decoding ---------------------------------------------------------------
+
+local DAMAGED = {}   -- thrown by the parser; never leaves Pack.decode
+
+local function parseBody(s)
+  local pos = 1
+  local function fail() error(DAMAGED, 0) end
+  local function skip() pos = s:find("[^ \t]", pos) or (#s + 1) end
+
+  local function parseString()
+    local parts, start = {}, pos + 1
+    while true do
+      local i = s:find('["\\]', start)
+      if not i then fail() end
+      parts[#parts + 1] = s:sub(start, i - 1)
+      if s:byte(i) == 34 then
+        pos = i + 1
+        return table.concat(parts)
+      end
+      local c = s:sub(i + 1, i + 1)
+      if c == "\\" or c == '"' then parts[#parts + 1] = c; start = i + 2
+      elseif c == "n" then parts[#parts + 1] = "\n"; start = i + 2
+      elseif c == "r" then parts[#parts + 1] = "\r"; start = i + 2
+      elseif c == "t" then parts[#parts + 1] = "\t"; start = i + 2
+      else
+        local digits = s:match("^%d%d%d", i + 1)
+        local byte = digits and tonumber(digits)
+        if not byte or byte > 255 then fail() end
+        parts[#parts + 1] = string.char(byte)
+        start = i + 4
+      end
+    end
+  end
+
+  local function parseNumber()
+    local token = s:match("^[%d%.eE%+%-]+", pos)
+    if not token then fail() end
+    -- A locale that writes decimals with a comma cannot read "." (and the reverse), so try both.
+    local n = tonumber(token) or tonumber((token:gsub("%.", ",")))
+    if not n or n ~= n or n == math.huge or n == -math.huge then fail() end
+    pos = pos + #token
+    return n
+  end
+
+  local parseValue
+
+  local function parseTable(depth)
+    if depth > MAX_DEPTH then fail() end
+    pos = pos + 1
+    local t, count = {}, 0
+    skip()
+    if s:byte(pos) == 125 then pos = pos + 1; return t end
+    while true do
+      skip()
+      local v = parseValue(depth)
+      skip()
+      if s:byte(pos) == 61 then
+        local kt = type(v)
+        if kt ~= "string" and kt ~= "number" then fail() end
+        pos = pos + 1
+        skip()
+        local value = parseValue(depth)
+        if t[v] ~= nil then fail() end
+        t[v] = value
+        skip()
+      else
+        count = count + 1
+        if t[count] ~= nil then fail() end
+        t[count] = v
+      end
+      local c = s:byte(pos)
+      if c == 44 then pos = pos + 1
+      elseif c == 125 then pos = pos + 1; return t
+      else fail() end
+    end
+  end
+
+  parseValue = function(depth)
+    local c = s:byte(pos)
+    if c == 123 then return parseTable(depth + 1)
+    elseif c == 34 then return parseString()
+    elseif s:sub(pos, pos + 3) == "true" then pos = pos + 4; return true
+    elseif s:sub(pos, pos + 4) == "false" then pos = pos + 5; return false
+    elseif c then return parseNumber() end
+    fail()
+  end
+
+  skip()
+  if s:byte(pos) ~= 123 then fail() end
+  local value = parseValue(0)
+  skip()
+  if pos <= #s then fail() end
+  return value
+end
+
+-- Returns the table, or nil and a message. Never throws and never runs anything from the text.
+function Pack.decode(text)
+  if type(text) ~= "string" then return nil, L("PACK_NOT_OURS") end
+  if #text > MAX_BYTES then return nil, L("PACK_TOO_BIG") end
+  text = text:gsub("[\r\n]", ""):gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
+  local version, body = text:match("^" .. PREFIX .. "(%d+)!(.*)$")
+  if not version then return nil, L("PACK_NOT_OURS") end
+  version = tonumber(version)
+  if version > VERSION then return nil, L("PACK_NEWER") end
+  if version < 1 then return nil, L("PACK_NOT_OURS") end
+  local ok, value = pcall(parseBody, body)
+  if not ok or type(value) ~= "table" then return nil, L("PACK_DAMAGED") end
+  return value
+end
+
+-- Export -----------------------------------------------------------------
+
+local function tagList(tags)
+  local out = {}
+  if type(tags) == "table" then
+    for _, tag in ipairs(tags) do if type(tag) == "string" then out[#out + 1] = tag end end
+  end
+  return out
+end
+
+local function sceneRecord(scene)
+  local record = {
+    name = scene.name, channel = scene.channel, emote = scene.emote, cooldown = scene.cooldown,
+    enabled = scene.enabled, tags = tagList(scene.tags), lines = {},
+  }
+  for i, line in ipairs(scene.lines) do
+    record.lines[i] = { text = line.text, emote = line.emote, enabled = line.enabled }
+  end
+  return record
+end
+
+local function momentRecord(moment, sceneName)
+  return {
+    type = moment.type, scene = sceneName, chance = moment.chance, cooldown = moment.cooldown,
+    enabled = moment.enabled, icOnly = moment.icOnly, pinned = moment.pinned, filters = moment.filters,
+  }
+end
+
+function Pack.exportScene(sceneId)
+  local scene = ns.Store.scene(sceneId)
+  if not scene then return nil, L("SCENE_MISSING") end
+  local moments = {}
+  for _, moment in ipairs(ns.Store.momentsFor(scene.id)) do
+    moments[#moments + 1] = momentRecord(moment, scene.name)
+  end
+  return Pack.encode({ kind = "scene", scenes = { sceneRecord(scene) }, moments = moments })
+end
+
+function Pack.exportVoice(voiceKey)
+  local voice
+  for _, candidate in ipairs(ns.Store.voices()) do
+    if candidate.key == voiceKey then voice = candidate end
+  end
+  if not voice then return nil, L("VOICE_MISSING") end
+  local names, scenes, moments, pages = {}, {}, {}, {}
+  for i, scene in ipairs(voice.scenes) do
+    names[scene.id] = scene.name
+    scenes[i] = sceneRecord(scene)
+  end
+  for i, moment in ipairs(voice.moments) do
+    moments[i] = momentRecord(moment, moment.sceneId and names[moment.sceneId] or nil)
+  end
+  for p, page in ipairs(voice.wheel.pages) do
+    pages[p] = {}
+    for s = 1, WHEEL_SLOTS do
+      local slot = page[s]
+      if slot and slot.kind == "scene" and names[slot.id] then pages[p][s] = { kind = "scene", scene = names[slot.id] }
+      elseif slot and slot.kind == "emote" then pages[p][s] = { kind = "emote", token = slot.token }
+      else pages[p][s] = false end
+    end
+  end
+  return Pack.encode({
+    kind = "voice", name = voice.name, fallbackTarget = voice.fallbackTarget,
+    neutralHonorific = voice.neutralHonorific, scenes = scenes, moments = moments, wheel = { pages = pages },
+  })
+end
+
+-- Import -----------------------------------------------------------------
+
+local function str(v) return type(v) == "string" and v or nil end
+
+-- Control characters cannot be sent in chat; they become spaces.
+local function plain(s) return (s:gsub("%c", " ")) end
+
+local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+
+local function copyPlain(v, depth)
+  if type(v) ~= "table" or depth > MAX_DEPTH then return {} end
+  local out = {}
+  for k, item in pairs(v) do
+    local kt, it = type(k), type(item)
+    if kt == "string" or kt == "number" then
+      if it == "table" then out[k] = copyPlain(item, depth + 1)
+      elseif it == "string" or it == "number" or it == "boolean" then out[k] = item end
+    end
+  end
+  return out
+end
+
+local function cleanLines(raw)
+  local lines = {}
+  if type(raw) ~= "table" then return lines end
+  for _, item in ipairs(raw) do
+    if type(item) == "table" then
+      local text = trim(plain(str(item.text) or ""))
+      local emote = str(item.emote)
+      if emote == "" then emote = nil end
+      if text ~= "" or emote then
+        lines[#lines + 1] = { text = text, emote = emote, enabled = item.enabled }
+      end
+    end
+  end
+  return lines
+end
+
+-- A scene or moment of the pack, as a saved record with the pack's checks applied, or nil.
+local function cleanScene(raw)
+  if type(raw) ~= "table" then return nil end
+  local scene = {
+    name = str(raw.name), channel = raw.channel, emote = str(raw.emote), cooldown = raw.cooldown,
+    enabled = raw.enabled, tags = tagList(raw.tags), lines = cleanLines(raw.lines),
+  }
+  if scene.emote == "" then scene.emote = nil end
+  scene = ns.Schema.cleanScene(scene)
+  for i, line in ipairs(scene.lines) do
+    if line.enabled == nil then line.enabled = true end
+    scene.lines[i] = line
+  end
+  return scene
+end
+
+local function cleanMoment(raw)
+  if type(raw) ~= "table" or type(raw.type) ~= "string" then return nil end
+  local moment = ns.Schema.cleanMoment({
+    type = raw.type, chance = raw.chance, cooldown = raw.cooldown, enabled = raw.enabled,
+    icOnly = raw.icOnly, pinned = raw.pinned, filters = copyPlain(raw.filters, 1),
+  })
+  moment.scene = str(raw.scene)
+  return moment
+end
+
+-- A name that is safe to keep: no control characters, not empty, not a command word, unique in the pack.
+local function cleanName(raw, taken)
+  local name = trim(plain(ns.Schema.cut(str(raw) or "", MAX_NAME)))
+  if name == "" then name = "Scene" end
+  if ns.Store.isReservedName(name) then name = name .. " scene" end
+  local final, n = name, 2
+  while taken[final:lower()] do final = name .. " " .. n; n = n + 1 end
+  taken[final:lower()] = true
+  return final
+end
+
+local function cleanWheel(raw)
+  local pages = {}
+  if type(raw) ~= "table" or type(raw.pages) ~= "table" then return { pages = pages } end
+  for p, page in ipairs(raw.pages) do
+    if p > MAX_WHEEL_PAGES then break end
+    pages[p] = {}
+    for s = 1, WHEEL_SLOTS do
+      local slot = type(page) == "table" and page[s] or false
+      local clean = false
+      if type(slot) == "table" then
+        if slot.kind == "scene" and str(slot.scene) then clean = { kind = "scene", scene = slot.scene }
+        elseif slot.kind == "emote" and str(slot.token) and slot.token ~= "" then
+          clean = { kind = "emote", token = slot.token }
+        end
+      end
+      pages[p][s] = clean
+    end
+  end
+  return { pages = pages }
+end
+
+-- Checks a pack's text and says what applying it would do, without changing anything.
+-- plan.data is the checked pack that Pack.apply needs.
+function Pack.plan(text)
+  local raw, err = Pack.decode(text)
+  if not raw then return nil, err end
+  local damaged = L("PACK_DAMAGED")
+  if (raw.kind ~= "scene" and raw.kind ~= "voice") or type(raw.scenes) ~= "table" then return nil, damaged end
+
+  local data = {
+    kind = raw.kind, name = str(raw.name) and trim(plain(ns.Schema.cut(raw.name, MAX_NAME))) or "",
+    fallbackTarget = str(raw.fallbackTarget), neutralHonorific = str(raw.neutralHonorific),
+    scenes = {}, moments = {},
+  }
+  local taken, finalNames = {}, {}   -- the pack's own names, lowercased -> the name they were given
+  local plan = { kind = raw.kind, scenes = {}, moments = 0, data = data }
+  for _, item in ipairs(raw.scenes) do
+    local scene = cleanScene(item)
+    if scene then
+      local original = trim(plain(ns.Schema.cut(str(item.name) or "", MAX_NAME)))
+      scene.name = cleanName(item.name, taken)
+      if original ~= "" and not finalNames[original:lower()] then finalNames[original:lower()] = scene.name end
+      data.scenes[#data.scenes + 1] = scene
+      plan.scenes[#plan.scenes + 1] = { name = scene.name, clash = ns.Store.scene(scene.name) ~= nil }
+    end
+  end
+  if raw.kind == "scene" and #data.scenes == 0 then return nil, damaged end
+
+  if type(raw.moments) == "table" then
+    for _, item in ipairs(raw.moments) do
+      local moment = cleanMoment(item)
+      if moment then
+        moment.scene = moment.scene and finalNames[trim(plain(moment.scene)):lower()] or nil
+        data.moments[#data.moments + 1] = moment
+      end
+    end
+  end
+  plan.moments = #data.moments
+  if raw.kind == "voice" then data.wheel = cleanWheel(raw.wheel) end
+  return plan
+end
+
+-- mode: "newVoice", "merge" or "replace". Returns true, or false and a message.
+function Pack.apply(plan, mode)
+  if type(plan) ~= "table" or type(plan.data) ~= "table" then return false, L("PACK_DAMAGED") end
+  if not ns.Store.importPack(plan.data, mode) then return false, L("PACK_DAMAGED") end
+  return true
+end
+
+ns.Pack = Pack

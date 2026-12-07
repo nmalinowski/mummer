@@ -1,0 +1,510 @@
+local function setup()
+  local ns = fresh()
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  return ns, ns.Store, ns.Pack
+end
+
+local function slash(text) SlashCmdList.INCHARACTER(text) end
+
+local function same(a, b, path)
+  path = path or "value"
+  if type(a) ~= type(b) then error(path .. ": " .. type(a) .. " vs " .. type(b), 0) end
+  if type(a) ~= "table" then
+    if a ~= b then error(path .. ": " .. tostring(a) .. " vs " .. tostring(b), 0) end
+    return
+  end
+  for k, v in pairs(a) do same(v, b[k], path .. "." .. tostring(k)) end
+  for k in pairs(b) do if a[k] == nil then error(path .. "." .. tostring(k) .. " is extra", 0) end end
+end
+
+-- A voice with everything a pack carries, ids and all.
+local function build(ns)
+  local Store = ns.Store
+  local greet = Store.addScene("Greeting")
+  Store.updateScene(greet.id, { channel = "EMOTE", emote = "WAVE", cooldown = 12, tags = { "town", "friendly" } })
+  Store.addLine(greet.id, 'Well met, "friend" \\ pipes | and a new line')
+  Store.addLine(greet.id, "Grüße, 旅人 ☺")
+  local line = Store.addLine(greet.id, "Quiet one")
+  Store.updateLine(greet.id, line.id, { enabled = false, emote = "BOW" })
+  local fight = Store.addScene("Battle cry")
+  Store.addLine(fight.id, "For glory!")
+  Store.updateScene(fight.id, { enabled = false })
+  Store.addMoment("combat.enter", fight.id)
+  local m = Store.addMoment("travel.zone", greet.id, { zone = "Elwynn Forest", nested = { 1, 2, { deep = true } } })
+  Store.updateMoment(m.id, { chance = 12.5, cooldown = 90, enabled = false, icOnly = false, pinned = true })
+  Store.addMoment("future.thing", greet.id, { k = "v" })
+  Store.addMoment("orphan.type", nil)
+  Store.setSlot(1, 1, { kind = "scene", id = greet.id })
+  Store.setSlot(1, 3, { kind = "emote", token = "DANCE" })
+  Store.addPage()
+  Store.setSlot(2, 8, { kind = "scene", id = fight.id })
+  Store.voice().rpProfiles = { "Secret Profile" }
+  return greet, fight
+end
+
+-- A voice stripped of ids, for comparing before and after.
+local function plainVoice(voice)
+  local names = {}
+  for _, scene in ipairs(voice.scenes) do names[scene.id] = scene.name end
+  local out = { fallbackTarget = voice.fallbackTarget, neutralHonorific = voice.neutralHonorific, scenes = {}, moments = {}, pages = {} }
+  for i, scene in ipairs(voice.scenes) do
+    local s = { name = scene.name, channel = scene.channel, emote = scene.emote, cooldown = scene.cooldown,
+      enabled = scene.enabled, tags = scene.tags, lines = {} }
+    for j, line in ipairs(scene.lines) do s.lines[j] = { text = line.text, emote = line.emote, enabled = line.enabled } end
+    out.scenes[i] = s
+  end
+  for i, m in ipairs(voice.moments) do
+    out.moments[i] = { type = m.type, scene = m.sceneId and names[m.sceneId] or false, chance = m.chance,
+      cooldown = m.cooldown, enabled = m.enabled, icOnly = m.icOnly, pinned = m.pinned, filters = m.filters }
+  end
+  for p, page in ipairs(voice.wheel.pages) do
+    out.pages[p] = {}
+    for s = 1, 8 do
+      local slot = page[s]
+      if not slot then out.pages[p][s] = false
+      elseif slot.kind == "scene" then out.pages[p][s] = "scene:" .. names[slot.id]
+      else out.pages[p][s] = "emote:" .. slot.token end
+    end
+  end
+  return out
+end
+
+local function snapshot(ns)
+  return ns.Pack.encode({ voices = ns.Store.voices(), settings = ns.Store.settings() })
+end
+
+-- Codec ---------------------------------------------------------------
+
+test("decode(encode(v)) equals v for nested tables of every scalar", function()
+  local ns, _, Pack = setup()
+  local v = {
+    text = 'quotes " and \' and backslash \\ and \\\\ and \\n literal',
+    lines = "one\ntwo\r\nthree\ttab", pipes = "|cffff0000red|r || |H",
+    utf8 = "Grüße 旅人 ☺ \xF0\x9F\x98\x80", empty = "", control = "a\0b\1c\127",
+    ints = { 0, 1, -1, 42, 2 ^ 31, 2 ^ 52, -(2 ^ 53), 123456789012 },
+    floats = { 0.1, 0.5, -2.75, 1 / 3, 1e300, 1.5e-300, 12.5 },
+    flags = { yes = true, no = false }, nest = { a = { b = { c = { { 1, 2, { x = "y" } } } } } },
+    [7] = "sparse", [3] = "also", mixed = { "pos", key = "k", "pos2" },
+  }
+  local text = Pack.encode(v)
+  eq(type(text), "string")
+  eq(text:sub(1, 15), "!InCharacter:1!")
+  local back, err = Pack.decode(text)
+  eq(err, nil)
+  same(v, back)
+  same(back, v)
+  eq(Pack.encode(back), text)
+end)
+
+test("integers round trip exactly and floats keep every digit", function()
+  local _, _, Pack = setup()
+  local nums = { 0, 7, -7, 2 ^ 53 - 1, 1e15, 1e21, 0.1, 0.1 + 0.2, 1 / 3, math.pi, 5e-324, 1.7976931348623157e308 }
+  local back = Pack.decode(Pack.encode(nums))
+  for i, n in ipairs(nums) do eq(back[i], n, "number " .. i) end
+  truthy(not Pack.encode({ 12 }):find("[.,]"), "an integer has no decimal point")
+  truthy(not Pack.encode({ 0.5 }):find(","), "a decimal point is never a comma")
+end)
+
+test("encode is byte-identical for equal tables whatever the insertion order", function()
+  local _, _, Pack = setup()
+  local a, b = {}, {}
+  for _, k in ipairs({ "zeta", "alpha", "mid", "Beta", "9" }) do a[k] = #k end
+  for _, k in ipairs({ "9", "Beta", "mid", "alpha", "zeta" }) do b[k] = #k end
+  a.sub = { y = 1, x = 2 }; b.sub = { x = 2, y = 1 }
+  eq(Pack.encode(a), Pack.encode(b))
+end)
+
+test("encode refuses what it cannot carry", function()
+  local _, _, Pack = setup()
+  eq(Pack.encode({ 0 / 0 }), nil)
+  eq(Pack.encode({ math.huge }), nil)
+  eq(Pack.encode({ f = print }), nil)
+  local deep = {}; local at = deep
+  for _ = 1, 13 do at.n = {}; at = at.n end
+  eq(Pack.encode(deep), nil)
+  local loop = {}; loop.me = loop
+  eq(Pack.encode(loop), nil)
+end)
+
+test("line breaks and spaces added by chat or a forum are ignored", function()
+  local _, _, Pack = setup()
+  local v = { name = "Aria says hello", list = { 1, 2, 3 }, k = { a = true } }
+  local text = Pack.encode(v)
+  local wrapped = "  \n" .. text:gsub("(" .. string.rep(".", 17) .. ")", "%1\r\n") .. "\r\n  "
+  same(v, Pack.decode(wrapped))
+  same(v, Pack.decode("\t " .. text .. " \n\n"))
+end)
+
+test("a pack from the future or somewhere else is told apart from a damaged one", function()
+  local ns, _, Pack = setup()
+  local function errOf(text) local v, err = Pack.decode(text); eq(v, nil); return err end
+  eq(errOf(""), ns.L("PACK_NOT_OURS"))
+  eq(errOf("hello"), ns.L("PACK_NOT_OURS"))
+  eq(errOf("!InCharacter:"), ns.L("PACK_NOT_OURS"))
+  eq(errOf("!InCharacter:2!{}"), ns.L("PACK_NEWER"))
+  eq(errOf("!InCharacter:2!"), ns.L("PACK_NEWER"))
+  eq(errOf("!InCharacter:1!os.exit()"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{}{}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!\"text\""), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{a=1}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{\"a\"=1,\"a\"=2}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{\"\\q\"=1}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{1e999}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{-1e999}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{0x10}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{nan}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{truex}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{1,}"), ns.L("PACK_DAMAGED"))
+  eq(errOf("!InCharacter:1!{{}=1}"), ns.L("PACK_DAMAGED"))
+  eq(errOf(nil), ns.L("PACK_NOT_OURS"))
+  eq(errOf(42), ns.L("PACK_NOT_OURS"))
+end)
+
+test("nesting is capped at 12 levels", function()
+  local ns, _, Pack = setup()
+  local function nested(n) return "!InCharacter:1!" .. string.rep("{", n) .. string.rep("}", n) end
+  truthy(Pack.decode(nested(12)), "12 levels decode")
+  local v, err = Pack.decode(nested(13))
+  eq(v, nil); eq(err, ns.L("PACK_DAMAGED"))
+end)
+
+test("a huge input is refused quickly and a large valid pack still decodes", function()
+  local ns, _, Pack = setup()
+  local started = os.clock()
+  local v, err = Pack.decode(string.rep("{", 300000))
+  eq(v, nil); eq(err, ns.L("PACK_TOO_BIG"))
+  v, err = Pack.decode("!InCharacter:1!" .. string.rep("{", 300000))
+  eq(v, nil); eq(err, ns.L("PACK_TOO_BIG"))
+  v, err = Pack.decode("!InCharacter:1!" .. string.rep("{", 190000))
+  eq(v, nil); eq(err, ns.L("PACK_DAMAGED"))
+  truthy(os.clock() - started < 2, "rejection is quick")
+
+  local items = {}
+  for i = 1, 3200 do items[i] = { id = i, text = "line number " .. i, on = i % 2 == 0, x = i / 8 } end
+  local text = Pack.encode({ items = items })
+  truthy(#text > 150000 and #text <= 200000, "pack size " .. #text)
+  local pad = string.rep(" ", 199000 - #text)
+  started = os.clock()
+  local back = Pack.decode(text .. pad)
+  truthy(back, "199,000 bytes decode")
+  eq(#back.items, 3200); eq(back.items[3200].text, "line number 3200")
+  truthy(os.clock() - started < 5, "decoding is linear")
+  eq(select(2, Pack.decode(text .. string.rep(" ", 200001 - #text))), ns.L("PACK_TOO_BIG"))
+end)
+
+test("Pack.lua never turns text into code", function()
+  local src = READ_FILE("Core/Pack.lua")
+  truthy(src, "Core/Pack.lua exists")
+  for _, word in ipairs({ "loadstring", "setfenv", "getfenv", "dofile", "loadfile", "require", "_G", "_ENV", "RunScript" }) do
+    truthy(not src:find(word, 1, true), word .. " must not appear")
+  end
+  truthy(not src:find("%f[%w_]load%f[^%w_]"), "load must not appear")
+end)
+
+-- Export and import -----------------------------------------------------
+
+test("an export carries no ids, profiles, settings or character data", function()
+  local ns, Store, Pack = setup()
+  local greet = build(ns)
+  Store.settings().nextId = 9137
+  local text = Pack.exportVoice(Store.voice().key)
+  for _, word in ipairs({ "rpProfiles", "Secret Profile", "settings", "nextId", "sceneId", "premade", "steps", "metRP", "classPremades", "muted" }) do
+    truthy(not text:find(word, 1, true), word .. " leaked")
+  end
+  local data = Pack.decode(text)
+  eq(data.kind, "voice")
+  local function noIds(t, path)
+    for k, v in pairs(t) do
+      eq(k == "id", false, path .. " has an id")
+      if type(v) == "table" then noIds(v, path .. "." .. tostring(k)) end
+    end
+  end
+  noIds(data, "pack")
+  local sceneText = Pack.exportScene(greet.id)
+  eq(Pack.decode(sceneText).kind, "scene")
+  eq(#Pack.decode(sceneText).scenes, 1)
+  local missing, err = Pack.exportScene(99999)
+  eq(missing, nil); eq(err, ns.L("SCENE_MISSING"))
+  missing, err = Pack.exportVoice("v99")
+  eq(missing, nil); eq(err, ns.L("VOICE_MISSING"))
+end)
+
+test("a voice export imported as a new voice equals the original apart from ids", function()
+  local ns, Store, Pack = setup()
+  build(ns)
+  local original = Store.voice()
+  local before = plainVoice(original)
+  local text = Pack.exportVoice(original.key)
+  eq(text, Pack.exportVoice(original.key), "export is deterministic")
+  local plan = Pack.plan(text)
+  eq(plan.kind, "voice"); eq(#plan.scenes, 2); eq(plan.moments, 4)
+  truthy(Pack.apply(plan, "newVoice"))
+  eq(#Store.voices(), 2)
+  local made
+  for _, voice in ipairs(Store.voices()) do if voice.key ~= original.key then made = voice end end
+  eq(made.name, "Aria 2")
+  eq(Store.voice().key, original.key, "the active voice does not change")
+  same(before, plainVoice(made))
+  same(plainVoice(made), before)
+  eq(#made.rpProfiles, 0)
+  -- fresh ids, none shared with the original
+  local used = {}
+  for _, scene in ipairs(original.scenes) do
+    used[scene.id] = true
+    for _, line in ipairs(scene.lines) do used[line.id] = true end
+  end
+  for _, m in ipairs(original.moments) do used[m.id] = true end
+  local function fresh_(id) truthy(type(id) == "number" and not used[id], "id " .. tostring(id) .. " reused"); used[id] = true end
+  for _, scene in ipairs(made.scenes) do
+    fresh_(scene.id)
+    for _, line in ipairs(scene.lines) do fresh_(line.id) end
+  end
+  for _, m in ipairs(made.moments) do fresh_(m.id) end
+  truthy(Store.settings().nextId > 0)
+  for id in pairs(used) do truthy(id < Store.settings().nextId) end
+  -- the new voice survives a repair pass untouched
+  local repaired = ns.Schema.repair({ version = 1, voices = { [made.key] = made }, chars = {}, settings = { nextId = Store.settings().nextId } }, {})
+  eq(#repaired.voices[made.key].scenes, 2)
+end)
+
+test("a scene export keeps the scene, its lines and its own moments only", function()
+  local ns, Store, Pack = setup()
+  local greet = build(ns)
+  local text = Pack.exportScene(greet.id)
+  local plan = Pack.plan(text)
+  eq(plan.kind, "scene"); eq(#plan.scenes, 1); eq(plan.scenes[1].name, "Greeting"); eq(plan.scenes[1].clash, true)
+  eq(plan.moments, 2)
+  truthy(Pack.apply(plan, "newVoice"))
+  local made
+  for _, voice in ipairs(Store.voices()) do if voice.key ~= Store.voice().key then made = voice end end
+  eq(#made.scenes, 1); eq(#made.scenes[1].lines, 3); eq(#made.moments, 2)
+  eq(made.moments[1].sceneId, made.scenes[1].id)
+  eq(made.moments[2].sceneId, made.scenes[1].id, "the combat and orphan moments are not part of a scene pack")
+end)
+
+test("merging a clashing scene creates 'Greeting 2' and leaves the original untouched", function()
+  local ns, Store, Pack = setup()
+  local greet = build(ns)
+  local text = Pack.exportScene(greet.id)
+  local before = plainVoice(Store.voice())
+  local plan = Pack.plan(text)
+  eq(plan.scenes[1].clash, true)
+  truthy(Pack.apply(plan, "merge"))
+  local voice = Store.voice()
+  eq(#voice.scenes, 3)
+  local copy = Store.scene("Greeting 2")
+  truthy(copy); truthy(copy.id ~= greet.id)
+  eq(#copy.lines, 3)
+  eq(Store.scene("Greeting").id, greet.id)
+  -- the original scenes, moments and wheel are exactly as they were
+  local after = plainVoice(voice)
+  for i = 1, 2 do same(before.scenes[i], after.scenes[i]) end
+  for i = 1, #before.moments do same(before.moments[i], after.moments[i]) end
+  same(before.pages, after.pages)
+  -- imported moments point at the copy, not the original
+  local pointing = Store.momentsFor(copy.id)
+  eq(#pointing, 2)
+  eq(#Store.momentsFor(greet.id), 2)
+  -- a second merge finds "Greeting 2" taken
+  truthy(Pack.apply(Pack.plan(text), "merge"))
+  truthy(Store.scene("Greeting 3"))
+end)
+
+test("merging scenes with no clash keeps their names", function()
+  local ns, Store, Pack = setup()
+  local greet = build(ns)
+  local text = Pack.exportScene(greet.id)
+  Store.deleteScene(greet.id)
+  local plan = Pack.plan(text)
+  eq(plan.scenes[1].clash, false)
+  truthy(Pack.apply(plan, "merge"))
+  truthy(Store.scene("Greeting"))
+  eq(Store.scene("Greeting 2"), nil)
+end)
+
+test("replacing overwrites a clashing scene and keeps the wheel pointing at it", function()
+  local ns, Store, Pack = setup()
+  local greet = build(ns)
+  local text = Pack.exportScene(greet.id)
+  Store.updateScene(greet.id, { cooldown = 500, channel = "YELL" })
+  Store.addLine(greet.id, "A line added after the export")
+  Store.addMoment("combat.leave", greet.id)
+  truthy(Pack.apply(Pack.plan(text), "replace"))
+  local voice = Store.voice()
+  eq(#voice.scenes, 2)
+  local scene = Store.scene("Greeting")
+  eq(scene.cooldown, 12); eq(scene.channel, "EMOTE"); eq(#scene.lines, 3)
+  eq(Store.scene(greet.id), nil, "the old scene id is gone")
+  eq(voice.wheel.pages[1][1].id, scene.id, "the wheel slot follows the replacement")
+  eq(#Store.momentsFor(scene.id), 2, "the pack's moments replace the old ones")
+  for _, m in ipairs(voice.moments) do truthy(m.type ~= "combat.leave", "the old moment was replaced") end
+end)
+
+test("applying announces the change, resets rotation and rejects unknown modes", function()
+  local ns, Store, Pack = setup()
+  local greet = build(ns)
+  local text = Pack.exportScene(greet.id)
+  local seen = {}
+  ns.Bus.on("store.changed", function(what, voiceKey) seen[#seen + 1] = what .. ":" .. tostring(voiceKey) end)
+  ns.Rotation.next(greet)
+  truthy(Pack.apply(Pack.plan(text), "merge"))
+  truthy(#seen >= 1, "store.changed was emitted")
+  eq(seen[#seen], "voice:" .. Store.voice().key)
+  local ok = Pack.apply(Pack.plan(text), "sideways")
+  eq(ok, false)
+  eq(Pack.apply(nil, "merge"), false)
+  eq(Pack.apply({}, "merge"), false)
+end)
+
+test("plan changes nothing and describes what would happen", function()
+  local ns, Store, Pack = setup()
+  local greet = build(ns)
+  local text = Pack.exportVoice(Store.voice().key)
+  local before = snapshot(ns)
+  local changed = 0
+  ns.Bus.on("store.changed", function() changed = changed + 1 end)
+  local plan = Pack.plan(text)
+  eq(changed, 0); eq(snapshot(ns), before)
+  eq(plan.kind, "voice"); eq(plan.moments, 4)
+  eq(plan.scenes[1].name, "Greeting"); eq(plan.scenes[1].clash, true)
+  eq(plan.scenes[2].name, "Battle cry"); eq(plan.scenes[2].clash, true)
+  Store.deleteScene(Store.scene("Battle cry").id)
+  eq(Pack.plan(text).scenes[2].clash, false)
+  Store.addScene("Battle cry")
+  eq(Pack.plan(text).scenes[2].clash, true)
+end)
+
+test("anything that is not a good pack returns an error and leaves the Store alone", function()
+  local ns, Store, Pack = setup()
+  build(ns)
+  local full = Pack.exportVoice(Store.voice().key)
+  local before = snapshot(ns)
+  local changed = 0
+  ns.Bus.on("store.changed", function() changed = changed + 1 end)
+  local cases = {
+    "", "hello", full:sub(1, math.floor(#full / 2)), "!InCharacter:2!{}", "!InCharacter:1!os.exit()",
+    string.rep("{", 300000), "!InCharacter:1!" .. string.rep("{", 13) .. string.rep("}", 13),
+    "!InCharacter:1!{}", "!InCharacter:1![1,2]", '!InCharacter:1!{"kind"="spaceship"}',
+    '!InCharacter:1!{"kind"="scene"}', '!InCharacter:1!{"kind"="scene","scenes"={}}',
+    '!InCharacter:1!{"kind"="scene","scenes"={1,2,"x"}}', "!InCharacter:1!{\"kind\"=\"voice\",\"scenes\"=7}",
+  }
+  for i, text in ipairs(cases) do
+    local ok, plan, err = pcall(Pack.plan, text)
+    truthy(ok, "case " .. i .. " threw: " .. tostring(plan))
+    eq(plan, nil, "case " .. i); eq(type(err), "string", "case " .. i)
+    ok, plan = pcall(Pack.apply, Pack.plan(text), "merge")
+    truthy(ok, "apply case " .. i .. " threw"); eq(plan, false)
+  end
+  eq(changed, 0); eq(snapshot(ns), before)
+end)
+
+test("a moment with an unknown type is imported and keeps its type", function()
+  local ns, Store, Pack = setup()
+  local scene = Store.addScene("Odd")
+  Store.addMoment("from.the.future", scene.id, { when = "dusk" })
+  local text = Pack.exportScene(scene.id)
+  truthy(Pack.apply(Pack.plan(text), "newVoice"))
+  local made
+  for _, voice in ipairs(Store.voices()) do if voice.key ~= Store.voice().key then made = voice end end
+  eq(made.moments[1].type, "from.the.future")
+  eq(made.moments[1].filters.when, "dusk")
+  eq(made.moments[1].sceneId, made.scenes[1].id)
+end)
+
+test("imported data passes the same validation as saved data", function()
+  local ns, Store, Pack = setup()
+  local hostile = Pack.encode({
+    kind = "voice", name = "Hostile", fallbackTarget = 5, wheel = { pages = { { { kind = "scene", scene = "Nowhere" }, { kind = "emote", token = "" }, 7, "x" } } },
+    scenes = {
+      { name = "Loud", channel = "TELEPATHY", cooldown = 99999, enabled = "yes", emote = 4, tags = { "ok", 5, { 1 } },
+        lines = { { text = string.rep("x", 400), enabled = 3 }, { text = "" }, { text = "multi\nline\tfine" }, "junk", { emote = "WAVE" } },
+        id = 5, premade = "starter", extra = "ignored" },
+      { name = "Mute", lines = { { text = "hello" } } },
+      { name = "Test Drive", lines = {} },
+      { name = "export", lines = {} },
+      { name = "loud", lines = {} },
+      "not a scene",
+      { name = 12 },
+    },
+    moments = {
+      { type = "combat.enter", scene = "Loud", chance = 5000, cooldown = -4, enabled = "no", icOnly = 1, pinned = "x", filters = "nope", sceneId = 77, id = 3 },
+      { type = "combat.leave", scene = "Mute" }, { type = 12 }, "junk", { type = "x", scene = "No such scene" },
+    },
+  })
+  local plan = Pack.plan(hostile)
+  truthy(plan, "a hostile pack still plans")
+  eq(plan.moments, 3)
+  local names = {}
+  for _, s in ipairs(plan.scenes) do names[#names + 1] = s.name end
+  eq(table.concat(names, "|"), "Loud|Mute scene|Test Drive scene|export scene|loud 2|Scene")
+  truthy(Pack.apply(plan, "newVoice"))
+  local made
+  for _, voice in ipairs(Store.voices()) do if voice.key ~= Store.voice().key then made = voice end end
+  eq(made.name, "Hostile"); eq(made.fallbackTarget, "friend")
+  local loud = made.scenes[1]
+  eq(loud.channel, "SAY"); eq(loud.cooldown, 3600); eq(loud.enabled, true); eq(loud.emote, nil)
+  eq(#loud.tags, 1); eq(loud.tags[1], "ok")
+  eq(loud.premade, nil); eq(loud.extra, nil)
+  eq(#loud.lines, 3)
+  eq(#loud.lines[1].text, 255); eq(loud.lines[1].enabled, true)
+  eq(loud.lines[2].text, "multi line fine")
+  eq(loud.lines[3].emote, "WAVE")
+  local m = made.moments[1]
+  eq(m.chance, 100); eq(m.cooldown, 0); eq(m.enabled, true); eq(m.icOnly, true); eq(m.pinned, false)
+  eq(type(m.filters), "table"); eq(m.sceneId, loud.id); eq(#made.moments, 3)
+  eq(made.moments[3].sceneId, nil)
+  for s = 1, 8 do eq(made.wheel.pages[1][s], false) end
+  for i = 1, 8 do truthy(made.wheel.pages[1][i] == false) end
+  eq(#made.wheel.pages, 1)
+end)
+
+test("a pack with duplicate scene names is made unique", function()
+  local ns, Store, Pack = setup()
+  local text = Pack.encode({ kind = "scene", scenes = { { name = "Hi", lines = {} }, { name = "hi", lines = {} }, { name = "HI", lines = {} } }, moments = {} })
+  truthy(Pack.apply(Pack.plan(text), "merge"))
+  truthy(Store.scene("Hi")); truthy(Store.scene("hi 2")); truthy(Store.scene("HI 3"))
+  eq(#Store.voice().scenes, 3)
+end)
+
+test("a voice pack with too many wheel pages keeps ten", function()
+  local ns, Store, Pack = setup()
+  local pages = {}
+  for i = 1, 14 do pages[i] = { false, false, false, false, false, false, false, false } end
+  pages[1][2] = { kind = "emote", token = "CHEER" }
+  local text = Pack.encode({ kind = "voice", name = "Wide", scenes = {}, moments = {}, wheel = { pages = pages } })
+  truthy(Pack.apply(Pack.plan(text), "newVoice"))
+  local made
+  for _, voice in ipairs(Store.voices()) do if voice.name == "Wide" then made = voice end end
+  eq(#made.wheel.pages, 10)
+  eq(made.wheel.pages[1][2].token, "CHEER")
+end)
+
+-- Slash ----------------------------------------------------------------
+
+test("/inchar export emits ui.export with a pack, or says the window is needed", function()
+  local ns, Store, Pack = setup()
+  build(ns)
+  slash("export")
+  eq(printed()[1], ns.L("EXPORT_NEEDS_WINDOW"))
+  local got
+  ns.Bus.on("ui.export", function(text) got = text end)
+  slash("export")
+  eq(Pack.decode(got).kind, "voice")
+  eq(#printed(), 0)
+  slash("export greeting")
+  eq(Pack.decode(got).kind, "scene")
+  eq(Pack.decode(got).scenes[1].name, "Greeting")
+  slash("export Nope")
+  eq(printed()[1], ns.L("NO_SCENE", "Nope"))
+end)
+
+test("/inchar import emits ui.import, or says the window is needed", function()
+  local ns = setup()
+  slash("import")
+  eq(printed()[1], ns.L("IMPORT_NEEDS_WINDOW"))
+  local count = 0
+  ns.Bus.on("ui.import", function() count = count + 1 end)
+  slash("import")
+  eq(count, 1); eq(#printed(), 0)
+end)

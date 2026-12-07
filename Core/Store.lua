@@ -397,6 +397,116 @@ function Store.momentsFor(sceneId)
   return list
 end
 
+-- Import ---------------------------------------------------------------
+
+function Store.isReservedName(name)
+  return startsWithReserved(trim(name))
+end
+
+local function freeSceneName(voice, name)
+  if not sceneNameTaken(voice, name) then return name end
+  local n = 2
+  while sceneNameTaken(voice, name .. " " .. n) do n = n + 1 end
+  return name .. " " .. n
+end
+
+local function indexOfSceneNamed(voice, name)
+  local lower = name:lower()
+  for i, scene in ipairs(voice.scenes) do
+    if scene.name:lower() == lower then return i end
+  end
+end
+
+-- Adds a checked pack (see Pack.plan) to a voice with fresh ids throughout. mode is "newVoice"
+-- (a new voice, not switched to), "merge" (a clashing name becomes "Name 2") or "replace" (a clashing
+-- scene is overwritten and the wheel and moments that used it follow the replacement).
+function Store.importPack(data, mode)
+  local voice
+  if mode == "newVoice" then
+    local name = trim(data.name)
+    if name == "" and data.scenes[1] then name = data.scenes[1].name end
+    if name == "" then name = L("VOICE_NEW_NAME") end
+    voice = createVoice(uniqueVoiceName(name))
+    voice.fallbackTarget = data.fallbackTarget or voice.fallbackTarget
+    voice.neutralHonorific = data.neutralHonorific or voice.neutralHonorific
+  elseif mode == "merge" or mode == "replace" then
+    voice = Store.voice()
+  else
+    return nil
+  end
+
+  local byName, replaced = {}, {}   -- the pack's lowercased scene name -> new scene id; old id -> new id
+  for _, packed in ipairs(data.scenes) do
+    local scene = {
+      id = newId(), name = packed.name, channel = packed.channel, emote = packed.emote,
+      cooldown = packed.cooldown, enabled = packed.enabled, tags = copyTable(packed.tags), lines = {},
+    }
+    for i, line in ipairs(packed.lines) do
+      scene.lines[i] = { id = newId(), text = line.text, emote = line.emote, enabled = line.enabled }
+    end
+    local at = mode ~= "newVoice" and indexOfSceneNamed(voice, packed.name)
+    if at and mode == "replace" then
+      replaced[voice.scenes[at].id] = scene.id
+      voice.scenes[at] = scene
+    else
+      if mode == "merge" then scene.name = freeSceneName(voice, scene.name) end
+      voice.scenes[#voice.scenes + 1] = scene
+    end
+    byName[packed.name:lower()] = scene.id
+  end
+
+  local supplied, oldFor = {}, {}   -- old scene ids whose moments the pack brings its own of; new id -> old id
+  for oldId, newSceneId in pairs(replaced) do oldFor[newSceneId] = oldId end
+  for _, packed in ipairs(data.moments) do
+    local id = packed.scene and byName[packed.scene:lower()]
+    if id and oldFor[id] then supplied[oldFor[id]] = true end
+  end
+  if next(replaced) then
+    local kept = {}
+    for _, moment in ipairs(voice.moments) do
+      if moment.sceneId and supplied[moment.sceneId] then
+        -- replaced by the pack's own
+      else
+        if moment.sceneId and replaced[moment.sceneId] then moment.sceneId = replaced[moment.sceneId] end
+        kept[#kept + 1] = moment
+      end
+    end
+    voice.moments = kept
+    for _, page in ipairs(voice.wheel.pages) do
+      for s = 1, WHEEL_SLOTS do
+        local slot = page[s]
+        if slot and slot.kind == "scene" and replaced[slot.id] then slot.id = replaced[slot.id] end
+      end
+    end
+  end
+  for _, packed in ipairs(data.moments) do
+    local moment = {
+      id = newId(), type = packed.type, sceneId = packed.scene and byName[packed.scene:lower()] or nil,
+      chance = packed.chance, cooldown = packed.cooldown, enabled = packed.enabled,
+      icOnly = packed.icOnly, pinned = packed.pinned, filters = copyTable(packed.filters),
+    }
+    voice.moments[#voice.moments + 1] = moment
+  end
+
+  if mode == "newVoice" and data.wheel and #data.wheel.pages > 0 then
+    local pages = {}
+    for p, packedPage in ipairs(data.wheel.pages) do
+      pages[p] = emptyPage()
+      for s = 1, WHEEL_SLOTS do
+        local slot = packedPage[s]
+        if slot and slot.kind == "emote" then pages[p][s] = { kind = "emote", token = slot.token }
+        elseif slot and slot.kind == "scene" and byName[slot.scene:lower()] then
+          pages[p][s] = { kind = "scene", id = byName[slot.scene:lower()] }
+        end
+      end
+    end
+    voice.wheel = { pages = pages }
+  end
+
+  emit("voice", voice.key)   -- resets every shuffle bag
+  return voice
+end
+
 -- Wheel ----------------------------------------------------------------
 
 function Store.setSlot(page, index, slot)
