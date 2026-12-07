@@ -28,6 +28,7 @@ local BODY_H = 2 * (DOTS_Y + DOT)
 local HUB_TEXT_W = 2 * HUB_R - 20
 local HUB_NEXT_H = 44
 local REFRESH = 0.2              -- seconds between suggestion updates
+local WHEEL_LEVEL = 250          -- the frame level, over the question's (200) and its panel's
 local MAX_OPEN = 15              -- seconds; a wheel held longer closes by itself
 local DIM = 0.4
 local PAGE_KEYS = 9
@@ -267,6 +268,7 @@ local function build()
   W.frame = f
   f:Hide()
   f:SetFrameStrata("FULLSCREEN_DIALOG")
+  f:SetFrameLevel(WHEEL_LEVEL)   -- above the menus, the emote picker and the question (200)
   f:SetAllPoints(UIParent)
   f:EnableMouse(false)
   f:EnableMouseWheel(true)
@@ -415,6 +417,10 @@ function Wheel.open()
   if open then return false end
   if not (ns.Store.ready and ns.Store.ready()) then return false end
   if not W.frame then build() end
+  -- A menu, emote picker or question left up would sit under the wheel waiting: put away, unanswered.
+  UI.Menu.close()
+  if ns.Pickers then ns.Pickers.close() end
+  UI.closeConfirm()
   pressX, pressY = GetCursorPosition()
   local n = #pages()
   if W.page > n or W.page < 1 then W.page = 1 end

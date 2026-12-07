@@ -436,9 +436,16 @@ local function voiceRow(g, i)
   return row
 end
 
--- Save one of the active voice's words from its box; a refused word puts back the one kept.
+-- Save one of the active voice's words from its box; a refused word puts back the one kept. A word
+-- typed for a voice no longer in use (MyRolePlay switched it meanwhile) is dropped: it is saved to
+-- neither voice, and the box shows the word of the voice in use, which further typing is for.
 local function saveWord(edit, field)
   local voice = ns.Store.voice()
+  if edit.voiceKey and edit.voiceKey ~= voice.key then
+    edit.voiceKey = edit.edit:HasFocus() and voice.key or nil
+    edit:set(voice[field])
+    return
+  end
   local text = edit:get()
   if text == voice[field] then return end
   local ok = ns.Store.updateVoice(voice.key, { [field] = text })
@@ -448,7 +455,12 @@ end
 local function wordEdit(g, field, tip)
   local edit
   edit = UI.Edit(g.frame, { width = WORD_W, maxBytes = MAX_WORD, onEnter = function() saveWord(edit, field) end })
-  edit.edit:HookScript("OnEditFocusLost", Guard.wrap(function() saveWord(edit, field) end, "Settings.word"))
+  -- The voice the word is typed for: the one in use when the box took the keyboard.
+  edit.edit:HookScript("OnEditFocusGained", Guard.wrap(function() edit.voiceKey = ns.Store.voice().key end, "Settings.word"))
+  edit.edit:HookScript("OnEditFocusLost", Guard.wrap(function()
+    saveWord(edit, field)
+    edit.voiceKey = nil
+  end, "Settings.word"))
   UI.Tooltip.attach(edit.frame, tip)
   return edit
 end

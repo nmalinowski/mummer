@@ -549,3 +549,33 @@ test("Store.duplicateScene copies a scene with new ids and a free name", functio
   eq(voice.scenes[2].id, again.id, "placed after the original")
   eq(ns.Store.duplicateScene(12345), nil)
 end)
+
+test("the emote picker closes when its scene or line goes away, or another voice is chosen", function()
+  local ns, scene, P, Lines = page({ "Hi", "There" })
+  ns.Store.addScene("Farewell")
+  -- The scene header's picker.
+  click(P.header.emote.frame)
+  truthy(ns.Pickers.isOpen())
+  ns.Store.addLine(scene.id, "More")
+  truthy(ns.Pickers.isOpen(), "a change that leaves the scene there keeps it open")
+  ns.Store.deleteScene(scene.id)
+  eq(ns.Pickers.isOpen(), false, "the scene it was opened for is gone")
+  -- A line's picker.
+  local other = ns.Store.scene("Farewell")
+  ns.Store.addLines(other.id, "One\nTwo")
+  truthy(ns.Window.showScene(other.id))
+  local first, second = other.lines[1], other.lines[2]
+  Lines.hover(Lines.rowFor(first.id))
+  click(Lines.hoverBar.emote.frame)
+  truthy(ns.Pickers.isOpen())
+  ns.Store.deleteLine(other.id, second.id)
+  truthy(ns.Pickers.isOpen(), "another line going keeps it open")
+  ns.Store.deleteLine(other.id, first.id)
+  eq(ns.Pickers.isOpen(), false, "the line it was opened for is gone")
+  -- Another voice.
+  click(P.header.emote.frame)
+  truthy(ns.Pickers.isOpen())
+  ns.Store.useVoice(ns.Store.newVoice("Other").key)
+  eq(ns.Pickers.isOpen(), false, "another voice")
+  eq(#printed(), 0)
+end)

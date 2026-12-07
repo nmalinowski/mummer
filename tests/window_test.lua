@@ -660,3 +660,28 @@ test("the window and the launcher work on all six clients", function()
     eq(#printed(), 0, flavor)
   end
 end)
+
+test("in combat, Escape on a menu, picker or question opened before the fight leaves it to the game's Escape", function()
+  local ns = loaded()
+  local W, S = ns.Window, ns.Sidebar
+  W.open()
+  for _, case in ipairs({ "menu", "confirm", "picker" }) do
+    if case == "menu" then click(S.voiceButton)
+    elseif case == "confirm" then ns.UI.Confirm("Sure?", "Yes", function() error("not this") end)
+    else
+      ns.Pickers.emote(S.voiceButton, nil, function() error("not this") end)
+      ns.Pickers.popup().filter.edit:ClearFocus()
+    end
+    truthy(ns.UI.popupOpen(), case)
+    WORLD.combat = true
+    MOCK.gameMenu = nil
+    key("ESCAPE")
+    eq(ns.UI.popupOpen(), false, case .. " closed")
+    eq(ns.UI.Menu.isOpen(), false, case .. ": the menu's own close ran"); eq(ns.Pickers.isOpen(), false, case)
+    eq(W.isOpen(), true, case .. ": the window stays open")
+    eq(MOCK.gameMenu, nil, case .. ": the game found the popup to close, so its menu does not open")
+    WORLD.combat = false
+    tick(0.1)
+  end
+  eq(#printed(), 0)
+end)

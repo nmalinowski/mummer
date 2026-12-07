@@ -683,3 +683,42 @@ test("Settings lays out with every optional part showing, a narrow voice row, an
     noOverlaps(S, "scale " .. scale)
   end
 end)
+
+test("a word typed for one voice is not saved to another that MyRolePlay switched to meanwhile", function()
+  local mrp = { SelectedProfile = "Default", Profiles = { Default = {}, Knight = {} } }
+  MOCK.globals = { mrpSaved = mrp, msp = { my = { NA = "Aria" }, char = {} } }
+  local ns = fresh()
+  WORLD.chatRestricted = false
+  fire("ADDON_LOADED", "Mummer")
+  fire("PLAYER_LOGIN")
+  local a = ns.Store.voice()
+  local b = ns.Store.newVoice("Knightly")
+  ns.Store.linkProfile(a.key, "Default")
+  ns.Store.linkProfile(b.key, "Knight")
+  advance(1.1)
+  truthy(ns.Window.open("settings", "voices"))
+  local S = ns.SettingsView
+  local cases = {
+    { box = S.voices.honorific, field = "neutralHonorific", leave = function() press("ENTER") end },
+    { box = S.voices.fallback, field = "fallbackTarget", leave = function() S.voices.fallback.edit:ClearFocus() end },
+  }
+  for _, case in ipairs(cases) do
+    mrp.SelectedProfile = "Default"
+    advance(1.1)
+    eq(ns.Store.voice().key, a.key)
+    local wordA, wordB = a[case.field], b[case.field]
+    S.reveal(case.box.frame)
+    typeInto(case.box.edit, "comrade")
+    mrp.SelectedProfile = "Knight"
+    advance(1.1)
+    eq(ns.Store.voice().key, b.key, "MyRolePlay switched the voice")
+    case.leave()
+    eq(a[case.field], wordA, case.field .. ": not saved to the voice it was typed for, which is no longer in use")
+    eq(b[case.field], wordB, case.field .. ": nor to the voice now in use")
+    eq(case.box:get(), wordB, case.field .. ": the box shows the word of the voice in use")
+  end
+  -- Typed again with the new voice in use, it is that voice's word.
+  typeInto(S.voices.honorific.edit, "comrade")
+  press("ENTER")
+  eq(b.neutralHonorific, "comrade")
+end)

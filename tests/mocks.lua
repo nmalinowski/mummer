@@ -54,6 +54,7 @@ function MOCK.reset()
   -- enabled = bool, style }: nil is no EllesmereUI.
   MOCK.ellesmere = nil
   MOCK.secretChecks = 0
+  MOCK.gameMenu = nil
   MOCK.install()
 end
 

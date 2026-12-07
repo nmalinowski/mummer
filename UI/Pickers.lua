@@ -23,7 +23,7 @@ end
 -- Close the emote picker. Nothing is called.
 function Pickers.close()
   if not popup then return end
-  popup.onPick, popup.anchor = nil, nil
+  popup.onPick, popup.anchor, popup.still = nil, nil, nil
   if popup.frame:IsShown() then popup.frame:Hide() end
   if popup.catcher:IsShown() then popup.catcher:Hide() end
 end
@@ -150,7 +150,7 @@ local function build()
     onClick = function(item) pick(item.token) end,
     empty = L.EMOTE_NO_MATCH,
   })
-  UI.onEscape(frame, function() Pickers.close() end)
+  UI.onEscape(frame, function() Pickers.close() end, catcher)
   UI.escapePopup(catcher, function() Pickers.close() end)
   UI.restyle(layout)
 end
@@ -182,12 +182,15 @@ end
 -- (nil or "" for none), marked in the list. onPick(token) is called with the token chosen, or with
 -- false for "None". Typing in the filter box narrows the list to labels and tokens containing the
 -- text, ignoring case; Enter takes the first match. Escape, a click elsewhere, or the anchor
--- hiding closes it without a call. The filter box has the keyboard while it is open.
-function Pickers.emote(anchor, current, onPick)
+-- hiding closes it without a call, and so does another voice being chosen or, when still is given,
+-- a change to the saved data after which still() is false (the scene or line it is for went away).
+-- The filter box has the keyboard while it is open.
+function Pickers.emote(anchor, current, onPick, still)
   if not popup then build() end
   UI.Menu.close()
   Pickers.close()
   popup.anchor, popup.onPick, popup.current = anchor, onPick, current
+  popup.still = type(still) == "function" and still or nil
   local scale = 1
   local uiScale = UIParent:GetEffectiveScale()
   if anchor and uiScale > 0 then
@@ -222,5 +225,11 @@ function Pickers.scene(anchor, onPick)
   if #items == 0 then items[1] = { text = L.SCENE_PICKER_EMPTY, disabled = true } end
   return UI.Menu.open(anchor, items)
 end
+
+-- An emote chosen for another voice's scene, or for a scene or line that is gone, means nothing.
+ns.Bus.on("store.changed", function(what)
+  if not Pickers.isOpen() then return end
+  if what == "active" or (popup.still and not popup.still()) then Pickers.close() end
+end)
 
 ns.Pickers = Pickers

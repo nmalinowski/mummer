@@ -1,8 +1,9 @@
 -- Task 12: the release. Pure file reads (one load of the addon for the version), kept fast.
+-- Line ends read as \n whatever the checkout wrote (a Windows checkout may have \r\n).
 local function read(path)
   local text = READ_FILE(path)
   if not text then error(path .. " is missing", 2) end
-  return text
+  return (text:gsub("\r\n", "\n"))
 end
 
 local function isDir(name) return not name:find("%.") end

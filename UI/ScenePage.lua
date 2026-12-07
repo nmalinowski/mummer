@@ -320,7 +320,7 @@ local function buildHeader(parent)
     local id = s.id
     ns.Pickers.emote(b.frame, s.emote, function(token)
       ns.Store.updateScene(id, { emote = token or false })
-    end)
+    end, function() return ns.Store.scene(id) ~= nil end)
   end })
   H.cooldownGroup = CreateFrame("Frame", nil, H.frame)
   H.cooldown = UI.Edit(H.cooldownGroup, { numeric = true, maxBytes = 4, width = COOLDOWN_W,

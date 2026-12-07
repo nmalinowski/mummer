@@ -54,12 +54,25 @@ end
 -- While frame is shown, the Escape key calls fn and goes no further (the game's own Escape, which
 -- would close windows or open the game menu, does not see it); every other key passes through
 -- untouched. Whether a key passes is said with SetPropagateKeyboardInput, which the game forbids
--- in combat. So in combat nothing is said: the frame goes on passing keys as it last did, fn is
--- still called for Escape, and the Escape also reaches the game. A frame first shown in combat,
--- or shown in combat straight after it kept an Escape, takes no keys at all until it is next
--- shown out of combat: better no Escape than a player whose keys are eaten in a fight.
+-- in combat. So in combat nothing is said: the frame goes on passing keys as it last did, and the
+-- Escape reaches the game. Then, when the popup's frame (closedBy, else frame itself) was given
+-- to UI.escapePopup and is listed in UISpecialFrames, fn is not called: the game's Escape hides
+-- that frame (its OnHide closes the popup). Closing it here as well would leave the game nothing
+-- to close, and it would open its menu. Otherwise fn is still called. A frame first shown in
+-- combat, or shown in combat straight after it kept an Escape, takes no keys at all until it is
+-- next shown out of combat: better no Escape than a player whose keys are eaten in a fight.
 -- Returns false on a client whose frames have no keyboard calls (nothing is hooked).
-function UI.onEscape(frame, fn)
+local gameCloses = {}   -- the frames given to UI.escapePopup
+
+-- Whether the game's own Escape will hide frame now: given to escapePopup, named, listed, shown.
+local function gameWillClose(frame)
+  if not gameCloses[frame] or type(UISpecialFrames) ~= "table" or not frame:IsShown() then return false end
+  local name = frame:GetName()
+  for _, other in ipairs(UISpecialFrames) do if other == name then return true end end
+  return false
+end
+
+function UI.onEscape(frame, fn, closedBy)
   if not (frame.EnableKeyboard and frame.SetPropagateKeyboardInput) then return false end
   local passing   -- what SetPropagateKeyboardInput was last told; nil: nothing yet
   local function pass(on)
@@ -71,7 +84,7 @@ function UI.onEscape(frame, fn)
   end
   script(frame, "OnKeyDown", function(_, key)
     if key == "ESCAPE" then
-      pass(false)
+      if not pass(false) and gameWillClose(closedBy or frame) then return end
       fn()
     else
       pass(true)
@@ -95,6 +108,7 @@ function UI.popupOpen() return next(popupsOpen) ~= nil end
 -- frame: a named frame shown exactly while its popup is open. close (optional) is called when the
 -- frame hides, so a popup hidden by the game's Escape closes properly.
 function UI.escapePopup(frame, close)
+  gameCloses[frame] = true
   local name = frame:GetName()
   if name and type(UISpecialFrames) == "table" then
     local listed = false

@@ -469,3 +469,20 @@ test("the wheel scale is saved within 0.6 to 1.5 and set from the Look group", f
   eq(ns.Wheel.body:GetScale(), 1.05)
   up()
 end)
+
+test("opening the wheel puts away an open menu, emote picker or question, and sits above them", function()
+  local ns = loaded()
+  local s = scene(ns, "Greeting")
+  truthy(ns.Window.showScene(s.id))
+  for _, case in ipairs({ "menu", "picker", "confirm" }) do
+    if case == "menu" then ns.UI.Menu.open(ns.Window.frame, { { text = "x", onClick = function() error("not this") end } })
+    elseif case == "picker" then ns.Pickers.emote(ns.Window.frame, nil, function() error("not this") end)
+    else ns.UI.Confirm("Sure?", "Yes", function() error("not this") end) end
+    truthy(ns.UI.popupOpen(), case)
+    down()
+    eq(ns.UI.popupOpen(), false, case .. " put away")
+    eq(ns.UI.Menu.isOpen(), false, case); eq(ns.Pickers.isOpen(), false, case)
+    truthy(ns.Wheel.frame:GetFrameLevel() > 210, "above the question (200) and its panel")
+    up()
+  end
+end)

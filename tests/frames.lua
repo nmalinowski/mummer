@@ -37,7 +37,8 @@
 --   * StartMoving and StartSizing (from BOTTOMRIGHT only) follow the mouse on each frame of the
 --     game (tick, drag) and on StopMovingOrSizing; afterwards the frame is held by its TOPLEFT to
 --     the screen. A clamped frame stays on the screen while moved; sizing keeps to SetResizeBounds.
---   * Escape that no keyboard frame keeps hides the shown frames named in UISpecialFrames.
+--   * Escape that no keyboard frame keeps hides the shown frames named in UISpecialFrames; when
+--     there are none, the game menu would open (MOCK.gameMenu counts it).
 --   * A drag (drag()) on a frame RegisterForDrag("LeftButton") made runs OnDragStart and OnDragStop
 --     and no OnClick; on any other Button it ends in an OnClick only when let go of over the button.
 --   * A box full to SetMaxBytes refuses more: typed characters and an Insert go in only as far as
@@ -1450,11 +1451,14 @@ function H.key(key)
     end
   end
   -- The game's own Escape: CloseSpecialWindows hides every shown frame named in UISpecialFrames.
-  if key == "ESCAPE" and type(UISpecialFrames) == "table" then
-    for _, name in ipairs(UISpecialFrames) do
+  -- When it closes nothing, the game opens its own menu (MOCK.gameMenu counts those).
+  if key == "ESCAPE" then
+    local closed = false
+    for _, name in ipairs(type(UISpecialFrames) == "table" and UISpecialFrames or {}) do
       local f = _G[name]
-      if type(f) == "table" and f.IsShown and f:IsShown() then f:Hide() end
+      if type(f) == "table" and f.IsShown and f:IsShown() then f:Hide(); closed = true end
     end
+    if not closed then MOCK.gameMenu = (MOCK.gameMenu or 0) + 1 end
   end
   return nil
 end

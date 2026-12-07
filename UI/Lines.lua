@@ -160,6 +160,10 @@ local function buildHoverBar()
     local id, sid = line.id, sceneId
     ns.Pickers.emote(b.frame, line.emote, function(token)
       ns.Store.updateLine(sid, id, { emote = token or false })
+    end, function()
+      local s = ns.Store.scene(sid)
+      for _, l in ipairs(s and s.lines or {}) do if l.id == id then return true end end
+      return false
     end)
   end })
   B.up = UI.IconButton(B.frame, { glyph = L.GLYPH_UP, tooltip = L.LINE_UP_TIP, onClick = function()
