@@ -26,6 +26,15 @@ function runFile(file) {
     return 1;
   });
   lua.lua_setglobal(L, to_luastring("LIST_DIR"));
+  // READ_BINARY(path): the file's bytes as a Lua string, untouched (READ_FILE decodes UTF-8).
+  lua.lua_pushcfunction(L, (L) => {
+    const p = lua.lua_tojsstring(L, 1);
+    let bytes;
+    try { bytes = fs.readFileSync(path.resolve(root, p)); } catch (e) { lua.lua_pushnil(L); return 1; }
+    lua.lua_pushlstring(L, Uint8Array.from(bytes), bytes.length);
+    return 1;
+  });
+  lua.lua_setglobal(L, to_luastring("READ_BINARY"));
 
   const load = (name, src) => {
     const buf = to_luastring(src);

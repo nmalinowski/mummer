@@ -44,6 +44,8 @@ function MOCK.reset()
   MOCK.flavor = "retail"
   MOCK.noKeyboardApi, MOCK.propagateCalls, MOCK.propagateInCombat, MOCK.startInCombat = nil, nil, nil, nil
   MOCK.rejected, MOCK.missingApis, MOCK.globals, MOCK.noUnitEvents = nil, nil, nil, nil
+  -- UI: font files that fail to load, the client's own font, the physical screen, a client with no SetColorTexture.
+  MOCK.badFonts, MOCK.clientFont, MOCK.physicalWidth, MOCK.physicalHeight, MOCK.noColorTexture = nil, nil, nil, nil, nil
   MOCK.secretChecks = 0
   MOCK.install()
 end
@@ -120,7 +122,9 @@ function MOCK.install()
   set("SlashCmdList", {})
 
   -- frames
-  set("CreateFrame", function(frameType, name)
+  -- frames. The event half is here; geometry, visibility, text and the widget types come from
+  -- tests/frames.lua (MOCK.frameModel, set by the harness).
+  set("CreateFrame", function(frameType, name, parent, template)
     local f = { frameType = frameType, name = name, events = {}, scripts = {}, shown = true }
     function f:RegisterEvent(e)
       if REJECTED[e] or (MOCK.rejected and MOCK.rejected[e])
@@ -154,10 +158,12 @@ function MOCK.install()
     function f:Show() self.shown = true end
     function f:Hide() self.shown = false end
     function f:IsShown() return self.shown end
+    if MOCK.frameModel then MOCK.frameModel.adopt(f, frameType, parent, template) end
     frames[#frames + 1] = f
-    if name then _G[name] = f end
+    if name then set(name, f) end
     return f
   end)
+  if MOCK.frameModel then MOCK.frameModel.install(set, MOCK) end
 
   set("WorldFrame", _G.CreateFrame("Frame"))
 

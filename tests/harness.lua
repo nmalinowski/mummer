@@ -1,4 +1,6 @@
--- Test harness: test(), eq(), truthy(), fresh(), fire(), advance(), sent(), printed().
+-- Test harness: test(), eq(), truthy(), fresh(), fire(), advance(), sent(), printed(), and the frame
+-- helpers of tests/frames.lua: click(), typeInto(), press(), focused(), rect(), visible(), within(),
+-- overlap(), descendants(), textOf(), findText().
 local out = print
 loadstring = loadstring or load   -- Fengari is Lua 5.3
 unpack = unpack or table.unpack
@@ -6,6 +8,10 @@ local tests, failures = {}, 0
 
 local MOCKS = assert(loadstring(READ_FILE("tests/mocks.lua"), "@tests/mocks.lua"))
 MOCK = MOCKS()
+
+local FRAMES = assert(loadstring(READ_FILE("tests/frames.lua"), "@tests/frames.lua"))()
+MOCK.frameModel = FRAMES
+for name, fn in pairs(FRAMES.helpers) do _G[name] = fn end
 
 function test(name, fn) tests[#tests + 1] = { name = name, fn = fn } end
 

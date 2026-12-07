@@ -328,6 +328,11 @@ L.SLASH_TEST_LINE = "Test of %s (%s): %s"
 L.SLASH_TEST_EMOTE = " [/%s]"
 L.SLASH_TEST_NOLINES = "%s has no line to preview."
 
+-- Themes.
+L.THEME_STORYBOOK = "Storybook"
+L.THEME_MODERN = "Modern Dark"
+L.THEME_BLIZZARD = "Blizzard"
+
 -- Key bindings.
 L.BINDING_HEADER = "Mummer"
 L.BINDING_SPEAK = "Say the waiting line"

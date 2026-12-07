@@ -3,6 +3,7 @@
 ## Notes: Speak in your character's voice with scenes, lines and moments.
 ## Author: Nathan Malinowski
 ## Version: 0.1.0
+## IconTexture: Interface\AddOns\Mummer\Media\icon
 ## SavedVariables: MummerDB
 ## SavedVariablesPerCharacter: MummerCharDB
 ## OptionalDeps: MyRolePlay
@@ -38,3 +39,8 @@ Core/Premades.lua
 Integrations/MyRolePlay.lua
 Core/Slash.lua
 Core/Init.lua
+UI/Theme.lua
+UI/Themes/Storybook.lua
+UI/Themes/Modern.lua
+UI/Themes/Blizzard.lua
+UI/Widgets/Base.lua

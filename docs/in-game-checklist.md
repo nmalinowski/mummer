@@ -93,3 +93,14 @@ What the headless tests cannot prove. Copy the folder to `Interface/AddOns/Mumme
 | EVOKER | Ember and Leaf | 361469 | Living Flame |
 | EVOKER | Lifted on Wing | 358267 | Hover |
 | EVOKER | Azure Edge | 362969 | Azure Strike |
+
+## UI
+
+- [ ] The addon list shows the Mummer icon (`## IconTexture`, `Media/icon.tga`) on every client that draws one.
+- [ ] The TGA textures load: `/run local t=UIParent:CreateTexture() t:SetSize(256,256) t:SetPoint("CENTER") t:SetTexture("Interface\\AddOns\\Mummer\\Media\\logo")` shows the logo, not a green square. Repeat for `parchment`, `ring`, `glow`.
+- [ ] Storybook: the parchment tiles with no visible seams (`SetHorizTile`/`SetVertTile`) and takes the page colour.
+- [ ] Storybook: the heading font is Morpheus (`Fonts\\MORPHEUS.TTF`) and Modern Dark's is Arial Narrow (`Fonts\\ARIALN.TTF`) on each client; on a non-Latin client (koKR, zhCN, zhTW, ruRU) text still draws, in the client's own font.
+- [ ] Blizzard theme: `Interface\\DialogFrame\\UI-DialogBox-Background` draws behind the window on every client.
+- [ ] Flat colours draw on every client (`Texture:SetColorTexture`; where it is missing the addon uses `Media/white.tga`).
+- [ ] Borders are crisp, even lines at any UI scale (`GetPhysicalScreenSize` pixel snapping; on a client without it borders may blur at odd scales).
+- [ ] Switching theme repaints everything at once with no Lua error.

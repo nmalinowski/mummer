@@ -335,6 +335,28 @@ local function repairIds(ctx, db)
   end
 end
 
+-- The theme names a saved choice may hold. "ellesmere" is only drawn where EllesmereUI is present
+-- (UI/Theme.lua falls back to auto elsewhere), so it is kept.
+local THEMES = { auto = true, storybook = true, modern = true, blizzard = true, ellesmere = true }
+local WINDOW_FIELDS = { x = true, y = true, w = true, h = true, scale = true }
+local FAR = 100000   -- no screen is this wide; a position beyond it is not one
+
+-- settings.window = { x, y, w, h, scale }: x and y are the saved position (both or neither; neither
+-- means centred), w and h the size, scale the window's own scale.
+local function repairWindow(ctx, s)
+  field(ctx, s, "window", isTable, {})
+  local w = s.window
+  for k in pairs(w) do if not WINDOW_FIELDS[k] then w[k] = nil end end
+  field(ctx, w, "w", isNumber, 820); clamp(ctx, w, "w", 720, 1400)
+  field(ctx, w, "h", isNumber, 520); clamp(ctx, w, "h", 460, 1000)
+  field(ctx, w, "scale", isNumber, 1); clamp(ctx, w, "scale", 0.6, 1.5)
+  local function placed(v) return isNumber(v) and v > -FAR and v < FAR end
+  if not (placed(w.x) and placed(w.y)) then
+    if w.x ~= nil or w.y ~= nil then note(ctx, "type") end
+    w.x, w.y = nil, nil
+  end
+end
+
 local function repairSettings(ctx, db)
   field(ctx, db, "settings", isTable, {})
   local s = db.settings
@@ -355,6 +377,11 @@ local function repairSettings(ctx, db)
     if s.nextVoice ~= nil then note(ctx, "type") end
     s.nextVoice = 1
   end
+  if not THEMES[s.theme] then
+    if s.theme ~= nil then note(ctx, "type") end
+    s.theme = "auto"
+  end
+  repairWindow(ctx, s)
 end
 
 local function repairDb(ctx, db)

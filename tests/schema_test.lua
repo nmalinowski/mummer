@@ -20,7 +20,8 @@ local function validDb()
       wheel = { pages = { { { kind = "scene", id = 1 }, { kind = "emote", token = "WAVE" }, false, false, false, false, false, false } } },
     } },
     chars = { ["Aria-Realm"] = "v1" },
-    settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, nextId = 4, nextVoice = 2 },
+    settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, nextId = 4, nextVoice = 2,
+                 theme = "auto", window = { w = 820, h = 520, scale = 1 } },
   }
 end
 

@@ -4,6 +4,7 @@
   "private": true,
   "description": "Mummer, a World of Warcraft addon",
   "scripts": {
-    "test": "node tests/run.js"
+    "test": "node tests/run.js",
+    "textures": "node tools/make_textures.js"
   }
 }
