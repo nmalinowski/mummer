@@ -37,10 +37,12 @@ local function clamp(value, low, high, default)
   return math.max(low, math.min(high, value))
 end
 
+-- The first value of a game API, or nil when it is missing or the client hides the value (Retail 12
+-- hides some, such as the speed, while casting): a hidden value is never tested or counted.
 local function api(name, ...)
   local fn = _G[name]
   if type(fn) ~= "function" then return nil end
-  return (fn(...))
+  return Client.readable((fn(...)))
 end
 
 -- Watch a yes/no reading on the poll. The first reading, and the one at every world entry, is silent.
@@ -380,7 +382,7 @@ Moments.define({
     poll(function()
       local char = ns.Store.char()
       if not char then return end
-      if onFoot() then char.steps = char.steps + (api("GetUnitSpeed", "player") or 0) * TICK / STRIDE end
+      if onFoot() then char.steps = char.steps + (Client.readNumber(api("GetUnitSpeed", "player")) or 0) * TICK / STRIDE end
       local passed   -- made only when a milestone is passed
       for _, moment in ipairs(savedMoments()) do
         local state = baselines[moment.id]

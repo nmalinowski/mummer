@@ -468,6 +468,24 @@ test("travel.steps adds steps on foot and fires each time the count is passed", 
   eq(#sent(), 1, "the second was inside the global window or cooldown, only the first was said")
 end)
 
+test("travel.steps counts nothing while the speed or the mount state is hidden, and raises no error", function()
+  local ns, scene, calls = setup("travel.steps")
+  add(ns, scene, "travel.steps", { count = 100 })
+  enter()
+  walker()
+  advance(2)
+  eq(steps(ns), 40)
+  WORLD.speed = MOCK.secret()          -- casting on Retail 12 hides the speed
+  advance(2)
+  eq(steps(ns), 40, "a hidden speed adds no steps")
+  local mounted = IsMounted
+  IsMounted = function() return MOCK.secret() end
+  walker()
+  advance(2)
+  IsMounted = mounted
+  eq(#printed(), 0, "no error from a hidden value"); eq(#calls, 0)
+end)
+
 test("the steps poll keeps its baselines between store changes and rebuilds them on one", function()
   local ns, scene, calls = setup("travel.steps")
   local m = add(ns, scene, "travel.steps", { count = 1000 })
