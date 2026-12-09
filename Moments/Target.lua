@@ -71,8 +71,9 @@ local RANKS = {
 
 -- What the NPC target is, or nil when the target is no NPC (none, a player, or the player's own pet).
 local function npcTarget()
-  if not UnitExists("target") or UnitIsPlayer("target") then return nil end
-  if UnitExists("pet") and UnitIsUnit("target", "pet") then return nil end
+  -- Whether it is a player or the pet is read first; a hidden answer is unknown and never fires.
+  if not UnitExists("target") or Client.readBool(UnitIsPlayer("target")) ~= false then return nil end
+  if UnitExists("pet") and Client.readBool(UnitIsUnit("target", "pet")) ~= false then return nil end
   -- A hidden (secret) name or GUID is unknown: such a target never fires.
   local name, guid = Client.readString((UnitName("target"))), Client.readString(UnitGUID("target"))
   if not name or not guid then return nil end
@@ -80,7 +81,7 @@ local function npcTarget()
     name = name,
     guid = guid,
     classification = Client.readString(UnitClassification("target")) or "normal",
-    hostile = UnitCanAttack("player", "target") and true or false,
+    hostile = Client.readBool(UnitCanAttack("player", "target")) == true,
   }
 end
 
@@ -164,7 +165,8 @@ Moments.define({
 -- target.rpFirst --------------------------------------------------------------------------------------
 
 local function playerTarget()
-  if not UnitExists("target") or not UnitIsPlayer("target") or UnitIsUnit("target", "player") then return nil end
+  if not UnitExists("target") or Client.readBool(UnitIsPlayer("target")) ~= true
+    or Client.readBool(UnitIsUnit("target", "player")) ~= false then return nil end
   local name, realm = UnitName("target")
   name, realm = Client.readString(name), Client.readString(realm)
   if not name then return nil end

@@ -620,3 +620,22 @@ test("spell.cast treats a secret target name as no target and never errors", fun
   eq(#calls, 2, "a cast whose ids are hidden is not followed")
   eq(#printed(), 0)
 end)
+
+test("spell.cast reads a hidden friend, enemy or helpful answer as unknown and raises no error", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  add(ns, scene, "spell.cast")
+  local friend, attack, helpful = UnitIsFriend, UnitCanAttack, C_Spell.IsSpellHelpful
+  local function hidden() return MOCK.secret() end
+  UnitIsFriend, UnitCanAttack, C_Spell.IsSpellHelpful = hidden, hidden, hidden
+  WORLD.target = { name = "Defias Thug", hostile = true }
+  MOCK.secretChecks = 0
+  fire("UNIT_SPELLCAST_SENT", "player", "Defias Thug", "Cast-1", 133)
+  UnitIsFriend, UnitCanAttack, C_Spell.IsSpellHelpful = friend, attack, helpful
+  truthy(MOCK.secretChecks >= 3, "the hidden answers were checked")
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 133)
+  eq(#calls, 1); eq(calls[1].ctx.targetUnit, "target")
+  eq(calls[1].match({ on = "enemy" }), false); eq(calls[1].match({ on = "friend" }), false)
+  eq(calls[1].match({ kind = "helpful" }), false); eq(calls[1].match({ kind = "harmful" }), true)
+  eq(#printed(), 0)
+end)

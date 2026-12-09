@@ -895,3 +895,23 @@ test("target.rpFirst is silent for a player already targeted when the world was 
   advance(10)
   eq(#calls, 0)
 end)
+
+test("target.npc fires for no target whose kind the client hides, and raises no error", function()
+  local ns, scene, calls = setup("target.npc")
+  add(ns, scene, "target.npc")
+  enter()
+  local isPlayer, canAttack = UnitIsPlayer, UnitCanAttack
+  UnitIsPlayer = function() return MOCK.secret() end
+  target()
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0, "a target that may be a player is not taken for an NPC")
+  UnitIsPlayer = isPlayer
+  UnitCanAttack = function() return MOCK.secret() end
+  WORLD.target = nil
+  fire("PLAYER_TARGET_CHANGED")
+  target()
+  fire("PLAYER_TARGET_CHANGED")
+  UnitCanAttack = canAttack
+  eq(#calls, 1); eq(calls[1].ctx.tags[1], "friendlyTarget", "a hidden hostility is not hostile")
+  eq(#printed(), 0)
+end)

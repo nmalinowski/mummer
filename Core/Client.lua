@@ -129,6 +129,13 @@ function Client.readString(value)
   return value
 end
 
+-- A readable flag as true or false, or nil when the client hides it. A plain truth test: clients
+-- that answer 1 or nil read as true or false too.
+function Client.readBool(value)
+  if Client.isSecret(value) then return nil end
+  return value and true or false
+end
+
 -- A readable number, or nil.
 function Client.readNumber(value)
   if Client.isSecret(value) then return nil end
@@ -147,7 +154,9 @@ end
 -- Health values are hidden from addons in combat on retail and the newest client.
 function Client.healthHidden()
   if Client.flavor ~= "retail" and Client.flavor ~= "forever" then return false end
-  return UnitAffectingCombat("player") and true or false
+  local combat = UnitAffectingCombat("player")
+  if Client.isSecret(combat) then return true end   -- a hidden combat state hides the health too
+  return combat and true or false
 end
 
 -- Events the clients with secret values (Retail 12 and the Forever client built on it) close to

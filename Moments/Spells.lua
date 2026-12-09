@@ -85,7 +85,7 @@ local function helpfulOrHarmful(spellID, name)
   else
     return nil, nil
   end
-  return helpful and true or false, harmful and true or false
+  return Client.readBool(helpful), Client.readBool(harmful)   -- a hidden answer is nil, unknown
 end
 
 local function fits(filters, cast)
@@ -128,8 +128,8 @@ Moments.define({
       local entry = { target = target, unit = unit, spellID = spellID, name = name, helpful = helpful, harmful = harmful }
       entry.self = unit == "player" or (target == nil and helpful == true)
       if unit and unit ~= "player" then
-        entry.friend = UnitIsFriend("player", unit) and true or false
-        entry.enemy = UnitCanAttack("player", unit) and true or false
+        entry.friend = Client.readBool(UnitIsFriend("player", unit)) == true
+        entry.enemy = Client.readBool(UnitCanAttack("player", unit)) == true
       end
       return entry
     end
