@@ -154,3 +154,18 @@ end)
 test("target.npc has static tags", function()
   eq(setup().Moments.def("target.npc").tags[1], "npcTarget")
 end)
+
+test("context reads a hidden state as no state and raises no error", function()
+  local ns = setup()
+  local saved = { UnitCanAttack = UnitCanAttack, UnitIsPlayer = UnitIsPlayer, IsResting = IsResting }
+  local function hidden() return MOCK.secret() end
+  UnitCanAttack, UnitIsPlayer, IsResting = hidden, hidden, hidden
+  WORLD.combat = MOCK.secret()
+  friendly("Innkeeper Allison")
+  MOCK.secretChecks = 0
+  local ok, c = pcall(ns.Suggest.context)
+  UnitCanAttack, UnitIsPlayer, IsResting = saved.UnitCanAttack, saved.UnitIsPlayer, saved.IsResting
+  truthy(ok, tostring(c))
+  truthy(MOCK.secretChecks >= 4, "every hidden answer was checked")
+  eq(c.combat, nil); eq(c.rest, nil); eq(c.hostileTarget, nil); eq(c.playerTarget, nil)
+end)

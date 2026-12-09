@@ -10,7 +10,7 @@ local function call(name, ...)
   local fn = _G[name]
   if type(fn) ~= "function" then return nil end
   local ok, value = pcall(fn, ...)
-  if ok then return value end
+  if ok then return ns.Client.readable(value) end   -- a hidden value reads as nil, "no"
 end
 
 -- The tags that describe the player's situation now, as a set.
