@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Fixed errors while casting on Retail 12 and the Forever client, where the game hides values such as your speed, names, forms and whether a target is a player, a friend or an enemy: Mummer now treats a hidden value as unknown, and a moment that needs it waits for a value it can read.
+
 ## 1.0.0
 
 The first release.

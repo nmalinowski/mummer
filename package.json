@@ -1,6 +1,6 @@
 {
   "name": "mummer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Mummer, a World of Warcraft addon",
   "scripts": {

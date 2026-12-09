@@ -263,7 +263,7 @@ end)
 
 test("package.json's version is the CHANGELOG's newest section", function()
   local version = read("package.json"):match('"version"%s*:%s*"([^"]+)"')
-  eq(version, "1.0.0")
+  truthy(version and version:find("^%d+%.%d+%.%d+$"), "a plain x.y.z version")
   eq(read("CHANGELOG.md"):match("\n## ([^\r\n]+)"), version)
 end)
 
