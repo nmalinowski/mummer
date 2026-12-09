@@ -387,3 +387,19 @@ test("the notice's link links the profile it named, even after another was chose
   eq(printed()[1], ns.L("MRP_LINK_GONE", "Rogue"))
 end)
 
+test("a target whose name or kind the client hides has no RP fields, and nothing errors", function()
+  local ns, w = setup()
+  target("Vex")
+  w.chars["Vex-TestRealm"] = { field = { NA = "Lady Vex" } }
+  eq(ns.Persona.about("target").name, "Lady Vex")
+  WORLD.target.name = MOCK.secret()
+  MOCK.secretChecks = 0
+  eq(ns.Persona.about("target"), nil, "a hidden name finds no profile")
+  truthy(MOCK.secretChecks >= 1)
+  WORLD.target.name = "Vex"
+  local isPlayer = UnitIsPlayer
+  UnitIsPlayer = function() return MOCK.secret() end
+  eq(ns.Persona.about("target"), nil, "a hidden kind is no player")
+  UnitIsPlayer = isPlayer
+  eq(#printed(), 0)
+end)

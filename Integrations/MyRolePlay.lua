@@ -39,9 +39,10 @@ local function otherFields(unit)
   local chars = rawget(msp, "char")
   if type(chars) ~= "table" then return nil end
   local name, realm = UnitName(unit)
-  if type(name) ~= "string" or name == "" then return nil end
-  if type(realm) ~= "string" or realm == "" then
-    realm = GetNormalizedRealmName and GetNormalizedRealmName() or nil
+  name, realm = ns.Client.readString(name), ns.Client.readString(realm)   -- a hidden name is no name
+  if not name or name == "" then return nil end
+  if not realm or realm == "" then
+    realm = GetNormalizedRealmName and ns.Client.readString(GetNormalizedRealmName()) or nil
   end
   -- MSP keys are "Name-Realm" with spaces, dots and hyphens removed from the realm.
   if type(realm) == "string" then realm = realm:gsub("[%s%.%-]", "") end
@@ -114,9 +115,12 @@ function provider.myStatus() return statusOf() end
 function provider.myProfile() return selectedProfile() end
 
 function provider.about(unit)
-  if type(unit) ~= "string" or not UnitIsPlayer or not UnitIsPlayer(unit) then return nil end
+  if type(unit) ~= "string" or not UnitIsPlayer or ns.Client.readBool(UnitIsPlayer(unit)) ~= true then return nil end
+  local mine = false
+  if UnitIsUnit then mine = ns.Client.readBool(UnitIsUnit(unit, "player")) end
+  if mine == nil then return nil end   -- hidden: whose profile it is is unknown
   local fields
-  if UnitIsUnit and UnitIsUnit(unit, "player") then fields = ownFields() else fields = otherFields(unit) end
+  if mine then fields = ownFields() else fields = otherFields(unit) end
   if not fields then return nil end
   local about = {
     name = clean(fieldOf(fields, "NA")), race = clean(fieldOf(fields, "RA")),
