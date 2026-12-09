@@ -8,8 +8,10 @@ local Client, Moments = ns.Client, ns.Moments
 
 local DUEL_REQUEST_SECONDS = 60
 
+-- A name without its realm; nil for a missing or hidden (secret) name.
 local function bare(name)
-  if type(name) ~= "string" then return nil end
+  name = Client.readString(name)
+  if not name then return nil end
   return (name:gsub("%-.*$", ""))
 end
 
@@ -148,9 +150,9 @@ local function groupMoment(momentType, joining)
     available = function() return Client.supports("GROUP_ROSTER_UPDATE") and Client.has("IsInGroup") end,
     start = function(fire)
       local previous   -- whether the player was in a group at the last look; nil before the world is entered
-      Client.listen("PLAYER_ENTERING_WORLD", function() previous = IsInGroup() and true or false end)
+      Client.listen("PLAYER_ENTERING_WORLD", function() previous = Client.readable(IsInGroup()) and true or false end)
       Client.listen("GROUP_ROSTER_UPDATE", function()
-        local now = IsInGroup() and true or false
+        local now = Client.readable(IsInGroup()) and true or false
         local before = previous
         previous = now
         if before == nil or before == now then return end
@@ -170,8 +172,8 @@ Moments.define({
   available = function() return Client.supports("TRADE_SHOW") end,
   start = function(fire)
     Client.listen("TRADE_SHOW", function()
-      local name = UnitExists("npc") and UnitName("npc") or nil
-      if type(name) == "string" and name ~= "" then
+      local name = UnitExists("npc") and readString((UnitName("npc"))) or nil
+      if name and name ~= "" then
         fire({ targetName = name, targetUnit = "npc" })
       else
         fire({})

@@ -652,3 +652,28 @@ test("a moment fires from a type and says its line end to end", function()
   local out = sent()
   eq(#out, 1); eq(out[1].text, "Hello there")
 end)
+
+test("hidden names and forms read as unknown and raise no error", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.emoteAtMe"); add(ns, scene, "social.trade"); add(ns, scene, "self.shapeshift")
+  WORLD.forms = { { name = "Cat Form", spell = 768 } }
+  WORLD.spells[768] = { name = "Cat Form" }
+  WORLD.target = { name = MOCK.secret(), guid = "Player-1-0002" }
+  enter()
+  WORLD.player.name = MOCK.secret()   -- the client hides your own name
+  MOCK.secretChecks = 0
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
+  truthy(MOCK.secretChecks >= 2, "the hidden names were checked")
+  eq(#calls, 1); eq(calls[1].ctx.targetName, "Bob")
+  eq(calls[1].ctx.targetUnit, nil, "a hidden target name matches no one")
+  WORLD.npc = { name = MOCK.secret(), guid = "Player-1-0003" }
+  fire("TRADE_SHOW")
+  eq(#calls, 2); eq(calls[2].type, "social.trade"); eq(calls[2].ctx.targetName, nil)
+  WORLD.form = MOCK.secret()
+  fire("UPDATE_SHAPESHIFT_FORM")
+  eq(#calls, 2, "a hidden form is not a shapeshift")
+  WORLD.form = 1
+  fire("UPDATE_SHAPESHIFT_FORM")
+  eq(#calls, 3); eq(calls[3].ctx.form, "Cat Form")
+  eq(#printed(), 0, "no error from a hidden value")
+end)

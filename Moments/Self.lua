@@ -44,13 +44,13 @@ Moments.define({
   available = function() return Client.supports("PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST") end,
   start = function(fire)
     local wasDead = false
-    local function ghost() return UnitIsGhost and UnitIsGhost("player") and true or false end
+    local function ghost() return UnitIsGhost and Client.readable(UnitIsGhost("player")) and true or false end
     local function returned()
       if not wasDead then return end
       wasDead = false
       fire({})
     end
-    Client.listen("PLAYER_ENTERING_WORLD", function() wasDead = (UnitIsDead("player") or ghost()) and true or false end)
+    Client.listen("PLAYER_ENTERING_WORLD", function() wasDead = (Client.readable(UnitIsDead("player")) or ghost()) and true or false end)
     Client.listen("PLAYER_DEAD", function() wasDead = true end)
     -- PLAYER_ALIVE also fires when the spirit is released; only a living player counts.
     Client.listen("PLAYER_ALIVE", function() if not ghost() then returned() end end)
@@ -65,7 +65,7 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_self.stealth"),
   available = function() return Client.supports("UPDATE_STEALTH") and Client.has("IsStealthed") end,
   start = function(fire)
-    Client.listen("UPDATE_STEALTH", transition(function() return IsStealthed() and true or false end, true, fire))
+    Client.listen("UPDATE_STEALTH", transition(function() return Client.readable(IsStealthed()) and true or false end, true, fire))
   end,
 })
 
@@ -76,8 +76,9 @@ local function formName(index)
   if not GetShapeshiftFormInfo then return nil end
   local ok, _, second, _, spellId = pcall(GetShapeshiftFormInfo, index)
   if not ok then return nil end
-  if type(second) == "string" and second ~= "" then return second end
-  return Client.spellName(spellId)
+  second = readString(second)
+  if second and second ~= "" then return second end
+  return Client.spellName(Client.readNumber(spellId))
 end
 
 Moments.define({
@@ -89,10 +90,17 @@ Moments.define({
   filters = { { key = "form", kind = "text", default = "", label = "FILTER_form" } },
   available = function() return Client.supports("UPDATE_SHAPESHIFT_FORM") and Client.has("GetShapeshiftForm") end,
   start = function(fire)
+    -- The form index now (0 for none), or nil when the client hides it.
+    local function form()
+      local index = GetShapeshiftForm()
+      if Client.isSecret(index) then return nil end
+      return Client.readNumber(index) or 0
+    end
     local previous   -- the form index at the last look; nil before the world is entered
-    Client.listen("PLAYER_ENTERING_WORLD", function() previous = GetShapeshiftForm() or 0 end)
+    Client.listen("PLAYER_ENTERING_WORLD", function() previous = form() end)
     Client.listen("UPDATE_SHAPESHIFT_FORM", function()
-      local now = GetShapeshiftForm() or 0
+      local now = form()
+      if now == nil then return end   -- hidden: judged at the next readable look
       local before = previous
       previous = now
       if before == nil or now == 0 or now == before then return end
@@ -114,10 +122,10 @@ Moments.define({
   available = function() return Client.supports("UNIT_PET") end,
   start = function(fire)
     local present   -- whether a pet was there at the last look; nil before the world is entered
-    Client.listen("PLAYER_ENTERING_WORLD", function() present = UnitExists("pet") and true or false end)
+    Client.listen("PLAYER_ENTERING_WORLD", function() present = Client.readable(UnitExists("pet")) and true or false end)
     Client.listenUnit("UNIT_PET", "player", function(unit)
       if unit ~= "player" then return end
-      local now = UnitExists("pet") and true or false
+      local now = Client.readable(UnitExists("pet")) and true or false
       local before = present
       present = now
       if before == false and now then fire({}) end
@@ -170,7 +178,7 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_self.afkReturn"),
   available = function() return Client.supports("PLAYER_FLAGS_CHANGED") and Client.has("UnitIsAFK") end,
   start = function(fire)
-    local look = transition(function() return UnitIsAFK("player") and true or false end, false, fire)
+    local look = transition(function() return Client.readable(UnitIsAFK("player")) and true or false end, false, fire)
     Client.listenUnit("PLAYER_FLAGS_CHANGED", "player", function(unit) if unit == "player" then look() end end)
   end,
 })
@@ -257,7 +265,7 @@ Moments.define({
     Client.listen("PLAYER_ENTERING_WORLD", function() entered, previous = true, eating() end)
     -- Nobody eats in combat, where auras change most: the scan waits until combat ends.
     Client.listenUnit("UNIT_AURA", "player", function(unit)
-      if unit ~= "player" or not entered or UnitAffectingCombat("player") then return end
+      if unit ~= "player" or not entered or Client.readable(UnitAffectingCombat("player")) then return end
       local now = eating()
       if not now then return end
       local before = previous
