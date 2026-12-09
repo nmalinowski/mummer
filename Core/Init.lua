@@ -7,9 +7,10 @@ local ADDON = "Mummer"
 -- GetNormalizedRealmName can still be nil at ADDON_LOADED; the fallback removes what the normalised
 -- name drops (spaces, hyphens and dots, as MSP and Chomp do), so login and /reload give one key.
 local function characterKey()
-  local name = UnitName("player")
-  local realm = GetNormalizedRealmName and GetNormalizedRealmName()
-  if not realm or realm == "" then realm = (tostring(GetRealmName() or ""):gsub("[%s%-%.]", "")) end
+  local read = ns.Client.readString
+  local name = read((UnitName("player")))
+  local realm = GetNormalizedRealmName and read(GetNormalizedRealmName())
+  if not realm or realm == "" then realm = ((read(GetRealmName()) or ""):gsub("[%s%-%.]", "")) end
   return tostring(name) .. "-" .. realm
 end
 

@@ -86,11 +86,13 @@ local function itemQuality(link)
   if quality then return quality end
   if Client.has("C_Item.GetItemQualityByID") then
     local ok, found = pcall(C_Item.GetItemQualityByID, link)
-    if ok and type(found) == "number" then return found end
+    found = ok and Client.readNumber(found)
+    if found then return found end
   end
   if GetItemInfo then
     local ok, _, _, found = pcall(GetItemInfo, link)
-    if ok and type(found) == "number" then return found end
+    found = ok and Client.readNumber(found)
+    if found then return found end
   end
 end
 

@@ -156,7 +156,9 @@ function Variables.resolve(text, ctx)
     local def = BY_KEY[key]
     if not def then return nil end   -- unknown: left as typed
     local ok, value = pcall(def[3], ctx)
-    if not ok or value == nil then return "" end
+    if not ok then return "" end
+    value = ns.Client.readable(value)   -- a hidden value says nothing
+    if value == nil then return "" end
     return tostring(value)
   end)
   aboutCache = nil

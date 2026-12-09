@@ -188,12 +188,12 @@ Moments.define(zoneDef)
 Moments.define({
   type = "travel.rest", group = "travel", family = "place", label = "MOMENT_travel.rest",
   sentence = Moments.plain("MOMENT_SENTENCE_travel.rest"), tags = { "rest" },
-  holds = function() return IsResting and IsResting() and true or false end,
+  holds = function() return api("IsResting") and true or false end,
   available = function() return Client.supports("PLAYER_UPDATE_RESTING") and Client.has("IsResting") end,
   start = function(fire)
     local resting, settling
     local function look()
-      local now = IsResting() and true or false
+      local now = api("IsResting") and true or false
       local before = resting
       resting = now
       if now and before == false then fire({}) end
@@ -201,7 +201,7 @@ Moments.define({
     -- As travel.zone: a login or reload is silent; a hearth into an inn is judged once settled.
     Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
       if isInitialLogin or isReloadingUi or resting == nil then
-        resting, settling = IsResting() and true or false, nil
+        resting, settling = api("IsResting") and true or false, nil
         return
       end
       local mine = {}
@@ -314,7 +314,7 @@ Moments.define({
   available = function() return Client.supports("HEARTHSTONE_BOUND") and Client.has("GetBindLocation") end,
   start = function(fire)
     Client.listen("HEARTHSTONE_BOUND", function()
-      local place = GetBindLocation() or ""
+      local place = Client.readString(api("GetBindLocation")) or ""
       fire({ place = place }, function(filters) return contains(place, filters and filters.place) end)
     end)
   end,

@@ -32,14 +32,16 @@ function Premades.hasClassSet()
   return false
 end
 
--- True when this character's class has a set of scenes.
-function Premades.classAvailable()
-  local sets = localised(ns.Data and ns.Data.Classes)[(select(2, UnitClass("player")))]
-  return sets ~= nil and #sets > 0
+-- The player's class token ("PRIEST"), or nil when the client hides it.
+local function classToken()
+  return ns.Client.readString((select(2, UnitClass("player"))))
 end
 
-local function classToken()
-  return (select(2, UnitClass("player")))
+-- True when this character's class has a set of scenes.
+function Premades.classAvailable()
+  local token = classToken()
+  local sets = token and localised(ns.Data and ns.Data.Classes)[token] or nil
+  return sets ~= nil and #sets > 0
 end
 
 local function installClassSet()

@@ -15,14 +15,14 @@ local HOW = { aloud = "DEBUG_ALOUD", primed = "DEBUG_PRIMED" }
 
 local function inGroup(category)
   if not IsInGroup then return false end
-  return IsInGroup(category) and true or false
+  return ns.Client.readable(IsInGroup(category)) and true or false
 end
 
 function Speaker.channelFor(scene)
   if scene.channel == "INSTANCE" then return "INSTANCE_CHAT" end
   if scene.channel ~= "AUTO" then return scene.channel end
   if inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) then return "INSTANCE_CHAT" end
-  if IsInRaid and IsInRaid() then return "RAID" end
+  if IsInRaid and ns.Client.readable(IsInRaid()) then return "RAID" end
   if inGroup() then return "PARTY" end
   return "SAY"
 end
@@ -30,7 +30,7 @@ end
 -- Whether the player is in the kind of group a fixed group channel needs; true for the others.
 local function groupFits(channel)
   if channel == "PARTY" then return inGroup() end
-  if channel == "RAID" then return IsInRaid and IsInRaid() and true or false end
+  if channel == "RAID" then return IsInRaid and ns.Client.readable(IsInRaid()) and true or false end
   if channel == "INSTANCE" then return inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) end
   return true
 end

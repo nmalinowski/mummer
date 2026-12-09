@@ -10,7 +10,7 @@ local function always() return true end
 Moments.define({
   type = "combat.enter", group = "combat", family = "combat", label = "MOMENT_combat.enter",
   sentence = Moments.plain("MOMENT_SENTENCE_combat.enter"), tags = { "combat" },
-  holds = function() return UnitAffectingCombat("player") and true or false end,
+  holds = function() return Client.readable(UnitAffectingCombat("player")) and true or false end,
   available = function() return Client.supports("PLAYER_REGEN_DISABLED") end,
   start = function(fire)
     Client.listen("PLAYER_REGEN_DISABLED", function() fire({}) end)
@@ -23,7 +23,7 @@ Moments.define({
   available = function() return Client.supports("PLAYER_REGEN_ENABLED") end,
   start = function(fire)
     Client.listen("PLAYER_REGEN_ENABLED", function()
-      if UnitIsDead("player") then return end   -- dying ends combat too; death has its own moment
+      if Client.readable(UnitIsDead("player")) then return end   -- dying ends combat too; death has its own moment
       fire({})
     end)
   end,
@@ -79,7 +79,7 @@ Moments.define({
       local now = healthPercent()
       local before = previous
       previous = now
-      if not now or not before or UnitIsDead("player") then return end
+      if not now or not before or Client.readable(UnitIsDead("player")) then return end
       for value in pairs(spent) do
         if now >= value + REARM then spent[value] = nil end
       end
