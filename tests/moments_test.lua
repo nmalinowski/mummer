@@ -391,6 +391,56 @@ test("changing preset mid-cooldown applies the new cooldown to the time already 
   eq(lastOutcome(ns), "said")
 end)
 
+local function queuedRolls(list)
+  local i = 0
+  return function() i = i + 1; return list[i] or 1 end
+end
+
+test("the overall roll holds back a line that passed its moment's roll, starting no cooldown", function()
+  local ns, scene = setup()
+  ns.Pacing.setGlobalChance(30)   -- custom pacing (from setup), overall 30
+  add(ns, scene, "t.x", { chance = 100, cooldown = 60 })
+  ns.random = queuedRolls({ 50, 50, 50, 30 })
+  local r = ns.Moments.fire("t.x", {})
+  eq(#sent(), 0)
+  eq(r.outcome, "globalchance"); eq(r.roll, 50); eq(r.globalRoll, 50); eq(r.globalChance, 30)
+  local e = ns.Log.entries()[1]
+  eq(e.outcome, "globalchance"); eq(e.globalRoll, 50); eq(e.globalChance, 30)
+  -- At once (no advance): the moment's 60 s cooldown and the 10 s window would both block, so
+  -- speaking now proves the failed overall roll started neither.
+  ns.Moments.fire("t.x", {})
+  eq(#sent(), 1); eq(lastOutcome(ns), "said")
+end)
+
+test("failing the overall roll ends the event: the plainer moment is not tried", function()
+  local ns, scene = setup({ roll = 50 })
+  ns.Pacing.setGlobalChance(30)
+  add(ns, scene, "t.x", { chance = 100 })
+  local special = add(ns, scene, "t.x", { chance = 100, filters = { zone = "Elwynn Forest" } })
+  ns.Moments.fire("t.x", {}, function() return true end)
+  eq(#sent(), 0)
+  eq(#ns.Log.entries(), 1, "only the specific moment was judged")
+  eq(ns.Log.entries()[1].momentId, special.id)
+  eq(lastOutcome(ns), "globalchance")
+end)
+
+test("quiet's overall 25 gates a spell moment inside its 15 roll, and custom at 0 never speaks", function()
+  local ns, scene = setup()
+  ns.Pacing.set("quiet")   -- spell: 15% / 180 s, overall 25%
+  add(ns, scene, "t.x", { chance = 100, cooldown = 0 })
+  ns.random = queuedRolls({ 10, 26, 10, 25 })
+  ns.Moments.fire("t.x", {})
+  eq(#sent(), 0); eq(lastOutcome(ns), "globalchance")
+  ns.Moments.fire("t.x", {})
+  eq(#sent(), 1, "inside both rolls at once")
+  ns.Pacing.set("custom"); ns.Pacing.setGlobalChance(0)
+  advance(200)
+  ns.random = queuedRolls({ 1, 1 })
+  ns.Moments.fire("t.x", {})
+  eq(#sent(), 0, "an overall 0 holds every line back")
+  eq(lastOutcome(ns), "globalchance")
+end)
+
 test("cooldowns are dropped when the active voice changes", function()
   local ns, scene = setup()
   local home = ns.Store.voice()

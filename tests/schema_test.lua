@@ -20,7 +20,7 @@ local function validDb()
       wheel = { pages = { { { kind = "scene", id = 1 }, { kind = "emote", token = "WAVE" }, false, false, false, false, false, false } } },
     } },
     chars = { ["Aria-Realm"] = "v1" },
-    settings = { muted = false, pacing = "moderate", primeExpiry = 8, speakKey = false, nextId = 4, nextVoice = 2,
+    settings = { muted = false, pacing = "moderate", globalChance = 40, primeExpiry = 8, speakKey = false, nextId = 4, nextVoice = 2,
                  theme = "auto", window = { w = 820, h = 520, scale = 1 }, minimapAngle = 225, minimapHidden = false,
                  seenWelcome = false, wheelScale = 1, debug = false },
     diagnostics = { { event = "ADDON_ACTION_FORBIDDEN", func = "SetBinding()", during = "SetBinding", at = 1700000000,
@@ -39,7 +39,7 @@ test("repair of nil gives a valid empty db with no notes", function()
   local ns = fresh()
   local db, charDb, notes = ns.Schema.repair(nil, nil)
   eq(db.version, 1); eq(next(db.voices), nil); eq(next(db.chars), nil)
-  eq(db.settings.muted, false); eq(db.settings.pacing, "moderate"); eq(db.settings.primeExpiry, 8)
+  eq(db.settings.muted, false); eq(db.settings.pacing, "moderate"); eq(db.settings.globalChance, 100); eq(db.settings.primeExpiry, 8)
   eq(db.settings.speakKey, false); eq(db.settings.outdoorWait, nil); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
   eq(charDb.steps, 0); eq(charDb.classPremades, nil, "no longer filled in"); eq(type(charDb.metRP), "table")
   eq(#notes, 0)
@@ -226,6 +226,26 @@ test("settings.pacing keeps known values and repairs the rest to moderate", func
     local out, _, notes = ns.Schema.repair(db)
     eq(out.settings.pacing, "moderate"); eq(#notes, 1)
   end
+end)
+
+test("settings.globalChance keeps 0 to 100, clamps the rest and defaults a wrong type to 100", function()
+  local ns = fresh()
+  for _, v in ipairs({ 0, 40, 100 }) do
+    local db = validDb(); db.settings.globalChance = v
+    local out, _, notes = ns.Schema.repair(db)
+    eq(out.settings.globalChance, v); eq(#notes, 0)
+  end
+  for v, want in pairs({ [-5] = 0, [250] = 100 }) do
+    local db = validDb(); db.settings.globalChance = v
+    local out, _, notes = ns.Schema.repair(db)
+    eq(out.settings.globalChance, want); eq(#notes, 1)
+  end
+  local db = validDb(); db.settings.globalChance = "often"
+  local out, _, notes = ns.Schema.repair(db)
+  eq(out.settings.globalChance, 100); eq(#notes, 1)
+  db = validDb(); db.settings.globalChance = nil
+  out, _, notes = ns.Schema.repair(db)
+  eq(out.settings.globalChance, 100); eq(#notes, 0, "a missing one takes the default silently")
 end)
 
 test("an unknown channel becomes SAY and every known channel is kept", function()

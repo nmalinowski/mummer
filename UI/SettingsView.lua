@@ -162,7 +162,12 @@ local function buildPacing()
   S.pacing = P
   for _, name in ipairs(ns.Pacing.names) do P.options[name] = newOption(g.frame, name) end
   P.note = UI.Label(g.frame, { color = "muted", wrap = true })
-  for _, family in ipairs(FAMILIES) do
+  -- The player's own overall chance, under Custom only: the presets carry theirs (the Overall cell).
+  P.globalCaption = UI.Label(g.frame, { text = L.SETTINGS_GLOBAL_CHANCE, wrap = true })
+  P.globalSlider = UI.Slider(g.frame, { min = 0, max = 100, step = 1, format = "%d%%", width = WIDGET_W,
+    value = ns.Store.settings().globalChance, onChange = function(value) ns.Pacing.setGlobalChance(value) end })
+  P.globalWhy = UI.Label(g.frame, { text = L.PACING_GLOBAL_WHY, color = "muted", wrap = true })
+  local function cell()
     local c = {}
     c.name = g.frame:CreateFontString(nil, "OVERLAY")
     c.name:SetWordWrap(false)
@@ -172,8 +177,10 @@ local function buildPacing()
     c.value:SetWordWrap(false)
     c.value:SetJustifyH("RIGHT")
     UI.font(c.value, "body")
-    P.cells[family] = c
+    return c
   end
+  for _, family in ipairs(FAMILIES) do P.cells[family] = cell() end
+  P.cells.global = cell()   -- the overall chance, after the families
   P.mute = UI.Check(g.frame, { label = L.SETTINGS_MUTE, tooltip = L.SETTINGS_MUTE_TIP,
     onChange = function(value) ns.Store.setMuted(value) end })
 
@@ -187,7 +194,13 @@ local function buildPacing()
       c.value:SetText(row and row[family] and cellText(row[family]) or "")
       c.name:SetShown(row ~= nil); c.value:SetShown(row ~= nil)
     end
+    P.cells.global.name:SetText(L.FAMILY_global)
+    P.cells.global.value:SetText(string.format("%d%%", math.floor(ns.Pacing.globalChance() + 0.5)))
+    P.cells.global.name:SetShown(row ~= nil); P.cells.global.value:SetShown(row ~= nil)
     P.note:setText(row and L("PACING_TABLE", L["PACING_NAME_" .. current]) or L.PACING_TABLE_CUSTOM)
+    local custom = current == "custom"
+    if not P.globalSlider.dragging then P.globalSlider:set(ns.Store.settings().globalChance) end
+    P.globalCaption.frame:SetShown(custom); P.globalSlider.frame:SetShown(custom); P.globalWhy.frame:SetShown(custom)
     P.mute:set(ns.Store.settings().muted)
   end
 
@@ -215,7 +228,9 @@ local function buildPacing()
       local cellW = (width - (ccols - 1) * gap) / ccols
       local nameW = math.floor(cellW * 0.4)
       local lineH = 0
-      for i, family in ipairs(FAMILIES) do
+      local total = #FAMILIES + 1   -- the families and the overall chance
+      for i = 1, total do
+        local family = i <= #FAMILIES and FAMILIES[i] or "global"
         local c = P.cells[family]
         UI.font(c.name, "body"); UI.font(c.value, "body")
         c.name:SetTextColor(Theme.color("ink")); c.value:SetTextColor(Theme.color("muted"))
@@ -227,7 +242,11 @@ local function buildPacing()
         put(g, c.name, x, cy)
         put(g, c.value, x + nameW + gap, cy)
       end
-      y = y + math.ceil(#FAMILIES / ccols) * lineH + gap
+      y = y + math.ceil(total / ccols) * lineH + gap
+    else
+      P.globalSlider.width = math.min(WIDGET_W, width); P.globalSlider:paint()
+      y = pair(g, P.globalCaption, P.globalSlider.frame, width, y)
+      y = para(g, P.globalWhy, width, y)
     end
     y = line(g, P.mute.frame, y)
     return y

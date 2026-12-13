@@ -13,6 +13,7 @@ local COLLAPSE = { muted = true, ooc = true, paused = true, cooldown = true, glo
 local ARGS = {
   said = function(e, scene) return scene, tostring(e.text or "") end,
   chance = function(e, scene) return scene, math.floor(tonumber(e.roll) or 0), math.floor(tonumber(e.chance) or 0) end,
+  globalchance = function(e, scene) return scene, math.floor(tonumber(e.globalRoll) or 0), math.floor(tonumber(e.globalChance) or 0) end,
   cooldown = function(e, scene) return scene, math.ceil(tonumber(e.wait) or 0) end,
   global = function(e) return math.ceil(tonumber(e.wait) or 0) end,
   primed = function(_, scene) return scene end, expired = function(_, scene) return scene end,

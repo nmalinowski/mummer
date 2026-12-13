@@ -366,6 +366,9 @@ local function repairSettings(ctx, db)
     if s.pacing ~= nil then note(ctx, "type") end
     s.pacing = "moderate"
   end
+  -- The player's overall chance under Custom pacing; the presets carry their own (Core/Pacing.lua).
+  field(ctx, s, "globalChance", isNumber, 100)
+  clamp(ctx, s, "globalChance", 0, 100)
   s.manualOOC = nil   -- the IC/OOC override is run-time only (Persona); an old saved one is dropped
   field(ctx, s, "primeExpiry", isNumber, 8)
   clamp(ctx, s, "primeExpiry", 1, 30)
