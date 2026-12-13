@@ -78,7 +78,8 @@ local function createVoice(name)
   local key = newVoiceKey()
   local voice = {
     key = key, name = name, fallbackTarget = "friend", neutralHonorific = "friend",
-    dialect = "none", dialectCustom = "", dialectAccept = false,
+    dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
+    dialectChannels = { say = true, emote = true, group = true, guild = true },
     rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() } },
   }
   db.voices[key] = voice
@@ -247,7 +248,8 @@ function Store.duplicateVoice(key, name)
   if name == "" then name = source.name end
   local voice = createVoice(uniqueVoiceName(name))
   voice.fallbackTarget, voice.neutralHonorific = source.fallbackTarget, source.neutralHonorific
-  voice.dialect, voice.dialectCustom, voice.dialectAccept = source.dialect, source.dialectCustom, source.dialectAccept
+  voice.dialect, voice.dialectCustom, voice.dialectCustomName, voice.dialectAccept, voice.dialectLive = source.dialect, source.dialectCustom, source.dialectCustomName, source.dialectAccept, source.dialectLive
+  voice.dialectStrength, voice.dialectChannels = source.dialectStrength, copyTable(source.dialectChannels or {})
   local sceneMap = {}
   for _, scene in ipairs(source.scenes) do
     local copy = copyTable(scene)
@@ -330,7 +332,22 @@ function Store.updateVoice(key, fields)
     local custom = ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.dialectCustom), MAX_CUSTOM), "drop")
     voice.dialectCustom = trim(custom)
   end
+  if fields.dialectCustomName ~= nil then
+    local name = ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.dialectCustomName), 32), "drop")
+    voice.dialectCustomName = trim(name)
+  end
   if type(fields.dialectAccept) == "boolean" then voice.dialectAccept = fields.dialectAccept end
+  if type(fields.dialectLive) == "boolean" then voice.dialectLive = fields.dialectLive end
+  if isNumber(fields.dialectStrength) then
+    voice.dialectStrength = clampNumber(math.floor(fields.dialectStrength), 0, 100)
+  end
+  if type(fields.dialectChannels) == "table" then
+    local kept = {}
+    for _, group in ipairs({ "say", "emote", "group", "guild", "whisper" }) do
+      if type(fields.dialectChannels[group]) == "boolean" then kept[group] = fields.dialectChannels[group] end
+    end
+    voice.dialectChannels = kept
+  end
   emit("voice", key)
   return true
 end
@@ -717,7 +734,11 @@ function Store.importPack(data, mode)
     voice.neutralHonorific = data.neutralHonorific or voice.neutralHonorific
     voice.dialect = data.dialect or voice.dialect
     voice.dialectCustom = data.dialectCustom or voice.dialectCustom
+    voice.dialectCustomName = data.dialectCustomName or voice.dialectCustomName
     voice.dialectAccept = data.dialectAccept == true
+    voice.dialectLive = data.dialectLive == true
+    voice.dialectStrength = data.dialectStrength or voice.dialectStrength
+    voice.dialectChannels = data.dialectChannels or voice.dialectChannels
   elseif mode == "merge" or mode == "replace" then
     voice = Store.voice()
   else

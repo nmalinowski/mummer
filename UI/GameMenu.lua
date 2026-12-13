@@ -22,8 +22,14 @@ local function addButton()
   hooksecurefunc(GameMenuFrame, "Layout", function()
     if not button then return end
     if InCombatLockdown() then button:Hide() return end
+    -- Chain below another addon's menu buttons when they are showing (EllesmereUI adds its own
+    -- under Shop/Options, and anchoring there too would put ours on top of theirs).
     local anchor
-    if type(GameMenuFrame.buttonPool) == "table" and type(GameMenuFrame.buttonPool.EnumerateActive) == "function" then
+    for _, name in ipairs({ "EllesmereUI_GameMenuButton", "EllesmereUI_UnlockMenuButton", "EllesmereUI_ReloadMenuButton" }) do
+      local extra = _G[name]
+      if type(extra) == "table" and extra.IsShown and extra:IsShown() then anchor = extra end
+    end
+    if not anchor and type(GameMenuFrame.buttonPool) == "table" and type(GameMenuFrame.buttonPool.EnumerateActive) == "function" then
       for menuButton in GameMenuFrame.buttonPool:EnumerateActive() do
         local text = menuButton:GetText()
         if text == BLIZZARD_STORE or text == GAMEMENU_OPTIONS then anchor = menuButton end

@@ -13,7 +13,8 @@ local function validDb()
     version = 1,
     voices = { v1 = {
       key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend",
-      dialect = "none", dialectCustom = "", dialectAccept = false, rpProfiles = { "Aria" },
+      dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
+      dialectChannels = { say = true, emote = true, group = true, guild = true }, rpProfiles = { "Aria" },
       scenes = { { id = 1, name = "Combat", channel = "SAY", emote = "ROAR", cooldown = 10, enabled = true,
                    tags = {}, lines = { { id = 2, text = "Hello", emote = "WAVE", enabled = true } } } },
       moments = { { id = 3, type = "combat.enter", sceneId = 1, chance = 30, cooldown = 60, enabled = true,

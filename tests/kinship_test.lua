@@ -379,3 +379,13 @@ test("the notice's link does not link a profile Kinship no longer has", function
   eq(ns.Moments.paused(), true)
   eq(printed()[1], ns.L("KINSHIP_LINK_GONE", "Rogue"))
 end)
+
+test("/mum ooc and ic set the status in Kinship itself", function()
+  local ns, w = setup()
+  local seen
+  w.api.SetStatus = function(_, status) seen = status end
+  SlashCmdList.MUMMER("ooc")
+  eq(seen, "ooc")
+  SlashCmdList.MUMMER("ic")
+  eq(seen, "ic")
+end)

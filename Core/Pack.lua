@@ -274,7 +274,9 @@ function Pack.exportVoice(voiceKey)
   return Pack.encode({
     kind = "voice", name = voice.name, fallbackTarget = voice.fallbackTarget,
     neutralHonorific = voice.neutralHonorific, dialect = voice.dialect,
-    dialectCustom = voice.dialectCustom, dialectAccept = voice.dialectAccept,
+    dialectCustom = voice.dialectCustom, dialectCustomName = voice.dialectCustomName, dialectAccept = voice.dialectAccept,
+    dialectLive = voice.dialectLive,
+    dialectStrength = voice.dialectStrength, dialectChannels = voice.dialectChannels,
     scenes = scenes, moments = moments, wheel = { pages = pages },
   })
 end
@@ -422,7 +424,13 @@ function Pack.plan(text)
     kind = raw.kind, name = cleanText(raw.name),
     fallbackTarget = cleanWord(raw.fallbackTarget), neutralHonorific = cleanWord(raw.neutralHonorific),
     dialect = (type(raw.dialect) == "string" and ns.Dialect.known(raw.dialect)) and raw.dialect or "none",
-    dialectCustom = cleanWord(raw.dialectCustom) or "", dialectAccept = raw.dialectAccept == true,
+    dialectCustom = cleanWord(raw.dialectCustom) or "", dialectCustomName = cleanWord(raw.dialectCustomName) or "",
+    dialectAccept = raw.dialectAccept == true, dialectLive = raw.dialectLive == true,
+    dialectStrength = (function()
+      local n = tonumber(raw.dialectStrength)
+      return n and math.max(0, math.min(100, math.floor(n))) or 100
+    end)(),
+    dialectChannels = copyPlain(raw.dialectChannels, 1),
     scenes = {}, moments = {},
   }
   local existing = {}

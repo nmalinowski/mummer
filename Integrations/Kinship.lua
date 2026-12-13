@@ -136,6 +136,9 @@ function provider.myTitle()
   return own and clean(fieldOf(own, "epithet")) or nil
 end
 
+-- Setting in/out of character in Mummer sets it in Kinship itself.
+function provider.setIC(ic) call("SetStatus", ic and "ic" or "ooc") end
+
 function provider.myStatus() return statusOf() end
 function provider.myProfile() return selectedProfile() end
 

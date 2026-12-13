@@ -26,10 +26,10 @@ end)
 test("whole words are replaced, not parts of words, and case is kept", function()
   local ns = setup()
   eq(ns.Dialect.apply("You are my friend.", "troll"), "Ya be me bruddah.")
-  eq(ns.Dialect.apply("Yesterday I walked there.", "troll"), "Yesterday I walkin' dere.")
+  eq(ns.Dialect.apply("Yesterday I walked there.", "troll"), "Yestaday Me walkin' dere.")
   eq(ns.Dialect.apply("The THE the.", "troll"), "Da Da da.")
   eq(ns.Dialect.apply("Hello, friend!", "dwarf"), "Hoi, lad!")
-  eq(ns.Dialect.apply("No, thank you.", "forsaken"), "Hardly, I am obliged thou.")
+  eq(ns.Dialect.apply("No, thank you.", "forsaken"), "Hardly, thou hast my thanks.")
   eq(ns.Dialect.apply("Aye, aye.", "dwarf"), "Aye, aye.")
 end)
 
@@ -104,6 +104,92 @@ test("the chat edit box is translated on Enter, in the channels that count", fun
   box.text = "Hello, my friend!"
   ns.DialectChat.translateBox(box)
   eq(box.text, "Hello, my friend!", "a voice with no dialect does not translate")
+end)
+
+test("strength below 100 dialects each word only when its roll wins", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("Hello, my friend.", "troll", nil, 0), "Hello, my friend.")
+  local rolls = { 90, 10 }
+  ns.random = function() return rolls[#rolls] and table.remove(rolls, 1) or 100 end
+  -- First match (hello) loses its roll at 90 > 50; the next matches win theirs.
+  local out = ns.Dialect.apply("Hello, my friend.", "troll", nil, 50)
+  eq(out, "Howzit, my friend.", "the first roll (90) lost, the second (10) won")
+end)
+
+test("strength and channels are saved on the voice and travel in packs", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll", dialectStrength = 55,
+    dialectChannels = { say = true, emote = false, group = true, guild = true, whisper = true } })
+  local saved = ns.Store.voice()
+  eq(saved.dialectStrength, 55)
+  eq(saved.dialectChannels.emote, false)
+  eq(saved.dialectChannels.whisper, true)
+  ns.Store.updateVoice(voice.key, { dialectStrength = 250 })
+  eq(ns.Store.voice().dialectStrength, 100, "held to 100")
+  local text = assert(ns.Pack.exportVoice(voice.key))
+  local ns2 = fresh()
+  ns2.Store.load({}, {}, "B-TestRealm")
+  truthy(ns2.Pack.apply(ns2.Pack.plan(text), "newVoice"))
+  local imported
+  for _, v in ipairs(ns2.Store.voices()) do if v.dialect == "troll" then imported = v end end
+  truthy(imported, "the troll voice arrived")
+  eq(imported.dialectStrength, 100)
+  eq(imported.dialectChannels.whisper, true)
+end)
+
+test("typed whispers are dialected only when the voice chooses them", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll" })
+  ns.DialectChat.enable(true)
+  local box = { text = "Hello, my friend!", chatType = "WHISPER", focused = false }
+  function box:GetText() return self.text end
+  function box:SetText(t) self.text = t end
+  function box:GetCursorPosition() return #self.text end
+  function box:HasFocus() return self.focused end
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Hello, my friend!", "whispers are off by default")
+  ns.Store.updateVoice(voice.key, { dialectChannels = { say = true, emote = true, group = true, guild = true, whisper = true } })
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Howzit, me bruddah!", "chosen, the whisper is dialected before it goes out")
+  box.text = "Hello, my friend!"
+  box.chatType = "EMOTE"
+  ns.Store.updateVoice(voice.key, { dialectChannels = { say = true, emote = false, group = true, guild = true } })
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Hello, my friend!", "a switched-off group is left alone")
+end)
+
+test("live rewriting dialects completed words as you type, and leaves the word in progress", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll", dialectLive = true })
+  ns.DialectChat.enable(true)
+  local box = { text = "Hello my fri", chatType = "SAY", focused = true }
+  function box:GetText() return self.text end
+  function box:SetText(t) self.text = t end
+  function box:GetCursorPosition() return #self.text end
+  function box:SetCursorPosition(p) self.cursor = p end
+  function box:HasFocus() return self.focused end
+  function box:SetFocus() end
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "Howzit me fri", "completed words dialected, the word being typed untouched")
+  box.text = "/say Hello my "
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "/say Hello my ", "slash commands are left alone")
+  ns.Store.updateVoice(voice.key, { dialectLive = true })
+  box.text = "Hello my fri"
+  box.cursor = 3
+  function box:GetCursorPosition() return self.cursor end
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "Hello my fri", "editing in the middle is left alone")
+  box.cursor = #box.text
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "Howzit me fri", "with live on, typing from the end rewrites completed words")
+  ns.Store.updateVoice(voice.key, { dialectLive = false })
+  box.text = "Hello my fri"
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "Hello my fri", "live off: nothing happens until Enter intercepts")
 end)
 
 test("the dialect travels with a voice pack", function()

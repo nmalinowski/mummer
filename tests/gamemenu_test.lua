@@ -46,6 +46,16 @@ test("clicking the Escape-menu button closes the menu and opens Settings", funct
   eq(opened, "settings", "the settings page opened")
 end)
 
+test("with EllesmereUI's menu button showing, Mummer chains below it instead of overlapping", function()
+  local ns, menu, button = setup()
+  local eui = CreateFrame("Button", "EllesmereUI_GameMenuButton", menu)
+  eui:SetSize(200, 35)
+  menu.Layout()
+  local point, relativeTo = button:GetPoint()
+  eq(relativeTo, eui, "anchored below EllesmereUI's button")
+  eq(button:IsShown(), true)
+end)
+
 test("in combat the Escape-menu button stays hidden", function()
   local ns, menu, button = setup()
   WORLD.combat = true

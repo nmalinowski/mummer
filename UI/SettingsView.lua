@@ -516,7 +516,8 @@ local function buildVoices()
   V.dialectCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT, wrap = true })
   V.dialect = UI.Dropdown(g.frame, { width = WIDGET_W, options = function()
     local out = {}
-    for _, d in ipairs(ns.Dialect.list()) do out[#out + 1] = { value = d.name, text = d.label } end
+    local voice = ns.Store.voice()
+    for _, d in ipairs(ns.Dialect.list(voice and voice.dialectCustomName)) do out[#out + 1] = { value = d.name, text = d.label } end
     return out
   end, onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialect = value }) end })
   UI.Tooltip.attach(V.dialect.frame, L.SETTINGS_DIALECT_TIP)
@@ -524,8 +525,34 @@ local function buildVoices()
   V.dialectCustom = UI.Edit(g.frame, { width = WORD_W, maxBytes = 255,
     onEnter = function() ns.Store.updateVoice(ns.Store.voice().key, { dialectCustom = V.dialectCustom:get() }) end })
   UI.Tooltip.attach(V.dialectCustom.frame, L.SETTINGS_DIALECT_CUSTOM_TIP)
+  V.dialectCustomNameCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_CUSTOM_NAME, wrap = true })
+  V.dialectCustomName = UI.Edit(g.frame, { width = WORD_W, maxBytes = 32,
+    onEnter = function() ns.Store.updateVoice(ns.Store.voice().key, { dialectCustomName = V.dialectCustomName:get() }) end })
+  UI.Tooltip.attach(V.dialectCustomName.frame, L.SETTINGS_DIALECT_CUSTOM_NAME_TIP)
   V.dialectAccept = UI.Check(g.frame, { label = L.SETTINGS_DIALECT_ACCEPT, tooltip = L.SETTINGS_DIALECT_ACCEPT_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectAccept = value }) end })
+  V.dialectLive = UI.Check(g.frame, { label = L.SETTINGS_DIALECT_LIVE, tooltip = L.SETTINGS_DIALECT_LIVE_TIP,
+    onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectLive = value }) end })
+  V.dialectStrengthCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_STRENGTH, wrap = true })
+  local startVoice = ns.Store.voice()
+  V.dialectStrength = UI.Slider(g.frame, { min = 0, max = 100, step = 5, format = "%d%%", width = WIDGET_W,
+    value = (startVoice and startVoice.dialectStrength) or 100, tooltip = L.SETTINGS_DIALECT_STRENGTH_TIP,
+    onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectStrength = value }) end })
+  V.dialectChecks = {}
+  for _, entry in ipairs({
+    { "say", L.SETTINGS_DIALECT_CH_SAY }, { "emote", L.SETTINGS_DIALECT_CH_EMOTE },
+    { "group", L.SETTINGS_DIALECT_CH_GROUP }, { "guild", L.SETTINGS_DIALECT_CH_GUILD },
+    { "whisper", L.SETTINGS_DIALECT_CH_WHISPER },
+  }) do
+    local key = entry[1]
+    V.dialectChecks[key] = UI.Check(g.frame, { label = entry[2], onChange = function(value)
+      local voice = ns.Store.voice()
+      local channels = {}
+      for k, v in pairs(voice.dialectChannels or {}) do channels[k] = v end
+      channels[key] = value
+      ns.Store.updateVoice(voice.key, { dialectChannels = channels })
+    end })
+  end
   V.classes = UI.Check(g.frame, { label = L.SETTINGS_CLASS_SCENES, tooltip = L.SETTINGS_CLASS_SCENES_TIP,
     onChange = function(value)
       ns.Premades.setClassSet(value)
@@ -556,7 +583,14 @@ local function buildVoices()
     if not V.honorific.edit:HasFocus() then V.honorific:set(active.neutralHonorific) end
     V.dialect:set(ns.Dialect.known(active.dialect) and active.dialect or "none")
     if not V.dialectCustom.edit:HasFocus() then V.dialectCustom:set(active.dialectCustom or "") end
+    if not V.dialectCustomName.edit:HasFocus() then V.dialectCustomName:set(active.dialectCustomName or "") end
     V.dialectAccept:set(active.dialectAccept == true)
+    V.dialectLive:set(active.dialectLive == true)
+    if not V.dialectStrength.dragging then V.dialectStrength:set(active.dialectStrength or 100) end
+    for key, check in pairs(V.dialectChecks) do
+      local channels = active.dialectChannels or {}
+      check:set(key == "whisper" and channels.whisper == true or channels[key] ~= false)
+    end
     local classes = classesShown()
     V.classes.frame:SetShown(classes)
     if classes then V.classes:set(ns.Premades.hasClassSet()) end
@@ -609,7 +643,15 @@ local function buildVoices()
     y = pair(g, V.dialectCaption, V.dialect.frame, width, y)
     V.dialectCustom.width = math.min(WORD_W, width); V.dialectCustom:paint()
     y = pair(g, V.dialectCustomCaption, V.dialectCustom.frame, width, y)
+    V.dialectCustomName.width = math.min(WORD_W, width); V.dialectCustomName:paint()
+    y = pair(g, V.dialectCustomNameCaption, V.dialectCustomName.frame, width, y)
     y = line(g, V.dialectAccept.frame, y)
+    y = line(g, V.dialectLive.frame, y)
+    V.dialectStrength.width = math.min(WIDGET_W, width); V.dialectStrength:paint()
+    y = pair(g, V.dialectStrengthCaption, V.dialectStrength.frame, width, y)
+    for _, key in ipairs({ "say", "emote", "group", "guild", "whisper" }) do
+      y = line(g, V.dialectChecks[key].frame, y)
+    end
     if V.classes.frame:IsShown() then y = line(g, V.classes.frame, y) end
     return y
   end

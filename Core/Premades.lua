@@ -18,10 +18,64 @@ local function addScene(def, kind)
   return scene
 end
 
+-- The player's race token (UnitRace's second return, "Troll"), or nil when the client hides it.
+local function raceToken()
+  return ns.Client.readString((select(2, UnitRace("player"))))
+end
+
+-- The race's own scenes: a home-ground scene tied to its starting zone, and its racial ability
+-- tied by spell id (dropped on clients that have no such spell, like the class set).
+local function installRaceSet()
+  local token = raceToken()
+  local defs = token and localised(ns.Data and ns.Data.Races)[token] or nil
+  if not defs then return end
+  for _, def in ipairs(defs) do
+    local spellName
+    if def.spell then
+      spellName = ns.Client.spellName(def.spell)
+      if not spellName then spellName = false end
+    end
+    if def.spell and not spellName then
+      -- no such spell on this client: the scene goes with it, as in the class set
+    else
+      local scene = addScene(def, "race")
+      local momentType = def.moment and def.moment.type or (def.spell and "spell.cast" or nil)
+      if scene and momentType then
+        local filters = {}
+        for k, v in pairs(def.moment and def.moment.filters or {}) do filters[k] = v end
+        if spellName then filters.spell = spellName end
+        ns.Store.addMoment(momentType, scene.id, filters)
+      end
+    end
+  end
+end
+
+local installClassSet   -- defined below with the class set it installs
+
+-- The fused race-and-class scene: five lines in the race's voice naming this character's class,
+-- played on login. Built from the character's own race and class, so every playable combination
+-- has one and no impossible combination can be made.
+local function installComboScene()
+  local token = raceToken()
+  local def = token and localised(ns.Data and ns.Data.Combos).races[token] or nil
+  if not def then return end
+  local classLocal = ns.Client.readString((UnitClass("player")))
+  if not classLocal or classLocal == "" then return end
+  local lines = {}
+  for _, text in ipairs(def.lines) do
+    lines[#lines + 1] = text:gsub("{class}", function() return classLocal end)
+  end
+  local scene = addScene({ name = def.epithet .. " " .. classLocal, channel = "SAY", tags = {}, lines = lines }, "race")
+  if scene then ns.Store.addMoment("self.login", scene.id) end
+end
+
 -- Called by Store when it creates a character's first voice (the active voice at that point).
 function Premades.installStarter(voice)
   if ns.Store.voice() ~= voice then return end
   for _, def in ipairs(localised(ns.Data and ns.Data.Starter)) do addScene(def, "starter") end
+  installRaceSet()
+  installComboScene()
+  installClassSet()   -- the class set comes with the voice; /mum classes off still removes it
 end
 
 -- True when the active voice holds class scenes (the state lives in the voice, so a voice switch shows its own).
@@ -44,7 +98,7 @@ function Premades.classAvailable()
   return sets ~= nil and #sets > 0
 end
 
-local function installClassSet()
+installClassSet = function()
   for _, def in ipairs(localised(ns.Data and ns.Data.Classes)[classToken()] or {}) do
     local spell = ns.Client.spellName(def.spell)
     local taken = ns.Store.scene(def.name)

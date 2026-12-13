@@ -46,6 +46,8 @@ Moments/Progress.lua
 Core/Suggest.lua
 Core/Pack.lua
 Data/Starter.lua
+Data/Races.lua
+Data/Combos.lua
 Data/Classes.lua
 Core/Premades.lua
 Integrations/MyRolePlay.lua

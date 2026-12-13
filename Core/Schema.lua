@@ -9,7 +9,7 @@ local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
 local PACINGS = { quiet = true, moderate = true, chatty = true, custom = true }
-local PREMADES = { starter = true, class = true }
+local PREMADES = { starter = true, class = true, race = true }
 
 -- Note kinds in the order they are reported; each maps to a locale key taking a count.
 local NOTE_ORDER = { "reset", "type", "channel", "range", "cut", "ids", "names", "wheel", "chars", "dropped" }
@@ -369,7 +369,25 @@ local function repairVoice(ctx, key, voice)
   end
   field(ctx, voice, "dialect", validDialect, "none")
   field(ctx, voice, "dialectCustom", isString, "")
+  field(ctx, voice, "dialectCustomName", isString, "")
+  if #voice.dialectCustomName > 32 then voice.dialectCustomName = Schema.cut(voice.dialectCustomName, 32); note(ctx, "cut") end
   field(ctx, voice, "dialectAccept", isBoolean, false)
+  field(ctx, voice, "dialectLive", isBoolean, false)
+  field(ctx, voice, "dialectStrength", isNumber, 100)
+  clamp(ctx, voice, "dialectStrength", 0, 100)
+  voice.dialectStrength = math.floor(voice.dialectStrength)
+  if voice.dialectChannels == nil then
+    voice.dialectChannels = { say = true, emote = true, group = true, guild = true }
+  elseif not isTable(voice.dialectChannels) then
+    voice.dialectChannels = { say = true, emote = true, group = true, guild = true }
+    note(ctx, "type")
+  else
+    local kept = {}
+    for _, group in ipairs({ "say", "emote", "group", "guild", "whisper" }) do
+      if isBoolean(voice.dialectChannels[group]) then kept[group] = voice.dialectChannels[group] end
+    end
+    voice.dialectChannels = kept
+  end
   local profiles = list(ctx, voice, "rpProfiles")
   local names = {}
   for _, p in ipairs(profiles) do

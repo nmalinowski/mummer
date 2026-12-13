@@ -479,3 +479,19 @@ test("a target whose name or kind the client hides has no RP fields, and nothing
   UnitIsPlayer = isPlayer
   eq(#printed(), 0)
 end)
+
+test("/mum ooc and ic set the status in Total RP 3 itself", function()
+  local ns, w = setup()
+  local seen
+  _G.AddOn_TotalRP3 = {
+    Player = { GetCurrentUser = function()
+      return { SetRoleplayStatus = function(_, v) seen = v end }
+    end },
+    Enums = { ROLEPLAY_STATUS = { IN_CHARACTER = 1, OUT_OF_CHARACTER = 2 } },
+  }
+  SlashCmdList.MUMMER("ooc")
+  eq(seen, 2, "out of character written to Total RP 3")
+  SlashCmdList.MUMMER("ic")
+  eq(seen, 1, "and back in character")
+  _G.AddOn_TotalRP3 = nil
+end)

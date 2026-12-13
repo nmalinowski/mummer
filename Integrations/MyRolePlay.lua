@@ -114,6 +114,22 @@ function provider.myTitle()
   return my and clean(fieldOf(my, "NT")) or nil
 end
 
+-- Setting in/out of character in Mummer sets it in MyRolePlay itself: the selected profile's FC
+-- field, and the live MSP field republished so other addons see it at once.
+function provider.setIC(ic)
+  local code = ic and "2" or "1"
+  local my = ownFields()
+  if my then rawset(my, "FC", code) end
+  local saved = savedTable()
+  local profiles = saved and rawget(saved, "Profiles")
+  local name = selectedProfile()
+  local profile = name and type(profiles) == "table" and rawget(profiles, name)
+  if type(profile) == "table" then rawset(profile, "FC", code) end
+  local msp = rawget(_G, "msp")
+  local update = type(msp) == "table" and rawget(msp, "Update")
+  if type(update) == "function" then pcall(update, msp) end
+end
+
 function provider.myStatus() return statusOf() end
 function provider.myProfile() return selectedProfile() end
 

@@ -403,3 +403,13 @@ test("a target whose name or kind the client hides has no RP fields, and nothing
   UnitIsPlayer = isPlayer
   eq(#printed(), 0)
 end)
+
+test("/mum ooc and ic set the FC field in MyRolePlay itself", function()
+  local ns, w = setup()
+  SlashCmdList.MUMMER("ooc")
+  eq(w.my.FC, "1", "live MSP field out of character")
+  eq(w.mrp.Profiles.Default.FC, "1", "selected profile saved out of character")
+  SlashCmdList.MUMMER("ic")
+  eq(w.my.FC, "2")
+  eq(w.mrp.Profiles.Default.FC, "2")
+end)

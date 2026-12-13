@@ -194,6 +194,21 @@ function provider.myTitle()
   return own and clean(fieldOf(own, "FT")) or nil
 end
 
+-- Setting in/out of character in Mummer sets it in Total RP 3 itself.
+function provider.setIC(ic)
+  local addons = rawget(_G, "AddOn_TotalRP3")
+  local Player = type(addons) == "table" and rawget(addons, "Player")
+  local getUser = Player and rawget(Player, "GetCurrentUser")
+  local user = call(getUser)
+  if type(user) ~= "table" then return end
+  local setter = user.SetRoleplayStatus
+  if type(setter) ~= "function" then return end
+  local enums = rawget(addons, "Enums")
+  local roles = type(enums) == "table" and rawget(enums, "ROLEPLAY_STATUS")
+  local value = ic and (roles and rawget(roles, "IN_CHARACTER") or 1) or (roles and rawget(roles, "OUT_OF_CHARACTER") or 2)
+  pcall(setter, user, value)
+end
+
 function provider.myStatus() return statusOf() end
 function provider.myProfile() return selectedProfile() end
 

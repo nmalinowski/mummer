@@ -22,18 +22,27 @@ local function current()
   if (not name or name == "none") and (type(custom) ~= "string" or custom:gsub("%s", "") == "") then
     return nil
   end
-  return name or "none", custom
+  return name or "none", custom, voice.dialectStrength, voice.dialectChannels, voice.dialectLive == true
+end
+
+-- Which channel groups the voice's dialect applies to in typed chat. Whispers are off unless chosen;
+-- the other groups are on unless switched off.
+local GROUP_OF = {
+  SAY = "say", YELL = "say", EMOTE = "emote", PARTY = "group", RAID = "group",
+  INSTANCE_CHAT = "group", RAID_WARNING = "group", GUILD = "guild", OFFICER = "guild", WHISPER = "whisper",
+}
+
+local function channelOn(channels, kind)
+  local group = kind == true and "say" or GROUP_OF[kind]
+  if not group then return false end
+  if group == "whisper" then return type(channels) == "table" and channels.whisper == true end
+  return not (type(channels) == "table" and channels[group] == false)
 end
 
 local function acceptsExternal()
   local voice = ns.Store.ready() and ns.Store.voice()
   return voice and voice.dialectAccept == true or false
 end
-
-local CHAT_TYPE = {
-  SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE_CHAT = true,
-  GUILD = true, OFFICER = true, RAID_WARNING = true,
-}
 
 local function channelKind(box)
   local kind = box and box.chatType
@@ -55,13 +64,12 @@ local translating
 -- Rewrite a box's text now. Exposed for tests and for addons that want to translate a box directly.
 function DialectChat.translateBox(box)
   if translating or not box or type(box.GetText) ~= "function" or type(box.SetText) ~= "function" then return end
-  local name, custom = current()
+  local name, custom, strength, channels = current()
   if not name then return end
   local text = box:GetText()
   if type(text) ~= "string" or text == "" or text:sub(1, 1) == "/" then return end
-  local kind = channelKind(box)
-  if kind ~= true and not (kind and CHAT_TYPE[kind]) then return end
-  local result = ns.Dialect.apply(text, name, custom)
+  if not channelOn(channels, channelKind(box)) then return end
+  local result = ns.Dialect.apply(text, name, custom, strength)
   if acceptsExternal() then result = ns.Dialect.external(result) end
   if result == text then return end
   translating = true
@@ -70,6 +78,47 @@ function DialectChat.translateBox(box)
   box:SetText(result)
   if focused and box.SetFocus then box:SetFocus() end
   if box.SetCursorPosition then box:SetCursorPosition(math.min(cursor, #result)) end
+  translating = false
+end
+
+-- Live rewriting (the voice's opt-in): as the player types, each completed word (everything up to
+-- the last space) is dialected in place, while the word being typed and the cursor stay put. The
+-- Enter interception above still finishes the last word at send time. State is per box, weak-keyed.
+local liveState = setmetatable({}, { __mode = "k" })
+
+function DialectChat.translateLive(box)
+  if translating or not box or type(box.GetText) ~= "function" or type(box.SetText) ~= "function" then return end
+  local name, custom, strength, channels, live = current()
+  if not name or not live then return end
+  local text = box:GetText()
+  if type(text) ~= "string" or text == "" or text:sub(1, 1) == "/" then return end
+  if not channelOn(channels, channelKind(box)) then return end
+  local cursor = type(box.GetCursorPosition) == "function" and box:GetCursorPosition() or #text
+  if type(cursor) ~= "number" then cursor = #text end
+  local state = liveState[box] or { len = 0 }
+  liveState[box] = state
+  if cursor < state.len or state.len > #text then
+    state.len = 0   -- editing behind the processed part (or the text shrank): start over next time
+    return
+  end
+  if cursor ~= #text then return end   -- only the tail is being typed into
+  local lastSpace = text:match("^.*()%s")
+  if not lastSpace or lastSpace <= state.len then return end
+  local segment = text:sub(state.len + 1, lastSpace)
+  if #segment > 250 then return end   -- a pasted wall of text: leave it for the Enter interception
+  local transformed = ns.Dialect.apply(segment, name, custom, strength)
+  local rest = text:sub(lastSpace + 1)
+  if transformed == segment then
+    state.len = lastSpace
+    return
+  end
+  translating = true
+  local focused = type(box.HasFocus) == "function" and box:HasFocus() or false
+  local newText = text:sub(1, state.len) .. transformed .. rest
+  box:SetText(newText)
+  if focused and type(box.SetFocus) == "function" then box:SetFocus() end
+  if type(box.SetCursorPosition) == "function" then box:SetCursorPosition(#newText) end
+  state.len = state.len + #transformed
   translating = false
 end
 
@@ -93,6 +142,14 @@ local function attach(box)
     return script(self, key, ...)
   end
   box:SetScript("OnKeyDown", wrapper)
+  local textScript = box:GetScript("OnTextChanged")
+  if type(textScript) == "function" then
+    box:SetScript("OnTextChanged", function(self, ...)
+      local result = textScript(self, ...)
+      DialectChat.translateLive(self)
+      return result
+    end)
+  end
 end
 
 local function hookAll()
