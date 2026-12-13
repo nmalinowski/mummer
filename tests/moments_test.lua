@@ -125,16 +125,18 @@ test("a cooldown of 0 means none", function()
   eq(#sent(), 2)
 end)
 
-test("a second moment type firing 5 s after one spoke logs global", function()
+test("a second moment firing within the 2 s floor logs global, urgent moments included", function()
   local ns, scene = setup()
-  add(ns, scene, "t.x"); add(ns, scene, "t.y")
+  add(ns, scene, "t.x")
+  local urgent = add(ns, scene, "t.y")
+  ns.Store.updateMoment(urgent.id, { priority = "urgent" })
   ns.Moments.fire("t.x", {})
   eq(#sent(), 1)
-  advance(5)
+  advance(1)
   ns.Moments.fire("t.y", {})
-  eq(#sent(), 0); eq(lastOutcome(ns), "global")
-  eq(ns.Log.entries()[1].wait, 5)
-  advance(5)
+  eq(#sent(), 0); eq(lastOutcome(ns), "global", "even urgent waits out the floor")
+  eq(ns.Log.entries()[1].wait, 1)
+  advance(1)
   ns.Moments.fire("t.y", {})
   eq(#sent(), 1)
 end)
@@ -146,7 +148,7 @@ test("the cooldown and the global window start when a line is primed", function(
   add(ns, scene, "t.y")
   ns.Moments.fire("t.x", {})   -- outdoors, nothing sent: the line is primed
   eq(#sent(), 0); eq(lastOutcome(ns), "primed")
-  advance(3)
+  advance(1)
   ns.Moments.fire("t.y", {})
   eq(lastOutcome(ns), "global")
   advance(1)   -- still held (it expires after 8 s)
@@ -396,49 +398,75 @@ local function queuedRolls(list)
   return function() i = i + 1; return list[i] or 1 end
 end
 
-test("the overall roll holds back a line that passed its moment's roll, starting no cooldown", function()
+test("the chatter budget holds back ordinary lines once spent, and urgent still fires", function()
   local ns, scene = setup()
-  ns.Pacing.setGlobalChance(30)   -- custom pacing (from setup), overall 30
-  add(ns, scene, "t.x", { chance = 100, cooldown = 60 })
-  ns.random = queuedRolls({ 50, 50, 50, 30 })
-  local r = ns.Moments.fire("t.x", {})
+  ns.Pacing.setChatterRate(0)   -- custom (from setup): the budget never refills
+  local ordinary = add(ns, scene, "t.x", { chance = 100, cooldown = 0 })
+  local urgent = add(ns, scene, "t.y", { chance = 100, cooldown = 0 })
+  ns.Store.updateMoment(urgent.id, { priority = "urgent" })
+  for _ = 1, 6 do   -- a burst of 3 tokens at half a token a Normal line
+    ns.Moments.fire("t.x", {})
+    eq(#sent(), 1)
+    advance(2)
+  end
+  local r = ns.Moments.evaluate(ordinary, {})
   eq(#sent(), 0)
-  eq(r.outcome, "globalchance"); eq(r.roll, 50); eq(r.globalRoll, 50); eq(r.globalChance, 30)
-  local e = ns.Log.entries()[1]
-  eq(e.outcome, "globalchance"); eq(e.globalRoll, 50); eq(e.globalChance, 30)
-  -- At once (no advance): the moment's 60 s cooldown and the 10 s window would both block, so
-  -- speaking now proves the failed overall roll started neither.
-  ns.Moments.fire("t.x", {})
-  eq(#sent(), 1); eq(lastOutcome(ns), "said")
+  eq(r.outcome, "chatter"); eq(r.priority, "normal"); eq(r.wait, nil, "at a refill of nothing there is no wait to quote")
+  eq(ns.Log.entries()[1].outcome, "chatter")
+  ns.Moments.fire("t.y", {})
+  eq(#sent(), 1, "urgent lines are free even with an empty budget")
+  eq(lastOutcome(ns), "said")
 end)
 
-test("failing the overall roll ends the event: the plainer moment is not tried", function()
-  local ns, scene = setup({ roll = 50 })
-  ns.Pacing.setGlobalChance(30)
-  add(ns, scene, "t.x", { chance = 100 })
-  local special = add(ns, scene, "t.x", { chance = 100, filters = { zone = "Elwynn Forest" } })
+test("a held-back ambient moment does not end the event: the urgent one still gets its turn", function()
+  local ns, scene = setup()
+  ns.Pacing.setChatterRate(0)
+  local plain = add(ns, scene, "t.x", { chance = 100, cooldown = 0 })
+  ns.Store.updateMoment(plain.id, { priority = "ambient" })
+  for _ = 1, 3 do ns.Moments.fire("t.x", {}) eq(#sent(), 1) advance(2) end   -- drain at a token a line
+  local specific = add(ns, scene, "t.x", { chance = 100, cooldown = 0, filters = { zone = "Elwynn Forest" } })
+  ns.Store.updateMoment(specific.id, { priority = "ambient" })
+  local urgent = add(ns, scene, "t.x", { chance = 100, cooldown = 0 })
+  ns.Store.updateMoment(urgent.id, { priority = "urgent" })
   ns.Moments.fire("t.x", {}, function() return true end)
-  eq(#sent(), 0)
-  eq(#ns.Log.entries(), 1, "only the specific moment was judged")
-  eq(ns.Log.entries()[1].momentId, special.id)
-  eq(lastOutcome(ns), "globalchance")
+  eq(#sent(), 1, "the specific ambient moment was held back, the urgent one spoke")
+  local heldBack = false
+  for _, e in ipairs(ns.Log.entries()) do
+    if e.outcome == "chatter" and e.momentId == specific.id then heldBack = true end
+  end
+  truthy(heldBack, "the specific moment logged chatter before the urgent one was tried")
 end)
 
-test("quiet's overall 25 gates a spell moment inside its 15 roll, and custom at 0 never speaks", function()
+test("the budget refills over time, so a burst lands again after quiet", function()
   local ns, scene = setup()
-  ns.Pacing.set("quiet")   -- spell: 15% / 180 s, overall 25%
+  ns.Pacing.setChatterRate(0)
   add(ns, scene, "t.x", { chance = 100, cooldown = 0 })
-  ns.random = queuedRolls({ 10, 26, 10, 25 })
+  for _ = 1, 6 do ns.Moments.fire("t.x", {}) advance(2) end
+  eq(#sent(), 6)
   ns.Moments.fire("t.x", {})
-  eq(#sent(), 0); eq(lastOutcome(ns), "globalchance")
+  eq(#sent(), 0)
+  ns.Pacing.setChatterRate(100)   -- the fastest refill: 0.06 tokens a second
+  advance(9)                      -- 0.54 tokens: one Normal line fits again
   ns.Moments.fire("t.x", {})
-  eq(#sent(), 1, "inside both rolls at once")
-  ns.Pacing.set("custom"); ns.Pacing.setGlobalChance(0)
+  eq(#sent(), 1)
+end)
+
+test("quiet pacing speaks through per-moment rolls, and Custom at 0 still allows urgent lines", function()
+  local ns, scene = setup()
+  ns.Pacing.set("quiet")   -- spell: 15% / 180 s, and a slow refill instead of an overall roll
+  local m = add(ns, scene, "t.x", { chance = 100, cooldown = 0 })
+  ns.random = function() return 10 end
+  ns.Moments.fire("t.x", {})
+  eq(#sent(), 1, "inside its own roll, with budget to spend")
+  ns.Pacing.set("custom"); ns.Pacing.setChatterRate(0)
   advance(200)
-  ns.random = queuedRolls({ 1, 1 })
+  ns.Store.updateMoment(m.id, { priority = "ambient" })
+  for _ = 1, 3 do ns.Moments.fire("t.x", {}) advance(2) end
+  ns.Moments.fire("t.x", {})   -- the 3-token burst is spent and nothing refills
+  eq(lastOutcome(ns), "chatter")
+  ns.Store.updateMoment(m.id, { priority = "urgent" })
   ns.Moments.fire("t.x", {})
-  eq(#sent(), 0, "an overall 0 holds every line back")
-  eq(lastOutcome(ns), "globalchance")
+  eq(lastOutcome(ns), "said", "urgent is never held back, even at a refill of nothing")
 end)
 
 test("cooldowns are dropped when the active voice changes", function()
@@ -497,7 +525,7 @@ test("a primed line that expires gives back the moment cooldown and the global w
   add(ns, scene, "t.y")
   ns.Moments.fire("t.x", {})
   eq(lastOutcome(ns), "primed")
-  advance(3)
+  advance(1)
   ns.Moments.fire("t.y", {})
   eq(lastOutcome(ns), "global", "held back while the line waits")
   advance(9)

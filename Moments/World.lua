@@ -51,6 +51,61 @@ Moments.define({
   end,
 })
 
+-- world.weather -------------------------------------------------------------------------------------
+
+-- Enum.WeatherType by value, and by name where a client answers with the name instead.
+local WEATHER_KINDS = { [0] = "clear", [1] = "rain", [2] = "snow", [3] = "sandstorm", [4] = "misc" }
+
+local function readWeather()
+  local weather = _G.C_Weather
+  local get = type(weather) == "table" and rawget(weather, "GetCurrentWeather")
+  if type(get) ~= "function" then return nil end
+  local ok, info = pcall(get)
+  if not ok or type(info) ~= "table" then return nil end
+  local raw = rawget(info, "type")
+  local kind
+  if type(raw) == "number" then
+    kind = WEATHER_KINDS[Client.readNumber(raw)]
+  elseif type(raw) == "string" then
+    local name = raw:lower()
+    if name == "clear" then kind = "clear"
+    elseif name == "rain" then kind = "rain"
+    elseif name == "snow" then kind = "snow"
+    elseif name == "sandstorm" then kind = "sandstorm"
+    elseif name == "miscellaneous" or name == "misc" then kind = "misc" end
+  end
+  if not kind then return nil end
+  return kind, Client.readNumber(rawget(info, "intensity"))
+end
+
+Moments.define({
+  type = "world.weather", group = "world", family = "routine", label = "MOMENT_world.weather",
+  sentence = function(filters)
+    local kind = Moments.filterChoice(filters, "kind")
+    return ns.L("MOMENT_SENTENCE_world.weather" .. (kind and ("_" .. kind) or ""))
+  end,
+  filters = { { key = "kind", kind = "choice", default = "any",
+    choices = { "any", "clear", "rain", "snow", "sandstorm", "misc" }, label = "FILTER_weather" } },
+  available = function()
+    return Client.supports("WEATHER_CHANGED") and Client.has("C_Weather.GetCurrentWeather")
+  end,
+  start = function(fire)
+    local previous   -- the kind at the last look; nil before the world is entered
+    Client.listen("PLAYER_ENTERING_WORLD", function() previous = readWeather() end)
+    Client.listen("WEATHER_CHANGED", function()
+      local kind, intensity = readWeather()
+      if not kind then return end
+      local before = previous
+      previous = kind
+      if before == nil or before == kind then return end
+      fire({ weather = kind, weatherIntensity = intensity }, function(filters)
+        local wanted = filters and filters.kind
+        return wanted == nil or wanted == "" or wanted == "any" or wanted == kind
+      end)
+    end)
+  end,
+})
+
 -- world.mailbox ---------------------------------------------------------------------------------------
 
 Moments.define({
@@ -80,6 +135,35 @@ Moments.define({
       if name and name ~= "" then ctx.targetName, ctx.targetUnit = name, "npc" end
       fire(ctx, function(filters) return containsName(ctx.targetName, filters and filters.name) end)
     end)
+  end,
+})
+
+-- world.bank -----------------------------------------------------------------------------------------
+
+Moments.define({
+  type = "world.bank", group = "world", family = "routine", label = "MOMENT_world.bank",
+  sentence = Moments.plain("MOMENT_SENTENCE_world.bank"),
+  available = function() return Client.supports("BANKFRAME_OPENED") end,
+  start = function(fire)
+    Client.listen("BANKFRAME_OPENED", function() fire({}) end)
+  end,
+})
+
+-- world.auction --------------------------------------------------------------------------------------
+
+Moments.define({
+  type = "world.auction", group = "world", family = "routine", label = "MOMENT_world.auction",
+  sentence = Moments.plain("MOMENT_SENTENCE_world.auction"),
+  -- The Forever client calls this AUCTION_HOUSE_OPENED; retail and classic call it SHOW.
+  -- Listen for both where the client accepts them, but only say which one this client has.
+  available = function()
+    return Client.supports("AUCTION_HOUSE_SHOW") or Client.supports("AUCTION_HOUSE_OPENED")
+  end,
+  start = function(fire)
+    local opened = function() fire({}) end
+    -- listen returns false when the client refuses an event, without the availability side effect.
+    Client.listen("AUCTION_HOUSE_SHOW", opened)
+    Client.listen("AUCTION_HOUSE_OPENED", opened)
   end,
 })
 

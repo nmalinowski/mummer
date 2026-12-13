@@ -2,7 +2,7 @@
 
 Mummer gives your World of Warcraft character a voice. You write the lines your character would say, gather them into scenes, and Mummer speaks them at fitting moments: when you mount up, enter a city, target an innkeeper, win a duel. Or hold a key, flick the mouse towards a scene on the context wheel, and let go.
 
-It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
+It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3 or Kinship loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
 <!--
 Screenshots to take for this page and the CurseForge page:
@@ -19,17 +19,19 @@ Screenshots to take for this page and the CurseForge page:
 - **Moments.** Tie a scene to something that happens in the game, written as a sentence: "I enter combat", "I cast a spell", "I gather something", "I enter a place", "I target a character", "Someone emotes at me", "I win a duel", "I gain a level", "I turn in a quest" and many more, each with its own filters. Every moment has a Test button that shows, inside its editor, what would be said; nothing is sent (the scene's own Test prints its next line to your own chat). A moment the client cannot detect is hidden on that client.
 - **Voice book.** One window, one page per scene: its lines, its moments and its place on the wheel, all together. The Activity view tells you what was said and why something was not (lost the chance roll, on cooldown, muted, out of character).
 - **Context wheel.** Hold the wheel key, point and let go. Eight slots per page, up to ten pages, each holding a scene or an emote. The wheel lights the scene that best fits the moment, and letting go in the centre plays it.
-- **Pacing presets.** Quiet, Moderate or Chatty set how often every moment speaks, by family; Custom keeps each moment's own chance and cooldown, and any moment can be pinned to its own timing. Every preset also has an overall chance (25% / 50% / 75%): a line that passes its moment's roll still has to pass one roll for the whole voice, so a voice with many moments cannot out-talk its pacing. Custom has its own overall percent in Settings (starting at 100%, no overall roll).
-- **Voices.** A voice is a whole set of scenes, moments and wheel. Each character starts with its own; switch, duplicate or share them between characters.
+- **Pacing presets and a chatter budget.** Quiet, Moderate or Chatty set how often every moment speaks, by family; Custom keeps each moment's own chance and cooldown, and any moment can be pinned to its own timing. On top of that, ordinary and ambient lines spend from a budget that refills over time (a burst of three after quiet still lands, then it settles), so a voice with many moments cannot out-talk its pacing. Alarms and milestones are Urgent and never held back; any moment's priority can be set in its editor. Custom sets how fast the budget refills.
+- **Voices and dialects.** A voice is a whole set of scenes, moments and wheel. Each character starts with its own; switch, duplicate or share them between characters. A voice can also have an accent: Mummer writes lines in plain language and speaks them as Darkspear Troll, Undead (Forsaken), Dwarf, Orc, Gnome, Elf, Goblin or Pirate, with your own `word = replacement` extras. It applies the same accent to what you type in chat, so no separate accent addon is needed. If one publishes a translator you can use that too.
+- **Composed and scripted scenes.** A line can be assembled from lead, speech and close pools, so it sounds freshly worded every time; a scene can instead play timed steps in order (say this, wait, emote that). Lines can also carry conditions — only at a level, only in combat, only for strangers or old friends, only in a mood — written as `!level`, `!combat`, `!target`, `!met` and `!moodmin` rows in the line editor.
+- **Memory and mood.** Mummer remembers the players your character has met: first meetings and reunions are moments of their own, and lines can say how often you have met someone or when you last saw them. A session mood, moved by wins, deaths and drinks and settling back to calm, can colour lines through `{mood}` and mood conditions.
 - **Sharing.** Export a voice or a single scene as text and import it on another account; nothing is overwritten without asking.
 - **Themes.** Storybook (parchment and ink), Modern Dark, and Blizzard, the game's own look.
-- **MyRolePlay.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your MyRolePlay profile.
+- **MyRolePlay, Total RP 3 and Kinship.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. When several are installed, Total RP 3 is followed first, then Kinship.
 - **EllesmereUI.** With EllesmereUI installed, Mummer draws in its look and follows its accent colour.
 - **Starter and class scenes.** Four starter scenes (Greeting, Farewell, Combat, Tavern) and optional scenes for your class's signature spells, yours to change.
 
 ## Getting started
 
-1. Type `/mum` (or `/mummer`) to open the window.
+1. Type `/mum` (or `/mummer`), press Escape and choose Mummer, or click the minimap button, to open the window.
 2. Pick a scene in the list, or add one, and write the lines your character says, one per row. "Paste many" takes a block of text and makes one line of each row.
 3. Under When, choose "+ Add a moment" and pick when the scene should speak, for example "I enter combat". Test shows what it would say.
 4. Open the Wheel view from the sidebar, put scenes and emotes in its slots and choose a key to hold for the wheel.
@@ -48,7 +50,7 @@ Screenshots to take for this page and the CurseForge page:
 | `/mum test <scene>` | Show the scene's next line in your own chat, without saying it. |
 | `/mum export` | Export the active voice as text; `/mum export <scene>` exports one scene. |
 | `/mum import` | Paste a voice or scene someone shared. |
-| `/mum link` | Link your current MyRolePlay profile to the active voice; `/mum link dismiss` carries on without linking. |
+| `/mum link` | Link your current roleplay profile (MyRolePlay, Total RP 3 or Kinship) to the active voice; `/mum link dismiss` carries on without linking. |
 | `/mum classes on` | Add the premade scenes for your class (`/mum classes off` removes them). |
 | `/mum theme <name>` | Choose a theme: `storybook`, `modern`, `blizzard`, `ellesmere` or `auto`. |
 | `/mum gallery` | Show every widget in one window, for checking a theme. |
@@ -58,7 +60,7 @@ Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel"
 
 ## Supported clients
 
-One download runs on all six: Retail (12.x), Mists of Pandaria Classic, Wrath of the Lich King Classic, Burning Crusade Classic (Anniversary), Classic Era and the WoW Forever client (interface 16001). A moment whose game events a client lacks is left out there.
+One download runs on all six: Retail (12.x), Mists of Pandaria Classic, Wrath of the Lich King Classic, Burning Crusade Classic (Anniversary), Classic Era and the WoW Forever client (interface 16001). A moment whose game events a client lacks is left out there: weather and campfire stories need Forever's `C_Weather` and camping auras, and Kinship RP runs on Retail and Forever.
 
 ## Why do lines wait for a key press outdoors?
 
@@ -68,18 +70,20 @@ Inside dungeons and raids, and on Party, Raid and Instance channels, lines go ou
 
 ## If something is blocked
 
-If the game says Mummer "has been blocked from an action only available to the Blizzard UI", Mummer notes what it was doing at that moment and prints a line saying so. Type `/mum debug report` to see it, with your client's version and build and the moments this client cannot have. A feature the game forbade (a key binding, a keyboard hook, an event) is left off on that game build from then on; `/mum debug reset` lets Mummer try it again. On Retail 12 and the Forever client the combat log is closed to addons, so the "I kill an enemy" moment is not offered there.
+If the game says Mummer "has been blocked from an action only available to the Blizzard UI", Mummer notes what it was doing at that moment and prints a line saying so. Type `/mum debug report` to see it, with your client's version and build and the moments this client cannot have. A feature the game forbade (a key binding, a keyboard hook, an event) is left off on that game build from then on; `/mum debug reset` lets Mummer try it again. On Retail 12 and the Forever client the combat log is closed to addons, so the kill moments (and the kill counter) are not offered there.
 
 For more detail, type `/console taintLog 1`, `/reload`, play until the message appears, then look in `Logs/taint.log` in your World of Warcraft folder. `/console taintLog 0` turns it off again. Please include the report and the log in a GitHub issue.
 
-## MyRolePlay
+## MyRolePlay, Total RP 3 and Kinship
 
-MyRolePlay is optional. When it is loaded:
+Both are optional. When either is loaded:
 
 - Lines can use your RP name and title and your target's RP name, race, class and pronouns, falling back to the game's own names.
-- A voice can be linked to a MyRolePlay profile; switching profile switches voice. Switching to a profile with no linked voice prints a notice with a link (or `/mum link`) and pauses "only in character" moments until you link one or dismiss it.
+- A voice can be linked to a roleplay profile; switching profile switches voice. Switching to a profile with no linked voice prints a notice with a link (or `/mum link`) and pauses "only in character" moments until you link one or dismiss it.
 - Setting your status to Out Of Character silences "only in character" moments; `/mum ic` and `/mum ooc` override it until your status next changes.
 - Pronouns come from the target's profile when Mummer recognises them, otherwise they/them and a neutral word you choose per voice ("friend" by default). They are never guessed from a character's looks.
+
+When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay. Profiles are followed by name, so renaming a profile in any of them breaks its link until you link it again with `/mum link`. In Total RP 3, pronouns are read from the profile's pronouns misc info entry, and your status is its In Character switch. In Kinship, your status counts as in character while it is In Character or Looking for RP, and other players are read from the MSP fields they broadcast, with Kinship's title-before-the-name put back in front of their name.
 
 ## EllesmereUI
 
@@ -87,7 +91,7 @@ With EllesmereUI installed and its skinning on for Mummer, the "Automatic" theme
 
 ## Roadmap
 
-- Let a scene set your MyRolePlay Currently text: tell us if you want it.
+- Let a scene set your roleplay profile's Currently text: tell us if you want it.
 - Translations through the CurseForge localisation page (the text is ready for them).
 
 Ideas and moment requests are welcome as GitHub issues.

@@ -9,7 +9,7 @@
 ## IconTexture: Interface\AddOns\Mummer\Media\icon
 ## SavedVariables: MummerDB
 ## SavedVariablesPerCharacter: MummerCharDB
-## OptionalDeps: MyRolePlay, EllesmereUI
+## OptionalDeps: MyRolePlay, totalRP3, KinshipRP, EllesmereUI
 # The project ids go here once the projects exist:
 # ## X-Curse-Project-ID:
 # ## X-Wago-ID:
@@ -28,8 +28,12 @@ Core/Variables.lua
 Core/Log.lua
 Core/Prime.lua
 Core/Speaker.lua
+Core/Dialect.lua
+Core/DialectChat.lua
 Core/Pacing.lua
 Core/Moments.lua
+Core/Memory.lua
+Core/Mood.lua
 Moments/Combat.lua
 Moments/Spells.lua
 Moments/Gather.lua
@@ -45,6 +49,8 @@ Data/Starter.lua
 Data/Classes.lua
 Core/Premades.lua
 Integrations/MyRolePlay.lua
+Integrations/TotalRP3.lua
+Integrations/Kinship.lua
 Core/Slash.lua
 Core/Init.lua
 Data/Emotes.lua
@@ -72,4 +78,5 @@ UI/SettingsView.lua
 UI/WheelView.lua
 UI/Transfer.lua
 UI/Launcher.lua
+UI/GameMenu.lua
 UI/Wheel.lua

@@ -368,9 +368,8 @@ test("describe builds a sentence for every outcome", function()
   eq(d({ outcome = "chance", roll = 80, chance = 25 }), "Greeting did not fire (rolled 80, needed 25 or less).")
   eq(d({ outcome = "cooldown", wait = 12.2 }), "Greeting is cooling down (13 s left).")
   eq(d({ outcome = "global", wait = 4 }), "Held back to avoid chatter (4 s left).")
-  eq(d({ outcome = "globalchance", globalRoll = 80.7, globalChance = 25.2 }),
-    "Greeting did not fire (overall roll 80, needed 25 or less).")
-  for _, o in ipairs({ "primed", "expired", "blocked", "muted", "ooc", "paused", "disabled", "nolines", "noscene", "settling", "globalchance" }) do
+  eq(d({ outcome = "chatter", wait = 12.2 }), "Held back to avoid chatter (13 s left).")
+  for _, o in ipairs({ "primed", "expired", "blocked", "muted", "ooc", "paused", "disabled", "nolines", "noscene", "settling", "chatter" }) do
     local text = d({ outcome = o })
     truthy(not text:find("^LOG_"), o .. " has a sentence")
   end

@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- The Settings view: one page that scrolls, in groups under headings. How often I speak (the
 -- pacing presets and what the active one means for each kind of moment, Mute all), In character
--- (the switch, MyRolePlay's profiles and the voice each is linked to), Voices (use, rename,
+-- (the switch, the roleplay addon's profiles and the voice each is linked to), Voices (use, rename,
 -- duplicate, delete, a new one, the voice's own words, the class scenes), Speaking outdoors (lines
 -- from moments wait for a key press or click: how long, the Speak key), Look (theme, window size, wheel size, minimap button),
 -- Share (export, import), Troubleshooting (debug messages, the blocked-action report) and About. Built on the window's first use of the view; everything is
@@ -162,7 +162,7 @@ local function buildPacing()
   S.pacing = P
   for _, name in ipairs(ns.Pacing.names) do P.options[name] = newOption(g.frame, name) end
   P.note = UI.Label(g.frame, { color = "muted", wrap = true })
-  -- The player's own overall chance, under Custom only: the presets carry theirs (the Overall cell).
+  -- The player's own chatter rate, under Custom only: the presets carry theirs (the budget cell).
   P.globalCaption = UI.Label(g.frame, { text = L.SETTINGS_GLOBAL_CHANCE, wrap = true })
   P.globalSlider = UI.Slider(g.frame, { min = 0, max = 100, step = 1, format = "%d%%", width = WIDGET_W,
     value = ns.Store.settings().globalChance, onChange = function(value) ns.Pacing.setGlobalChance(value) end })
@@ -195,7 +195,7 @@ local function buildPacing()
       c.name:SetShown(row ~= nil); c.value:SetShown(row ~= nil)
     end
     P.cells.global.name:SetText(L.FAMILY_global)
-    P.cells.global.value:SetText(string.format("%d%%", math.floor(ns.Pacing.globalChance() + 0.5)))
+    P.cells.global.value:SetText(string.format("%.1f/min", ns.Pacing.earnRate() * 60))
     P.cells.global.name:SetShown(row ~= nil); P.cells.global.value:SetShown(row ~= nil)
     P.note:setText(row and L("PACING_TABLE", L["PACING_NAME_" .. current]) or L.PACING_TABLE_CUSTOM)
     local custom = current == "custom"
@@ -263,12 +263,17 @@ local function voiceOptions()
   return out
 end
 
-local function mrpPresent()
-  return ns.MyRolePlay ~= nil and ns.MyRolePlay.present ~= nil and ns.MyRolePlay.present() and true or false
+-- The roleplay integration in use, and which it is ("trp3", "kinship" or "mrp"), in the order they
+-- are followed: Total RP 3 when present, else Kinship, else MyRolePlay, else nil.
+local function rpIntegration()
+  if ns.TotalRP3 and ns.TotalRP3.present() then return ns.TotalRP3, "trp3" end
+  if ns.Kinship and ns.Kinship.present() then return ns.Kinship, "kinship" end
+  if ns.MyRolePlay and ns.MyRolePlay.present() then return ns.MyRolePlay, "mrp" end
+  return nil, nil
 end
 
--- Link (or with false unlink) a profile. The profile in use in MyRolePlay linked to a voice brings
--- that voice in, as choosing the profile there would, and lets paused moments speak again.
+-- Link (or with false unlink) a profile. The profile in use in the roleplay addon linked to a voice
+-- brings that voice in, as choosing the profile there would, and lets paused moments speak again.
 local function linkProfile(profile, key)
   if key then
     ns.Store.linkProfile(key, profile)
@@ -318,10 +323,15 @@ local function buildInCharacter()
     local paused = ns.Moments.paused()
     I.paused.frame:SetShown(paused); I.carryOn.frame:SetShown(paused)
     if paused then I.paused:setText(L("SETTINGS_PAUSED", inert(ns.Persona.myProfile() or ""))) end
-    local present = mrpPresent()
+    local rp, kind = rpIntegration()
+    local present = rp ~= nil
     I.intro.frame:SetShown(present); I.optional.frame:SetShown(not present)
+    if present then
+      I.intro:setText(kind == "trp3" and L.SETTINGS_TRP3_PROFILES
+        or kind == "kinship" and L.SETTINGS_KINSHIP_PROFILES or L.SETTINGS_MRP_PROFILES)
+    end
     I.profiles = {}
-    local names = present and ns.MyRolePlay.profiles() or {}
+    local names = present and rp.profiles() or {}
     local selected = present and ns.Persona.myProfile() or nil
     for i, name in ipairs(names) do
       local row = profileRow(g, i)
@@ -456,7 +466,7 @@ local function voiceRow(g, i)
 end
 
 -- Save one of the active voice's words from its box; a refused word puts back the one kept. A word
--- typed for a voice no longer in use (MyRolePlay switched it meanwhile) is dropped: it is saved to
+-- typed for a voice no longer in use (the roleplay addon switched it meanwhile) is dropped: it is saved to
 -- neither voice, and the box shows the word of the voice in use, which further typing is for.
 local function saveWord(edit, field)
   local voice = ns.Store.voice()
@@ -503,6 +513,19 @@ local function buildVoices()
   V.fallback = wordEdit(g, "fallbackTarget", L.SETTINGS_FALLBACK_TIP)
   V.honorificCaption = UI.Label(g.frame, { text = L.SETTINGS_HONORIFIC, wrap = true })
   V.honorific = wordEdit(g, "neutralHonorific", L.SETTINGS_HONORIFIC_TIP)
+  V.dialectCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT, wrap = true })
+  V.dialect = UI.Dropdown(g.frame, { width = WIDGET_W, options = function()
+    local out = {}
+    for _, d in ipairs(ns.Dialect.list()) do out[#out + 1] = { value = d.name, text = d.label } end
+    return out
+  end, onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialect = value }) end })
+  UI.Tooltip.attach(V.dialect.frame, L.SETTINGS_DIALECT_TIP)
+  V.dialectCustomCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_CUSTOM, wrap = true })
+  V.dialectCustom = UI.Edit(g.frame, { width = WORD_W, maxBytes = 255,
+    onEnter = function() ns.Store.updateVoice(ns.Store.voice().key, { dialectCustom = V.dialectCustom:get() }) end })
+  UI.Tooltip.attach(V.dialectCustom.frame, L.SETTINGS_DIALECT_CUSTOM_TIP)
+  V.dialectAccept = UI.Check(g.frame, { label = L.SETTINGS_DIALECT_ACCEPT, tooltip = L.SETTINGS_DIALECT_ACCEPT_TIP,
+    onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectAccept = value }) end })
   V.classes = UI.Check(g.frame, { label = L.SETTINGS_CLASS_SCENES, tooltip = L.SETTINGS_CLASS_SCENES_TIP,
     onChange = function(value)
       ns.Premades.setClassSet(value)
@@ -531,6 +554,9 @@ local function buildVoices()
     V.words:setText(L("SETTINGS_WORDS_FOR", inert(active.name)))
     if not V.fallback.edit:HasFocus() then V.fallback:set(active.fallbackTarget) end
     if not V.honorific.edit:HasFocus() then V.honorific:set(active.neutralHonorific) end
+    V.dialect:set(ns.Dialect.known(active.dialect) and active.dialect or "none")
+    if not V.dialectCustom.edit:HasFocus() then V.dialectCustom:set(active.dialectCustom or "") end
+    V.dialectAccept:set(active.dialectAccept == true)
     local classes = classesShown()
     V.classes.frame:SetShown(classes)
     if classes then V.classes:set(ns.Premades.hasClassSet()) end
@@ -579,6 +605,11 @@ local function buildVoices()
     V.honorific.width = math.min(WORD_W, width); V.honorific:paint()
     y = pair(g, V.fallbackCaption, V.fallback.frame, width, y)
     y = pair(g, V.honorificCaption, V.honorific.frame, width, y)
+    V.dialect.width = math.min(WIDGET_W, width); V.dialect:paint()
+    y = pair(g, V.dialectCaption, V.dialect.frame, width, y)
+    V.dialectCustom.width = math.min(WORD_W, width); V.dialectCustom:paint()
+    y = pair(g, V.dialectCustomCaption, V.dialectCustom.frame, width, y)
+    y = line(g, V.dialectAccept.frame, y)
     if V.classes.frame:IsShown() then y = line(g, V.classes.frame, y) end
     return y
   end

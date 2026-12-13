@@ -157,12 +157,112 @@ Moments.define({
       if not guid then return end
       local classification, unit = classificationOf(guid)
       local rare = classification == "rare" or classification == "rareelite"
-      fire({ targetName = name, targetUnit = unit }, function(filters)
+      local char = ns.Store.char()
+      fire({ targetName = name, targetUnit = unit,
+             kills = char and math.floor(char.sessionKills or 0) or 0,
+             killsTotal = char and math.floor(char.kills or 0) or 0 }, function(filters)
         local wanted = filters and filters.name
         if type(wanted) == "string" and wanted ~= "" and not name:lower():find(wanted:lower(), 1, true) then return false end
         if filters and filters.rareOnly and not rare then return false end
         return true
       end)
+    end)
+  end,
+})
+
+-- combat.killCount ----------------------------------------------------------------------------------
+
+-- A kill tally: this session's kills and their lifetime total are kept on the character (the session
+-- count resets at login, like steps), and this moment fires every Nth kill of the session. Reading
+-- it the same way as combat.kill, it exists only where the combat log is open to addons.
+local function savedMoments()
+  if not ns.Store.char() then return {} end
+  return ns.Store.voice().moments
+end
+
+local function killSettings(filters)
+  filters = filters or {}
+  local count = tonumber(filters.count) or 10
+  count = math.max(2, math.min(100000, math.floor(count)))
+  return count, filters["repeat"] ~= false
+end
+
+local killBaselines = {}   -- [momentId] = { signature, level, done }
+
+local function baselineKills(session)
+  local kept = {}
+  for _, moment in ipairs(savedMoments()) do
+    if moment.type == "combat.killCount" then
+      local count, again = killSettings(moment.filters)
+      local signature = count .. "|" .. tostring(again) .. "|" .. tostring(moment.enabled)
+      local old = killBaselines[moment.id]
+      if old and old.signature == signature then
+        kept[moment.id] = old
+      else
+        kept[moment.id] = { signature = signature, level = math.floor(session / count), done = session >= count }
+      end
+    end
+  end
+  killBaselines = kept
+end
+
+Moments.define({
+  type = "combat.killCount", group = "combat", family = "milestone", label = "MOMENT_combat.killCount",
+  sentence = function(filters)
+    local count = Moments.filterNumber(filters, "count") or 10
+    local once = filters and filters["repeat"] == false
+    return ns.L("MOMENT_SENTENCE_combat.killCount" .. (once and "Once" or ""), count)
+  end,
+  filters = {
+    { key = "count", kind = "number", min = 2, max = 100000, default = 10, label = "FILTER_killCount" },
+    { key = "repeat", kind = "toggle", default = true, label = "FILTER_repeat" },
+  },
+  available = function() return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo") end,
+  start = function(fire)
+    Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin)
+      local char = ns.Store.char()
+      if not char then return end
+      if isInitialLogin then char.sessionKills = 0 end
+      killBaselines = {}
+      baselineKills(char.sessionKills or 0)
+    end)
+    ns.Bus.on("store.changed", function(what)
+      local char = ns.Store.char()
+      if char and (what == "moment" or what == "voice" or what == "active") then baselineKills(char.sessionKills or 0) end
+    end)
+    Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function()
+      local ok, _, subevent = pcall(CombatLogGetCurrentEventInfo)
+      if not ok or Client.readable(subevent) ~= KILL then return end
+      local guid, name = partyKill()
+      if not guid then return end
+      local char = ns.Store.char()
+      if not char then return end
+      char.kills = (char.kills or 0) + 1
+      char.sessionKills = (char.sessionKills or 0) + 1
+      local _, unit = classificationOf(guid)
+      local passed
+      for _, moment in ipairs(savedMoments()) do
+        local state = killBaselines[moment.id]
+        if moment.type == "combat.killCount" and moment.enabled and state then
+          local count, again = killSettings(moment.filters)
+          if again then
+            local level = math.floor(char.sessionKills / count)
+            if level > state.level then
+              passed = passed or {}
+              passed[moment.filters] = true
+            end
+            state.level = level
+          elseif not state.done and char.sessionKills >= count then
+            passed = passed or {}
+            passed[moment.filters] = true
+            state.done = true
+          end
+        end
+      end
+      if passed then
+        fire({ targetName = name, targetUnit = unit, kills = char.sessionKills, killsTotal = char.kills },
+          function(filters) return passed[filters] == true end)
+      end
     end)
   end,
 })

@@ -5,16 +5,18 @@ local installed = {}
 -- Events the mocked client refuses to register (RegisterEvent raises, as the real one does).
 local REJECTED = { NOT_AN_EVENT = true }
 -- Events a flavour does not have.
-local NO_EVENT = { era = { ACHIEVEMENT_EARNED = true }, tbc = { ACHIEVEMENT_EARNED = true } }
+local NO_EVENT = { era = { ACHIEVEMENT_EARNED = true }, tbc = { ACHIEVEMENT_EARNED = true },
+  -- The Forever client calls these AUCTION_HOUSE_OPENED; classic clients use AUCTION_HOUSE_SHOW.
+  forever = { AUCTION_HOUSE_SHOW = true }, }
 
 local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
 -- APIs a flavour lacks, removed after install.
 local MISSING = {
-  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName" },
-  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook" },
-  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook" },
-  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook" },
-  mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_SpellBook" },
+  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName", "C_Weather" },
+  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather" },
+  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather" },
+  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather" },
+  mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_SpellBook", "C_Weather" },
   forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName" },
 }
 
@@ -417,6 +419,8 @@ function MOCK.install()
   set("C_UnitAuras", {
     GetAuraDataByIndex = function(u, i) return u == "player" and WORLD.auras and WORLD.auras[i] or nil end,
   })
+  -- The Forever client's weather (other flavours lack C_Weather, above): WORLD.weather = { type, intensity }.
+  set("C_Weather", { GetCurrentWeather = function() return WORLD.weather or { type = 0, intensity = 0 } end })
   -- World and progress state a test sets on WORLD: hour, date, calendar, quests, questLog, itemQuality.
   set("C_DateAndTime", { GetCurrentCalendarTime = function() return WORLD.date or { month = 12, monthDay = 25, year = 2026 } end })
   set("C_Calendar", {

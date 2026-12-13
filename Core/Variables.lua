@@ -112,14 +112,44 @@ local DEFS = {
   { "target.honorific", "TARGET", function(ctx)
       return pronoun(ctx, "honorific", ns.Store.voice().neutralHonorific)
     end },
+  { "memory.times", "TARGET", function(ctx)
+      local a = about(ctx)
+      local name = (a and a.name) or bareName(ctx and ctx.targetName)
+        or unitText(targetUnit(ctx), UnitName)
+      local count = name and ns.Memory and ns.Memory.countForName(name) or 0
+      if count <= 0 then return nil end
+      return tostring(count)
+    end },
+  { "memory.lastSeen", "TARGET", function(ctx)
+      local a = about(ctx)
+      local name = (a and a.name) or bareName(ctx and ctx.targetName)
+        or unitText(targetUnit(ctx), UnitName)
+      local entry = name and ns.Memory and ns.Memory.entryForName(name)
+      if not entry or type(entry.last) ~= "number" then return nil end
+      return date("%d %b %Y", entry.last)
+    end },
   { "mouseover.name", "TARGET", function() return unitText("mouseover", UnitName) end },
   { "zone", "PLACE", function() return GetRealZoneText() end },
   { "subzone", "PLACE", function()
       return nonEmpty(GetSubZoneText()) or GetRealZoneText()
     end },
   { "time", "WORLD", timeOfDay },
+  { "weather", "WORLD", function(ctx)
+      local kind = ctx and ctx.weather
+      if kind == "clear" then return ns.L("WEATHER_CLEAR") end
+      if kind == "rain" then return ns.L("WEATHER_RAIN") end
+      if kind == "snow" then return ns.L("WEATHER_SNOW") end
+      if kind == "sandstorm" then return ns.L("WEATHER_SANDSTORM") end
+      if kind == "misc" then return ns.L("WEATHER_MISC") end
+    end },
   { "spell", "WORLD", function(ctx) return ctx and ctx.spellName end },
+  { "skill", "WORLD", function(ctx) return ctx and ctx.skillName end },
   { "steps", "WORLD", function() return tostring(math.floor(ns.Store.char().steps or 0)) end },
+  { "kills", "WORLD", function() local c = ns.Store.char() return tostring(math.floor(c and c.sessionKills or 0)) end },
+  { "killsTotal", "WORLD", function() local c = ns.Store.char() return tostring(math.floor(c and c.kills or 0)) end },
+  { "mood", "WORLD", function() return ns.Mood and ns.Mood.word() end },
+  { "buff", "WORLD", function(ctx) return ctx and ctx.buffName end },
+  { "whisper", "WORLD", function(ctx) return ctx and ctx.whisper end },
 }
 
 local BY_KEY = {}

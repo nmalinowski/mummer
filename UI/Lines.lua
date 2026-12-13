@@ -58,6 +58,46 @@ local function draft()
   return (Lines.editor.area:get():gsub("[\r\n]+", " "))
 end
 
+-- What the editor holds, worked out: leading !directives (conditions), then either fragment
+-- groups (@lead/@speech/@close) or one plain line. frags is nil for a plain line.
+local function parsedDraft()
+  local conditions, body = ns.Speaker.parseDirectives(Lines.editor.area:get())
+  local frags = ns.Speaker.parseFragments(body)
+  return conditions, body, frags
+end
+
+-- The plain rendering of a composed draft: the first fragment of each group, as a reader sees it.
+local function sampleOf(frags)
+  return ns.Speaker.assemble({ fragments = frags, text = "" }, true)
+end
+
+-- The editor text for a saved line: its directives first, then its fragments or its plain text.
+local function editorTextFor(line)
+  local rows = {}
+  local c = line.conditions
+  if c then
+    if c.minLevel then rows[#rows + 1] = "!level " .. c.minLevel end
+    if c.combat then rows[#rows + 1] = "!combat " .. c.combat end
+    if c.target then rows[#rows + 1] = "!target " .. c.target end
+    if c.metBefore ~= nil then rows[#rows + 1] = "!met " .. tostring(c.metBefore) end
+    if c.moodMin ~= nil then rows[#rows + 1] = "!moodmin " .. c.moodMin end
+    if c.moodMax ~= nil then rows[#rows + 1] = "!moodmax " .. c.moodMax end
+  end
+  local frags = line.fragments
+  if frags then
+    for _, group in ipairs({ "lead", "speech", "close" }) do
+      local pool = frags[group]
+      if pool and #pool > 0 then
+        rows[#rows + 1] = "@" .. group
+        for _, frag in ipairs(pool) do rows[#rows + 1] = frag end
+      end
+    end
+  else
+    rows[#rows + 1] = line.text or ""
+  end
+  return table.concat(rows, "\n")
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Preview
 ----------------------------------------------------------------------------------------------------
@@ -70,7 +110,8 @@ local function previewText()
     line = findLine(hoverRow.lineId)
   elseif editing then
     local own = editing ~= "new" and findLine(editing) or nil
-    line = { text = draft(), emote = own and own.emote or nil }
+    local conditions, body, frags = parsedDraft()
+    line = { text = body, fragments = frags, conditions = conditions, emote = own and own.emote or nil }
   end
   local text, emote = ns.Speaker.preview(s, {}, line)
   if text and text ~= "" and emote then return L("PREVIEW_SAYS_EMOTE", text, P.emoteText(emote)) end
@@ -294,11 +335,18 @@ end
 
 local function counterPaint()
   local E = Lines.editor
-  local text = draft()
-  local used = #text
+  local _, body, frags = parsedDraft()
+  local used, ok
+  if frags then
+    local sample = sampleOf(frags)
+    used, ok = #sample, sample ~= ""
+  else
+    local text = (body:gsub("[\r\n]+", " "))
+    used, ok = #text, ns.Schema.trim(text) ~= ""
+  end
   E.counter:SetText(L("BYTE_COUNT", used, MAX_BYTES))
   E.counter:SetTextColor(Theme.color(used > MAX_BYTES and "danger" or "muted"))
-  E.save:setEnabled(used <= MAX_BYTES and ns.Schema.trim(text) ~= "")
+  E.save:setEnabled(used <= MAX_BYTES and ok)
 end
 
 local function closeEditor()
@@ -317,12 +365,14 @@ end
 
 function Lines.save()
   if not editing or not Lines.editor.save.enabled then return end
-  local text, what, sid = draft(), editing, sceneId
+  local conditions, body, frags = parsedDraft()
+  local text = frags and sampleOf(frags) or (body:gsub("[\r\n]+", " "):gsub("^%s*(.-)%s*$", "%1"))
+  local what, sid = editing, sceneId
   closeEditor()   -- first: the Store's change draws the page again
   if what == "new" then
-    ns.Store.addLine(sid, text)
+    ns.Store.addLine(sid, text, frags, conditions)
   else
-    ns.Store.updateLine(sid, what, { text = text })
+    ns.Store.updateLine(sid, what, { text = text, fragments = frags or false, conditions = conditions or false })
   end
   P.layout()
 end
@@ -344,7 +394,7 @@ end
 function Lines.edit(lineId)
   local line = findLine(lineId)
   if not line then return end
-  openEditor(lineId, line.text)
+  openEditor(lineId, editorTextFor(line))
 end
 
 -- Open an empty editor under the last line; Save adds it.
@@ -392,6 +442,7 @@ local function buildEditor()
     counterPaint()
     Lines.updatePreview()
   end })
+  UI.Tooltip.attach(E.area.frame, L.LINE_COMPOSE_TIP)
   -- Enter saves and Escape gives up, as in the game's own edit boxes.
   script(E.area.edit, "OnEnterPressed", function() Lines.save() end, "Lines.enter")
   script(E.area.edit, "OnEscapePressed", function() Lines.cancel() end, "Lines.escape")
@@ -483,6 +534,90 @@ local function buildPaste()
   UI.restyle(layoutPaste)
 end
 
+----------------------------------------------------------------------------------------------------
+-- Script (timed steps for the scene)
+----------------------------------------------------------------------------------------------------
+
+function Lines.closeScript()
+  local Pm = Lines.scriptBox
+  if Pm and Pm.frame:IsShown() then Pm.frame:Hide() end
+end
+
+local function layoutScript()
+  local Pm = Lines.scriptBox
+  local pad, gap, rowH = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
+  local f = Pm.frame
+  local win = ns.Window.frame
+  local w = PASTE_W
+  local room = win:GetWidth() - 2 * pad
+  if room > 0 and w > room then w = room end
+  local inner = w - 2 * pad
+  Pm.title:setWidth(inner)
+  Pm.title.frame:ClearAllPoints()
+  Pm.title.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -pad)
+  local y = pad + Pm.title.frame:GetHeight() + gap
+  Pm.help:setWidth(inner)
+  Pm.help.frame:ClearAllPoints()
+  Pm.help.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+  y = y + Pm.help.frame:GetHeight() + gap
+  Pm.area.width = inner
+  Pm.area.frame:ClearAllPoints()
+  Pm.area.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+  Pm.area.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
+  Pm.area:paint()
+  y = y + Pm.area.frame:GetHeight() + gap
+  Pm.cancel.frame:ClearAllPoints()
+  Pm.cancel.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
+  Pm.clear.frame:ClearAllPoints()
+  Pm.clear.frame:SetPoint("TOPRIGHT", Pm.cancel.frame, "TOPLEFT", -gap, 0)
+  Pm.save.frame:ClearAllPoints()
+  Pm.save.frame:SetPoint("TOPRIGHT", Pm.clear.frame, "TOPLEFT", -gap, 0)
+  f:SetSize(w, y + rowH + pad)
+  f:ClearAllPoints()
+  f:SetPoint("CENTER", win, "CENTER", 0, 0)
+end
+
+local function buildScript()
+  local Pm = {}
+  Lines.scriptBox = Pm
+  local panel = UI.Panel(ns.Window.frame, { kind = "popup" })
+  Pm.panel, Pm.frame = panel, panel.frame
+  local f = panel.frame
+  f:SetFrameStrata("DIALOG")
+  f:EnableMouse(true)
+  f:Hide()
+  Pm.title = UI.Label(f, { text = L.SCRIPT_TITLE, wrap = true })
+  Pm.help = UI.Label(f, { text = L.SCRIPT_HELP, color = "muted", wrap = true })
+  Pm.area = UI.TextArea(f, { lines = 8 })
+  script(Pm.area.edit, "OnEscapePressed", function() Lines.closeScript() end, "Lines.scriptEscape")
+  Pm.save = UI.Button(f, { text = L.SAVE, kind = "primary", onClick = function()
+    local text, sid = Pm.area:get(), sceneId
+    Lines.closeScript()
+    if sid then ns.Store.updateScene(sid, { script = ns.Speaker.parseScript(text) or false }) end
+  end })
+  Pm.clear = UI.Button(f, { text = L.SCRIPT_CLEAR, kind = "plain", onClick = function()
+    local sid = sceneId
+    Lines.closeScript()
+    if sid then ns.Store.updateScene(sid, { script = false }) end
+  end })
+  Pm.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closeScript() end })
+  UI.onEscape(f, function() Lines.closeScript() end)
+  UI.restyle(layoutScript)
+end
+
+-- Open the script box for the scene shown, filled with its steps as rows.
+function Lines.openScript()
+  local s = scene()
+  if not s then return end
+  if not Lines.scriptBox then buildScript() end
+  local Pm = Lines.scriptBox
+  Pm.area:set(ns.Speaker.scriptText(s.script))
+  layoutScript()
+  Pm.frame:Show()
+  Pm.frame:Raise()
+  Pm.area:focus()
+end
+
 -- Open the "Paste many" box: one new line for each row pasted that is not blank.
 function Lines.openPaste()
   if not scene() then return end
@@ -514,6 +649,7 @@ local function refresh(s, changed)
     if editing then closeEditor() end
     if hoverRow then unhover() end
     Lines.closePaste()
+    Lines.closeScript()
   elseif editing and editing ~= "new" and not findLine(editing) then
     closeEditor()   -- the line went away underneath
   end
@@ -525,12 +661,14 @@ local function layout(width)
   local gap, rowH = Theme.metric("gap"), Theme.metric("row")
   -- The heading, and the two buttons at its right.
   Lines.heading:setText(L("LINES_HEADING", #s.lines))
-  local pw, aw = Lines.pasteButton.frame:GetWidth(), Lines.addButton.frame:GetWidth()
+  local pw, aw, sw = Lines.pasteButton.frame:GetWidth(), Lines.addButton.frame:GetWidth(), Lines.scriptButton.frame:GetWidth()
   Lines.pasteButton.frame:ClearAllPoints()
   Lines.pasteButton.frame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
   Lines.addButton.frame:ClearAllPoints()
   Lines.addButton.frame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(pw + gap), 0)
-  Lines.heading:setWidth(math.max(1, width - pw - aw - 3 * gap))
+  Lines.scriptButton.frame:ClearAllPoints()
+  Lines.scriptButton.frame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(pw + aw + 2 * gap), 0)
+  Lines.heading:setWidth(math.max(1, width - pw - aw - sw - 4 * gap))
   Lines.heading.frame:ClearAllPoints()
   Lines.heading.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -math.max(0, (rowH - Lines.heading.frame:GetHeight()) / 2))
   local y = rowH + gap
@@ -576,6 +714,17 @@ local function layout(width)
   else
     Lines.preview.frame:Hide()
   end
+
+  if s.script and #s.script > 0 then
+    Lines.scriptNote:setWidth(width)
+    Lines.scriptNote:setText(L("SCRIPT_SUMMARY", #s.script))
+    Lines.scriptNote.frame:ClearAllPoints()
+    Lines.scriptNote.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
+    Lines.scriptNote.frame:Show()
+    y = y + Lines.scriptNote.frame:GetHeight()
+  else
+    Lines.scriptNote.frame:Hide()
+  end
   return y
 end
 
@@ -587,10 +736,14 @@ local function build(parent)
     onClick = function() Lines.add() end })
   Lines.pasteButton = UI.Button(frame, { text = L.PASTE_MANY, kind = "plain", tooltip = L.PASTE_MANY_TIP,
     onClick = function() Lines.openPaste() end })
+  Lines.scriptButton = UI.Button(frame, { text = L.SCRIPT_BUTTON, kind = "plain", tooltip = L.SCRIPT_TIP,
+    onClick = function() Lines.openScript() end })
   Lines.hint = UI.Label(frame, { color = "muted", wrap = true })
   Lines.hint.frame:Hide()
   Lines.preview = UI.Label(frame, { color = "muted", wrap = true })
   Lines.preview.frame:Hide()
+  Lines.scriptNote = UI.Label(frame, { color = "muted", wrap = true })
+  Lines.scriptNote.frame:Hide()
   buildHoverBar()
   buildEditor()
   -- While the page is up the preview is worked out again every few seconds and on a new target.
@@ -603,7 +756,7 @@ local function build(parent)
     end
   end, "Lines.tick")
   ns.Client.listen("PLAYER_TARGET_CHANGED", function() Lines.updatePreview() end)
-  script(frame, "OnHide", function() Lines.closePaste() end, "Lines.hide")
+  script(frame, "OnHide", function() Lines.closePaste() Lines.closeScript() end, "Lines.hide")
   Lines.part = { frame = frame, refresh = refresh, layout = layout }
   return Lines.part
 end

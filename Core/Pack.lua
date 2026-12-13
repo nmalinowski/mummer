@@ -221,10 +221,11 @@ end
 local function sceneRecord(scene)
   local record = {
     name = scene.name, channel = scene.channel, emote = scene.emote, cooldown = scene.cooldown,
-    enabled = scene.enabled, tags = tagList(scene.tags), lines = {},
+    enabled = scene.enabled, tags = tagList(scene.tags), script = scene.script, lines = {},
   }
   for i, line in ipairs(scene.lines) do
-    record.lines[i] = { text = line.text, emote = line.emote, enabled = line.enabled }
+    record.lines[i] = { text = line.text, emote = line.emote, enabled = line.enabled,
+                        fragments = line.fragments, conditions = line.conditions }
   end
   return record
 end
@@ -232,7 +233,8 @@ end
 local function momentRecord(moment, sceneName)
   return {
     type = moment.type, scene = sceneName, chance = moment.chance, cooldown = moment.cooldown,
-    enabled = moment.enabled, icOnly = moment.icOnly, pinned = moment.pinned, filters = moment.filters,
+    enabled = moment.enabled, icOnly = moment.icOnly, pinned = moment.pinned, priority = moment.priority,
+    filters = moment.filters,
   }
 end
 
@@ -271,7 +273,9 @@ function Pack.exportVoice(voiceKey)
   end
   return Pack.encode({
     kind = "voice", name = voice.name, fallbackTarget = voice.fallbackTarget,
-    neutralHonorific = voice.neutralHonorific, scenes = scenes, moments = moments, wheel = { pages = pages },
+    neutralHonorific = voice.neutralHonorific, dialect = voice.dialect,
+    dialectCustom = voice.dialectCustom, dialectAccept = voice.dialectAccept,
+    scenes = scenes, moments = moments, wheel = { pages = pages },
   })
 end
 
@@ -319,8 +323,11 @@ local function cleanLines(raw)
       local text = trim(plain(str(item.text) or ""))
       local emote = str(item.emote)
       if emote == "" then emote = nil end
-      if text ~= "" or emote then
-        lines[#lines + 1] = { text = text, emote = emote, enabled = item.enabled }
+      local fragments = copyPlain(item.fragments, 1)
+      if next(fragments) == nil then fragments = nil end
+      if text ~= "" or emote or fragments then
+        lines[#lines + 1] = { text = text, emote = emote, enabled = item.enabled,
+                              fragments = fragments, conditions = copyPlain(item.conditions, 1) }
       end
     end
   end
@@ -332,7 +339,7 @@ local function cleanScene(raw)
   if type(raw) ~= "table" then return nil end
   local scene = {
     name = str(raw.name), channel = raw.channel, emote = str(raw.emote), cooldown = raw.cooldown,
-    enabled = raw.enabled, tags = tagList(raw.tags), lines = cleanLines(raw.lines),
+    enabled = raw.enabled, tags = tagList(raw.tags), script = copyPlain(raw.script, 1), lines = cleanLines(raw.lines),
   }
   if scene.emote == "" then scene.emote = nil end
   scene = ns.Schema.cleanScene(scene)
@@ -347,7 +354,7 @@ local function cleanMoment(raw)
   if type(raw) ~= "table" or type(raw.type) ~= "string" then return nil end
   local moment = ns.Schema.cleanMoment({
     type = raw.type, chance = raw.chance, cooldown = raw.cooldown, enabled = raw.enabled,
-    icOnly = raw.icOnly, pinned = raw.pinned, filters = copyPlain(raw.filters, 1),
+    icOnly = raw.icOnly, pinned = raw.pinned, priority = raw.priority, filters = copyPlain(raw.filters, 1),
   })
   moment.scene = str(raw.scene)
   return moment
@@ -414,6 +421,8 @@ function Pack.plan(text)
   local data = {
     kind = raw.kind, name = cleanText(raw.name),
     fallbackTarget = cleanWord(raw.fallbackTarget), neutralHonorific = cleanWord(raw.neutralHonorific),
+    dialect = (type(raw.dialect) == "string" and ns.Dialect.known(raw.dialect)) and raw.dialect or "none",
+    dialectCustom = cleanWord(raw.dialectCustom) or "", dialectAccept = raw.dialectAccept == true,
     scenes = {}, moments = {},
   }
   local existing = {}

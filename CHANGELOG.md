@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.0.0
+
+A major update. New roleplay addon support, many new moments, a built-in dialect engine that also works on the chat edit box, and a button in the game's Escape menu.
+
+- **Kinship RP support:** alongside Total RP 3 and MyRolePlay; Kinship's profiles can be linked to voices, and its IC / LFRP state keeps out-of-character moments quiet. Precedence is Total RP 3, then Kinship, then MyRolePlay.
+- **Pacing, reworked:** the flat overall chance roll is replaced by a chatter budget — a token bucket that refills over time. Ordinary lines cost half a token, ambient lines a whole one, and urgent moments (alarms and milestones by default) are free and never held back; a burst of three can still land after quiet. Each moment's priority can be set in its editor (Automatic follows its kind). The old 10-second global gate is now a 2-second floor for everyone. Custom pacing's slider sets how fast the budget refills.
+- **New moments:** weather changes (Forever, `C_Weather`), social gestures aimed at you (wave, bow, salute, laugh, rude gesture, nod, point, cheer, clap), standing idle, sitting by a campfire telling stories (Forever, never from a sleeping bag), training a skill, visiting the bank, and visiting the auction house. Duel wins and losses are detected from the system announcement, with `DUEL_FINISHED` clearing the pending duel.
+- **Kill counter:** your kills this session and all told are counted per character (where the combat log is open), with `I reach a kill count` firing every Nth kill and `{kills}` / `{killsTotal}` variables for lines.
+- **Fragment scenes:** a line can be composed from lead, speech and close pools (`@lead` / `@speech` / `@close` groups in the line editor, one alternative per row), assembled fresh each time it speaks — write the parts once and the character never quite repeats itself.
+- **Scripted scenes:** a scene can instead play timed steps in order (an optional wait in seconds, then a line or an `/emote`, edited in the scene's Script box). Outdoors each step waits for a key press like any line, and the script pauses with it.
+- **Social memory:** Mummer remembers the players you have met (per character). `I meet someone for the first time` and `I meet someone again` are moments of their own, and lines can use `{memory.times}` and `{memory.lastSeen}`, or be gated to strangers or old friends only.
+- **Line conditions:** a line can carry `!level`, `!combat`, `!target`, `!met` and `!moodmin`/`!moodmax` rows at the top of its editor text, and is only eligible when they fit.
+- **Mood:** a decaying session mood, moved by what your character says (kills and wins lift it, death and losses sink it), speakable as `{mood}` and usable in line conditions.
+- **More moments:** someone buffs you (a new helpful aura you did not cast, with `{buff}` for lines and a name filter — thank the paladin for your Wisdom specifically), someone whispers to you (`{whisper}`), and first meetings and meetings again.
+- **New variable:** `{weather}`, resolved from the moment that noticed the change.
+- **Dialects without another addon:** each voice can now speak in Darkspear Troll, Undead (Forsaken), Dwarf, Orc, Gnome, Elf, Goblin or Pirate, with your own custom `word = replacement` pairs. Mummer applies the dialect both to its own lines **and to what you type in chat**, so no separate accent addon is needed. If you do run one that publishes a translator, Mummer can apply it too.
+- **Escape menu button:** a "Mummer" button in the game menu opens straight into Settings.
+- Vuzaji's existing lines were converted to plain English so the dialect engine can render them as Troll or Undead at speak time.
+
+## 1.2.0
+
+- Total RP 3 support: with Total RP 3 loaded, lines use its RP names, titles, races, classes and pronouns (from the profile's pronouns entry, or the MSP fields a target broadcasts), "only in character" moments follow its In Character status, and voices link to Total RP 3 profiles by name, switching when the profile does. When MyRolePlay and Total RP 3 are both installed, Total RP 3 is followed; MyRolePlay keeps working on its own as before.
+
 ## 1.1.0
 
 - Pacing now also has an overall chance: a line that passes its moment's roll still has to pass one roll for the whole voice (25% under Quiet, 50% under Moderate, 75% under Chatty), so a voice with many moments speaks no more often than its pacing means. Custom pacing has its own overall percent in Settings, starting at 100% (no overall roll) until you set one.

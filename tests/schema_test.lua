@@ -12,7 +12,8 @@ local function validDb()
   return {
     version = 1,
     voices = { v1 = {
-      key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend", rpProfiles = { "Aria" },
+      key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend",
+      dialect = "none", dialectCustom = "", dialectAccept = false, rpProfiles = { "Aria" },
       scenes = { { id = 1, name = "Combat", channel = "SAY", emote = "ROAR", cooldown = 10, enabled = true,
                    tags = {}, lines = { { id = 2, text = "Hello", emote = "WAVE", enabled = true } } } },
       moments = { { id = 3, type = "combat.enter", sceneId = 1, chance = 30, cooldown = 60, enabled = true,
@@ -41,7 +42,8 @@ test("repair of nil gives a valid empty db with no notes", function()
   eq(db.version, 1); eq(next(db.voices), nil); eq(next(db.chars), nil)
   eq(db.settings.muted, false); eq(db.settings.pacing, "moderate"); eq(db.settings.globalChance, 100); eq(db.settings.primeExpiry, 8)
   eq(db.settings.speakKey, false); eq(db.settings.outdoorWait, nil); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
-  eq(charDb.steps, 0); eq(charDb.classPremades, nil, "no longer filled in"); eq(type(charDb.metRP), "table")
+  eq(charDb.steps, 0); eq(charDb.kills, 0); eq(charDb.sessionKills, 0)
+  eq(charDb.classPremades, nil, "no longer filled in"); eq(type(charDb.metRP), "table")
   eq(#notes, 0)
 end)
 
@@ -79,7 +81,7 @@ test("repairing a valid db returns zero notes and an equal table", function()
   local db, charDb, notes = ns.Schema.repair(validDb(), { steps = 5, classPremades = true, metRP = { a = true } })
   eq(#notes, 0)
   truthy(deepeq(db, validDb()))
-  truthy(deepeq(charDb, { steps = 5, classPremades = true, metRP = { a = true } }))
+  truthy(deepeq(charDb, { steps = 5, kills = 0, sessionKills = 0, memory = {}, classPremades = true, metRP = { a = true } }))
 end)
 
 test("scenes that is not a table becomes empty with one note", function()

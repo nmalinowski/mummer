@@ -320,6 +320,65 @@ Moments.define({
   end,
 })
 
+-- travel.campfire -----------------------------------------------------------------------------------
+
+-- Forever's camping: sitting by a campfire carries the Welcoming Campfire aura (refreshed while
+-- seated), whether or not the hour of Camp Benefits has been earned yet. Lying in a Cozy Sleeping
+-- Bag at the same fire carries Well-Rested instead, and is not sitting by the fire for a story.
+local CAMPFIRE_SPELLS = { [1229739] = true, [1289723] = true }   -- Welcoming Campfire
+
+local function byCampfire()
+  local auras = _G.C_UnitAuras
+  local get = type(auras) == "table" and rawget(auras, "GetAuraDataByIndex")
+  if type(get) ~= "function" then return false end
+  local seated = false
+  for i = 1, 64 do
+    local ok, data = pcall(get, "player", i, "HELPFUL")
+    if not ok or type(data) ~= "table" then break end
+    if Client.readString(rawget(data, "name")) == "Well-Rested" then return false end   -- in the sleeping bag
+    local spellId = Client.readNumber(rawget(data, "spellId"))
+    if spellId and CAMPFIRE_SPELLS[spellId] then seated = true end
+  end
+  return seated
+end
+
+Moments.define({
+  type = "travel.campfire", group = "travel", family = "routine", label = "MOMENT_travel.campfire",
+  sentence = function(filters)
+    local every = Moments.filterNumber(filters, "every")
+    return every and ns.L("MOMENT_SENTENCE_travel.campfireEvery", every) or ns.L("MOMENT_SENTENCE_travel.campfire")
+  end, tags = { "rest" },
+  filters = { { key = "every", kind = "number", min = 1, max = 60, default = 5, label = "FILTER_everyMinutes" } },
+  available = function()
+    return Client.flavor == "forever" and Client.has("C_UnitAuras.GetAuraDataByIndex")
+  end,
+  start = function(fire)
+    local seated = false
+    local lastFire = {}   -- [momentId] = GetTime() of its last story while seated
+    Client.listen("PLAYER_ENTERING_WORLD", function()
+      seated, lastFire = byCampfire(), {}
+    end)
+    poll(function()
+      local now = byCampfire()
+      if now ~= seated then seated, lastFire = now, {} end
+      if not seated then return end
+      local at, due = GetTime(), nil
+      for _, moment in ipairs(savedMoments()) do
+        if moment.type == "travel.campfire" and moment.enabled then
+          local every = clamp(moment.filters and moment.filters.every, 1, 60, 5) * 60
+          local last = lastFire[moment.id]
+          if not last or at - last >= every then
+            lastFire[moment.id] = at
+            due = due or {}
+            due[moment.filters] = true
+          end
+        end
+      end
+      if due then fire({ campfire = true }, function(filters) return due[filters] == true end) end
+    end)
+  end,
+})
+
 -- steps ---------------------------------------------------------------------------------------------
 
 local STRIDE, TICK = 1.5, 0.5   -- yards per step; seconds per poll

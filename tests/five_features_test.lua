@@ -1,0 +1,353 @@
+-- The 2.0 flagship five: fragment-composing lines, social memory, scripted scenes,
+-- line conditions, and mood. Core behaviour; the UI paths are covered in scenepage tests.
+
+local function setup()
+  local ns = fresh()
+  speakAtOnce(ns)
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  ns.Bus.emit("addon.loaded")
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  local scene = ns.Store.addScene("Greeting")
+  return ns, scene
+end
+
+local function addMoment(ns, scene, kind)
+  local m = ns.Store.addMoment(kind, scene.id)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  return m
+end
+
+local function lastOutcome(ns) return ns.Log.entries()[1] and ns.Log.entries()[1].outcome end
+
+----------------------------------------------------------------------------------------------------
+-- Fragments
+
+test("parseFragments reads @lead/@speech/@close groups, one alternative per row", function()
+  local ns = setup()
+  local frags = ns.Speaker.parseFragments("@lead\nwaves at {target.name}.\nnods slowly.\n@speech\n\"Well met.\"\n\"Good to see you.\"\n@close\nHe smiles.")
+  truthy(frags)
+  eq(#frags.lead, 2); eq(#frags.speech, 2); eq(#frags.close, 1)
+  eq(frags.lead[1], "waves at {target.name}.")
+  eq(ns.Speaker.parseFragments("A plain line."), nil)
+  local leadOnly = ns.Speaker.parseFragments("@lead\nonly a lead")
+  truthy(leadOnly and leadOnly.lead and #leadOnly.lead == 1, "one pool on its own still composes")
+end)
+
+test("a composed line assembles one fragment from each pool, variables and dialect applied after", function()
+  local ns, scene = setup()
+  local line = ns.Store.addLine(scene.id, "sample", {
+    lead = { "waves at {target.name}.", "nods slowly." },
+    speech = { "\"Well met.\"", "\"Good to see you.\"" },
+    close = { "He smiles." },
+  })
+  ns.random = function(n) return n end   -- last alternative of each pool
+  eq(ns.Speaker.assemble(line), "nods slowly. \"Good to see you.\" He smiles.")
+  eq(ns.Speaker.assemble(line, true), "waves at {target.name}. \"Well met.\" He smiles.")
+  ns.random = function() return 1 end
+  local text = ns.Speaker.preview(scene, { targetName = "Vex" }, line)
+  eq(text, "waves at Vex. \"Well met.\" He smiles.")
+end)
+
+test("a composed line speaks end to end through a moment", function()
+  local ns, scene = setup()
+  ns.Store.addLine(scene.id, "sample", {
+    lead = { "waves at {target.name}." }, speech = { "\"Well met.\"" },
+  })
+  addMoment(ns, scene, "t.x")
+  ns.Moments.define({ type = "t.x", group = "test", family = "spell", label = "T_X",
+    available = function() return true end, start = function() end })
+  ns.Moments.fire("t.x", { targetName = "Vex" })
+  local out = sent()
+  eq(#out, 1); eq(out[1].text, "waves at Vex. \"Well met.\"")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Line conditions
+
+test("parseDirectives reads the !rows and leaves the body", function()
+  local ns = setup()
+  local conditions, body = ns.Speaker.parseDirectives("!level 20\n!combat in\n!met true\nHello there.")
+  eq(conditions.minLevel, 20); eq(conditions.combat, "in"); eq(conditions.metBefore, true)
+  eq(body, "Hello there.")
+  eq(ns.Speaker.parseDirectives("Plain words."), nil)
+  local bad = ns.Speaker.parseDirectives("!frobnicate yes\nHello.")
+  eq(bad, nil, "an unknown directive keeps the whole text plain")
+end)
+
+test("conditions gate which line of a scene may speak", function()
+  local ns, scene = setup()
+  ns.Store.addLine(scene.id, "Always this one.")
+  ns.Store.addLine(scene.id, "Veteran words.", nil, { minLevel = 60 })
+  addMoment(ns, scene, "t.x")
+  ns.Moments.define({ type = "t.x", group = "test", family = "spell", label = "T_X",
+    available = function() return true end, start = function() end })
+  WORLD.player.level = 12
+  ns.Moments.fire("t.x", {})
+  eq(sent()[1].text, "Always this one.")
+  WORLD.player.level = 70
+  advance(3)
+  ns.Moments.fire("t.x", {})
+  local out = sent()
+  truthy(out[1].text == "Always this one." or out[1].text == "Veteran words.", "rotation may pick either once unlocked")
+  -- Deterministic check of eligibility itself:
+  local veteran = ns.Store.scene(scene.id).lines[2]
+  WORLD.player.level = 12
+  eq(ns.Speaker.conditionsFit(veteran, {}), false)
+  WORLD.player.level = 70
+  eq(ns.Speaker.conditionsFit(veteran, {}), true)
+end)
+
+test("mood conditions follow the mood", function()
+  local ns, scene = setup()
+  local line = ns.Store.addLine(scene.id, "Cheerful words.", nil, { moodMin = 20 })
+  eq(ns.Speaker.conditionsFit(line, {}), false, "calm is below the gate")
+  ns.Mood.adjust(50)
+  eq(ns.Speaker.conditionsFit(line, {}), true)
+  ns.Mood.adjust(-100)
+  eq(ns.Speaker.conditionsFit(line, {}), false)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Scripted scenes
+
+test("parseScript reads waits, says and emotes; scriptText writes them back", function()
+  local ns = setup()
+  local steps = ns.Speaker.parseScript("0 /wave\n2 Well met, {target.name}.\n3 \"Good to see you.\"")
+  eq(#steps, 3)
+  eq(steps[1].emote, "wave"); eq(steps[1].wait, 0)
+  eq(steps[2].wait, 2); eq(steps[2].text, "Well met, {target.name}.")
+  eq(steps[3].wait, 3)
+  eq(ns.Speaker.parseScript(""), nil)
+  eq(ns.Speaker.scriptText(steps):find("2 Well met", 7), 7)
+end)
+
+test("a scripted scene plays its steps in order with their waits, then reports said", function()
+  local ns, scene = setup()
+  ns.Store.updateScene(scene.id, { channel = "SAY", script = {
+    { wait = 0, text = "First step." }, { wait = 2, emote = "WAVE" }, { wait = 1, text = "Last step." },
+  } })
+  local results = {}
+  local outcome = ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end })
+  eq(outcome, "primed", "the caller starts its timers at once")
+  local first = sent()
+  eq(#first, 1); eq(first[1].text, "First step.")
+  advance(2)
+  local emoted = sent()
+  eq(#emoted, 1, "the emote step went out as an emote, not chat text")
+  eq(emoted[1].kind, "emote"); eq(emoted[1].token, "WAVE")
+  advance(1)
+  local out = sent()
+  eq(#out, 1); eq(out[1].text, "Last step.")
+  eq(results[1], "said")
+end)
+
+test("outdoors a scripted step primes and the script pauses until it is sent", function()
+  local ns, scene = setup()
+  outdoors(ns)
+  ns.Store.updateScene(scene.id, { channel = "SAY", script = {
+    { wait = 0, text = "First." }, { wait = 0, text = "Second." },
+  } })
+  local results = {}
+  eq(ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end }), "primed")
+  eq(#sent(), 0, "the first step waits for a key press")
+  ns.Prime.flush()
+  local one = sent()
+  eq(#one, 1); eq(one[1].text, "First.")
+  eq(#results, 0, "the second step is now waiting its own press")
+  ns.Prime.flush()
+  local two = sent()
+  eq(#two, 1); eq(two[1].text, "Second.")
+  eq(results[1], "said")
+end)
+
+test("a scripted scene speaks through a moment and previews its first step", function()
+  local ns, scene = setup()
+  ns.Store.updateScene(scene.id, { channel = "SAY", script = { { wait = 0, text = "Scripted line." } } })
+  eq(ns.Speaker.preview(scene, {}), "Scripted line.")
+  ns.Moments.define({ type = "t.x", group = "test", family = "spell", label = "T_X",
+    available = function() return true end, start = function() end })
+  addMoment(ns, scene, "t.x")
+  ns.Moments.fire("t.x", {})
+  local out = sent()
+  eq(#out, 1); eq(out[1].text, "Scripted line.")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Social memory
+
+local function playerTarget(name, realm)
+  WORLD.target = { name = name, realm = realm, sex = 3, class = "WARRIOR", classLocal = "Warrior",
+    race = "Orc", raceLocal = "Orc", level = 60, guid = "Player-1-0009" }
+end
+
+test("memory counts encounters, remembers the last meeting, and does not double-count one encounter", function()
+  local ns = setup()
+  playerTarget("Vex")
+  fire("PLAYER_TARGET_CHANGED")
+  eq(ns.Memory.countForName("Vex"), 1)
+  fire("PLAYER_TARGET_CHANGED")   -- same target, same encounter
+  eq(ns.Memory.countForName("Vex"), 1)
+  WORLD.target = nil
+  fire("PLAYER_TARGET_CHANGED")
+  playerTarget("Vex")
+  fire("PLAYER_TARGET_CHANGED")
+  eq(ns.Memory.countForName("Vex"), 2)
+  local entry = ns.Memory.entryForName("Vex")
+  truthy(entry and type(entry.last) == "number")
+  eq(ns.Variables.resolve("{memory.times}", { targetName = "Vex" }), "2")
+  eq(ns.Variables.resolve("{memory.times}", { targetName = "Nobody" }), "")
+end)
+
+test("first meetings and meetings again fire their own moments", function()
+  local ns, scene = setup()
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(t, ctx, m) calls[#calls + 1] = { type = t, ctx = ctx } return real(t, ctx, m) end
+  playerTarget("Vex")
+  fire("PLAYER_TARGET_CHANGED")
+  eq(calls[#calls].type, "social.firstMeet")
+  WORLD.target = nil
+  fire("PLAYER_TARGET_CHANGED")
+  playerTarget("Vex")
+  fire("PLAYER_TARGET_CHANGED")
+  eq(calls[#calls].type, "social.meetAgain")
+  eq(calls[#calls].ctx.memoryCount, 2)
+end)
+
+test("a met-before condition distinguishes strangers from old friends", function()
+  local ns, scene = setup()
+  local fresh = ns.Store.addLine(scene.id, "We have not met.", nil, { metBefore = false })
+  local again = ns.Store.addLine(scene.id, "Good to see you again.", nil, { metBefore = true })
+  eq(ns.Speaker.conditionsFit(fresh, { targetName = "Vex" }), true)
+  eq(ns.Speaker.conditionsFit(again, { targetName = "Vex" }), false)
+  playerTarget("Vex")
+  fire("PLAYER_TARGET_CHANGED")
+  eq(ns.Speaker.conditionsFit(fresh, { targetName = "Vex" }), false)
+  eq(ns.Speaker.conditionsFit(again, { targetName = "Vex" }), true)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Mood
+
+test("mood shifts, clamps, decays toward calm, and names itself", function()
+  local ns = setup()
+  eq(ns.Mood.value(), 0)
+  eq(ns.Mood.word(), "calm")
+  ns.Mood.adjust(60)
+  eq(ns.Mood.word(), "elated")
+  ns.Mood.adjust(100)
+  truthy(ns.Mood.value() <= 100)
+  advance(600)   -- ten minutes: the extremes settle
+  truthy(math.abs(ns.Mood.value()) < 1, "decayed back to calm: " .. ns.Mood.value())
+  ns.Mood.adjust(-80)
+  eq(ns.Mood.word(), "gloomy")
+  eq(ns.Variables.resolve("I feel {mood}.", {}), "I feel gloomy.")
+end)
+
+test("moments that speak move the mood", function()
+  local ns, scene = setup()
+  ns.Moments.define({ type = "combat.death", group = "test", family = "alarm", label = "T_D",
+    available = function() return true end, start = function() end })
+  ns.Store.addLine(scene.id, "Down I go.")
+  local m = ns.Store.addMoment("combat.death", scene.id)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  ns.Moments.fire("combat.death", {})
+  eq(#sent(), 1)
+  truthy(ns.Mood.value() < -20, "a death line darkens the mood: " .. ns.Mood.value())
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Buffs received
+
+test("someone else's buff on me fires with its name; my own cast does not", function()
+  local ns, scene = setup()
+  ns.Store.addLine(scene.id, "Thank you for {buff}.")
+  local m = ns.Store.addMoment("social.buffed", scene.id, { name = "Wisdom" })
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  WORLD.auras = {}
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(6)
+  WORLD.auras = { { name = "Blessing of Wisdom", spellId = 19740 } }
+  fire("UNIT_AURA", "player")
+  local out = sent()
+  eq(#out, 1); eq(out[1].text, "Thank you for Blessing of Wisdom.")
+  -- My own cast of the same aura arriving later does not fire again...
+  WORLD.auras = {}
+  fire("UNIT_AURA", "player")
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 20594)
+  WORLD.auras = { { name = "Inner Fire", spellId = 20594 } }
+  fire("UNIT_AURA", "player")
+  eq(#sent(), 0, "a buff I cast on myself is not thanked")
+  -- ...and a different buff is filtered out by the moment's name.
+  WORLD.auras = { { name = "Inner Fire", spellId = 20594 }, { name = "Blessing of Might", spellId = 19838 } }
+  fire("UNIT_AURA", "player")
+  eq(#sent(), 0, "the Wisdom filter turns Might away")
+end)
+
+test("a whisper from someone else fires with the sender and the words", function()
+  local ns, scene = setup()
+  ns.Store.addLine(scene.id, "You whisper, {target.name}? Say it out loud, the spirits are listening.")
+  addMoment(ns, scene, "social.whisper")
+  fire("CHAT_MSG_WHISPER", "psst, over here", "Bob")
+  local out = sent()
+  truthy(out[1] and out[1].text:find("You whisper, Bob?"), "the whisper was answered: " .. tostring(out[1] and out[1].text))
+  fire("CHAT_MSG_WHISPER", "talking to myself", "Tester")
+  eq(#sent(), 0, "own whispers do not fire")
+  eq(ns.Variables.resolve("You said: {whisper}.", { whisper = "over here" }), "You said: over here.")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Saved-data shapes and packs
+
+test("repair keeps valid fragments, conditions and scripts, and drops junk pieces", function()
+  local ns = setup()
+  local db = ns.Schema.repair({ voices = { v1 = { key = "v1", name = "A", scenes = { {
+    id = 1, name = "S", channel = "EMOTE", cooldown = 0, enabled = true, tags = {},
+    script = { { wait = 99, text = "hi" }, { wait = -1, emote = "bad token!" }, { text = "" } },
+    lines = { { id = 2, text = "x", enabled = true,
+      fragments = { lead = { "a", 42, "b" }, speech = "nope", close = {} },
+      conditions = { minLevel = 99999, combat = "sideways", metBefore = "yes", moodMin = 10 } } },
+  } }, moments = {}, wheel = { pages = { { false, false, false, false, false, false, false, false } } },
+  rpProfiles = {} } }, chars = {}, settings = {}, diagnostics = {}, blocked = {} })
+  local scene = db.voices.v1.scenes[1]
+  eq(#scene.script, 1); eq(scene.script[1].wait, 30, "waits are clamped")
+  eq(#scene.lines[1].fragments.lead, 2)
+  eq(scene.lines[1].fragments.speech, nil)
+  eq(scene.lines[1].conditions.minLevel, 1000)
+  eq(scene.lines[1].conditions.combat, nil)
+  eq(scene.lines[1].conditions.metBefore, nil)
+  eq(scene.lines[1].conditions.moodMin, 10)
+  local _, charDb = ns.Schema.repair(nil, nil)
+  eq(type(charDb.memory), "table")
+end)
+
+test("fragments, conditions and scripts travel in a voice pack", function()
+  local ns, scene = setup()
+  ns.Store.addLine(scene.id, "sample text", { lead = { "waves." }, speech = { "\"Well met.\"" } },
+    { minLevel = 10, metBefore = true })
+  ns.Store.updateScene(scene.id, { script = { { wait = 1, text = "Step one." }, { wait = 0, emote = "WAVE" } } })
+  local text = assert(ns.Pack.exportVoice(ns.Store.voice().key))
+  local ns2 = fresh()
+  ns2.Store.load({}, {}, "B-TestRealm")
+  truthy(ns2.Pack.apply(ns2.Pack.plan(text), "newVoice"))
+  local imported = nil
+  for _, voice in ipairs(ns2.Store.voices()) do
+    for _, s in ipairs(voice.scenes) do if s.name == "Greeting" then imported = s end end
+  end
+  truthy(imported, "the scene arrived")
+  eq(#imported.script, 2); eq(imported.script[2].emote, "WAVE")
+  local composed = imported.lines[2] or imported.lines[1]
+  truthy(composed.fragments and composed.fragments.speech, "the composed line arrived with its fragments")
+  eq(composed.conditions.minLevel, 10); eq(composed.conditions.metBefore, true)
+end)
+
+test("the moment editor's priority and the lines editor's fragments save through the Store", function()
+  local ns, scene = setup()
+  local m = addMoment(ns, scene, "spell.cast")
+  ns.Store.updateMoment(m.id, { priority = "ambient" })
+  eq(ns.Store.voice().moments[1].priority, "ambient")
+  ns.Store.updateMoment(m.id, { priority = false })
+  eq(ns.Store.voice().moments[1].priority, nil, "false clears back to Automatic")
+  ns.Store.updateMoment(m.id, { priority = "sometimes" })
+  eq(ns.Store.voice().moments[1].priority, nil, "an unknown priority is refused")
+end)

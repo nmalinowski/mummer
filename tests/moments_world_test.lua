@@ -53,6 +53,12 @@ local FAMILY = {
   ["travel.hearth"] = "milestone", ["travel.steps"] = "milestone", ["travel.instance"] = "milestone",
   ["world.timeOfDay"] = "milestone", ["world.holiday"] = "milestone", ["progress.achievement"] = "milestone",
   ["social.duelWon"] = "milestone", ["social.duelLost"] = "milestone",
+  ["world.weather"] = "routine", ["travel.campfire"] = "routine",
+  ["self.idle"] = "routine", ["social.gesture"] = "social",
+  ["social.firstMeet"] = "social", ["social.meetAgain"] = "social", ["social.buffed"] = "social",
+  ["social.whisper"] = "social",
+  ["progress.skill"] = "milestone", ["world.bank"] = "routine", ["world.auction"] = "routine",
+  ["combat.killCount"] = "milestone",
 }
 
 local MINE = { "world.timeOfDay", "world.mailbox", "world.vendor", "world.holiday", "progress.questAccept",
@@ -493,4 +499,75 @@ test("a loot moment says its line end to end", function()
   enter()
   fire("CHAT_MSG_LOOT", "You receive loot: " .. link("a335ee") .. ".")
   eq(#sent(), 1)
+end)
+
+-- world.weather -------------------------------------------------------------------------------------
+
+test("without C_Weather the weather moment is not offered", function()
+  local ns = setup()
+  eq(present(ns, "world.weather"), false)
+end)
+
+test("the weather changing fires with its kind, and the filter picks its kind", function()
+  MOCK.flavor = "forever"   -- the only client with C_Weather in the mocks
+  local ns, scene, calls = setup("world.weather")
+  WORLD.weather = { type = 0, intensity = 0 }
+  eq(present(ns, "world.weather"), true)
+  add(ns, scene, "world.weather", { kind = "rain" })
+  enter(true)
+  eq(#calls, 0, "the weather at entry is silent")
+  fire("WEATHER_CHANGED")
+  eq(#calls, 0, "no change, no fire")
+  WORLD.weather.type, WORLD.weather.intensity = 1, 0.5
+  fire("WEATHER_CHANGED")
+  eq(#calls, 1); eq(calls[1].type, "world.weather")
+  eq(calls[1].ctx.weather, "rain"); eq(calls[1].ctx.weatherIntensity, 0.5)
+  truthy(calls[1].match({ kind = "rain" })); truthy(calls[1].match({ kind = "any" })); truthy(calls[1].match(nil))
+  eq(calls[1].match({ kind = "snow" }), false)
+  eq(ns.Variables.resolve("It is {weather}.", calls[1].ctx), "It is rain.")
+  WORLD.weather.type = 2
+  fire("WEATHER_CHANGED")
+  eq(#calls, 2); eq(calls[2].ctx.weather, "snow", "the detector fires; the moment filter turns it away")
+  eq(#sent(), 1, "only the rain line was said")
+end)
+
+-- world.bank, world.auction and progress.skill -------------------------------------------------------
+
+test("opening the bank fires its moment", function()
+  local ns, scene, calls = setup("world.bank")
+  add(ns, scene, "world.bank")
+  eq(present(ns, "world.bank"), true)
+  enter()
+  fire("BANKFRAME_OPENED")
+  eq(#calls, 1); eq(calls[1].type, "world.bank")
+  eq(#printed(), 0)
+end)
+
+test("the auction house is offered and fires whether the client calls it SHOW or OPENED", function()
+  local ns, scene, calls = setup("world.auction")
+  add(ns, scene, "world.auction")
+  eq(present(ns, "world.auction"), true)
+  enter()
+  fire("AUCTION_HOUSE_SHOW")
+  eq(#calls, 1); eq(calls[1].type, "world.auction")
+  eq(#printed(), 0)
+end)
+
+test("a skill-up system message fires with the skill name, rank and a name filter", function()
+  local ns, scene, calls = setup("progress.skill")
+  eq(present(ns, "progress.skill"), true)
+  add(ns, scene, "progress.skill", { name = "herbal" })
+  enter()
+  fire("CHAT_MSG_SKILL", "Your skill in Herbalism has increased to 125.")
+  eq(#calls, 1); eq(calls[1].type, "progress.skill")
+  eq(calls[1].ctx.skillName, "herbalism"); eq(calls[1].ctx.skillRank, 125)
+  truthy(calls[1].match({ name = "herbal" })); eq(calls[1].match({ name = "mining" }), false)
+  eq(ns.Variables.resolve("I trained {skill}.", calls[1].ctx), "I trained herbalism.")
+  fire("CHAT_MSG_SKILL", "Your skill in Mining has increased to 40.")
+  eq(#calls, 2, "the detector fires; the moment filter turns it away")
+  fire("CHAT_MSG_SKILL", "Nothing interesting happened.")
+  eq(#calls, 2, "an unrecognised message does not fire")
+  fire("CHAT_MSG_SKILL", MOCK.secret())
+  eq(#calls, 2, "a hidden message does not fire")
+  eq(#printed(), 0)
 end)

@@ -35,8 +35,8 @@ local function enter(initial, reload)
 end
 
 local ALL = { "social.emoteAtMe", "social.nameSpoken", "social.groupJoin", "social.groupLeave", "social.trade",
-  "social.duelStart", "social.duelWon", "social.duelLost", "self.login", "self.resurrect", "self.stealth",
-  "self.shapeshift", "self.pet", "self.drunk", "self.afkReturn", "self.eat", "self.levelUp" }
+  "social.duelStart", "social.duelWon", "social.duelLost", "social.gesture", "social.buffed", "social.whisper", "self.login", "self.resurrect", "self.stealth",
+  "self.shapeshift", "self.pet", "self.drunk", "self.afkReturn", "self.eat", "self.levelUp", "self.idle" }
 
 test("every def has the pacing family the table gives, a label and a group", function()
   local ns = setup()
@@ -47,6 +47,7 @@ test("every def has the pacing family the table gives, a label and a group", fun
     ["self.login"] = "milestone", ["self.levelUp"] = "milestone", ["self.drunk"] = "milestone",
     ["self.resurrect"] = "alarm", ["self.stealth"] = "routine", ["self.shapeshift"] = "routine",
     ["self.pet"] = "routine", ["self.eat"] = "routine", ["self.afkReturn"] = "routine",
+    ["social.gesture"] = "social", ["social.buffed"] = "social", ["social.whisper"] = "social", ["self.idle"] = "routine",
   }
   for momentType, family in pairs(families) do
     local def = ns.Moments.def(momentType)
@@ -111,11 +112,12 @@ test("emoteAtMe fires for an emote that says you, whole word only", function()
   add(ns, scene, "social.emoteAtMe")
   enter()
   fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
-  eq(#calls, 1)
+  eq(#calls, 2, "the emote and the wave gesture both fire")
+  eq(calls[1].type, "social.emoteAtMe"); eq(calls[2].type, "social.gesture")
   fire("CHAT_MSG_TEXT_EMOTE", "Bob mourns the youth of the land.", "Bob")
-  eq(#calls, 1, "youth is not you")
+  eq(#calls, 2, "youth is not you: neither fires")
   fire("CHAT_MSG_TEXT_EMOTE", "Bob dances.", "Bob")
-  eq(#calls, 1, "an emote at nobody")
+  eq(#calls, 2, "an emote at nobody")
 end)
 
 test("emoteAtMe ignores emotes the player sent, with or without a realm suffix", function()
@@ -512,7 +514,12 @@ test("afkReturn fires when AFK goes from true to false", function()
 end)
 
 local function eatSetup()
-  local ns, scene, calls = setup()
+  local ns, scene, allCalls = setup()
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(t, ctx, m)
+    if t == "self.eat" then calls[#calls + 1] = { type = t, ctx = ctx, match = m } end
+    return real(t, ctx, m)
+  end
   WORLD.spells[433] = { name = "Food" }
   WORLD.spells[430] = { name = "Drink" }
   return ns, scene, calls
@@ -664,16 +671,69 @@ test("hidden names and forms read as unknown and raise no error", function()
   MOCK.secretChecks = 0
   fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
   truthy(MOCK.secretChecks >= 2, "the hidden names were checked")
-  eq(#calls, 1); eq(calls[1].ctx.targetName, "Bob")
+  eq(#calls, 2, "the emote and the wave gesture both fire")
+  eq(calls[1].ctx.targetName, "Bob")
   eq(calls[1].ctx.targetUnit, nil, "a hidden target name matches no one")
   WORLD.npc = { name = MOCK.secret(), guid = "Player-1-0003" }
   fire("TRADE_SHOW")
-  eq(#calls, 2); eq(calls[2].type, "social.trade"); eq(calls[2].ctx.targetName, nil)
+  eq(#calls, 3); eq(calls[3].type, "social.trade"); eq(calls[3].ctx.targetName, nil)
   WORLD.form = MOCK.secret()
   fire("UPDATE_SHAPESHIFT_FORM")
-  eq(#calls, 2, "a hidden form is not a shapeshift")
+  eq(#calls, 3, "a hidden form is not a shapeshift")
   WORLD.form = 1
   fire("UPDATE_SHAPESHIFT_FORM")
-  eq(#calls, 3); eq(calls[3].ctx.form, "Cat Form")
+  eq(#calls, 4); eq(calls[4].ctx.form, "Cat Form")
   eq(#printed(), 0, "no error from a hidden value")
+end)
+
+-- social.gesture and self.idle ------------------------------------------------------------------------
+
+test("a gesture at the player fires with its kind, and the filter picks the gesture", function()
+  local ns, scene, calls = setup("social.gesture")
+  add(ns, scene, "social.gesture", { kind = "wave" })
+  enter()
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob bows to you.", "Bob")
+  eq(#calls, 1); eq(calls[1].ctx.gesture, "bow"); eq(calls[1].ctx.targetName, "Bob")
+  eq(calls[1].match({ kind = "bow" }), true)
+  eq(calls[1].match({ kind = "wave" }), false)
+  eq(calls[1].match({ kind = "any" }), true)
+  eq(#sent(), 0, "the wave moment did not say for a bow")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
+  eq(#calls, 2); eq(calls[2].ctx.gesture, "wave")
+  eq(#sent(), 1)
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob dances.", "Bob")
+  eq(#calls, 2, "a gesture at nobody does not fire")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Tester")
+  eq(#calls, 2, "own gestures do not fire")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob salutes you.", "Bob")
+  eq(#calls, 3); eq(calls[3].ctx.gesture, "salute")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob laughs at you.", "Bob")
+  eq(#calls, 4); eq(calls[4].ctx.gesture, "laugh")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob sticks his tongue out at you.", "Bob")
+  eq(#calls, 5); eq(calls[5].ctx.gesture, "rude")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob nods at you.", "Bob")
+  eq(#calls, 6); eq(calls[6].ctx.gesture, "nod")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob points at you.", "Bob")
+  eq(#calls, 7); eq(calls[7].ctx.gesture, "point")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob claps for you.", "Bob")
+  eq(#calls, 8); eq(calls[8].ctx.gesture, "clap")
+end)
+
+test("standing idle fires after the minutes, moving resets the count", function()
+  local ns, scene, calls = setup("self.idle")
+  add(ns, scene, "self.idle", { minutes = 1 })
+  WORLD.speed = 0
+  enter()
+  advance(30)
+  eq(#calls, 0, "not idle long enough yet")
+  advance(45)
+  eq(#calls, 1)
+  WORLD.speed = 7
+  advance(10)
+  WORLD.speed = 0
+  advance(30)
+  eq(#calls, 1, "moving reset the idle count")
+  advance(45)
+  eq(#calls, 2, "idle again fires again")
+  eq(#printed(), 0)
 end)

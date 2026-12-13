@@ -78,6 +78,7 @@ local function createVoice(name)
   local key = newVoiceKey()
   local voice = {
     key = key, name = name, fallbackTarget = "friend", neutralHonorific = "friend",
+    dialect = "none", dialectCustom = "", dialectAccept = false,
     rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() } },
   }
   db.voices[key] = voice
@@ -246,6 +247,7 @@ function Store.duplicateVoice(key, name)
   if name == "" then name = source.name end
   local voice = createVoice(uniqueVoiceName(name))
   voice.fallbackTarget, voice.neutralHonorific = source.fallbackTarget, source.neutralHonorific
+  voice.dialect, voice.dialectCustom, voice.dialectAccept = source.dialect, source.dialectCustom, source.dialectAccept
   local sceneMap = {}
   for _, scene in ipairs(source.scenes) do
     local copy = copyTable(scene)
@@ -302,6 +304,7 @@ end
 -- short word or phrase, trimmed, with no escape codes; an empty one is refused and nothing changes.
 local VOICE_WORDS = { "fallbackTarget", "neutralHonorific" }
 local MAX_WORD = 32
+local MAX_CUSTOM = 255
 
 function Store.updateVoice(key, fields)
   local voice = db.voices[key]
@@ -317,6 +320,17 @@ function Store.updateVoice(key, fields)
     end
   end
   for field, word in pairs(clean) do voice[field] = word end
+  -- Dialect: a known name, a custom dictionary (lowercase "word = replacement" pairs), and whether
+  -- to accept the translations of a dialect addon too. All three are optional and freely editable.
+  if fields.dialect ~= nil then
+    local name = trim(tostring(fields.dialect))
+    if name == "" or ns.Dialect.known(name) then voice.dialect = name == "" and "none" or name end
+  end
+  if fields.dialectCustom ~= nil then
+    local custom = ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.dialectCustom), MAX_CUSTOM), "drop")
+    voice.dialectCustom = trim(custom)
+  end
+  if type(fields.dialectAccept) == "boolean" then voice.dialectAccept = fields.dialectAccept end
   emit("voice", key)
   return true
 end
@@ -407,6 +421,8 @@ function Store.addScene(name)
   return scene
 end
 
+local cleanFragments, cleanConditions, cleanScript   -- defined with the lines below
+
 function Store.updateScene(id, fields)
   local voice = Store.voice()
   local scene = findScene(voice, id)
@@ -426,6 +442,8 @@ function Store.updateScene(id, fields)
   end
   if isNumber(fields.cooldown) then scene.cooldown = clampNumber(fields.cooldown, 0, MAX_COOLDOWN) end
   if type(fields.enabled) == "boolean" then scene.enabled = fields.enabled end
+  if fields.script == false then scene.script = nil
+  elseif fields.script ~= nil then scene.script = cleanScript(fields.script) end
   if type(fields.tags) == "table" then scene.tags = copyTable(fields.tags) end
   touched(scene)
   emit("scene", voice.key, id)
@@ -472,11 +490,57 @@ end
 
 local function cutText(text) return ns.Schema.cut(text, MAX_TEXT) end
 
-function Store.addLine(sceneId, text)
+-- Fragments and conditions arriving from outside (the line editor, a pack): plain copies, cut to
+-- a chat line each, or nil when nothing usable is there.
+cleanFragments = function(frags)
+  if type(frags) ~= "table" then return nil end
+  local kept = {}
+  for _, group in ipairs({ "lead", "speech", "close" }) do
+    local pool = frags[group]
+    if type(pool) == "table" then
+      local clean = {}
+      for _, frag in ipairs(pool) do
+        if type(frag) == "string" and frag ~= "" and #clean < 20 then clean[#clean + 1] = cutText(trim(frag)) end
+      end
+      if #clean > 0 then kept[group] = clean end
+    end
+  end
+  return next(kept) and kept or nil
+end
+
+cleanConditions = function(conditions)
+  if type(conditions) ~= "table" then return nil end
+  local kept = {}
+  for key, lo, hi in pairs({ minLevel = { 1, 1000 }, moodMin = { -100, 100 }, moodMax = { -100, 100 } }) do
+    local v = conditions[key]
+    if isNumber(v) then kept[key] = clampNumber(math.floor(v), lo[1], lo[2]) end
+  end
+  if conditions.combat == "in" or conditions.combat == "out" then kept.combat = conditions.combat end
+  if conditions.target == "friend" or conditions.target == "enemy" then kept.target = conditions.target end
+  if type(conditions.metBefore) == "boolean" then kept.metBefore = conditions.metBefore end
+  return next(kept) and kept or nil
+end
+
+cleanScript = function(script)
+  if type(script) ~= "table" then return nil end
+  local kept = {}
+  for _, step in ipairs(script) do
+    if type(step) == "table" and #kept < 10 then
+      local clean = { wait = isNumber(step.wait) and clampNumber(math.floor(step.wait), 0, 30) or 0 }
+      if type(step.text) == "string" and step.text ~= "" then clean.text = cutText(trim(step.text)) end
+      if type(step.emote) == "string" and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
+      if clean.text or clean.emote then kept[#kept + 1] = clean end
+    end
+  end
+  return #kept > 0 and kept or nil
+end
+
+function Store.addLine(sceneId, text, fragments, conditions)
   local voice = Store.voice()
   local scene = findScene(voice, sceneId)
   if not scene then return nil, L("SCENE_MISSING") end
-  local line = { id = newId(), text = cutText(trim(text)), enabled = true }
+  local line = { id = newId(), text = cutText(trim(text)),
+                 fragments = cleanFragments(fragments), conditions = cleanConditions(conditions), enabled = true }
   scene.lines[#scene.lines + 1] = line
   touched(scene)
   emit("lines", voice.key, sceneId)
@@ -512,6 +576,8 @@ function Store.updateLine(sceneId, lineId, fields)
   if not line then return false end
   fields = fields or {}
   if type(fields.text) == "string" then line.text = cutText(trim(fields.text)) end
+  if fields.fragments ~= nil then line.fragments = cleanFragments(fields.fragments) end
+  if fields.conditions ~= nil then line.conditions = cleanConditions(fields.conditions) end
   if fields.emote ~= nil then
     line.emote = (type(fields.emote) == "string" and fields.emote ~= "") and fields.emote or nil
   end
@@ -578,6 +644,11 @@ function Store.updateMoment(id, fields)
   if type(fields.enabled) == "boolean" then moment.enabled = fields.enabled end
   if type(fields.icOnly) == "boolean" then moment.icOnly = fields.icOnly end
   if type(fields.pinned) == "boolean" then moment.pinned = fields.pinned end
+  -- Priority: "urgent", "normal" or "ambient"; false clears it back to following the family (Auto).
+  if fields.priority == false then moment.priority = nil
+  elseif fields.priority == "urgent" or fields.priority == "normal" or fields.priority == "ambient" then
+    moment.priority = fields.priority
+  end
   if type(fields.filters) == "table" then moment.filters = copyTable(fields.filters) end
   local scene = moment.sceneId and findScene(voice, moment.sceneId)
   if scene then touched(scene) end   -- an edited moment makes its premade scene the player's own
@@ -644,6 +715,9 @@ function Store.importPack(data, mode)
     voice = createVoice(uniqueVoiceName(name))
     voice.fallbackTarget = data.fallbackTarget or voice.fallbackTarget
     voice.neutralHonorific = data.neutralHonorific or voice.neutralHonorific
+    voice.dialect = data.dialect or voice.dialect
+    voice.dialectCustom = data.dialectCustom or voice.dialectCustom
+    voice.dialectAccept = data.dialectAccept == true
   elseif mode == "merge" or mode == "replace" then
     voice = Store.voice()
   else
@@ -655,10 +729,13 @@ function Store.importPack(data, mode)
   for _, packed in ipairs(data.scenes) do
     local scene = {
       id = newId(), name = packed.name, channel = packed.channel, emote = packed.emote,
-      cooldown = packed.cooldown, enabled = packed.enabled, tags = copyTable(packed.tags), lines = {},
+      cooldown = packed.cooldown, enabled = packed.enabled, tags = copyTable(packed.tags),
+      script = packed.script and copyTable(packed.script) or nil, lines = {},
     }
     for i, line in ipairs(packed.lines) do
-      scene.lines[i] = { id = newId(), text = line.text, emote = line.emote, enabled = line.enabled }
+      scene.lines[i] = { id = newId(), text = line.text, emote = line.emote, enabled = line.enabled,
+                         fragments = line.fragments and copyTable(line.fragments) or nil,
+                         conditions = line.conditions and copyTable(line.conditions) or nil }
     end
     local at = mode == "replace" and names.at[packed.name:lower()]
     if at then
@@ -699,7 +776,7 @@ function Store.importPack(data, mode)
     local moment = {
       id = newId(), type = packed.type, sceneId = packed.scene and byName[packed.scene:lower()] or nil,
       chance = packed.chance, cooldown = packed.cooldown, enabled = packed.enabled,
-      icOnly = packed.icOnly, pinned = packed.pinned, filters = copyTable(packed.filters),
+      icOnly = packed.icOnly, pinned = packed.pinned, priority = packed.priority, filters = copyTable(packed.filters),
     }
     voice.moments[#voice.moments + 1] = moment
   end

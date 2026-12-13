@@ -56,6 +56,36 @@ end
 questMoment("progress.questAccept", "QUEST_ACCEPTED", true)
 questMoment("progress.questDone", "QUEST_TURNED_IN", false)
 
+-- progress.skill --------------------------------------------------------------------------------------
+
+-- Training a skill: the client's own "Your skill in X has increased to Y" system message, read as a
+-- format from the game's SKILL_UP message when it has one, else the wording in any language.
+Moments.define({
+  type = "progress.skill", group = "progress", family = "milestone", label = "MOMENT_progress.skill",
+  sentence = function(filters)
+    local name = Moments.filterText(filters, "name")
+    return ns.L("MOMENT_SENTENCE_progress.skill" .. (name and "Named" or ""), name)
+  end,
+  filters = { { key = "name", kind = "text", default = "", label = "FILTER_name" } },
+  available = function() return Client.supports("CHAT_MSG_SKILL") end,
+  start = function(fire)
+    Client.listen("CHAT_MSG_SKILL", function(text)
+      local ok, message = pcall(function() return readString(text) end)
+      if not ok or not message or message == "" then return end
+      -- The first word after "in" up to "has" is the skill; the number before the end is the new rank.
+      local name, rank = message:lower():match("skill in (.+) has increased to (%d+)")
+      if not name then
+        name, rank = message:lower():match("(.+) has increased to (%d+)")
+      end
+      if not name then return end
+      name = name:match("^%s*(.-)%s*$")
+      fire({ skillName = name, skillRank = tonumber(Client.readable(rank)) }, function(filters)
+        return containsName(name, filters and filters.name)
+      end)
+    end)
+  end,
+})
+
 -- progress.achievement --------------------------------------------------------------------------------
 
 Moments.define({

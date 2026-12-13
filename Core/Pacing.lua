@@ -28,35 +28,58 @@ for family, row in pairs(ROWS) do
   end
 end
 
--- The overall chance, in percent: a line that passes its moment's own roll still has to pass
--- this one roll for the whole voice, so a voice with many moments cannot out-talk its pacing.
--- Custom keeps the player's own percent (settings.globalChance), which starts at 100 (no
--- overall roll) so choosing Custom changes nothing until they set one.
-Pacing.globalPresets = { quiet = 25, moderate = 50, chatty = 75 }
+-- The chatter budget: speaking tokens earned over time, spent by non-urgent lines (Core/Moments).
+-- A voice with many moments cannot out-talk its pacing, but bursts after quiet spells still land,
+-- and urgent moments (below) never wait on the budget at all.
+Pacing.BUCKET_CAP = 3            -- tokens held at most: the burst allowance after quiet
+Pacing.CUSTOM_MAX_RATE = 0.06    -- tokens per second at Custom 100% (3.6 a minute)
+
+-- Tokens earned per second under each preset.
+local EARN_RATES = { quiet = 0.010, moderate = 0.025, chatty = 0.050 }
+
+-- What a line costs, by priority: urgent is free, ordinary lines half a token, ambient a whole one.
+local COSTS = { urgent = 0, normal = 0.5, ambient = 1 }
+
+-- The priority a family carries when a moment does not choose its own.
+local FAMILY_PRIORITY = {
+  alarm = "urgent", milestone = "urgent",
+  routine = "ambient",
+}
 
 function Pacing.current() return ns.Store.settings().pacing end
 
--- The overall chance in force: the preset's percent, or the player's own under Custom.
-function Pacing.globalChance()
+-- Tokens earned per second in force: the preset's rate, or under Custom a percentage (the player's
+-- own, settings.globalChance, starting at 100) of the fastest rate.
+function Pacing.earnRate()
   local preset = Pacing.current()
   if preset == "custom" then
     local value = ns.Store.settings().globalChance
-    if type(value) ~= "number" or value ~= value then return 100 end
-    if value < 0 then return 0 elseif value > 100 then return 100 end
-    return value
+    if type(value) ~= "number" or value ~= value then value = 100 end
+    if value < 0 then value = 0 elseif value > 100 then value = 100 end
+    return value / 100 * Pacing.CUSTOM_MAX_RATE
   end
-  return Pacing.globalPresets[preset] or 100
+  return EARN_RATES[preset] or EARN_RATES.moderate
 end
 
--- Set the player's own overall percent (the one Custom uses), held to 0..100. Anything that is
+-- Set the player's own chatter percentage (the one Custom uses), held to 0..100. Anything that is
 -- not a finite number is refused and nothing changes. Announces pacing.changed.
-function Pacing.setGlobalChance(value)
+function Pacing.setChatterRate(value)
   if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then return false end
   if value < 0 then value = 0 elseif value > 100 then value = 100 end
   ns.Store.settings().globalChance = value
   ns.Bus.emit("pacing.changed", Pacing.current())
   return true
 end
+Pacing.setGlobalChance = Pacing.setChatterRate   -- the stored field keeps its old name
+
+-- The priority in force for a moment: its own choice when it has one, else its family's.
+function Pacing.priorityOf(moment, def)
+  local own = moment and moment.priority
+  if own == "urgent" or own == "normal" or own == "ambient" then return own end
+  return (def and FAMILY_PRIORITY[def.family]) or "normal"
+end
+
+function Pacing.cost(priority) return COSTS[priority] or COSTS.normal end
 
 -- The chance, cooldown and every-district flag in force for this moment.
 function Pacing.timing(moment, def)
