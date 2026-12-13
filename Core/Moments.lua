@@ -113,6 +113,19 @@ function Moments.evaluate(moment, ctx, opts)
     return { outcome = "chance", roll = roll, chance = chance }
   end
 
+  -- The overall roll: pacing's global chance gates even a moment that passed its own roll, so
+  -- many moments together cannot speak more often than the pacing means. Failing it starts no
+  -- cooldown and no global window (the next event may try again), and the moment's roll in the
+  -- result ends this event: a plainer moment does not get a second try at the same event.
+  local globalChance = ns.Pacing.globalChance()
+  if globalChance < 100 then
+    local globalRoll = ns.random(100)
+    if globalRoll > globalChance then
+      log(moment, "globalchance", { roll = roll, chance = chance, globalRoll = globalRoll, globalChance = globalChance })
+      return { outcome = "globalchance", roll = roll, chance = chance, globalRoll = globalRoll, globalChance = globalChance }
+    end
+  end
+
   -- A primed line starts the cooldown and the global window at once, so a storm of events cannot
   -- queue lines; if it then expires unsaid (or chat closes first, or the game blocks it), both go
   -- back to what they were.

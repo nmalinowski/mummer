@@ -95,6 +95,32 @@ test("the schema defaults an unknown pacing to moderate and a non-boolean pinned
   eq(repaired.voices[ns.Store.voice().key].moments[1].pinned, false)
 end)
 
+test("the overall chance is the preset's under a preset and the player's own under custom", function()
+  local ns = setup()
+  eq(ns.Pacing.globalChance(), 50, "moderate, the default")
+  for preset, want in pairs({ quiet = 25, moderate = 50, chatty = 75 }) do
+    ns.Pacing.set(preset)
+    eq(ns.Pacing.globalChance(), want, preset)
+  end
+  ns.Pacing.set("custom")
+  eq(ns.Pacing.globalChance(), 100, "custom starts with no overall roll")
+  local heard = {}
+  ns.Bus.on("pacing.changed", function(name) heard[#heard + 1] = name end)
+  eq(ns.Pacing.setGlobalChance(40), true)
+  eq(ns.Store.settings().globalChance, 40); eq(ns.Pacing.globalChance(), 40)
+  eq(#heard, 1, "setting it announces the pacing")
+  eq(ns.Pacing.setGlobalChance(250), true); eq(ns.Pacing.globalChance(), 100, "held to 100")
+  eq(ns.Pacing.setGlobalChance(-5), true); eq(ns.Pacing.globalChance(), 0, "held to 0")
+  for _, bad in ipairs({ "40", true, 0 / 0, 1 / 0 }) do
+    eq(ns.Pacing.setGlobalChance(bad), false)
+    eq(ns.Pacing.globalChance(), 0, "a refused value changes nothing")
+  end
+  eq(ns.Pacing.setGlobalChance(nil), false)
+  eq(ns.Pacing.setGlobalChance(40), true)
+  ns.Pacing.set("quiet"); eq(ns.Pacing.globalChance(), 25, "the preset's, not the player's")
+  ns.Pacing.set("custom"); eq(ns.Pacing.globalChance(), 40, "the player's own kept for custom")
+end)
+
 test("pace sets the preset and prints it; no or a bad argument prints the current one and the choices", function()
   local ns = setup()
   SlashCmdList.MUMMER("pace chatty")

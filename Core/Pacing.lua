@@ -28,7 +28,35 @@ for family, row in pairs(ROWS) do
   end
 end
 
+-- The overall chance, in percent: a line that passes its moment's own roll still has to pass
+-- this one roll for the whole voice, so a voice with many moments cannot out-talk its pacing.
+-- Custom keeps the player's own percent (settings.globalChance), which starts at 100 (no
+-- overall roll) so choosing Custom changes nothing until they set one.
+Pacing.globalPresets = { quiet = 25, moderate = 50, chatty = 75 }
+
 function Pacing.current() return ns.Store.settings().pacing end
+
+-- The overall chance in force: the preset's percent, or the player's own under Custom.
+function Pacing.globalChance()
+  local preset = Pacing.current()
+  if preset == "custom" then
+    local value = ns.Store.settings().globalChance
+    if type(value) ~= "number" or value ~= value then return 100 end
+    if value < 0 then return 0 elseif value > 100 then return 100 end
+    return value
+  end
+  return Pacing.globalPresets[preset] or 100
+end
+
+-- Set the player's own overall percent (the one Custom uses), held to 0..100. Anything that is
+-- not a finite number is refused and nothing changes. Announces pacing.changed.
+function Pacing.setGlobalChance(value)
+  if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then return false end
+  if value < 0 then value = 0 elseif value > 100 then value = 100 end
+  ns.Store.settings().globalChance = value
+  ns.Bus.emit("pacing.changed", Pacing.current())
+  return true
+end
 
 -- The chance, cooldown and every-district flag in force for this moment.
 function Pacing.timing(moment, def)
