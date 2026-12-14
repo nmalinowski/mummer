@@ -234,11 +234,15 @@ test("the report names the client, the moments it cannot have and why, what was 
   slash("debug reset")
   eq(printed()[1], ns.L("SLASH_DEBUG_RESET"))
   eq(#ns.Store.diagnostics(), 0); eq(ns.Store.blockedFor(BUILD), nil); eq(ns.Debug.isBlocked("SetBinding"), false)
-  -- On a client whose combat log is open every moment is there.
+  -- On a client whose combat log is open, every moment except the Forever-only one is there.
   MOCK.reset()
   MOCK.flavor = "mop"
   local ns2 = loaded()
-  truthy(has(ns2.Debug.report(), ns2.L("DEBUG_REPORT_ALL_MOMENTS")))
+  local report = ns2.Debug.report()
+  eq(has(report, ns2.L("DEBUG_REPORT_ALL_MOMENTS")), false)
+  local weather
+  for _, def in ipairs(ns2.Moments.unavailable()) do if def.def.type == "world.weather" then weather = def end end
+  truthy(weather, "the weather moment is not offered on Mists")
 end)
 
 ----------------------------------------------------------------------------------------------------

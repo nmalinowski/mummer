@@ -9,6 +9,9 @@ local _, ns = ...
 --   NA name, NT title, RA race, RC class, PN pronouns, FC status ("1" out of character, "2" in character)
 -- Everything is read with rawget: msp.char creates an entry on a plain index, and these tables belong
 -- to another addon, so any unexpected shape reads as no data.
+-- When Total RP 3 (Integrations/TotalRP3.lua) or Kinship (Integrations/Kinship.lua) is present it is
+-- followed instead: this provider is set only while both are absent, and its poll stops if either
+-- appears after it started.
 local MRP = {}
 
 local ADDON = "MyRolePlay"
@@ -111,6 +114,22 @@ function provider.myTitle()
   return my and clean(fieldOf(my, "NT")) or nil
 end
 
+-- Setting in/out of character in Mummer sets it in MyRolePlay itself: the selected profile's FC
+-- field, and the live MSP field republished so other addons see it at once.
+function provider.setIC(ic)
+  local code = ic and "2" or "1"
+  local my = ownFields()
+  if my then rawset(my, "FC", code) end
+  local saved = savedTable()
+  local profiles = saved and rawget(saved, "Profiles")
+  local name = selectedProfile()
+  local profile = name and type(profiles) == "table" and rawget(profiles, name)
+  if type(profile) == "table" then rawset(profile, "FC", code) end
+  local msp = rawget(_G, "msp")
+  local update = type(msp) == "table" and rawget(msp, "Update")
+  if type(update) == "function" then pcall(update, msp) end
+end
+
 function provider.myStatus() return statusOf() end
 function provider.myProfile() return selectedProfile() end
 
@@ -146,7 +165,7 @@ local function anyLink()
   return false
 end
 
-local ready, started
+local ready, started, ticker
 local lastStatus, lastProfile
 local warned = {}
 
@@ -177,7 +196,13 @@ local function profileChanged(name)
 end
 
 -- Every second: two reads and two comparisons, no allocation unless something changed.
+-- Total RP 3, when present, is followed instead (Integrations/TotalRP3.lua): if it appeared after
+-- this poll started, stop rather than have both polls switching voices.
 local function poll()
+  if (ns.TotalRP3 and ns.TotalRP3.present()) or (ns.Kinship and ns.Kinship.present()) then
+    if type(ticker) == "table" and type(ticker.Cancel) == "function" then pcall(ticker.Cancel, ticker) end
+    return
+  end
   local status = statusOf()
   if status ~= lastStatus then
     lastStatus = status
@@ -193,13 +218,14 @@ end
 -- Needs our saved data (ready) and MyRolePlay's tables; tried again at each event that may supply either.
 local function trySetup()
   if started or not ready or not available() then return end
+  if (ns.TotalRP3 and ns.TotalRP3.present()) or (ns.Kinship and ns.Kinship.present()) then return end
   started = true
   ns.Persona.setProvider(provider)
   lastStatus, lastProfile = statusOf(), selectedProfile()
   -- A linked profile selects its voice. An unlinked one is treated like a switch to an unlinked
   -- profile, but only once the player has linked something: a player who never has is not paused.
   if lastProfile and (ns.Store.voiceForProfile(lastProfile) or anyLink()) then profileChanged(lastProfile) end
-  ns.Client.every(POLL_SECONDS, poll)
+  ticker = ns.Client.every(POLL_SECONDS, poll)
 end
 
 -- A left click on the notice's link links the profile it named (if MyRolePlay still has it) to

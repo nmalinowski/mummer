@@ -134,7 +134,7 @@ end)
 test("every listed variable has a label, a group and is known", function()
   local _, V = setup()
   local list = V.list()
-  eq(#list, 22)
+  eq(#list, 31)
   for _, v in ipairs(list) do
     truthy(not v.label:find("^VAR_"), "label for " .. v.key)
     truthy(not v.group:find("^VARGROUP_"), "group for " .. v.key)

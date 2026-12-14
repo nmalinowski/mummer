@@ -9,7 +9,7 @@ local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
 local PACINGS = { quiet = true, moderate = true, chatty = true, custom = true }
-local PREMADES = { starter = true, class = true }
+local PREMADES = { starter = true, class = true, race = true }
 
 -- Note kinds in the order they are reported; each maps to a locale key taking a count.
 local NOTE_ORDER = { "reset", "type", "channel", "range", "cut", "ids", "names", "wheel", "chars", "dropped" }
@@ -152,13 +152,92 @@ local function list(ctx, t, k)
   return t[k]
 end
 
+local MAX_FRAGMENTS = 20
+local MAX_STEPS = 10
+
+-- One pool of fragment alternatives (lead, speech or close): strings only, each cut to a chat line.
+local function repairPool(ctx, pool)
+  local kept = {}
+  if type(pool) == "table" then
+    for _, frag in ipairs(pool) do
+      if isString(frag) and #kept < MAX_FRAGMENTS then
+        if #frag > MAX_TEXT then frag = Schema.cut(frag, MAX_TEXT); note(ctx, "cut") end
+        kept[#kept + 1] = frag
+      elseif isString(frag) then
+        note(ctx, "dropped")
+      end
+    end
+  end
+  return kept
+end
+
+-- When a line may be said (Core/Speaker conditions). Unknown keys are dropped; a wrong-typed or
+-- out-of-range value drops just that condition.
+local function repairConditions(ctx, conditions)
+  if conditions == nil then return nil end
+  if not isTable(conditions) then note(ctx, "type") return nil end
+  local kept = {}
+  local function number(key, lo, hi)
+    local v = conditions[key]
+    if v == nil then return end
+    if isNumber(v) then kept[key] = math.max(lo, math.min(hi, math.floor(v))) else note(ctx, "type") end
+  end
+  number("minLevel", 1, 1000)
+  number("moodMin", -100, 100)
+  number("moodMax", -100, 100)
+  if conditions.combat == "in" or conditions.combat == "out" then kept.combat = conditions.combat
+  elseif conditions.combat ~= nil then note(ctx, "type") end
+  if conditions.target == "friend" or conditions.target == "enemy" then kept.target = conditions.target
+  elseif conditions.target ~= nil then note(ctx, "type") end
+  if isBoolean(conditions.metBefore) then kept.metBefore = conditions.metBefore
+  elseif conditions.metBefore ~= nil then note(ctx, "type") end
+  if next(kept) == nil then return nil end
+  return kept
+end
+
 local function repairLine(ctx, line)
   if not isTable(line) then return nil end
   field(ctx, line, "text", isString, "")
   if #line.text > MAX_TEXT then line.text = Schema.cut(line.text, MAX_TEXT); note(ctx, "cut") end
   field(ctx, line, "emote", isString, nil)
   field(ctx, line, "enabled", isBoolean, true)
+  if line.fragments ~= nil then
+    if not isTable(line.fragments) then
+      line.fragments = nil; note(ctx, "type")
+    else
+      local frags = {}
+      for _, group in ipairs({ "lead", "speech", "close" }) do
+        if line.fragments[group] ~= nil then
+          local pool = repairPool(ctx, line.fragments[group])
+          if #pool > 0 then frags[group] = pool end
+        end
+      end
+      line.fragments = next(frags) and frags or nil
+    end
+  end
+  line.conditions = repairConditions(ctx, line.conditions)
   return line
+end
+
+-- A scene's script: timed steps, each a chat text, an emote token, or both.
+local function repairScript(ctx, script)
+  if script == nil then return nil end
+  if not isTable(script) then note(ctx, "type") return nil end
+  local kept = {}
+  for _, step in ipairs(script) do
+    if isTable(step) and #kept < MAX_STEPS then
+      local clean = {}
+      local wait = isNumber(step.wait) and step.wait or 0
+      clean.wait = math.max(0, math.min(30, math.floor(wait)))
+      if isString(step.text) and step.text ~= "" then
+        clean.text = #step.text > MAX_TEXT and Schema.cut(step.text, MAX_TEXT) or step.text
+        if #step.text > MAX_TEXT then note(ctx, "cut") end
+      end
+      if isString(step.emote) and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
+      if clean.text or clean.emote then kept[#kept + 1] = clean else note(ctx, "dropped") end
+    end
+  end
+  return #kept > 0 and kept or nil
 end
 
 local function repairScene(ctx, scene)
@@ -174,6 +253,7 @@ local function repairScene(ctx, scene)
   field(ctx, scene, "enabled", isBoolean, true)
   field(ctx, scene, "tags", isTable, {})
   if scene.premade ~= nil and not PREMADES[scene.premade] then scene.premade = nil; note(ctx, "type") end
+  scene.script = repairScript(ctx, scene.script)
   local lines = list(ctx, scene, "lines")
   local kept = {}
   for _, line in ipairs(lines) do
@@ -195,6 +275,12 @@ local function repairMoment(ctx, moment)
   field(ctx, moment, "enabled", isBoolean, true)
   field(ctx, moment, "icOnly", isBoolean, true)
   field(ctx, moment, "pinned", isBoolean, false)
+  -- Priority is optional: absent follows the moment's family (Core/Pacing). An unknown one is dropped.
+  if moment.priority ~= nil and moment.priority ~= "urgent" and moment.priority ~= "normal"
+      and moment.priority ~= "ambient" then
+    moment.priority = nil
+    note(ctx, "type")
+  end
   field(ctx, moment, "filters", isTable, {})
   for key, value in pairs(moment.filters) do
     if isString(value) and #value > MAX_TEXT then moment.filters[key] = Schema.cut(value, MAX_TEXT); note(ctx, "cut") end
@@ -278,6 +364,60 @@ local function repairVoice(ctx, key, voice)
   field(ctx, voice, "name", isString, key)
   field(ctx, voice, "fallbackTarget", isString, "friend")
   field(ctx, voice, "neutralHonorific", isString, "friend")
+  local validDialect = function(v)
+    return isString(v) and (v == "none" or (ns.Dialect and ns.Dialect.known(v))) and true or false
+  end
+  field(ctx, voice, "dialect", validDialect, "none")
+  field(ctx, voice, "dialectCustom", isString, "")
+  field(ctx, voice, "dialectCustomName", isString, "")
+  if #voice.dialectCustomName > 32 then voice.dialectCustomName = Schema.cut(voice.dialectCustomName, 32); note(ctx, "cut") end
+  -- The dialect builder's rules. A rule with one side still empty is kept (a half-typed row), but
+  -- only rules with both sides set are applied by the engine.
+  local MAX_RULES, FROM_BYTES, TO_BYTES = 1000, 40, 80
+  local function repairRules(key, fromBytes, toBytes)
+    local rules = voice[key]
+    if not isTable(rules) then rules = {} end
+    local kept = {}
+    for _, rule in ipairs(rules) do
+      if isTable(rule) and #kept < MAX_RULES then
+        local from = isString(rule.from) and Schema.trim(rule.from) or ""
+        local to = isString(rule.to) and Schema.trim(rule.to) or ""
+        -- Blank rows are kept: they are rows in the builder waiting to be typed into.
+        kept[#kept + 1] = { from = Schema.cut(from, fromBytes), to = Schema.cut(to, toBytes) }
+      elseif #kept >= MAX_RULES then
+        note(ctx, "dropped")
+      end
+    end
+    voice[key] = kept
+  end
+  repairRules("dialectWords", FROM_BYTES, TO_BYTES)
+  repairRules("dialectSounds", FROM_BYTES, TO_BYTES)
+  -- Words written in the old single box become builder rows once, so nothing is lost; the old text
+  -- is then cleared, or deleting those rows would bring them back on the next login.
+  if #voice.dialectWords == 0 and voice.dialectCustom ~= "" and ns.Dialect and ns.Dialect.parseRules then
+    local old = ns.Dialect.parseRules(Schema.cut(voice.dialectCustom, 3000))
+    for i, rule in ipairs(old) do
+      if i <= MAX_RULES then voice.dialectWords[#voice.dialectWords + 1] = rule end
+    end
+    if #voice.dialectWords > 0 then voice.dialectCustom = "" end
+  end
+  field(ctx, voice, "dialectAccept", isBoolean, false)
+  field(ctx, voice, "dialectLive", isBoolean, false)
+  field(ctx, voice, "dialectStrength", isNumber, 100)
+  clamp(ctx, voice, "dialectStrength", 0, 100)
+  voice.dialectStrength = math.floor(voice.dialectStrength)
+  if voice.dialectChannels == nil then
+    voice.dialectChannels = { say = true, emote = true, group = true, guild = true }
+  elseif not isTable(voice.dialectChannels) then
+    voice.dialectChannels = { say = true, emote = true, group = true, guild = true }
+    note(ctx, "type")
+  else
+    local kept = {}
+    for _, group in ipairs({ "say", "emote", "group", "guild", "whisper" }) do
+      if isBoolean(voice.dialectChannels[group]) then kept[group] = voice.dialectChannels[group] end
+    end
+    voice.dialectChannels = kept
+  end
   local profiles = list(ctx, voice, "rpProfiles")
   local names = {}
   for _, p in ipairs(profiles) do
@@ -481,6 +621,9 @@ local function repairCharDb(ctx, charDb)
     charDb = {}
   end
   field(ctx, charDb, "steps", isNumber, 0)
+  field(ctx, charDb, "kills", isNumber, 0)          -- kills all session counts together, kept for good
+  field(ctx, charDb, "sessionKills", isNumber, 0)   -- this login's kills; reset at login (Combat)
+  field(ctx, charDb, "memory", isTable, {})         -- people met, by qualified name (Core/Memory)
   field(ctx, charDb, "metRP", isTable, {})
   return charDb
 end

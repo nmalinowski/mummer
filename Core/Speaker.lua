@@ -37,10 +37,194 @@ end
 
 local function emoteFor(scene, line) return line.emote or scene.emote end
 
+-- The active voice's dialect, applied to a resolved line just before it is shown or sent. An
+-- emote is mostly stage direction, so only the words in double quotes are translated there; the
+-- narration stays plain for everyone else to read.
+local function dialect(text, channel)
+  local voice = ns.Store.voice()
+  if not voice or not ns.Dialect then return text end
+  local function translate(piece)
+    local out = ns.Dialect.apply(piece, voice.dialect, voice.dialectCustom, voice.dialectStrength,
+      voice.dialectWords, voice.dialectSounds)
+    if voice.dialectAccept then out = ns.Dialect.external(out) end
+    return out
+  end
+  if channel == "EMOTE" then return ns.Dialect.quoted(text, translate) end
+  return translate(text)
+end
+
+-- Fragment-composing lines. A line may carry fragments instead of (or as well as) its text: three
+-- pools, lead, speech and close. Each showing picks one fragment from each pool that has any and
+-- joins them, so a scene written once keeps sounding unscripted. pick(i) chooses within a pool:
+-- the random roll normally, the first fragment when a caller wants a stable sample.
+
+local function fragmentText(line, pick)
+  local frags = line and line.fragments
+  if type(frags) ~= "table" then return line and line.text or "" end
+  local parts = {}
+  for _, group in ipairs({ "lead", "speech", "close" }) do
+    local pool = frags[group]
+    if type(pool) == "table" and #pool > 0 then
+      local chosen = pool[pick(#pool)]
+      if type(chosen) == "string" and chosen ~= "" then parts[#parts + 1] = chosen end
+    end
+  end
+  if #parts == 0 then return line.text or "" end
+  return table.concat(parts, " ")
+end
+
+function Speaker.assemble(line, firsts)
+  if type(line) ~= "table" then return "" end
+  if firsts then return fragmentText(line, function() return 1 end) end
+  return fragmentText(line, function(n) return ns.random(n) end)
+end
+
+-- Parse the editor's marker format into fragments, or nil when the text is not composed. Groups
+-- are opened by a line holding only @lead, @speech or @close; every other non-blank row is one
+-- alternative in the open group. Fragments before the first marker belong to no group and are
+-- ignored, so a plain line (no markers) parses as nil and stays a plain line.
+function Speaker.parseFragments(text)
+  if type(text) ~= "string" or not text:find("@lead") then return nil end
+  local frags, group = {}, nil
+  local function clean(s) return ns.Schema.trim((s:gsub("[\r\n]+", " "))) end
+  for row in (text .. "\n"):gmatch("(.-)\r?\n") do
+    local marker = row:match("^%s*@(%a+)%s*$")
+    if marker == "lead" or marker == "speech" or marker == "close" then
+      group = marker
+      frags[group] = frags[group] or {}
+    elseif group and ns.Schema.trim(row) ~= "" then
+      local frag = clean(row)
+      if #frag > 255 then frag = ns.Schema.cut(frag, 255) end
+      if #frags[group] < 20 then frags[group][#frags[group] + 1] = frag end
+    end
+  end
+  for _, g in ipairs({ "lead", "speech", "close" }) do
+    if frags[g] and #frags[g] == 0 then frags[g] = nil end
+  end
+  if not (frags.lead or frags.speech or frags.close) then return nil end
+  return frags
+end
+
+-- Line conditions: when a line may be said. A condition the client cannot read (a hidden level,
+-- say) fails closed: the line is simply not eligible this time.
+local function bareName(name)
+  name = ns.Client.readString(name)
+  if not name then return nil end
+  return (name:gsub("%-.*$", ""))
+end
+
+local function conditionsFit(line, ctx)
+  local c = line and line.conditions
+  if type(c) ~= "table" then return true end
+  if c.minLevel ~= nil then
+    local level = ns.Client.readNumber(UnitLevel("player"))
+    if not level or level < c.minLevel then return false end
+  end
+  if c.combat ~= nil then
+    local inCombat = ns.Client.readable(UnitAffectingCombat("player"))
+    if inCombat == nil then return false end
+    if c.combat == "in" and not inCombat then return false end
+    if c.combat == "out" and inCombat then return false end
+  end
+  local unit = (ctx and ctx.targetUnit) or "target"
+  if c.target ~= nil then
+    if not (unit and UnitExists(unit)) then return false end
+    if c.target == "friend" and ns.Client.readable(UnitIsFriend("player", unit)) ~= true then return false end
+    if c.target == "enemy" and ns.Client.readable(UnitCanAttack("player", unit)) ~= true then return false end
+  end
+  if c.metBefore ~= nil then
+    local name = bareName(ctx and ctx.targetName) or bareName(unit and UnitName(unit))
+    local count = (name and ns.Memory and ns.Memory.countForName(name)) or 0
+    if (count > 0) ~= c.metBefore then return false end
+  end
+  if c.moodMin ~= nil or c.moodMax ~= nil then
+    local mood = ns.Mood and ns.Mood.value() or 0
+    if c.moodMin ~= nil and mood < c.moodMin then return false end
+    if c.moodMax ~= nil and mood > c.moodMax then return false end
+  end
+  return true
+end
+Speaker.conditionsFit = conditionsFit
+
+-- The editor's condition directives, as leading rows of a line's text:
+--   !level 20   !combat in|out   !target friend|enemy   !met true|false   !moodmin 20   !moodmax -20
+-- Returns the conditions (or nil) and the remaining body text.
+function Speaker.parseDirectives(text)
+  if type(text) ~= "string" then return nil, text end
+  local conditions, body = {}, {}
+  local failed = false
+  for row in (text .. "\n"):gmatch("(.-)\r?\n") do
+    local directive, arg = row:match("^%s*!([%a]+)%s+(.-)%s*$")
+    if directive then
+      arg = arg:lower()
+      if directive == "level" then
+        local n = tonumber(arg)
+        if n then conditions.minLevel = math.floor(n) else failed = true end
+      elseif directive == "combat" and (arg == "in" or arg == "out") then
+        conditions.combat = arg
+      elseif directive == "target" and (arg == "friend" or arg == "enemy") then
+        conditions.target = arg
+      elseif directive == "met" or directive == "metbefore" then
+        if arg == "true" then conditions.metBefore = true
+        elseif arg == "false" then conditions.metBefore = false
+        else failed = true end
+      elseif directive == "moodmin" or directive == "moodmax" then
+        local n = tonumber(arg)
+        if n then conditions[directive == "moodmin" and "moodMin" or "moodMax"] = math.floor(n) else failed = true end
+      else
+        failed = true
+      end
+    else
+      body[#body + 1] = row
+    end
+  end
+  if failed then return nil, text end   -- an unrecognised directive: the whole text stays a plain line
+  if not next(conditions) then return nil, text end
+  return conditions, table.concat(body, "\n")
+end
+
+-- The script popup's format, one step per row: an optional wait in seconds, then either an emote
+-- ("/wave") or the text to say. Returns the steps, or nil when there are none.
+function Speaker.parseScript(text)
+  if type(text) ~= "string" then return nil end
+  local steps = {}
+  for row in (text .. "\n"):gmatch("(.-)\r?\n") do
+    local trimmed = ns.Schema.trim(row)
+    if trimmed ~= "" and #steps < 10 then
+      local wait, rest = trimmed:match("^(%d+)%s+(.-)$")
+      wait = wait and math.min(30, tonumber(wait)) or 0
+      rest = rest or trimmed
+      local token = rest:match("^/(%w+)$")
+      if token then
+        steps[#steps + 1] = { wait = wait, emote = token }
+      elseif rest ~= "" then
+        steps[#steps + 1] = { wait = wait, text = ns.Schema.cut(rest, 255) }
+      end
+    end
+  end
+  return #steps > 0 and steps or nil
+end
+
+function Speaker.scriptText(script)
+  if type(script) ~= "table" then return "" end
+  local rows = {}
+  for _, step in ipairs(script) do
+    local body = step.emote and ("/" .. step.emote) or (step.text or "")
+    rows[#rows + 1] = (step.wait and step.wait > 0 and (step.wait .. " ") or "") .. body
+  end
+  return table.concat(rows, "\n")
+end
+
 function Speaker.preview(scene, ctx, line)
+  local channel = Speaker.channelFor(scene)
+  if not line and type(scene.script) == "table" and #scene.script > 0 then
+    local first = scene.script[1]
+    return dialect(ns.Variables.resolve(first.text or "", ctx), channel), first.emote, channel
+  end
   line = line or ns.Rotation.peek(scene)
-  if not line then return nil, nil, Speaker.channelFor(scene) end
-  return ns.Variables.resolve(line.text, ctx), emoteFor(scene, line), Speaker.channelFor(scene)
+  if not line then return nil, nil, channel end
+  local text = line.fragments and Speaker.assemble(line) or line.text
+  return dialect(ns.Variables.resolve(text, ctx), channel), emoteFor(scene, line), channel
 end
 
 -- Seconds until the scene may speak again; 0 when it may.
@@ -48,6 +232,70 @@ function Speaker.cooldownLeft(scene)
   local last = lastPlayed[scene.id]
   if not last or (scene.cooldown or 0) <= 0 then return 0 end
   return math.max(0, scene.cooldown - (GetTime() - last))
+end
+
+-- A scripted scene: its steps in order, each after its wait, each said on the scene's channel.
+-- Outdoors a step that needs a key press is primed like any line, and the script pauses until it
+-- is sent or expires; the first step of a wheel or /mum play may go straight out on that press.
+-- Returns "primed" at once (the scene's cooldown and the caller's timers start then); opts.onResult
+-- is called once, when the last step is sent ("said") or the script is given up ("expired" when a
+-- primed step timed out or the scene went away, "locked"/"blocked" as in a single line).
+local function playScript(scene, ctx, opts)
+  local steps = scene.script
+  local channel = Speaker.channelFor(scene)
+  local first = steps[1]
+  local firstText = dialect(ns.Variables.resolve(first.text or "", ctx), channel)
+  lastPlayed[scene.id] = GetTime()
+  local finished, returned, queued = false, false, nil
+  local firstDispatch = true
+  local function finish(result, text)
+    if finished then return end
+    finished = true
+    if not opts.onResult then return end
+    if returned then opts.onResult(result, text)
+    else queued = { result, text } end
+  end
+  local run
+  local function sendStep(step, text, done)
+    if ns.Client.chatLocked() then finish("locked", text) return end
+    local function now()
+      local blocks = ns.Debug.blocks()
+      if text ~= "" then ns.Client.chat(text, channel) end
+      if step.emote then ns.Client.emote(step.emote) end
+      if ns.Debug.blocks() ~= blocks then
+        ns.Debug.trace(ns.L("DEBUG_SEND_BLOCKED", channel))
+        return "blocked"
+      end
+      ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L("DEBUG_NO_HARDWARE"), ns.L("DEBUG_ALOUD")))
+      return "said"
+    end
+    local hardware = opts.hardware and firstDispatch
+    firstDispatch = false
+    if RESTRICTED[channel] and not hardware and ns.Client.chatNeedsHardware() then
+      ns.Prime.hold(function()
+        if ns.Client.chatLocked() then finish("locked", text) return end
+        if now() == "blocked" then finish("blocked", text) else done() end
+      end, function() finish("expired", text) end)
+    else
+      if now() == "blocked" then finish("blocked", text) else done() end
+    end
+  end
+  run = function(index)
+    if finished then return end
+    if index > #steps then finish("said", firstText) return end
+    if ns.Store.scene(scene.id) ~= scene or not scene.enabled then finish("expired", firstText) return end
+    local step = steps[index]
+    local text = dialect(ns.Variables.resolve(step.text or "", ctx), channel)
+    local function dispatch() sendStep(step, text, function() run(index + 1) end) end
+    if step.wait and step.wait > 0 then ns.Client.after(step.wait, dispatch) else dispatch() end
+  end
+  run(1)
+  returned = true
+  if queued then
+    local result, text = queued[1], queued[2]
+    ns.Client.after(0, function() if opts.onResult then opts.onResult(result, text) end end)
+  end
+  return "primed", firstText, first.emote, channel
 end
 
 function Speaker.play(scene, ctx, opts)
@@ -60,9 +308,17 @@ function Speaker.play(scene, ctx, opts)
   -- a line used up.
   if ns.Client.chatLocked() then return "locked" end
 
+  -- A scripted scene plays its steps instead of a rotating line (below, after the shared checks).
+  if type(scene.script) == "table" and #scene.script > 0 and not opts.noScript then
+    return playScript(scene, ctx, opts)
+  end
+
   local chosen, chosenText
+  local channel = Speaker.channelFor(scene)
   local line = ns.Rotation.next(scene, function(candidate)
-    local text = ns.Variables.resolve(candidate.text, ctx)
+    if not conditionsFit(candidate, ctx) then return false end
+    local raw = candidate.fragments and Speaker.assemble(candidate) or candidate.text
+    local text = dialect(ns.Variables.resolve(raw, ctx), channel)
     if text ~= "" or emoteFor(scene, candidate) then
       chosen, chosenText = candidate, text
       return true
@@ -71,7 +327,7 @@ function Speaker.play(scene, ctx, opts)
   end)
   if not line then return "nolines" end
 
-  local text, emote, channel = chosenText, emoteFor(scene, chosen), Speaker.channelFor(scene)
+  local text, emote = chosenText, emoteFor(scene, chosen)
   local how = "aloud"
   -- "said", or "blocked" when the game stopped the send: it raises no error then, only
   -- ADDON_ACTION_BLOCKED (or FORBIDDEN) during the call, which Debug counts.

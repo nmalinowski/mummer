@@ -142,6 +142,165 @@ Moments.define({
   end,
 })
 
+-- social.gesture --------------------------------------------------------------------------------------
+
+-- The common aimed gestures, by the words the client's own emote text uses for them. The text is the
+-- client's, so this reads the player's game language; clients in another language fall back on the
+-- generic social.emoteAtMe above, whose filter is free text.
+local GESTURES = {
+  wave = { "waves at you", "waves to you" },
+  bow = { "bows to you", "bows before you" },
+  salute = { "salutes you" },
+  laugh = { "laughs at you", "laughs with you" },
+  rude = { "rude gesture", "obscene gesture", "tongue out at you" },
+  nod = { "nods at you", "nods to you" },
+  point = { "points at you" },
+  cheer = { "cheers for you", "cheers you on" },
+  clap = { "claps for you", "applauds you" },
+}
+
+local function gestureKind(message)
+  local lowered = message:lower()
+  for kind, phrases in pairs(GESTURES) do
+    for _, phrase in ipairs(phrases) do
+      if lowered:find(phrase, 1, true) then return kind end
+    end
+  end
+end
+
+Moments.define({
+  type = "social.gesture", group = "social", family = "social", label = "MOMENT_social.gesture",
+  sentence = function(filters)
+    local kind = Moments.filterChoice(filters, "kind")
+    return ns.L("MOMENT_SENTENCE_social.gesture" .. (kind and ("_" .. kind) or ""))
+  end, tags = { "friendlyTarget" },
+  filters = { { key = "kind", kind = "choice", default = "any",
+    choices = { "any", "wave", "bow", "salute", "laugh", "rude", "nod", "point", "cheer", "clap" },
+    label = "FILTER_gesture" } },
+  available = function() return Client.supports("CHAT_MSG_TEXT_EMOTE") end,
+  start = function(fire)
+    Client.listen("CHAT_MSG_TEXT_EMOTE", function(text, sender)
+      local ok, message, from = pcall(function() return readString(text), readString(sender) end)
+      if not ok or not message or not from or from == "" or isMe(from) then return end
+      if not (hasWord(message, ns.L("YOU")) or hasWord(message, myName())) then return end
+      local kind = gestureKind(message)
+      if not kind then return end
+      fire({ targetName = from, targetUnit = unitFor(from), gesture = kind }, function(filters)
+        local wanted = filters and filters.kind
+        return wanted == nil or wanted == "" or wanted == "any" or wanted == kind
+      end)
+    end)
+  end,
+})
+
+-- social.buffed -------------------------------------------------------------------------------------
+
+-- Someone casts a helpful spell on you: a helpful aura appears that you did not cast yourself.
+-- Self-casts are recognised by their source where the client says, and otherwise by a spell you
+-- just successfully cast yourself. The aura's name travels in ctx.buffName ({buff}).
+local function readAuras()
+  local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
+  if not modern and type(UnitAura) ~= "function" then return nil end
+  local list = {}
+  for i = 1, 255 do
+    local ok, name, spellId, source = pcall(function()
+      if modern then
+        local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+        if not data then return nil end
+        return readString(data.name), Client.readNumber(data.spellId), readString(data.sourceUnit)
+      end
+      local auraName, _, _, _, _, _, caster = UnitAura("player", i, "HELPFUL")
+      if not auraName then return nil end
+      return readString(auraName), nil, readString(caster)
+    end)
+    if not ok then return nil end
+    if name == nil and spellId == nil and source == nil then break end   -- past the last aura
+    if name == nil then return nil end                                    -- a hidden aura: skip this look
+    list[#list + 1] = { key = spellId and ("id" .. spellId) or name, name = name, source = source }
+  end
+  return list
+end
+
+Moments.define({
+  type = "social.buffed", group = "social", family = "social", label = "MOMENT_social.buffed",
+  sentence = function(filters)
+    local name = Moments.filterText(filters, "name")
+    return ns.L("MOMENT_SENTENCE_social.buffed" .. (name and "Named" or ""), name)
+  end, tags = { "friendlyTarget" },
+  filters = { { key = "name", kind = "text", default = "", label = "FILTER_name" } },
+  available = function()
+    return Client.supports("UNIT_AURA", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_ENTERING_WORLD")
+      and (Client.has("C_UnitAuras.GetAuraDataByIndex") or Client.has("UnitAura"))
+  end,
+  start = function(fire)
+    local previous   -- [key] = true at the last good look; nil until one is read
+    local selfCasts = {}   -- [key] = GetTime() of a spell the player just cast successfully
+    local function baseline()
+      local now = readAuras()
+      previous = {}
+      if now then for _, aura in ipairs(now) do previous[aura.key] = true end end
+    end
+    Client.listen("PLAYER_ENTERING_WORLD", baseline)
+    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId)
+      if readString(unit) ~= "player" then return end
+      local id = Client.readNumber(spellId)
+      local at = GetTime()
+      if id then selfCasts["id" .. id] = at end
+      local name = id and Client.spellName(id)
+      if name then selfCasts[name] = at end
+    end)
+    Client.listenUnit("UNIT_AURA", "player", function(unit)
+      if unit ~= "player" then return end
+      -- Like self.eat, the scan waits until combat ends: auras change most there, and a buff picked
+      -- up mid-fight simply becomes part of the next baseline instead of firing late.
+      if Client.readable(UnitAffectingCombat("player")) then previous = nil return end
+      local now = readAuras()
+      if not now then previous = nil return end
+      local before = previous
+      previous = {}
+      for _, aura in ipairs(now) do previous[aura.key] = true end
+      if not before then return end   -- this look only seeds the state
+      local at = GetTime()
+      for _, aura in ipairs(now) do
+        if not before[aura.key] then
+          local selfCast = aura.source == "player" or aura.source == "pet"
+            or (selfCasts[aura.key] and at - selfCasts[aura.key] < 2)
+          if not selfCast then
+            local casterUnit, casterName
+            if aura.source and UnitExists(aura.source) then
+              casterUnit = aura.source
+              casterName = bare((UnitName(aura.source)))
+            end
+            fire({ buffName = aura.name, targetName = casterName, targetUnit = casterUnit }, function(filters)
+              local wanted = filters and filters.name
+              if type(wanted) == "string" and wanted ~= "" and not aura.name:lower():find(wanted:lower(), 1, true) then
+                return false
+              end
+              return true
+            end)
+            return
+          end
+        end
+      end
+    end)
+  end,
+})
+
+-- social.whisper ------------------------------------------------------------------------------------
+
+Moments.define({
+  type = "social.whisper", group = "social", family = "social", label = "MOMENT_social.whisper",
+  sentence = Moments.plain("MOMENT_SENTENCE_social.whisper"), tags = { "friendlyTarget" },
+  available = function() return Client.supports("CHAT_MSG_WHISPER") end,
+  start = function(fire)
+    Client.listen("CHAT_MSG_WHISPER", function(text, sender)
+      local ok, message, from = pcall(function() return readString(text), readString(sender) end)
+      if not ok or not message or not from or from == "" or isMe(from) then return end
+      fire({ targetName = from, targetUnit = unitFor(from), whisper = message })
+    end)
+  end,
+})
+
 -- Groups --------------------------------------------------------------------------------------------
 
 local function groupMoment(momentType, joining)

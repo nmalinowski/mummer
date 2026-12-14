@@ -73,7 +73,8 @@ local function draftMoment()
   local m = findMoment(editing.id) or {}
   local d = editing.draft
   return { id = editing.id, type = m.type, enabled = m.enabled ~= false, sceneId = d.sceneId,
-           chance = d.chance, cooldown = d.cooldown, pinned = d.pinned, icOnly = d.icOnly, filters = copy(d.filters) }
+           chance = d.chance, cooldown = d.cooldown, pinned = d.pinned, priority = d.priority,
+           icOnly = d.icOnly, filters = copy(d.filters) }
 end
 
 local function paintSentence()
@@ -207,7 +208,8 @@ function MomentEditor.parts()
     end
   end
   for _, part in ipairs({ E.chanceLabel.frame, E.chance.frame, E.cooldownLabel.frame, E.cooldown.frame,
-                          E.pinned.frame, E.icOnly.frame, E.sceneLabel.frame, E.scene.frame, E.result.frame,
+                          E.pinned.frame, E.priorityLabel.frame, E.priority.frame,
+                          E.icOnly.frame, E.sceneLabel.frame, E.scene.frame, E.result.frame,
                           E.test.frame, E.delete.frame, E.done.frame }) do
     out[#out + 1] = part
   end
@@ -253,6 +255,7 @@ function MomentEditor.layout()
   E.cooldownUnit:SetPoint("LEFT", E.cooldown.frame, "RIGHT", 4, 0)
   y = y + row(E.cooldownLabel, E.cooldown.frame, y) + gap
   y = y + row(nil, E.pinned.frame, y) + gap
+  y = y + row(E.priorityLabel, E.priority.frame, y) + gap
   y = y + row(nil, E.icOnly.frame, y) + gap
   y = y + row(E.sceneLabel, E.scene.frame, y) + gap
   if E.result.frame:IsShown() then
@@ -352,6 +355,14 @@ local function build()
   E.icOnly = UI.Check(p, { label = L.MOMENT_IC_ONLY, tooltip = L.MOMENT_IC_ONLY_TIP, onChange = function(v)
     if editing then editing.draft.icOnly = v end
   end })
+  E.priorityLabel = UI.Label(p, { text = L.MOMENT_PRIORITY, font = "small", color = "muted", wrap = true, width = LABEL_W })
+  E.priority = UI.Dropdown(p, { width = controlWidth(), tooltip = L.MOMENT_PRIORITY_TIP, options = (function()
+    local out = {}
+    for i, v in ipairs({ "auto", "urgent", "normal", "ambient" }) do out[i] = { value = v, text = L["PRIORITY_" .. v] } end
+    return out
+  end)(), onChange = function(v)
+    if editing then editing.draft.priority = v == "auto" and nil or v end
+  end })
   E.sceneLabel = UI.Label(p, { text = L.MOMENT_SCENE, font = "small", color = "muted", wrap = true, width = LABEL_W })
   E.scene = UI.Dropdown(p, { width = controlWidth(), tooltip = L.MOMENT_SCENE_TIP, options = function()
     local out = {}
@@ -388,7 +399,8 @@ function MomentEditor.open(momentId)
   editing = {
     id = moment.id, voice = ns.Store.voice().key, sceneId = moment.sceneId, def = def,
     draft = { filters = copy(moment.filters), chance = moment.chance, cooldown = moment.cooldown,
-              pinned = moment.pinned and true or false, icOnly = moment.icOnly ~= false, sceneId = moment.sceneId },
+              pinned = moment.pinned and true or false, priority = moment.priority,
+              icOnly = moment.icOnly ~= false, sceneId = moment.sceneId },
   }
   lastResult = nil
   for _, c in pairs(controls) do showControl(c, false) end
@@ -400,6 +412,7 @@ function MomentEditor.open(momentId)
     showControl(c, true)
   end
   E.pinned:set(editing.draft.pinned)
+  E.priority:set(editing.draft.priority or "auto")
   E.icOnly:set(editing.draft.icOnly)
   E.scene:set(editing.draft.sceneId)
   E.result.frame:Hide()
@@ -448,7 +461,8 @@ function MomentEditor.save()
       filters[f.key] = n
     end
   end
-  local fields = { filters = filters, chance = d.chance, cooldown = d.cooldown, pinned = d.pinned, icOnly = d.icOnly }
+  local fields = { filters = filters, chance = d.chance, cooldown = d.cooldown, pinned = d.pinned,
+                   priority = d.priority or false, icOnly = d.icOnly }
   if d.sceneId and ns.Store.scene(d.sceneId) then fields.sceneId = d.sceneId end
   MomentEditor.close()   -- first: the Store's change draws the page again
   ns.Store.updateMoment(id, fields)

@@ -465,7 +465,7 @@ test("travel.steps adds steps on foot and fires each time the count is passed", 
   eq(calls[1].ctx.steps, 100)
   advance(5)
   eq(#calls, 2, "the next hundred (repeat is on by default)")
-  eq(#sent(), 1, "the second was inside the global window or cooldown, only the first was said")
+  eq(#sent(), 2, "five seconds clears the 2 s floor, and milestones spend no chatter budget")
 end)
 
 test("travel.steps counts nothing while the speed or the mount state is hidden, and raises no error", function()
@@ -913,5 +913,48 @@ test("target.npc fires for no target whose kind the client hides, and raises no 
   fire("PLAYER_TARGET_CHANGED")
   UnitCanAttack = canAttack
   eq(#calls, 1); eq(calls[1].ctx.tags[1], "friendlyTarget", "a hidden hostility is not hostile")
+  eq(#printed(), 0)
+end)
+
+-- travel.campfire -------------------------------------------------------------------------------------
+
+test("the campfire moment is offered only on the Forever client", function()
+  for _, flavor in ipairs({ "retail", "era", "tbc", "wrath", "mop" }) do
+    MOCK.flavor = flavor
+    local ns = setup()
+    eq(present(ns, "travel.campfire"), false, flavor)
+  end
+  MOCK.flavor = "forever"
+  local ns = setup()
+  eq(present(ns, "travel.campfire"), true, "forever")
+  eq(#printed(), 0)
+end)
+
+test("sitting by a campfire fires on sitting down and every few minutes, never from the sleeping bag", function()
+  MOCK.flavor = "forever"
+  local ns, scene, calls = setup("travel.campfire")
+  WORLD.auras = {}
+  add(ns, scene, "travel.campfire", { every = 5 })
+  enter(true)
+  eq(#calls, 0)
+  WORLD.auras = { { spellId = 1229739, name = "Welcoming Campfire" } }
+  advance(1)
+  eq(#calls, 1, "sitting down by the fire")
+  eq(calls[1].type, "travel.campfire"); eq(calls[1].ctx.campfire, true)
+  advance(120)
+  eq(#calls, 1, "not yet time for the next story")
+  advance(240)
+  eq(#calls, 2, "five minutes by the fire, the next story")
+  WORLD.auras = { { spellId = 1229739, name = "Welcoming Campfire" }, { spellId = 999999, name = "Well-Rested" } }
+  advance(1)
+  advance(360)
+  eq(#calls, 2, "in the sleeping bag no stories are told")
+  WORLD.auras = { { spellId = 1229739, name = "Welcoming Campfire" } }
+  advance(1)
+  eq(#calls, 3, "sitting up by the fire again starts a story")
+  WORLD.auras = {}
+  advance(1)
+  advance(360)
+  eq(#calls, 3, "walking away from the fire stops the stories")
   eq(#printed(), 0)
 end)

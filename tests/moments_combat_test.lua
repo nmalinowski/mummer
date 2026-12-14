@@ -37,7 +37,8 @@ end
 test("every def has the pacing family the table gives, a label and a group", function()
   local ns = setup()
   local families = { ["combat.enter"] = "combat", ["combat.leave"] = "routine", ["combat.lowHealth"] = "alarm",
-    ["combat.death"] = "alarm", ["combat.kill"] = "routine", ["spell.cast"] = "spell", gather = "gather" }
+    ["combat.death"] = "alarm", ["combat.kill"] = "routine", ["combat.killCount"] = "milestone",
+    ["spell.cast"] = "spell", gather = "gather" }
   for momentType, family in pairs(families) do
     local def = ns.Moments.def(momentType)
     truthy(def, momentType .. " is defined")
@@ -57,6 +58,7 @@ test("every def is available on retail and the five other flavours", function()
       eq(present(ns, momentType), true, flavor .. " " .. momentType)
     end
     eq(present(ns, "combat.kill"), flavor ~= "forever" and flavor ~= "retail", flavor .. " combat.kill")
+    eq(present(ns, "combat.killCount"), flavor ~= "forever" and flavor ~= "retail", flavor .. " combat.killCount")
   end
 end)
 
@@ -299,6 +301,50 @@ test("combat.kill is unavailable where the combat log is closed, and the log is 
   MOCK.missingApis = { issecretvalue = true }
   MOCK.forbidden = {}
   eq(present(setup(), "combat.kill"), true)
+end)
+
+test("combat.killCount counts the player's kills and fires every Nth of the session", function()
+  MOCK.flavor = "mop"
+  local ns, scene, calls = setup("combat.killCount")
+  add(ns, scene, "combat.killCount", { count = 3 })
+  local char = ns.Store.char()
+  eq(char.sessionKills, 0); eq(char.kills, 0)
+  kill("Player-1-0001", "Creature-0-1", "Defias Thug")
+  kill("Player-1-0002", "Creature-0-2", "Wolf")   -- somebody else's kill does not count
+  eq(char.sessionKills, 1); eq(char.kills, 1); eq(#calls, 0)
+  kill("Player-1-0001", "Creature-0-2", "Wolf")
+  eq(#calls, 0)
+  kill("Player-1-0001", "Creature-0-3", "Wolf")
+  eq(char.sessionKills, 3); eq(#calls, 1)
+  eq(calls[1].ctx.kills, 3); eq(calls[1].ctx.killsTotal, 3); eq(calls[1].ctx.targetName, "Wolf")
+  eq(ns.Variables.resolve("{kills} of {killsTotal}", {}), "3 of 3")
+  advance(3)
+  kill("Player-1-0001", "Creature-0-4", "Wolf")
+  kill("Player-1-0001", "Creature-0-5", "Wolf")
+  kill("Player-1-0001", "Creature-0-6", "Wolf")
+  eq(#calls, 2, "the next three")
+  eq(calls[2].ctx.kills, 6)
+end)
+
+test("combat.killCount with repeat off fires once, and a fresh login resets the session count only", function()
+  MOCK.flavor = "mop"
+  local ns, scene, calls = setup("combat.killCount")
+  add(ns, scene, "combat.killCount", { count = 2 })
+  local moment = ns.Store.voice().moments[1]
+  ns.Store.updateMoment(moment.id, { filters = { count = 2, ["repeat"] = false } })
+  local char = ns.Store.char()
+  kill("Player-1-0001", "Creature-0-1", "Wolf")
+  kill("Player-1-0001", "Creature-0-2", "Wolf")
+  eq(#calls, 1)
+  advance(3)
+  kill("Player-1-0001", "Creature-0-3", "Wolf")
+  kill("Player-1-0001", "Creature-0-4", "Wolf")
+  eq(#calls, 1, "once means once")
+  eq(char.kills, 4)
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  eq(char.sessionKills, 0, "a fresh login starts the session count again")
+  eq(char.kills, 4, "the lifetime total stands")
+  eq(ns.Variables.resolve("{kills}/{killsTotal}", {}), "0/4")
 end)
 
 local function spells()

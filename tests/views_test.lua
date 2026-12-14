@@ -213,27 +213,28 @@ test("choosing Chatty sets the pacing and the table shows Chatty's numbers", fun
   truthy(findText(S.groups.pacing.frame, ns.L.PACING_TABLE_CUSTOM))
 end)
 
-test("the overall chance shows under a preset and custom has a slider for its own", function()
+test("the chatter rate shows under a preset and custom has a slider for its own", function()
   local ns = loaded()
   local S = settings(ns)
   ns.Pacing.set("quiet")
-  eq(S.pacing.cells.global.value:GetText(), "25%")
+  eq(S.pacing.cells.global.value:GetText(), "0.6/min")
   truthy(findText(S.groups.pacing.frame, ns.L.FAMILY_global))
-  eq(S.pacing.globalSlider.frame:IsShown(), false, "no slider under a preset: the percent is the preset's")
+  eq(S.pacing.globalSlider.frame:IsShown(), false, "no slider under a preset: the rate is the preset's")
   click(S.pacing.options.custom)
   eq(S.pacing.globalSlider.frame:IsShown(), true)
   eq(S.pacing.globalSlider.min, 0); eq(S.pacing.globalSlider.max, 100)
-  eq(S.pacing.globalSlider:get(), 100, "custom starts with no overall roll")
+  eq(S.pacing.globalSlider:get(), 100, "custom starts with the fastest refill")
   reveal(S, S.pacing.globalSlider.frame)
   mouseTo(S.pacing.globalSlider.thumb); click(S.pacing.globalSlider.frame)
   for _ = 1, 40 do wheel(S.pacing.globalSlider.frame, -1) end
   eq(S.pacing.globalSlider:get(), 60)
-  eq(ns.Store.settings().globalChance, 60); eq(ns.Pacing.globalChance(), 60)
-  ns.Pacing.setGlobalChance(30)
+  eq(ns.Store.settings().globalChance, 60)
+  truthy(math.abs(ns.Pacing.earnRate() - 0.036) < 1e-9, "60% of the fastest refill")
+  ns.Pacing.setChatterRate(30)
   eq(S.pacing.globalSlider:get(), 30, "a value set from elsewhere shows")
   ns.Pacing.set("chatty")
   eq(S.pacing.globalSlider.frame:IsShown(), false)
-  eq(S.pacing.cells.global.value:GetText(), "75%")
+  eq(S.pacing.cells.global.value:GetText(), "3.0/min")
 end)
 
 test("Mute all switches the saved muted setting", function()
@@ -280,6 +281,33 @@ test("with MyRolePlay each profile is linked to a voice from a dropdown", functi
   eq(ns.Store.voice().key ~= other.key, true, "linking another profile does not switch voices")
   choose(ns, S.ic.profiles[2].dropdown, ns.L.SETTINGS_NOT_LINKED)
   eq(ns.Store.voiceForProfile("Knight"), nil)
+end)
+
+test("with Total RP 3 (even beside MyRolePlay) its profiles are the ones linked to voices", function()
+  local function trp3Profile(name)
+    return { profileName = name, player = { characteristics = { FN = "Aria", MI = {} }, character = { RP = 1 } } }
+  end
+  local current = trp3Profile("Default")
+  MOCK.globals = {
+    TRP3_API = { profile = {
+      getPlayerCurrentProfile = function() return current end,
+      getProfiles = function() return { a = current, b = trp3Profile("Knight") } end,
+    } },
+    mrpSaved = { SelectedProfile = "Default", Profiles = { Default = {}, Rogue = {} } },
+    msp = { my = { FC = "2" }, char = {} },
+  }
+  local ns = loaded()
+  fire("PLAYER_LOGIN")
+  local other = ns.Store.newVoice("Bard")
+  local S = settings(ns)
+  truthy(findText(S.groups.incharacter.frame, ns.L.SETTINGS_TRP3_PROFILES), "the Total RP 3 intro shows")
+  eq(findText(S.groups.incharacter.frame, ns.L.SETTINGS_MRP_OPTIONAL), nil)
+  local rows = S.ic.profiles
+  eq(#rows, 2)
+  eq(rows[1].profile, "Default"); eq(rows[2].profile, "Knight")
+  eq(findText(S.groups.incharacter.frame, "Rogue"), nil, "MyRolePlay's profiles are not shown")
+  choose(ns, rows[2].dropdown, "Bard")
+  eq(ns.Store.voiceForProfile("Knight"), other.key)
 end)
 
 test("opened from a paused sidebar the page shows In character, and Carry on lets moments speak", function()
@@ -410,6 +438,42 @@ test("the class scenes check installs and removes the set", function()
   eq(ns.Premades.hasClassSet(), true); eq(check:get(), true)
   click(check.frame)
   eq(ns.Premades.hasClassSet(), false); eq(check:get(), false)
+end)
+
+test("the Dialect tab builds a dictionary with words, sounds and copy, and previews it", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  eq(ns.Window.current(), "dialect")
+  local V = ns.DialectView
+  click(V.addButton.frame)
+  eq(#ns.Store.voice().dialectWords, 1, "a word row was added")
+  local row = V.list.rows[1]
+  truthy(row and row:IsShown())
+  typeInto(row.from.edit, "hello")
+  typeInto(row.to.edit, "howzit")
+  local voice = ns.Store.voice()
+  eq(voice.dialectWords[1].to, "howzit", "the rule is saved as it is typed")
+  eq(voice.dialect, "custom", "the first word chooses the player's own dialect")
+  eq(voice.dialectCustomName, ns.L.SETTINGS_DIALECT_DEFAULT_NAME, "and gives it a name")
+  typeInto(V.previewIn.edit, "Hello there.")
+  eq(textOf(V.previewOut.frame), "Howzit there.")
+
+  click(V.soundsTab.frame)
+  click(V.addButton.frame)
+  local sound = V.list.rows[1]
+  truthy(sound and sound:IsShown())
+  typeInto(sound.from.edit, "th")
+  typeInto(sound.to.edit, "d")
+  eq(ns.Store.voice().dialectSounds[1].from, "th")
+  eq(textOf(V.previewOut.frame), "Howzit dere.", "letter sounds apply to the words that are left")
+
+  local before = #ns.Store.voice().dialectSounds
+  V.copyFrom("troll")
+  truthy(#ns.Store.voice().dialectSounds > before, "a built-in's sounds are copied in as a starting point")
+
+  click(V.wordsTab.frame)
+  typeInto(V.filter.edit, "hello")
+  eq(#V.list.items, 1, "the search narrows the list")
 end)
 
 ----------------------------------------------------------------------------------------------------

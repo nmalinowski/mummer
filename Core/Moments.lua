@@ -5,7 +5,7 @@ local _, ns = ...
 local Moments = {}
 
 local SETTLE_SECONDS = 5
-local GLOBAL_SECONDS = 10
+local FLOOR_SECONDS = 2   -- after any line, even an urgent one waits this long (no double-speak)
 
 local defs, order = {}, {}      -- every defined type; the ones available on this client
 local paused = false
@@ -13,9 +13,23 @@ local enteredAt                 -- GetTime() of the latest PLAYER_ENTERING_WORLD
 local lastSpoke                 -- GetTime() when any moment last said or primed a line
 local startedAt = {}            -- [momentId] = GetTime() when its cooldown began
 local timersVoice               -- the key of the voice the timers were started under
+local tokens = nil              -- the chatter budget now held; nil until the first look
+local bucketAt                  -- GetTime() the budget was last topped up
+
+-- Top the budget up for the time since the last look, at the rate in force now. The bucket is
+-- lazy: nothing accrues while nobody evaluates a moment, which is exactly the quiet that refills it.
+local function accrue(now)
+  if tokens == nil then tokens, bucketAt = ns.Pacing.BUCKET_CAP, now return end
+  local elapsed = now - (bucketAt or now)
+  if elapsed > 0 then
+    tokens = math.min(ns.Pacing.BUCKET_CAP, tokens + elapsed * ns.Pacing.earnRate())
+  end
+  bucketAt = now
+end
 
 local function resetTimers()
   lastSpoke = nil
+  tokens, bucketAt = nil, nil   -- a fresh voice starts with a full budget
   for id in pairs(startedAt) do startedAt[id] = nil end
 end
 
@@ -102,10 +116,24 @@ function Moments.evaluate(moment, ctx, opts)
     log(moment, "cooldown", { wait = wait })
     return { outcome = "cooldown", wait = wait }
   end
-  if lastSpoke and now - lastSpoke < GLOBAL_SECONDS then
-    local wait = GLOBAL_SECONDS - (now - lastSpoke)
+  if lastSpoke and now - lastSpoke < FLOOR_SECONDS then
+    local wait = FLOOR_SECONDS - (now - lastSpoke)
     log(moment, "global", { wait = wait })
     return { outcome = "global", wait = wait }
+  end
+  -- The chatter budget, checked before the moment's own roll: an empty bucket holds this moment
+  -- back without spending its roll, and the next moment (an urgent one, say) still gets its turn.
+  -- Failing it starts no cooldown and spends nothing.
+  local priority = ns.Pacing.priorityOf(moment, def)
+  local cost = ns.Pacing.cost(priority)
+  if cost > 0 then
+    accrue(now)
+    if tokens < cost then
+      local rate = ns.Pacing.earnRate()
+      local wait = rate > 0 and math.ceil((cost - tokens) / rate) or nil
+      log(moment, "chatter", { wait = wait })
+      return { outcome = "chatter", wait = wait, priority = priority }
+    end
   end
   local roll = ns.random(100)
   if roll > chance then
@@ -113,38 +141,32 @@ function Moments.evaluate(moment, ctx, opts)
     return { outcome = "chance", roll = roll, chance = chance }
   end
 
-  -- The overall roll: pacing's global chance gates even a moment that passed its own roll, so
-  -- many moments together cannot speak more often than the pacing means. Failing it starts no
-  -- cooldown and no global window (the next event may try again), and the moment's roll in the
-  -- result ends this event: a plainer moment does not get a second try at the same event.
-  local globalChance = ns.Pacing.globalChance()
-  if globalChance < 100 then
-    local globalRoll = ns.random(100)
-    if globalRoll > globalChance then
-      log(moment, "globalchance", { roll = roll, chance = chance, globalRoll = globalRoll, globalChance = globalChance })
-      return { outcome = "globalchance", roll = roll, chance = chance, globalRoll = globalRoll, globalChance = globalChance }
-    end
-  end
-
   -- A primed line starts the cooldown and the global window at once, so a storm of events cannot
   -- queue lines; if it then expires unsaid (or chat closes first, or the game blocks it), both go
   -- back to what they were.
-  local stamp, previousSpoke, previousStart
+  local stamp, previousSpoke, previousStart, previousTokens
   local outcome, text, emote, channel = ns.Speaker.play(scene, ctx, {
     onResult = function(result, sentText)
       if (result == "expired" or result == "locked" or result == "blocked") and stamp then
         if lastSpoke == stamp then lastSpoke = previousSpoke end
         if startedAt[moment.id] == stamp then startedAt[moment.id] = previousStart end
+        if previousTokens ~= nil then tokens = previousTokens end   -- an unsaid line spends nothing
       end
       log(moment, result, { text = sentText })
     end,
   })
   if outcome == "said" or outcome == "primed" then
+    if ns.Mood then ns.Mood.onMoment(moment.type) end
     previousSpoke, previousStart = lastSpoke, startedAt[moment.id]
     timersVoice = ns.Store.voice().key
     lastSpoke = GetTime()
     startedAt[moment.id] = lastSpoke
     if outcome == "primed" then stamp = lastSpoke end
+    if cost > 0 then
+      accrue(lastSpoke)
+      previousTokens = tokens
+      tokens = tokens - cost
+    end
   end
   local wait
   if outcome == "cooldown" then wait = ns.Speaker.cooldownLeft(scene) end
@@ -155,7 +177,7 @@ end
 -- Outcomes that stop before the chance roll for this moment alone; the next, less specific
 -- moment still gets its turn. Anything else ends the event, including every outcome reached
 -- at or after the roll (result.roll is set), such as the scene's own cooldown.
-local MOMENT_ONLY = { ooc = true, paused = true, noscene = true, cooldown = true }
+local MOMENT_ONLY = { ooc = true, paused = true, noscene = true, cooldown = true, chatter = true }
 
 Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
   local voice = ns.Store.voice()

@@ -281,6 +281,65 @@ Moments.define({
   end,
 })
 
+-- self.idle -------------------------------------------------------------------------------------------
+
+local IDLE_POLL_SECONDS = 5
+
+-- Doing something: moving, casting or channelling, or in combat. A reading the client hides (the
+-- speed while casting on the newest clients) is simply not counted; the cast check covers that case.
+local function doingSomething()
+  if type(GetUnitSpeed) == "function" then
+    local ok, speed = pcall(GetUnitSpeed, "player")
+    if ok and (Client.readNumber(speed) or 0) > 0 then return true end
+  end
+  if Client.readable(UnitAffectingCombat("player")) then return true end
+  for _, fn in ipairs({ UnitCastingInfo, UnitChannelInfo }) do
+    if type(fn) == "function" then
+      local ok, name = pcall(fn, "player")
+      if ok and name then return true end
+    end
+  end
+  return false
+end
+
+Moments.define({
+  type = "self.idle", group = "self", family = "routine", label = "MOMENT_self.idle",
+  sentence = function(filters)
+    return ns.L("MOMENT_SENTENCE_self.idle", Moments.filterNumber(filters, "minutes") or 2)
+  end,
+  filters = { { key = "minutes", kind = "number", min = 1, max = 30, default = 2, label = "FILTER_minutes" } },
+  available = function() return Client.has("GetUnitSpeed") and Client.has("C_Timer.NewTicker") end,
+  start = function(fire)
+    local idleSince   -- GetTime() when the player last did something; nil while doing something
+    local firedAt = {}   -- [momentId] = GetTime() it last fired in this idle stretch
+    Client.listen("PLAYER_ENTERING_WORLD", function()
+      idleSince, firedAt = nil, {}
+    end)
+    Client.every(IDLE_POLL_SECONDS, function()
+      if not ns.Store.ready() then return end
+      local now = GetTime()
+      if doingSomething() then
+        idleSince, firedAt = nil, {}
+        return
+      end
+      if not idleSince then idleSince = now return end
+      local due
+      for _, moment in ipairs(ns.Store.voice().moments) do
+        if moment.type == "self.idle" and moment.enabled then
+          local wanted = (tonumber(moment.filters and moment.filters.minutes) or 2) * 60
+          local last = firedAt[moment.id]
+          if now - idleSince >= wanted and (not last or now - last >= wanted) then
+            firedAt[moment.id] = now
+            due = due or {}
+            due[moment.filters] = true
+          end
+        end
+      end
+      if due then fire({}, function(filters) return due[filters] == true end) end
+    end)
+  end,
+})
+
 -- self.levelUp ----------------------------------------------------------------------------------------
 
 Moments.define({

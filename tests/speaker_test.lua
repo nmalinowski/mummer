@@ -105,6 +105,17 @@ test("outdoors an emote-channel line and its emote token wait, then go out as /e
   eq(#list, 2); eq(list[1].text, "Hello there"); eq(list[1].channel, "EMOTE"); eq(list[2].token, "BOW")
 end)
 
+test("an emote line translates only the words in quotes, and sends the action plain", function()
+  local ns, scene = setup({ channel = "EMOTE",
+    lines = { 'Vuzaji touches two fingers to his brow. "You are my friend."' } })
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll" })
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  local list = sent()
+  eq(list[1].text, 'Vuzaji touches two fingers to his brow. "Ya be me bruddah."')
+  eq(list[1].channel, "EMOTE")
+end)
+
 test("outdoors a line that is only an emote token waits too, then does the emote alone", function()
   local ns, scene = setup({ lines = { "{spell}" }, emote = "WAVE" })
   eq(ns.Speaker.play(scene, {}), "primed")
@@ -368,9 +379,8 @@ test("describe builds a sentence for every outcome", function()
   eq(d({ outcome = "chance", roll = 80, chance = 25 }), "Greeting did not fire (rolled 80, needed 25 or less).")
   eq(d({ outcome = "cooldown", wait = 12.2 }), "Greeting is cooling down (13 s left).")
   eq(d({ outcome = "global", wait = 4 }), "Held back to avoid chatter (4 s left).")
-  eq(d({ outcome = "globalchance", globalRoll = 80.7, globalChance = 25.2 }),
-    "Greeting did not fire (overall roll 80, needed 25 or less).")
-  for _, o in ipairs({ "primed", "expired", "blocked", "muted", "ooc", "paused", "disabled", "nolines", "noscene", "settling", "globalchance" }) do
+  eq(d({ outcome = "chatter", wait = 12.2 }), "Held back to avoid chatter (13 s left).")
+  for _, o in ipairs({ "primed", "expired", "blocked", "muted", "ooc", "paused", "disabled", "nolines", "noscene", "settling", "chatter" }) do
     local text = d({ outcome = o })
     truthy(not text:find("^LOG_"), o .. " has a sentence")
   end

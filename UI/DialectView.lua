@@ -1,0 +1,432 @@
+local _, ns = ...
+
+-- The Dialect view: the active voice's own dialect, built as a full dictionary rather than a settings
+-- row. Two lists (whole words and phrases, and letter sounds) with a search, rows edited in place,
+-- add, paste a list, copy the whole dictionary of a built-in dialect, and clear; a live preview below.
+-- Rules are saved as they are typed. The first real rule names the dialect ("My dialect") and picks
+-- it if no dialect is chosen, so it appears in the Speech dialect list beside the built-ins.
+-- Lua 5.1 only.
+local DialectView = {}
+local UI = ns.UI
+local Theme = ns.Theme
+local Guard = ns.Guard
+local L = ns.L
+
+local D = DialectView
+
+local PREVIEW_MAX = 255
+local ROW_BUTTON_W = { add = 96, paste = 92, copy = 150, clear = 66 }
+local FILTER_MIN_W = 90
+local PASTE_LINES = 6
+
+local function script(frame, name, fn, label)
+  frame:SetScript(name, Guard.wrap(fn, label))
+end
+
+local function voice()
+  if not ns.Store.ready() then return nil end
+  return ns.Store.voice()
+end
+
+local function keyFor(tab) return tab == "words" and "dialectWords" or "dialectSounds" end
+local function kindFor(tab) return tab == "words" and L.DIALECT_KIND_WORDS or L.DIALECT_KIND_SOUNDS end
+
+local function copyRules(rules)
+  local out = {}
+  for i, rule in ipairs(type(rules) == "table" and rules or {}) do out[i] = { from = rule.from or "", to = rule.to or "" } end
+  return out
+end
+
+local function storedRules()
+  local v = voice()
+  return copyRules(v and v[keyFor(D.tab)] or {})
+end
+
+local function saveRules(rules)
+  local v = voice()
+  if not v then return end
+  if D.tab == "words" then ns.Store.updateVoice(v.key, { dialectWords = rules })
+  else ns.Store.updateVoice(v.key, { dialectSounds = rules }) end
+end
+
+-- Building something makes the dialect usable and visible: name it, and choose it if nothing is.
+local function ensureNamed(rules)
+  local v = voice()
+  if not v or #rules == 0 then return end
+  if v.dialectCustomName == "" then ns.Store.updateVoice(v.key, { dialectCustomName = L.SETTINGS_DIALECT_DEFAULT_NAME }) end
+  v = voice()
+  if v and v.dialect == "none" then ns.Store.updateVoice(v.key, { dialect = "custom" }) end
+end
+
+----------------------------------------------------------------------------------------------------
+-- The rule list
+----------------------------------------------------------------------------------------------------
+
+local function buildItems()
+  local v = voice()
+  local rules = copyRules(v and v[keyFor(D.tab)] or {})
+  local needle = (D.filterText or ""):lower()
+  local items = {}
+  for i, rule in ipairs(rules) do
+    local from, to = (rule.from or ""):lower(), (rule.to or ""):lower()
+    if needle == "" or from:find(needle, 1, true) or to:find(needle, 1, true) then
+      items[#items + 1] = { index = i, from = rule.from, to = rule.to }
+    end
+  end
+  return items
+end
+
+local function saveRow(row)
+  local item = row.item
+  if not item then return end
+  local rules = storedRules()
+  local rule = rules[item.index]
+  if not rule then return end
+  rule.from, rule.to = row.from:get(), row.to:get()
+  saveRules(rules)
+  if rule.from ~= "" or rule.to ~= "" then ensureNamed(rules) end
+end
+
+local function deleteIndex(index)
+  local rules = storedRules()
+  table.remove(rules, index)
+  saveRules(rules)
+  if D.rebuild then D.rebuild() end
+end
+
+local function createRow(row)
+  row.from = UI.Edit(row, { width = 120, maxBytes = 40, placeholder = L.SETTINGS_DIALECT_FROM,
+    onChange = function() saveRow(row) end })
+  row.to = UI.Edit(row, { width = 120, maxBytes = 80, placeholder = L.SETTINGS_DIALECT_TO,
+    onChange = function() saveRow(row) end })
+  row.del = UI.IconButton(row, { glyph = "x", color = "muted", tooltip = L.SETTINGS_DIALECT_REMOVE,
+    onClick = function() if row.item then deleteIndex(row.item.index) end end })
+end
+
+local function renderRow(row, item)
+  -- Rows are reused as the list scrolls: if a row that had keyboard focus is handed a different rule,
+  -- let the focus go rather than typing into the wrong one.
+  if row.item and row.item.index ~= item.index then
+    if row.from.edit:HasFocus() then row.from.edit:ClearFocus() end
+    if row.to.edit:HasFocus() then row.to.edit:ClearFocus() end
+  end
+  row.item = item
+  local width = row:GetWidth()
+  local gap = Theme.metric("gap")
+  local fieldW = math.max(40, math.floor((width - Theme.metric("row") - 2 * gap) / 2))
+  if not row.from.edit:HasFocus() then row.from:set(item.from or "") end
+  if not row.to.edit:HasFocus() then row.to:set(item.to or "") end
+  row.from.width, row.to.width = fieldW, fieldW
+  row.from:paint(); row.to:paint()
+  row.from.frame:ClearAllPoints()
+  row.from.frame:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+  row.to.frame:ClearAllPoints()
+  row.to.frame:SetPoint("TOPLEFT", row, "TOPLEFT", fieldW + gap, 0)
+  row.del.frame:ClearAllPoints()
+  row.del.frame:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Actions
+----------------------------------------------------------------------------------------------------
+
+function D.updatePreview()
+  if not D.previewOut then return end
+  local sample = D.previewIn:get()
+  if sample == "" then sample = L.SETTINGS_DIALECT_PREVIEW_SAMPLE end
+  local v = voice()
+  local words = copyRules(v and v.dialectWords or {})
+  local sounds = copyRules(v and v.dialectSounds or {})
+  D.previewOut:setText(ns.Dialect.apply(sample, "custom", "", 100, words, sounds))
+end
+
+function D.addRule()
+  local rules = storedRules()
+  rules[#rules + 1] = { from = "", to = "" }
+  saveRules(rules)
+  if D.filterText ~= "" then
+    D.filterText = ""
+    if D.filter then D.filter:set("") end
+  end
+  D.rebuild()
+  if #D.list.items > 0 then D.list:scrollTo(#D.list.items) end
+  for _, row in ipairs(D.list.rows) do
+    if row.item and row.item.index == #rules and row.from then row.from:focus() return end
+  end
+end
+
+function D.switch(tab)
+  if D.tab == tab then return end
+  D.tab = tab
+  D.filterText = ""
+  if D.filter then D.filter:set("") end
+  D.rebuild()
+end
+
+function D.copyFrom(name)
+  if type(name) ~= "string" or name == "" then return end
+  local words, sounds = ns.Dialect.rules(name)
+  local source = D.tab == "words" and words or sounds
+  local rules = storedRules()
+  for _, rule in ipairs(source) do rules[#rules + 1] = { from = rule.from, to = rule.to } end
+  saveRules(rules)
+  ensureNamed(rules)
+  D.rebuild()
+end
+
+function D.copyMenu()
+  local items = {}
+  for _, entry in ipairs(ns.Dialect.list(nil)) do
+    if entry.name ~= "none" and entry.name ~= "custom" then
+      local name = entry.name
+      items[#items + 1] = { text = entry.label, onClick = function() D.copyFrom(name) end }
+    end
+  end
+  local anchor = D.copyButton and D.copyButton.frame or D.frame
+  if ns.UI.Menu then ns.UI.Menu.open(anchor, items) end
+end
+
+function D.clear()
+  local rules = storedRules()
+  if #rules == 0 then return end
+  UI.Confirm(L("DIALECT_CLEAR_CONFIRM", #rules, kindFor(D.tab)), L.DIALECT_CLEAR, function()
+    saveRules({})
+    D.rebuild()
+  end)
+end
+
+function D.setUse(on)
+  local v = voice()
+  if not v then return end
+  if on then
+    local fields = { dialect = "custom" }
+    if v.dialectCustomName == "" then fields.dialectCustomName = L.SETTINGS_DIALECT_DEFAULT_NAME end
+    ns.Store.updateVoice(v.key, fields)
+  elseif v.dialect == "custom" then
+    ns.Store.updateVoice(v.key, { dialect = "none" })
+  end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Paste a list
+----------------------------------------------------------------------------------------------------
+
+local function openPaste()
+  if not D.paste then return end
+  D.paste.area:set("")
+  D.paste.frame:Show()
+  D.layout()
+  D.paste.area:focus()
+end
+
+local function closePaste()
+  if not D.paste then return end
+  D.paste.frame:Hide()
+  D.layout()
+end
+
+local function applyPaste()
+  local text = D.paste.area:get()
+  local rules = storedRules()
+  local added = 0
+  for line in (text .. "\n"):gmatch("(.-)\r?\n") do
+    local from, to = line:match("^%s*(.-)%s*=%s*(.-)%s*$")
+    if not from then from, to = line:match("^%s*(.-)%s*\t%s*(.-)%s*$") end
+    if from and from ~= "" and to and to ~= "" then
+      rules[#rules + 1] = { from = from, to = to }
+      added = added + 1
+    end
+  end
+  if added > 0 then
+    saveRules(rules)
+    ensureNamed(rules)
+    D.rebuild()
+  end
+  closePaste()
+end
+
+local function togglePaste()
+  if D.paste.frame:IsShown() then closePaste() else openPaste() end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Building and drawing
+----------------------------------------------------------------------------------------------------
+
+function D.rebuild()
+  if not D.list then return end
+  local v = voice()
+  local words = #((v and v.dialectWords) or {})
+  local sounds = #((v and v.dialectSounds) or {})
+  D.wordsTab.text = L("DIALECT_WORDS_TAB", words)
+  D.soundsTab.text = L("DIALECT_SOUNDS_TAB", sounds)
+  D.wordsTab.kind = D.tab == "words" and "primary" or "plain"
+  D.soundsTab.kind = D.tab == "sounds" and "primary" or "plain"
+  D.wordsTab:paint(); D.soundsTab:paint()
+  D.addButton.text = D.tab == "words" and L.DIALECT_ADD_WORD_SHORT or L.DIALECT_ADD_SOUND_SHORT
+  D.addButton:paint()
+  D.hint:setText(D.tab == "words" and L.SETTINGS_DIALECT_WORDS_TIP or L.SETTINGS_DIALECT_SOUNDS_TIP)
+  D.list.emptyText = D.tab == "words" and L.DIALECT_EMPTY_WORDS or L.DIALECT_EMPTY_SOUNDS
+  D.list.emptyLabel:setText(D.list.emptyText)
+  D.list:setItems(buildItems())
+  D.updatePreview()
+  if D.layout then D.layout() end
+end
+
+local function refresh()
+  if not D.frame then return end
+  local v = voice()
+  if not v then return end
+  if not D.name.edit:HasFocus() then D.name:set(v.dialectCustomName or "") end
+  D.use:set(v.dialect == "custom")
+  D.rebuild()
+end
+
+function D.layout()
+  if not D.frame then return end
+  local f = D.frame
+  local pad, gap, row = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
+  local width = f:GetWidth()
+  if not width or width <= 0 then return end
+
+  D.heading.frame:ClearAllPoints()
+  D.heading.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -pad)
+  D.use.frame:ClearAllPoints()
+  D.use.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
+
+  local y = pad + row + gap
+  D.name.width = math.min(220, math.max(120, width - 2 * pad))
+  D.name:paint()
+  D.name.frame:ClearAllPoints()
+  D.name.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+  D.soundsTab.frame:ClearAllPoints()
+  D.soundsTab.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
+  D.wordsTab.frame:ClearAllPoints()
+  D.wordsTab.frame:SetPoint("TOPRIGHT", D.soundsTab.frame, "TOPLEFT", -gap, 0)
+
+  y = y + row + gap
+  local buttonsW = 0
+  local placed = { { D.clearButton, ROW_BUTTON_W.clear }, { D.copyButton, ROW_BUTTON_W.copy },
+                   { D.pasteButton, ROW_BUTTON_W.paste }, { D.addButton, ROW_BUTTON_W.add } }
+  for _, entry in ipairs(placed) do buttonsW = buttonsW + entry[2] + gap end
+  local right = -pad
+  for _, entry in ipairs(placed) do
+    local widget, w = entry[1], entry[2]
+    widget.width = w
+    widget:paint()
+    widget.frame:ClearAllPoints()
+    widget.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", right, -y)
+    right = right - w - gap
+  end
+  D.filter.width = math.max(FILTER_MIN_W, width - 2 * pad - buttonsW)
+  D.filter:paint()
+  D.filter.frame:ClearAllPoints()
+  D.filter.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+
+  y = y + row + gap
+  D.hint:setWidth(math.max(1, width - 2 * pad))
+  D.hint.frame:ClearAllPoints()
+  D.hint.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+  y = y + D.hint.frame:GetHeight() + gap
+
+  if D.paste.frame:IsShown() then
+    local p = D.paste
+    p.hint:setWidth(math.max(1, width - 2 * pad))
+    p.hint.frame:ClearAllPoints()
+    p.hint.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+    y = y + p.hint.frame:GetHeight() + gap
+    p.area.width = math.max(120, width - 2 * pad)
+    p.area:paint()
+    p.area.frame:ClearAllPoints()
+    p.area.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+    y = y + p.area.frame:GetHeight() + gap
+    p.cancel.frame:ClearAllPoints()
+    p.cancel.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
+    p.add.frame:ClearAllPoints()
+    p.add.frame:SetPoint("TOPRIGHT", p.cancel.frame, "TOPLEFT", -gap, 0)
+    y = y + row + gap
+  end
+
+  local bottom = pad
+  D.previewOut:setWidth(math.max(1, width - 2 * pad))
+  D.previewOut.frame:ClearAllPoints()
+  D.previewOut.frame:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", pad, bottom)
+  local outH = D.previewOut.frame:GetHeight()
+  if not outH or outH <= 0 then outH = row end
+  D.previewCaption:setWidth(math.max(1, width - 2 * pad))
+  local captionH = D.previewCaption.frame:GetHeight()
+  if not captionH or captionH <= 0 then captionH = row end
+  D.previewIn.width = math.min(420, math.max(120, width - 2 * pad))
+  D.previewIn:paint()
+  D.previewIn.frame:ClearAllPoints()
+  D.previewIn.frame:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", pad, bottom + outH + gap)
+  D.previewCaption.frame:ClearAllPoints()
+  D.previewCaption.frame:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", pad, bottom + outH + gap + row + gap)
+
+  D.list.frame:ClearAllPoints()
+  D.list.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+  D.list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, bottom + outH + gap + row + gap + captionH + gap)
+end
+
+function D.build(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  D.frame = f
+  D.tab, D.filterText = "words", ""
+  D.heading = UI.Label(f, { text = L.DIALECT_HEADING, font = "head", color = "accent" })
+  D.use = UI.Check(f, { label = L.DIALECT_USE, tooltip = L.DIALECT_USE_TIP,
+    onChange = function(value) D.setUse(value) end })
+  D.name = UI.Edit(f, { width = 200, maxBytes = 32, placeholder = L.SETTINGS_DIALECT_CUSTOM_NAME,
+    onChange = function(text)
+      local v = voice()
+      if v then ns.Store.updateVoice(v.key, { dialectCustomName = text }) end
+    end })
+  UI.Tooltip.attach(D.name.frame, L.SETTINGS_DIALECT_CUSTOM_NAME_TIP)
+  D.wordsTab = UI.Button(f, { text = "", width = 96, onClick = function() D.switch("words") end })
+  D.soundsTab = UI.Button(f, { text = "", width = 110, kind = "plain", onClick = function() D.switch("sounds") end })
+  D.filter = UI.Edit(f, { width = 160, placeholder = L.DIALECT_FILTER,
+    onChange = function(text) D.filterText = text or ""; D.rebuild() end })
+  D.addButton = UI.Button(f, { text = L.DIALECT_ADD_WORD_SHORT, kind = "plain",
+    onClick = function() D.addRule() end })
+  D.pasteButton = UI.Button(f, { text = L.DIALECT_PASTE, kind = "plain", tooltip = L.DIALECT_PASTE_TIP,
+    onClick = togglePaste })
+  D.copyButton = UI.Button(f, { text = L.DIALECT_COPY, kind = "plain", tooltip = L.DIALECT_COPY_TIP,
+    onClick = function() D.copyMenu() end })
+  D.clearButton = UI.Button(f, { text = L.DIALECT_CLEAR, kind = "plain", tooltip = L.DIALECT_CLEAR_TIP,
+    onClick = function() D.clear() end })
+  D.hint = UI.Label(f, { color = "muted", wrap = true })
+  D.list = UI.List(f, { rowHeight = Theme.metric("row"), create = createRow, render = renderRow })
+  D.previewCaption = UI.Label(f, { text = L.SETTINGS_DIALECT_PREVIEW, wrap = true })
+  D.previewIn = UI.Edit(f, { width = 300, maxBytes = PREVIEW_MAX, placeholder = L.SETTINGS_DIALECT_PREVIEW_SAMPLE,
+    onChange = function() D.updatePreview() end })
+  UI.Tooltip.attach(D.previewIn.frame, L.SETTINGS_DIALECT_PREVIEW_TIP)
+  D.previewOut = UI.Label(f, { color = "muted", wrap = true })
+
+  D.paste = {}
+  D.paste.frame = CreateFrame("Frame", nil, f)
+  D.paste.frame:Hide()
+  D.paste.hint = UI.Label(D.paste.frame, { text = L.DIALECT_PASTE_HINT, color = "muted", wrap = true })
+  D.paste.area = UI.TextArea(D.paste.frame, { lines = PASTE_LINES })
+  D.paste.add = UI.Button(D.paste.frame, { text = L.DIALECT_PASTE_ADD, kind = "primary",
+    onClick = applyPaste })
+  D.paste.cancel = UI.Button(D.paste.frame, { text = L.CANCEL, kind = "plain", onClick = closePaste })
+  script(D.paste.area.edit, "OnEscapePressed", closePaste, "Dialect.pasteEscape")
+
+  -- A theme pass lays the page out again. Guarded, so a layout problem can never abort the build
+  -- and leave a blank page: the widgets stay put and the next size/layout pass tries again.
+  UI.restyle(Guard.wrap(function() if D.frame then D.layout() end end, "Dialect.restyle"))
+  script(f, "OnSizeChanged", function() D.layout() end, "Dialect.size")
+  return f
+end
+
+function D.show()
+  D.tab = D.tab or "words"
+  refresh()
+  D.layout()
+  -- The window may size the page after it is brought in front; lay it out once more when it has.
+  ns.Client.after(0, function()
+    if D.frame and D.frame:IsShown() then D.layout() end
+  end)
+end
+
+ns.Window.view("dialect", { build = D.build, show = D.show, refresh = refresh })
+ns.DialectView = D

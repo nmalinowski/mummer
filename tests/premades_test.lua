@@ -1,6 +1,7 @@
 local function load(class)
   local ns = fresh(true)
   if class then MOCK.WORLD.player.class = class end
+  MOCK.WORLD.player.race = "NonexistentRace"   -- no race scenes unless a test asks for them
   ns.Store.load({}, {}, "Aria-Realm")
   return ns, ns.Store
 end
@@ -47,6 +48,59 @@ test("a new character's voice has the four starter scenes", function()
   eq(#Store.voice().moments, 0)
 end)
 
+test("the default human's home scene installs with the starters, its racial only with its spell known", function()
+  local ns2 = fresh(true)
+  MOCK.WORLD.player.race = "Human"
+  ns2.Store.load({}, {}, "Aria-Realm")
+  truthy(sceneNamed(ns2.Store, "Human Lands"))
+  eq(sceneNamed(ns2.Store, "Perception"), nil, "the racial spell is unknown to this client mock")
+end)
+
+test("a new voice gains its race's home and racial scenes, five lines each with moments", function()
+  local ns = fresh(true)
+  MOCK.WORLD.player.race = "Troll"
+  MOCK.WORLD.spells[20554] = { name = "Berserking" }
+  ns.Store.load({}, {}, "Aria-Realm")
+  local home = sceneNamed(ns.Store, "Darkspear Ways")
+  truthy(home, "the home scene")
+  eq(home.premade, "race"); eq(#home.lines, 5)
+  local racial = sceneNamed(ns.Store, "Berserking")
+  truthy(racial, "the racial scene"); eq(#racial.lines, 5)
+  local byType = {}
+  for _, m in ipairs(ns.Store.voice().moments) do byType[m.type] = m end
+  eq(byType["travel.zone"].filters.zone, "Durotar")
+  eq(byType["spell.cast"].filters.spell, "Berserking")
+end)
+
+test("a new voice gains a fused race-and-class scene and its class set pre-installed", function()
+  local ns = fresh(true)
+  MOCK.WORLD.player.race = "Troll"
+  MOCK.WORLD.player.class = "PRIEST"
+  MOCK.WORLD.player.classLocal = "Priest"
+  for _, set in ipairs(ns.Data.Classes.enUS.PRIEST) do MOCK.WORLD.spells[set.spell] = { name = "Spell" .. set.spell } end
+  MOCK.WORLD.spells[20554] = { name = "Berserking" }
+  ns.Store.load({}, {}, "Aria-Realm")
+  local combo = sceneNamed(ns.Store, "Darkspear Priest")
+  truthy(combo, "the fused scene")
+  eq(#combo.lines, 5)
+  for _, line in ipairs(combo.lines) do
+    truthy(not line.text:find("{class}", 1, true), "the class placeholder was replaced: " .. line.text)
+    truthy(line.text:find("Priest", 1, true), "the class is named: " .. line.text)
+  end
+  eq(ns.Premades.hasClassSet(), true, "the class set comes with the voice now")
+  local login
+  for _, m in ipairs(ns.Store.voice().moments) do if m.type == "self.login" then login = m end end
+  truthy(login and login.sceneId == combo.id, "the combo scene plays on login")
+end)
+
+test("an unknown race installs no race scenes", function()
+  local ns = fresh(true)
+  MOCK.WORLD.player.race = "Gnoll"
+  ns.Store.load({}, {}, "Aria-Realm")
+  eq(#ns.Store.voice().scenes, 4)
+  eq(#ns.Store.voice().moments, 0)
+end)
+
 test("starter scene names are not reserved", function()
   local ns, Store = load()
   for _, scene in ipairs(Store.voice().scenes) do eq(Store.isReservedName(scene.name), false, scene.name) end
@@ -66,6 +120,9 @@ test("every premade line is short and uses no pronoun or honorific variable", fu
   end
   for _, scene in ipairs(ns.Data.Starter.enUS) do for _, text in ipairs(scene.lines) do check(text) end end
   for _, sets in pairs(ns.Data.Classes.enUS) do
+    for _, set in ipairs(sets) do for _, text in ipairs(set.lines) do check(text) end end
+  end
+  for _, sets in pairs(ns.Data.Races.enUS) do
     for _, set in ipairs(sets) do for _, text in ipairs(set.lines) do check(text) end end
   end
 end)
@@ -231,7 +288,7 @@ test("loading the same character again does not add the starter scenes again", f
   local db, charDb = {}, {}
   ns.Store.load(db, charDb, "Aria-Realm")
   ns.Store.load(db, charDb, "Aria-Realm")
-  eq(#ns.Store.voice().scenes, 4)
+  eq(#ns.Store.voice().scenes, 6, "four starters, the human home scene and the fused combo, installed once")
 end)
 
 test("class lines for self-cast spells do not name a target", function()
