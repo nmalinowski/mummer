@@ -342,6 +342,14 @@ local function cleanLines(raw)
   return lines
 end
 
+-- The old one-box dictionary ("word = replacement" per row or comma): cleaned as the window keeps
+-- it, its row breaks kept (each row is a rule), at most MAX_TEXT bytes.
+local function cleanCustom(raw)
+  local text = noEscapes(str(raw) or ""):gsub("\r\n?", "\n")
+  text = text:gsub("%c", function(c) return c == "\n" and c or " " end)
+  return trim(ns.Schema.cut(trim(text), MAX_TEXT))
+end
+
 local function cleanTags(raw)
   local tags = {}
   for _, tag in ipairs(tagList(raw)) do
@@ -378,16 +386,22 @@ local function cleanMoment(raw)
 end
 
 -- A name that is safe to keep: no control characters, not empty, not a command word, unique in the pack.
+-- Every name stays within MAX_NAME bytes, as the window and the saved data keep it: the name is
+-- cut, not the word or number added to it.
 local function cleanName(raw, names)
   local name = cleanText(raw)
   if name == "" then name = "Scene" end
-  if ns.Store.isReservedName(name) then name = "Scene " .. name end
+  if ns.Store.isReservedName(name) then name = trim(ns.Schema.cut("Scene " .. name, MAX_NAME)) end
+  local function numbered(n)
+    local suffix = " " .. n
+    return trim(ns.Schema.cut(name, MAX_NAME - #suffix)) .. suffix
+  end
   local final = name
   if names.taken[final:lower()] then
     local n = names.nextNumber[final:lower()] or 2
-    while names.taken[(name .. " " .. n):lower()] do n = n + 1 end
+    while names.taken[numbered(n):lower()] do n = n + 1 end
     names.nextNumber[final:lower()] = n + 1
-    final = name .. " " .. n
+    final = numbered(n)
   end
   names.taken[final:lower()] = true
   return final
@@ -439,7 +453,7 @@ function Pack.plan(text)
     kind = raw.kind, name = cleanText(raw.name),
     fallbackTarget = cleanWord(raw.fallbackTarget), neutralHonorific = cleanWord(raw.neutralHonorific),
     dialect = (type(raw.dialect) == "string" and ns.Dialect.known(raw.dialect)) and raw.dialect or "none",
-    dialectCustom = cleanWord(raw.dialectCustom) or "", dialectCustomName = cleanWord(raw.dialectCustomName, MAX_CUSTOM_NAME) or "",
+    dialectCustom = cleanCustom(raw.dialectCustom), dialectCustomName = cleanWord(raw.dialectCustomName, MAX_CUSTOM_NAME) or "",
     dialectAccept = raw.dialectAccept == true, dialectLive = raw.dialectLive == true,
     dialectWords = (ns.Schema.cleanRules(raw.dialectWords, 40, 80)),
     dialectSounds = (ns.Schema.cleanRules(raw.dialectSounds, 40, 80)),

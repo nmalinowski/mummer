@@ -573,6 +573,9 @@ function ScenePage.show(sceneId, opts)
   current = sceneId
   if changed then
     renaming = false
+    -- A moment draft open on the old scene is given up, as a line draft is. First: going back to
+    -- the top would otherwise count as scrolling its row away, which keeps the draft.
+    if ns.MomentEditor then ns.MomentEditor.close() end
     if P.scroll then P.scroll:SetVerticalScroll(0) end
   end
   ScenePage.render(changed)

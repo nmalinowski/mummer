@@ -513,3 +513,14 @@ test("gallery and theme are reserved scene names", function()
     eq(scene, nil, name); eq(err, ns.L("SCENE_NAME_RESERVED"), name)
   end
 end)
+
+test("a scene picked in the gallery is named inert: a | in its name starts no escape", function()
+  local ns, UI = loaded()
+  ns.Store.addScene("Red|cffff0000Hot")
+  ns.Gallery.open()
+  local g = ns.Gallery
+  click(g.sceneButton.frame)
+  click(rowWithText(UI.Menu.popup(1).list, "Red||cffff0000Hot"))
+  truthy(findText(g.frame, ns.L("GALLERY_PICKED", "Red|cffff0000Hot")), "shown as typed, no colour started")
+  ns.Gallery.close()
+end)

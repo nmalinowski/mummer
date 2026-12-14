@@ -468,8 +468,8 @@ function Wheel.release()
   if GetTime() - openedAt < MAX_OPEN and page then
     local s = pick()
     -- The hub plays what it shows: the suggestion as last ranked, not a fresh ranking that may
-    -- have moved since the last draw.
-    if s == 0 then slot = (W.best and page[W.best]) or ns.Suggest.centre(page) else slot = page[s] end
+    -- have moved since the last draw; with no suggestion shown, nothing.
+    if s == 0 then slot = W.best and page[W.best] or nil else slot = page[s] end
   end
   W.close()   -- first: what is played cannot leave the wheel up
   play(slot)

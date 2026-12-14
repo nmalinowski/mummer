@@ -284,7 +284,7 @@ local function playScript(scene, ctx, opts)
   local startedAt = GetTime()
   lastPlayed[scene.id] = startedAt
   local finished, returned, queued = false, false, nil
-  local firstDispatch, anySent = true, false
+  local anySent = false
   local function finish(result, text)
     if finished then return end
     finished = true
@@ -307,7 +307,8 @@ local function playScript(scene, ctx, opts)
     end
   end
   local run
-  local function sendStep(step, text, done)
+  -- hardware: the step goes out inside the key press or click that played the scene.
+  local function sendStep(step, text, done, hardware)
     if ns.Client.chatLocked() then finish("locked", text) return end
     local function now()
       local why = stopped()
@@ -318,8 +319,6 @@ local function playScript(scene, ctx, opts)
       ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L("DEBUG_NO_HARDWARE"), ns.L("DEBUG_ALOUD")))
       done()
     end
-    local hardware = opts.hardware and firstDispatch
-    firstDispatch = false
     if RESTRICTED[channel] and not hardware and ns.Client.chatNeedsHardware() then
       ns.Prime.hold(function()
         if ns.Client.chatLocked() then finish("locked", text) return end
@@ -336,11 +335,15 @@ local function playScript(scene, ctx, opts)
     if why then finish(why, firstText) return end
     local step = steps[index]
     local text = dialect(ns.Variables.resolve(step.text or "", ctx), channel)
+    local waits = step.wait and step.wait > 0
+    -- Only a first step sent at once is still inside the press that played the scene; after a
+    -- wait (a timer) that press is over, so the step waits for the next one like any other.
+    local hardware = opts.hardware and index == 1 and not waits
     local function dispatch()
       if finished then return end
-      sendStep(step, text, function() run(index + 1) end)
+      sendStep(step, text, function() run(index + 1) end, hardware)
     end
-    if step.wait and step.wait > 0 then ns.Client.after(step.wait, dispatch) else dispatch() end
+    if waits then ns.Client.after(step.wait, dispatch) else dispatch() end
   end
   run(1)
   returned = true

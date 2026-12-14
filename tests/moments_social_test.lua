@@ -874,3 +874,53 @@ test("buffed on a client with only UnitAura still fires, as it cannot name the c
   eq(#calls, 1); eq(calls[1].ctx.buffName, "Power Word: Fortitude")
   eq(#printed(), 0)
 end)
+
+test("buffed fires for a passing player's buff though the client gives no unit for the caster", function()
+  local ns, scene, calls = setup("social.buffed")
+  add(ns, scene, "social.buffed")
+  WORLD.auras = {}
+  enter()
+  -- A stranger out of your group, not targeted, no nameplate: no sourceUnit, but a player's aura.
+  WORLD.auras = { { name = "Power Word: Fortitude", spellId = 21562, isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1, "someone cast it on you")
+  eq(calls[1].ctx.buffName, "Power Word: Fortitude"); eq(calls[1].ctx.targetName, nil); eq(calls[1].ctx.targetUnit, nil)
+  WORLD.auras = { { name = "Power Word: Fortitude", spellId = 21562, isFromPlayerOrPlayerPet = true }, { name = "Zone Blessing", spellId = 1001, isFromPlayerOrPlayerPet = false } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1, "an aura no player cast is still not a gift")
+  eq(#printed(), 0)
+end)
+
+test("buffed on a client with only UnitAura skips an aura no player cast", function()
+  MOCK.flavor = "era"
+  local ns, scene, calls = setup("social.buffed")
+  add(ns, scene, "social.buffed")
+  WORLD.auras = {}
+  enter()
+  local real = UnitAura
+  UnitAura = function(u, i)
+    local a = u == "player" and WORLD.auras and WORLD.auras[i]
+    if a then return a.name, a.icon, 0, nil, 0, 0, a.sourceUnit, false, false, a.spellId, false, false, a.castByPlayer end
+  end
+  WORLD.auras = { { name = "Zone Blessing", spellId = 1001, castByPlayer = false } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0, "a zone's aura")
+  WORLD.auras = { { name = "Zone Blessing", spellId = 1001, castByPlayer = false }, { name = "Mark of the Wild", spellId = 1126, castByPlayer = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1); eq(calls[1].ctx.buffName, "Mark of the Wild")
+  UnitAura = real
+  eq(#printed(), 0)
+end)
+
+test("duelStart arms for /duel typed with no name, which challenges the target", function()
+  StartDuel = function() end
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelStart")
+  enter()
+  WORLD.target = { name = "Carol", guid = "Player-1-0003" }
+  StartDuel("")   -- the /duel slash command passes its (empty) text
+  fire("START_TIMER", 0, 3, 3)
+  eq(#calls, 1); eq(calls[1].ctx.targetName, "Carol"); eq(calls[1].ctx.targetUnit, "target")
+  StartDuel = nil
+  eq(#printed(), 0)
+end)

@@ -226,3 +226,38 @@ test("on Classic in combat the menu is left alone", function()
   eq(y3, -1, "no game button was moved")
   eq(menu:GetHeight(), 200, "nor the frame grown")
 end)
+
+-- The game's button pool hands its buttons out again on every opening, in no fixed order: the
+-- button that was Shop last time can be Log Out this time. The anchor is found by label each time.
+test("a pooled button reused for another label is not kept as the anchor", function()
+  local ns, menu, button = setup()
+  _G.BLIZZARD_STORE = "Shop"
+  local pooled = {}
+  for i = 1, 3 do
+    local b = CreateFrame("Button", "GM_Pooled" .. i, menu)
+    b:SetSize(200, 36)
+    function b:GetText() return self.label end
+    pooled[i] = b
+  end
+  local function deal(labels)
+    for i, b in ipairs(pooled) do
+      b.label, b.layoutIndex = labels[i][1], labels[i][2]
+      b:ClearAllPoints(); b:SetPoint("TOP", menu, "TOP", 0, -48 - 36 * (b.layoutIndex - 1))
+    end
+  end
+  menu.buttonPool = { EnumerateActive = function()
+    local i = 0
+    return function() i = i + 1 return pooled[i] end
+  end }
+  deal({ { "Options", 1 }, { "Shop", 2 }, { "Log Out", 3 } })
+  menu.Layout()
+  local _, relativeTo = button:GetPoint(1)
+  eq(relativeTo, pooled[2], "below Shop")
+  -- The menu opens again and the pool deals its buttons out in another order.
+  deal({ { "Log Out", 3 }, { "Options", 1 }, { "Shop", 2 } })
+  menu.Layout()
+  _, relativeTo = button:GetPoint(1)
+  eq(relativeTo, pooled[3], "below the button that is Shop now, not the one that was")
+  local _, _, _, _, y = pooled[1]:GetPoint(1)
+  eq(y, -48 - 72 - 48, "Log Out moved down to make room")
+end)

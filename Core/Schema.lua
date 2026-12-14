@@ -453,8 +453,11 @@ local function repairVoice(ctx, key, voice)
   repairRules("dialectWords", FROM_BYTES, TO_BYTES)
   repairRules("dialectSounds", FROM_BYTES, TO_BYTES)
   -- Words written in the old single box become builder rows once, so nothing is lost; the old text
-  -- is then cleared, or deleting those rows would bring them back on the next login.
-  if #voice.dialectWords == 0 and voice.dialectCustom ~= "" and ns.Dialect and ns.Dialect.parseRules then
+  -- is then cleared, or deleting those rows would bring them back on the next login. Under a chosen
+  -- built-in dialect they stay in the old box, which is still read there, because builder rows
+  -- apply only under the voice's own dialect.
+  local builtIn = voice.dialect ~= "none" and voice.dialect ~= "custom"
+  if not builtIn and #voice.dialectWords == 0 and voice.dialectCustom ~= "" and ns.Dialect and ns.Dialect.parseRules then
     local old = ns.Dialect.parseRules(Schema.cut(voice.dialectCustom, 3000))
     voice.dialectWords = (Schema.cleanRules(old, FROM_BYTES, TO_BYTES))
     if #voice.dialectWords > 0 then
@@ -643,12 +646,33 @@ local function repairDiagnostics(ctx, db)
   db.blocked = blocked
 end
 
+-- The saved data's version. 2: builder rules apply only under the voice's own dialect (2.0.1).
+local DATA_VERSION = 2
+
+-- Once, from version 1 (2.0.0 and before): in 2.0.0 builder rules were spoken whatever the dialect,
+-- so a voice with usable rules and no dialect chosen (its old one-box words moved to the builder by
+-- 2.0.0, say) spoke them. It keeps speaking them as its own dialect. Only once, so a voice switched
+-- off since stays off.
+local function rulesAsOwnDialect(voice)
+  if voice.dialect ~= "none" then return end
+  local usable = false
+  for _, key in ipairs({ "dialectWords", "dialectSounds" }) do
+    for _, rule in ipairs(voice[key]) do
+      if rule.from ~= "" and rule.to ~= "" then usable = true end
+    end
+  end
+  if not usable then return end
+  voice.dialect = "custom"
+  if voice.dialectCustomName == "" then voice.dialectCustomName = ns.L.SETTINGS_DIALECT_DEFAULT_NAME end
+end
+
 local function repairDb(ctx, db)
   if not isTable(db) then
     if db ~= nil then note(ctx, "reset") end
     db = {}
   end
   field(ctx, db, "version", isNumber, 1)
+  local fromVersion = db.version
   repairSettings(ctx, db)
   repairDiagnostics(ctx, db)
 
@@ -660,6 +684,10 @@ local function repairDb(ctx, db)
   end
   for k in pairs(db.voices) do if not isString(k) then note(ctx, "dropped") end end
   db.voices = voices
+  if fromVersion < 2 then
+    for _, key in ipairs(sortedStringKeys(voices)) do rulesAsOwnDialect(voices[key]) end
+  end
+  if fromVersion < DATA_VERSION then db.version = DATA_VERSION end
 
   repairIds(ctx, db)
   for _, key in ipairs(sortedStringKeys(voices)) do

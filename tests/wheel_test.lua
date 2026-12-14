@@ -335,6 +335,19 @@ test("let go in the hub between refreshes: the scene the hub showed, not a fresh
   eq(#said, 1); eq(said[1].text, "Greeting line", "what the hub showed is what is said")
 end)
 
+test("let go in the hub with no suggestion shown: nothing, though one has come up since the draw", function()
+  local ns = loaded()
+  local friendly = scene(ns, "Greeting", { tags = { "friendlyTarget" } })
+  pin(ns, 1, 1, friendly)
+  WORLD.target = nil
+  down()
+  eq(ns.Wheel.best, nil, "nothing suggested at the draw")
+  -- A friendly target comes up, but no refresh has run: the hub still shows no suggestion.
+  WORLD.target = { name = "Innkeeper", guid = "Creature-0-2", hostile = false }
+  up()
+  eq(#sent(), 0, "the hub showed nothing, so nothing is said")
+end)
+
 test("the hub previews the next line of the scene pointed at, as Speaker.preview has it", function()
   local ns = loaded()
   local a = ns.Store.addScene("Greeting")

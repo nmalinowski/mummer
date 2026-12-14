@@ -466,3 +466,32 @@ test("race and combo lines name no gender for the speaker", function()
     for _, text in ipairs(combo.lines) do check(token, text) end
   end
 end)
+
+test("Haranir also installs under the Harronir token the client files name the race by", function()
+  local ns = raceVoice("Harronir", function() MOCK.WORLD.spells[1237885] = { name = "Thorn Bloom" } end)
+  truthy(sceneNamed(ns.Store, "Harandar Roots"), "home ground")
+  truthy(sceneNamed(ns.Store, "Thorn Bloom"), "racial")
+  truthy(sceneNamed(ns.Store, "Haranir Warrior"), "combo")
+end)
+
+test("every home ground of a playable race names its map by id, so it matches in any game language", function()
+  local ns = load()
+  local unmapped = {}
+  for token, sets in pairs(ns.Data.Races.enUS) do
+    for _, set in ipairs(sets) do
+      if set.moment and set.moment.type == "travel.zone" and not (set.moment.map and set.moment.map.modern)
+        and token ~= "Skyborne" then
+        unmapped[#unmapped + 1] = token
+      end
+    end
+  end
+  table.sort(unmapped)
+  eq(table.concat(unmapped, ","), "")
+  local function home(token)
+    for _, set in ipairs(ns.Data.Races.enUS[token]) do
+      if set.moment and set.moment.type == "travel.zone" then return set.moment.map end
+    end
+  end
+  eq(home("Pandaren").modern, 378)
+  eq(home("VoidElf").modern, 971)
+end)

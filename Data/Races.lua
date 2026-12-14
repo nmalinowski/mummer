@@ -243,7 +243,7 @@ ns.Data.Races = {
     },
     Pandaren = {
       { name = "Wandering Isle Ways", channel = "EMOTE", tags = {},
-        moment = { type = "travel.zone", filters = { zone = "The Wandering Isle" } },
+        moment = { type = "travel.zone", filters = { zone = "The Wandering Isle" }, map = { modern = 378 } },
         lines = {
           "breathes in the morning mist. \"The Wandering Isle. Home wanders with us.\"",
           "sits a moment by the path and smiles. \"Every road leads home when home moves with you.\"",
@@ -281,7 +281,7 @@ ns.Data.Races = {
     },
     VoidElf = {
       { name = "Void Exiles", channel = "EMOTE", tags = {},
-        moment = { type = "travel.zone", filters = { zone = "Telogrus Rift" } },
+        moment = { type = "travel.zone", filters = { zone = "Telogrus Rift" }, map = { modern = 971 } },
         lines = {
           "stands at the edge of the rift, unbothered. \"Telogrus. Home is where the veil is thin.\"",
           "watches shadows pool underfoot. \"Exile suits us. The void keeps its own counsel.\"",

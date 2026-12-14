@@ -3,13 +3,16 @@ local _, ns = ...
 -- Typed-chat dialect. This makes Mummer's dialect engine work on the chat edit box as well as its
 -- own lines, so no separate "accent" addon is needed.
 --
--- Nothing of the game's is replaced. The send is caught with a secure post-hook on
--- ChatEdit_ParseText: the game's ChatEdit_SendText parses the box (send = 1) and then reads the
--- text it sends, so rewriting the box in the hook dialects the line before it goes out, while slash
--- commands and macros run through the game's own code untouched. Where a client's chat boxes carry
--- their own ParseText method, that is hooked as well; the remembered last text makes a second hook
--- for the same send change nothing. Live rewriting ("Rewrite as I type") uses HookScript on each
--- box's OnTextChanged. Every hook body is guarded, so an error in the dialect can never stop the
+-- Nothing of the game's is replaced. On every client the chat box's own SendText method parses the
+-- box (box:ParseText(1)), then calls box:OnPreSendText, which fires the EventRegistry event
+-- "ChatFrame.OnEditBoxPreSendText" for addons to make final edits, and only then reads the text it
+-- sends. That event is the send hook: it reaches every chat box, the whisper windows the game opens
+-- during play included. Only where a client lacks it, a secure post-hook on the box's ParseText
+-- method (and on the old global ChatEdit_ParseText, which the current clients keep only as an alias
+-- the send never calls) does the same job; the remembered last text makes a second hook for the same
+-- send change nothing. Slash commands and macros run through the game's own code untouched. Live
+-- rewriting ("Rewrite as I type") uses HookScript on each box's OnTextChanged, put in when the box
+-- first takes the focus. Every hook body is guarded, so an error in the dialect can never stop the
 -- player's message from being sent. Lua 5.1 only.
 local DialectChat = {}
 
@@ -94,6 +97,16 @@ local function wasProduced(box, text)
   return false
 end
 
+-- Where a settled start falls inside a word (a backspace in mid-word settles all that is there), the
+-- rest of that word counts as settled too: "here" typed after "w" is the end of "where", not a word.
+local WORD_CHAR = "[%w'\128-\255]"
+
+local function pastWord(text, len)
+  if len <= 0 or len >= #text or not text:sub(len, len):find(WORD_CHAR) then return len end
+  while len < #text and text:sub(len + 1, len + 1):find(WORD_CHAR) do len = len + 1 end
+  return len
+end
+
 -- Live rewriting state per box (weak-keyed): text is the box text as last seen, len how much of
 -- its start is settled (already dialected, or left as it is on purpose).
 local liveState = setmetatable({}, { __mode = "k" })
@@ -126,7 +139,7 @@ function DialectChat.translateBox(box)
   lastText[box] = text
   local keep = 0
   local state = liveState[box]
-  if live and state and state.text == text then keep = math.min(state.len, #text) end
+  if live and state and state.text == text then keep = pastWord(text, math.min(state.len, #text)) end
   local head, tail = text:sub(1, keep), text:sub(keep + 1)
   local function translate(piece)
     local out = ns.Dialect.apply(piece, name, custom, strength, words, sounds)
@@ -136,7 +149,7 @@ function DialectChat.translateBox(box)
   -- An emote is stage direction with speech inside it: only the quoted part is translated, so the
   -- action stays readable. Every other channel is speech throughout.
   local done = kind == "EMOTE" and ns.Dialect.quoted(tail, translate) or translate(tail)
-  local result = keep > 0 and ns.Dialect.fit(head .. done) or done
+  local result = done == tail and text or keep > 0 and ns.Dialect.fit(head .. done) or done
   lastText[box] = result
   if result == text then return end
   remember(box, result)
@@ -193,9 +206,10 @@ function DialectChat.translateLive(box)
   state.text = text
   if cursor ~= #text then return end   -- only the tail is being typed into
   if state.len > #text then state.len = #text end
+  local start = pastWord(text, state.len)
   local lastSpace = text:match("^.*()%s")
-  if not lastSpace or lastSpace <= state.len then return end
-  local segment = text:sub(state.len + 1, lastSpace)
+  if not lastSpace or lastSpace <= start then return end
+  local segment = text:sub(start + 1, lastSpace)
   if #segment > 250 then return end   -- a pasted wall of text: leave it for the send
   local transformed = ns.Dialect.apply(segment, name, custom, strength, words, sounds)
   local rest = text:sub(lastSpace + 1)
@@ -203,10 +217,10 @@ function DialectChat.translateLive(box)
     state.len = lastSpace
     return
   end
-  local newText = text:sub(1, state.len) .. transformed .. rest
+  local newText = text:sub(1, start) .. transformed .. rest
   setBoxText(box, newText)
   state.text = newText
-  state.len = state.len + #transformed
+  state.len = start + #transformed
 end
 
 -- The box's text was set by code, not typed: a line recalled from the chat history, a link
@@ -256,8 +270,12 @@ end
 
 local guardedParse = ns.Guard.wrap(onParse, "DialectChat.send")
 
+-- EventRegistry calls a callback registered without extra arguments as func(owner, ...).
+local function onPreSend(_, box) guardedParse(box, 1) end
+local onFocus = ns.Guard.wrap(function(_, box) attach(box) end, "DialectChat.focus")
+
 -- Each hook is put in once, never again (hooksecurefunc cannot be taken back).
-local parseHooked = false
+local parseHooked, eventsHooked = false, false
 local boxMethodHooked = setmetatable({}, { __mode = "k" })
 
 local function hookBoxMethod(box)
@@ -267,8 +285,21 @@ local function hookBoxMethod(box)
   hooksecurefunc(box, "ParseText", function(self, send) guardedParse(self, send) end)
 end
 
+-- Whether the send event is hooked; the ParseText hooks are then not needed and not put in.
+local function hookEvents()
+  if eventsHooked then return true end
+  local registry = rawget(_G, "EventRegistry")
+  if type(registry) ~= "table" or type(registry.RegisterCallback) ~= "function" then return false end
+  eventsHooked = pcall(registry.RegisterCallback, registry, "ChatFrame.OnEditBoxPreSendText", onPreSend, DialectChat)
+  if eventsHooked then
+    pcall(registry.RegisterCallback, registry, "ChatFrame.OnEditBoxFocusGained", onFocus, DialectChat)
+  end
+  return eventsHooked
+end
+
 local function hookAll()
-  if not parseHooked and type(hooksecurefunc) == "function" and type(rawget(_G, "ChatEdit_ParseText")) == "function" then
+  local viaEvent = hookEvents()
+  if not viaEvent and not parseHooked and type(hooksecurefunc) == "function" and type(rawget(_G, "ChatEdit_ParseText")) == "function" then
     parseHooked = true
     hooksecurefunc("ChatEdit_ParseText", function(box, send) guardedParse(box, send) end)
   end
@@ -276,7 +307,7 @@ local function hookAll()
   for i = 1, math.max(count, 10) do
     local box = rawget(_G, "ChatFrame" .. i .. "EditBox")
     attach(box)
-    hookBoxMethod(box)
+    if not viaEvent then hookBoxMethod(box) end
   end
 end
 

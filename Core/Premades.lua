@@ -23,8 +23,9 @@ local function raceToken()
   return ns.Client.readString((select(2, UnitRace("player"))))
 end
 
--- Race tokens some clients report under another name than the one the data is keyed by.
-local RACE_ALIASES = { Earthen = "EarthenDwarf" }
+-- Race tokens some clients report under another name than the one the data is keyed by. The
+-- haranir's client files spell the race "Harronir"; which one UnitRace gives is still to be seen.
+local RACE_ALIASES = { Earthen = "EarthenDwarf", Harronir = "Haranir" }
 
 -- The race's entry in a set of race data, by its token or the token's alias; nil when it has none.
 local function raceEntry(data, token)

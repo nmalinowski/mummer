@@ -1101,21 +1101,67 @@ end
 
 -- For words, a letter, digit or apostrophe on either side means a part of another word. For plain
 -- substrings (the "patterns") any neighbouring letter counts, but punctuation and spaces do not.
--- Bytes 128-255 are the pieces of an accented letter (UTF-8), so they count as letters too: "no"
--- is not a word inside "noël".
-local WORD_CHAR = "[%w'\128-\255]"
-local LETTER_CHAR = "[%w\128-\255]"
+-- Text is UTF-8: an accented letter is a letter ("no" is not a word inside "noël"), while
+-- typographic punctuation and symbols (… — “ ” « » ¡ ¿ and the like) are not, and a curly
+-- apostrophe joins a word only between two letters ("I’m").
+local RSQUO = "\226\128\153"   -- ’
+
+-- The whole character ending just before position at (and where it starts), or starting at at (and
+-- where it ends).
+local function charBefore(text, at)
+  if at <= 1 then return nil end
+  local i = at - 1
+  while i > 1 and text:byte(i) >= 128 and text:byte(i) < 192 do i = i - 1 end
+  return text:sub(i, at - 1), i
+end
+
+local function charAt(text, at)
+  if at > #text then return nil end
+  local j = at
+  if text:byte(at) >= 192 then
+    while j < #text and text:byte(j + 1) >= 128 and text:byte(j + 1) < 192 do j = j + 1 end
+  end
+  return text:sub(at, j), j
+end
+
+local function isLetter(c)
+  if not c then return false end
+  local b1 = c:byte(1)
+  if b1 < 128 then return c:find("^%w$") ~= nil end
+  if b1 < 192 then return false end
+  local cp
+  if b1 < 224 then cp = (b1 % 32) * 64 + (c:byte(2) or 128) % 64
+  elseif b1 < 240 then cp = (b1 % 16) * 4096 + ((c:byte(2) or 128) % 64) * 64 + (c:byte(3) or 128) % 64
+  else return true end
+  if cp <= 0xBF or cp == 0xD7 or cp == 0xF7 then return false end         -- Latin-1 punctuation and signs
+  if cp >= 0x2000 and cp <= 0x2BFF then return false end                    -- punctuation, symbols, arrows
+  if cp >= 0x3000 and cp <= 0x303F then return false end                    -- CJK punctuation
+  if cp >= 0xFF01 and cp <= 0xFF0F then return false end                    -- full-width punctuation
+  return true
+end
+
+-- Whether the character just before position at (wordCharBefore), or the one starting at at
+-- (wordCharAt), belongs to the word next to it.
+local function wordCharBefore(text, at)
+  local c, i = charBefore(text, at)
+  if not c then return false end
+  if c == "'" or isLetter(c) then return true end
+  return c == RSQUO and isLetter((charBefore(text, i))) and isLetter((charAt(text, at)))
+end
+
+local function wordCharAt(text, at)
+  local c, j = charAt(text, at)
+  if not c then return false end
+  if c == "'" or isLetter(c) then return true end
+  return c == RSQUO and isLetter((charAt(text, j + 1))) and isLetter((charBefore(text, at)))
+end
 
 local function wordBoundary(text, a, b)
-  local before = a > 1 and text:sub(a - 1, a - 1)
-  local after = b < #text and text:sub(b + 1, b + 1)
-  return not (before and before:find(WORD_CHAR)) and not (after and after:find(WORD_CHAR))
+  return not wordCharBefore(text, a) and not wordCharAt(text, b + 1)
 end
 
 local function patternBoundary(text, a, b)
-  local before = a > 1 and text:sub(a - 1, a - 1)
-  local after = b < #text and text:sub(b + 1, b + 1)
-  return not (before and before:find(LETTER_CHAR)) and not (after and after:find(LETTER_CHAR))
+  return not isLetter((charBefore(text, a))) and not isLetter((charAt(text, b + 1)))
 end
 
 -- Whether position at starts a sentence: nothing but spaces and opening quotes or brackets before
@@ -1138,7 +1184,7 @@ end
 -- Where the word holding position at begins.
 local function wordStart(text, at)
   local i = at
-  while i > 1 and text:sub(i - 1, i - 1):find(WORD_CHAR) do i = i - 1 end
+  while i > 1 and wordCharBefore(text, i) do i = (select(2, charBefore(text, i))) end
   return i
 end
 
@@ -1146,11 +1192,12 @@ local function capitalise(s) return s:sub(1, 1):upper() .. s:sub(2) end
 
 -- Give the replacement the casing of the source: shouted (two or more letters, all capitals) stays
 -- shouted, a capitalised word stays capitalised. A lone "I" is a lowercase word that English always
--- capitalises, so it only capitalises its replacement at the start of a sentence.
-local function likeCase(source, replacement, atStart)
+-- capitalises, so it only capitalises its replacement at the start of a sentence. Shorthand (short)
+-- written in capitals is an abbreviation (BRB, LOL), not shouting: its words are only capitalised.
+local function likeCase(source, replacement, atStart, short)
   if source == "I" then return atStart and capitalise(replacement) or replacement end
   local letters = source:gsub("%A", "")
-  if #letters >= 2 and letters:upper() == letters then return replacement:upper() end
+  if #letters >= 2 and letters:upper() == letters and not short then return replacement:upper() end
   local first = source:sub(1, 1)
   if first:lower() ~= first then return capitalise(replacement) end
   return replacement
@@ -1183,7 +1230,7 @@ local function apply(text, words, patterns, strength, sounds)
     local lower = current:lower()
     local matches = {}
     for _, entry in ipairs(entries) do
-      local word, replacement = entry[1], entry[2]
+      local word, replacement, short = entry[1], entry[2], entry[3]
       local pos = 1
       while true do
         local a, b = lower:find(word, pos, true)
@@ -1191,7 +1238,7 @@ local function apply(text, words, patterns, strength, sounds)
         if allowed(current, a, b) and rolled() then
           local source = current:sub(a, b)
           local atStart = source == "I" and sentenceStart(current, a)
-          matches[#matches + 1] = { a = a, b = b, value = likeCase(source, replacement, atStart) }
+          matches[#matches + 1] = { a = a, b = b, value = likeCase(source, replacement, atStart, short) }
         end
         pos = b + 1
       end
@@ -1309,17 +1356,19 @@ local function byLength(a, b)
 end
 
 -- Entries keyed by their lowercase source, so a later rule for the same word replaces an earlier one.
+-- short marks a shorthand entry (see likeCase).
 local function keyed()
-  local map, order = {}, {}
+  local map, order, shorts = {}, {}, {}
   return {
-    set = function(from, to)
+    set = function(from, to, short)
       if not map[from] then order[#order + 1] = from end
       map[from] = to
+      shorts[from] = short or nil
     end,
     get = function(from) return map[from] end,
     list = function()
       local out = {}
-      for _, from in ipairs(order) do out[#out + 1] = { from, map[from] } end
+      for _, from in ipairs(order) do out[#out + 1] = { from, map[from], shorts[from] } end
       table.sort(out, byLength)
       return out
     end,
@@ -1354,7 +1403,7 @@ local function entries(name, custom, extraWords, extraSounds)
   -- word for the plain one where there is such a word.
   if name ~= "none" and DIALECTS[name] then
     for short, plain in pairs(SHARED) do
-      if not words.get(short) then words.set(short, words.get(plain:lower()) or plain) end
+      if not words.get(short) then words.set(short, words.get(plain:lower()) or plain, true) end
     end
   end
   local wordList, patternList, soundList = words.list(), patterns.list(), sounds.list()
@@ -1566,8 +1615,10 @@ function Dialect.apply(text, name, custom, strength, words, sounds)
   local own = name == "custom"
   local list, patterns, soundList = entries(name, custom, own and words or nil, own and sounds or nil)
   local shielded, kept = shield(text)
-  local result = apply(shielded, list, patterns, strength, soundList)
-  return Dialect.fit(restore(result, kept))
+  local result = restore(apply(shielded, list, patterns, strength, soundList), kept)
+  -- A line the dialect left as it was goes back whole: it is cut only when the dialect made it.
+  if result == text then return text end
+  return Dialect.fit(result)
 end
 
 -- Let a dialect addon translate the line when it publishes a usable translator. Different addons
@@ -1588,7 +1639,10 @@ function Dialect.external(text)
     local fn = type(root) == "table" and rawget(root, hook.field)
     if type(fn) == "function" then
       local ok, result = pcall(fn, text)
-      if ok and type(result) == "string" and result ~= "" then return Dialect.fit(result) end
+      if ok and type(result) == "string" and result ~= "" then
+        if result == text then return text end
+        return Dialect.fit(result)
+      end
     end
   end
   return text

@@ -224,15 +224,18 @@ local function readAuras()
       if modern then
         local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
         if not data then return nil end
-        -- Only a player (or a player's pet) other than you counts as someone casting on you; an aura
-        -- with no caster comes from a zone, a quest or an item. Where the client cannot say, it is skipped.
-        local source = readString(data.sourceUnit)
+        -- Only a player (or a player's pet) counts as someone casting on you; an aura no player cast
+        -- comes from a zone, a creature, a quest or an item. Where the client cannot say, it is skipped.
+        -- A player the client has no unit token for (a passer-by out of your group, not targeted) gives
+        -- no sourceUnit, yet the aura is theirs: it fires without a named caster.
         local fromPlayer = Client.readBool(data.isFromPlayerOrPlayerPet) == true
-        return readString(data.name), Client.readNumber(data.spellId), source, not (fromPlayer and source)
+        return readString(data.name), Client.readNumber(data.spellId), readString(data.sourceUnit), not fromPlayer
       end
-      local auraName, _, _, _, _, _, caster = UnitAura("player", i, "HELPFUL")
+      -- name, icon, count, dispelType, duration, expires, caster, stealable, nameplateShowPersonal,
+      -- spellId, canApplyAura, isBossAura, castByPlayer (the flag AuraData calls isFromPlayerOrPlayerPet).
+      local auraName, _, _, _, _, _, caster, _, _, auraId, _, _, castByPlayer = UnitAura("player", i, "HELPFUL")
       if not auraName then return nil end
-      return readString(auraName), nil, readString(caster)
+      return readString(auraName), Client.readNumber(auraId), readString(caster), Client.readable(castByPlayer) == false
     end)
     if not ok then return nil end
     if name == nil and spellId == nil and source == nil then break end   -- past the last aura
@@ -378,8 +381,15 @@ Moments.define({
     if type(rawget(_G, "StartDuel")) == "function" and type(_G.hooksecurefunc) == "function" then
       hooksecurefunc("StartDuel", ns.Guard.wrap(function(who)
         local name = readString(who)
-        if not name or name == "" then return end
-        if UnitExists(name) then name = readString((UnitName(name))) end
+        -- /duel typed alone passes its empty text, and the game challenges the target.
+        local bareCommand = name == "" or (name == nil and not Client.isSecret(who) and who == nil)
+        if bareCommand then name = "target" end
+        if not name then return end
+        if UnitExists(name) then
+          name = readString((UnitName(name)))
+        elseif bareCommand then
+          return   -- no target: no duel
+        end
         challenger, asked = name and bare(name), GetTime()
       end, "StartDuel"))
     end

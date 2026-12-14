@@ -436,36 +436,65 @@ end)
 -- The chat hook: a secure post-hook on the game's parse, nothing replaced
 ----------------------------------------------------------------------------------------------------
 
--- A chat edit box as the game builds it: its chat type is an attribute, its OnTextChanged parses the
--- box (send = 0) as the player types, and Enter sends through ChatEdit_SendText, which parses with
--- send = 1, then sends what the box holds and clears it. opts.method gives the box its own ParseText
--- too, which the game's send also calls. Returns the box, the list of what was sent, and the game's
--- own Enter script and send function.
+-- EventRegistry as the clients build it (CallbackRegistryMixin): a callback registered with no
+-- extra arguments is called as func(owner, ...).
+local function eventRegistry()
+  local callbacks = {}
+  return {
+    RegisterCallback = function(self, event, func, owner)
+      owner = owner or {}
+      callbacks[event] = callbacks[event] or {}
+      callbacks[event][owner] = func
+      return owner
+    end,
+    TriggerEvent = function(self, event, ...)
+      for owner, func in pairs(callbacks[event] or {}) do func(owner, ...) end
+    end,
+  }
+end
+
+-- A chat edit box as every client builds it (Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua on
+-- live, forever, classic, classic_era and classic_anniversary): the box carries the mixin's methods.
+-- Enter runs box:SendText, which calls box:ParseText(1), then box:OnPreSendText (the EventRegistry
+-- event "ChatFrame.OnEditBoxPreSendText"), then reads the text and the chatType attribute, sends and
+-- clears. OnTextChanged runs box:ParseText(0); focus fires "ChatFrame.OnEditBoxFocusGained". The
+-- globals ChatEdit_ParseText and ChatEdit_SendText are only deprecated aliases of the methods
+-- (Blizzard_DeprecatedChatInfo): the send never calls them. opts.name names the box (a whisper
+-- window opened during play is ChatFrame11EditBox and up); opts.late makes it after login. Returns
+-- the box, the list of what was sent, and the game's own Enter script and send function.
 local function chatBox(opts)
   opts = opts or {}
   local sends = {}
-  _G.ChatEdit_ParseText = function(box, send) end
-  _G.ChatEdit_SendText = function(box, addHistory)
-    if box.ParseText then box:ParseText(1) end
-    ChatEdit_ParseText(box, 1)
-    sends[#sends + 1] = { text = box:GetText(), chatType = box:GetAttribute("chatType") }
-    box:SetText("")
+  if not opts.noRegistry and not rawget(_G, "EventRegistry") then _G.EventRegistry = eventRegistry() end
+  local function parseText(self, send) end   -- plain speech: the game's parse leaves it as it is
+  local function sendText(self, addHistory)
+    self:ParseText(1)
+    self:OnPreSendText()
+    sends[#sends + 1] = { text = self:GetText(), chatType = self:GetAttribute("chatType") }
+    self:SetText("")
   end
-  local sendText = _G.ChatEdit_SendText
-  local box = CreateFrame("EditBox", "ChatFrame1EditBox", UIParent)
+  _G.ChatEdit_ParseText, _G.ChatEdit_SendText = parseText, sendText
+  local box = CreateFrame("EditBox", opts.name or "ChatFrame1EditBox", UIParent)
   box:SetSize(300, 20)
   box:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+  box:EnableMouse(true)
   box:SetAttribute("chatType", opts.chatType or "SAY")
-  if opts.method then box.ParseText = function(self, send) end end
-  box:SetScript("OnTextChanged", function(self) ChatEdit_ParseText(self, 0) end)
-  local enter = function(self) ChatEdit_SendText(self, 1) end
+  box.ParseText, box.SendText = parseText, sendText
+  local function trigger(event, self)
+    local registry = rawget(_G, "EventRegistry")
+    if registry then registry:TriggerEvent(event, self) end
+  end
+  box.OnPreSendText = function(self) trigger("ChatFrame.OnEditBoxPreSendText", self) end
+  box:SetScript("OnTextChanged", function(self) self:ParseText(0) end)
+  box:SetScript("OnEditFocusGained", function(self) trigger("ChatFrame.OnEditBoxFocusGained", self) end)
+  local enter = function(self) self:SendText(1) end
   box:SetScript("OnEnterPressed", enter)
-  fire("PLAYER_LOGIN")
+  if not opts.late then fire("PLAYER_LOGIN") end
   return box, sends, enter, sendText
 end
 
 local function unhookChat()
-  _G.ChatEdit_ParseText, _G.ChatEdit_SendText = nil, nil
+  _G.ChatEdit_ParseText, _G.ChatEdit_SendText, _G.EventRegistry = nil, nil, nil
 end
 
 test("the chat hook replaces no game function or box script, and dialects what Enter sends", function()
@@ -560,7 +589,7 @@ test("accent strength is rolled once per send, however many hooks catch it", fun
   local once = rolls
   truthy(once > 0)
   rolls = 0
-  local box, sends = chatBox({ method = true })
+  local box, sends = chatBox()
   typeKeys(box, "Hello, my friend!")
   press("ENTER")
   eq(sends[1].text, "Hello, my friend!", "every roll lost")
@@ -673,4 +702,105 @@ test("every dialect holds only its words, patterns and sounds", function()
   truthy(count >= 29)
   local dupes = select(2, src:gsub("\n    sounds = [^\n]*\n    sounds = ", ""))
   eq(dupes, 0, "no dialect sets its sounds twice")
+end)
+
+test("a chat window opened during play is dialected on send and as you type", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll" })
+  local first = chatBox()
+  first:ClearFocus()
+  fire("PLAYER_ENTERING_WORLD")
+  -- A whisper or conversation window the game opens later: its box is ChatFrame11EditBox and up.
+  local box, sends = chatBox({ name = "ChatFrame11EditBox", late = true })
+  typeKeys(box, "Hello, my friend!")
+  press("ENTER")
+  eq(sends[1].text, "Howzit, me bruddah!", "the late window's line is dialected before it is sent")
+  ns.Store.updateVoice(voice.key, { dialectLive = true })
+  typeKeys(box, "Hello my ")
+  eq(box:GetText(), "Howzit me ", "and live rewriting reaches it too")
+  press("ENTER")
+  eq(sends[2].text, "Howzit me ")
+  unhookChat()
+end)
+
+test("a word finished after a backspace is not dialected from its middle", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll", dialectLive = true })
+  local box, sends = chatBox()
+  typeKeys(box, "wx")
+  typeInto(box, "w")          -- the typo taken back
+  typeKeys(box, "here ")
+  eq(box:GetText(), "where ", "the rest of the word is not a word of its own")
+  typeKeys(box, "is my friend")
+  press("ENTER")
+  eq(sends[1].text, "where be me bruddah", "the words after it are dialected as usual")
+  typeKeys(box, "Hello wx")
+  typeInto(box, "Howzit w")
+  typeKeys(box, "here")
+  press("ENTER")
+  eq(sends[2].text, "Howzit where", "nor at the send")
+  unhookChat()
+end)
+
+test("shorthand typed in capitals is an abbreviation, not shouting", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("BRB getting food", "troll"), "Be right back gettin' chow")
+  eq(ns.Dialect.apply("LOL nice", "troll"), "Ha nice")
+  eq(ns.Dialect.apply("GG all", "custom"), "Well played all")
+  eq(ns.Dialect.apply("lol nice", "troll"), "ha nice", "lowercase stays lowercase")
+  eq(ns.Dialect.apply("HELLO there", "troll"), "HOWZIT dere", "a shouted word is still shouted")
+end)
+
+test("a line the dialect does not change is never cut", function()
+  local ns = setup()
+  local link = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury, Blessed Blade of the Windseeker]|h|r"
+  local text = "qqq " .. link .. " zzz " .. link .. " xxx " .. link .. " vvv"
+  truthy(#text > 255, "longer than one chat line in bytes")
+  eq(ns.Dialect.apply(text, "troll"), text, "nothing to dialect: the line comes back whole")
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll" })
+  local box, sends = chatBox()
+  box:SetMaxBytes(1281)
+  box:SetFocus()
+  box:SetText(text)
+  press("ENTER")
+  eq(sends[1].text, text, "a typed line with nothing to dialect goes out as the game would send it")
+  _G.RPLingo = { Translate = function(t) return t end }
+  eq(ns.Dialect.external(text), text, "nor is a line an addon translator gave back unchanged")
+  _G.RPLingo = nil
+  unhookChat()
+end)
+
+test("the send is caught through the box's own parse where a client has no send event", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll" })
+  local box, sends, _, sendText = chatBox({ noRegistry = true })
+  typeKeys(box, "Hello, my friend!")
+  press("ENTER")
+  eq(sends[1].text, "Howzit, me bruddah!", "the box's ParseText post-hook dialects the line")
+  eq(box.SendText, sendText, "the send itself is still the game's own")
+  unhookChat()
+end)
+
+test("with the send event, the parse functions are left unhooked", function()
+  local ns = setup()
+  local box, _, _, sendText = chatBox()
+  local parse = rawget(_G, "ChatEdit_ParseText")
+  fire("PLAYER_ENTERING_WORLD")
+  eq(rawget(_G, "ChatEdit_ParseText"), parse, "the global parse is the game's own")
+  eq(box.ParseText, parse, "and so is the box's")
+  unhookChat()
+end)
+
+test("typographic punctuation next to a word is not a letter", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("Hello… my friend—the end", "troll"), "Howzit… me bruddah—da end",
+     "an ellipsis or a dash ends a word")
+  eq(ns.Dialect.apply("“Hello,” said my friend", "troll"), "“Howzit,” said me bruddah", "so does a curly quote")
+  eq(ns.Dialect.apply("«Hello» friend", "troll"), "«Howzit» bruddah", "and a guillemet")
+  eq(ns.Dialect.apply("noël the", "troll"), "noël da", "an accented letter is still a letter")
+  eq(ns.Dialect.apply("I’m here", "troll"), "I’m here, mon", "a curly apostrophe inside a word joins it")
 end)

@@ -448,6 +448,23 @@ test("opening another moment while one is being edited saves the changed draft f
   eq(ns.Store.voice().moments[1].filters.spell, "Draft", "Escape saved nothing")
 end)
 
+-- Another scene shown gives up an open moment draft, as it does a line draft, wherever the page
+-- was scrolled: going back to the top must not count as scrolling the row away (which keeps it).
+test("showing another scene gives up the moment draft, even with the page scrolled down", function()
+  local ns, scene, W, E = page({ settings = { window = { w = 720, h = 460, scale = 1 } } })
+  for _ = 1, 14 do moment(ns, scene, "combat.enter", {}) end
+  local last = moment(ns, scene, "spell.cast", { spell = "Old", on = "any", kind = "any" })
+  local other = ns.Store.addScene("Farewell")
+  local row = W.rowFor(last.id)
+  ns.ScenePage.reveal(W.part, row.top or 0, row:GetHeight())
+  click(row.sentence)
+  truthy(ns.ScenePage.scroll:GetVerticalScroll() > 0, "the page is scrolled down to the row")
+  typeInto(E.controls.spell.widget.edit, "Draft")
+  ns.Window.showScene(other.id)
+  eq(E.isOpen(), false)
+  eq(ns.Store.voice().moments[15].filters.spell, "Old", "the draft was given up, not saved")
+end)
+
 test("a moment added low on a long page is scrolled into view, so its editor stays open", function()
   local ns, scene, W, E = page({ settings = { window = { w = 720, h = 460, scale = 1 } } })
   for _ = 1, 14 do moment(ns, scene, "combat.enter", {}) end

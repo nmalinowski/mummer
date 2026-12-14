@@ -10,7 +10,7 @@ local function emptyPage() return { false, false, false, false, false, false, fa
 
 local function validDb()
   return {
-    version = 1,
+    version = 2,
     voices = { v1 = {
       key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend",
       dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
@@ -41,7 +41,7 @@ end
 test("repair of nil gives a valid empty db with no notes", function()
   local ns = fresh()
   local db, charDb, notes = ns.Schema.repair(nil, nil)
-  eq(db.version, 1); eq(next(db.voices), nil); eq(next(db.chars), nil)
+  eq(db.version, 2); eq(next(db.voices), nil); eq(next(db.chars), nil)
   eq(db.settings.muted, false); eq(db.settings.pacing, "moderate"); eq(db.settings.globalChance, 100); eq(db.settings.primeExpiry, 8)
   eq(db.settings.speakKey, false); eq(db.settings.outdoorWait, nil); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
   eq(charDb.steps, 0); eq(charDb.kills, 0); eq(charDb.sessionKills, 0)
@@ -442,5 +442,51 @@ test("old one-box dialect words become the voice's own dialect, so they keep bei
   eq(v.dialectCustomName, ns.L.SETTINGS_DIALECT_DEFAULT_NAME)
   eq(ns.Dialect.apply("hello friend", v.dialect, v.dialectCustom, 100, v.dialectWords, v.dialectSounds), "hello pal")
   local kept = voiceWith(nil, function(x) x.dialect = "dwarf"; x.dialectCustom = "friend = pal" end)
-  eq(ns.Schema.repair(kept, nil).voices.v1.dialect, "dwarf", "a chosen built-in dialect is left as it was")
+  local k = ns.Schema.repair(kept, nil).voices.v1
+  eq(k.dialect, "dwarf", "a chosen built-in dialect is left as it was")
+end)
+
+test("a built-in dialect with old one-box words keeps speaking those words", function()
+  local ns = fresh()
+  -- 2.0.0 spoke one-box words under every dialect; builder rows now apply only as the voice's own.
+  local db = voiceWith(nil, function(v) v.dialect = "dwarf"; v.dialectCustom = "friend = pal" end)
+  local v = ns.Schema.repair(db, nil).voices.v1
+  eq(v.dialect, "dwarf")
+  eq(v.dialectCustom, "friend = pal", "the words stay where a built-in dialect still reads them")
+  eq(#v.dialectWords, 0)
+  local out = ns.Dialect.apply("hello friend", v.dialect, v.dialectCustom, 100, v.dialectWords, v.dialectSounds)
+  eq(out:find("pal", 1, true) ~= nil, true, "the player's word is still spoken: " .. tostring(out))
+end)
+
+test("a 2.0.0 voice that spoke its builder words with no dialect chosen keeps speaking them, once", function()
+  local ns = fresh()
+  -- In 2.0.0 builder words applied whatever the dialect, so a voice whose one-box words were
+  -- moved to the builder then (dialect left "none") spoke them. They now apply only as its own dialect.
+  local db = voiceWith(nil, function(v)
+    v.dialect = "none"; v.dialectWords = { { from = "friend", to = "pal" } }
+  end)
+  db.version = 1
+  local out = ns.Schema.repair(db)
+  local v = out.voices.v1
+  eq(v.dialect, "custom")
+  eq(v.dialectCustomName, ns.L.SETTINGS_DIALECT_DEFAULT_NAME)
+  eq(ns.Dialect.apply("hello friend", v.dialect, v.dialectCustom, 100, v.dialectWords, v.dialectSounds), "hello pal")
+  eq(out.version, 2)
+  -- A name the player gave is kept, and a voice with only half-typed rows or a built-in dialect is left alone.
+  local named = voiceWith(nil, function(x)
+    x.dialect = "none"; x.dialectCustomName = "Pirate"; x.dialectSounds = { { from = "th", to = "d" } }
+  end)
+  named.version = 1
+  local n = ns.Schema.repair(named).voices.v1
+  eq(n.dialect, "custom"); eq(n.dialectCustomName, "Pirate")
+  local function old(db) db.version = 1 return db end
+  local half = ns.Schema.repair(old(voiceWith(nil, function(x) x.dialectWords = { { from = "friend", to = "" } } end))).voices.v1
+  eq(half.dialect, "none")
+  local troll = ns.Schema.repair(old(voiceWith(nil, function(x)
+    x.dialect = "troll"; x.dialectWords = { { from = "friend", to = "pal" } }
+  end))).voices.v1
+  eq(troll.dialect, "troll")
+  -- Once only: switched off in 2.0.1, the voice stays off on the next load.
+  v.dialect = "none"
+  eq(ns.Schema.repair(out).voices.v1.dialect, "none")
 end)

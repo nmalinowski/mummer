@@ -9,7 +9,7 @@ local GameMenu = {}
 
 local button
 local grownHeight
-local lastAnchor          -- the button we last chained below, for /mum menu
+local lastAnchor          -- the button we last chained below, for /mum debug menu
 local lastExternal = false -- whether that anchor was another addon's button (EllesmereUI's)
 local layoutHooked = false
 local showHooked = false
@@ -126,7 +126,9 @@ local function findAnchor()
     local extra = _G[name]
     if extra and extra.IsShown and extra:IsShown() then lastAnchor = extra; lastExternal = true end
   end
-  if lastAnchor and lastAnchor:IsShown() then return lastAnchor end
+  if lastExternal then return lastAnchor end
+  -- The game's own buttons are looked for afresh every time: the pool deals its buttons out again
+  -- on each opening, in no fixed order, so the one that was Shop may now be another.
   lastAnchor = nil
   lastExternal = false
   if hasPool() then
@@ -330,7 +332,7 @@ local function start()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Diagnostics: /mum menu
+-- Diagnostics: /mum debug menu
 ----------------------------------------------------------------------------------------------------
 
 -- What the addon can see of the pause menu and its button right now, a line at a time.
@@ -370,7 +372,7 @@ function GameMenu.report()
   return out
 end
 
--- Make the button now if it can be made, and lay it out; for /mum menu after opening the pause menu.
+-- Make the button now if it can be made, and lay it out; for /mum debug menu after opening the pause menu.
 function GameMenu.force()
   start()
   if button then layout() end
