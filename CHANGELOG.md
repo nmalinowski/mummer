@@ -5,6 +5,7 @@
 A small pacing release.
 
 - **Auto attacks are quieter:** a moment raised by an auto attack (melee Auto Attack, the hunter's Auto Shot, wand Shoot, bow, gun and crossbow Shoot, and Throw) now costs four times an ordinary line from the chatter budget, since these go off by themselves every swing or shot. At Quiet a moment that speaks on any harmful spell now says about 4 lines in ten minutes of shooting instead of about 18. Other spells cost what they did, and a moment you set to Urgent still speaks every time.
+- **Skill-ups are quieter:** "I train a skill" is now paced like gathering and costs an ordinary line from the chatter budget, instead of speaking on almost every weapon, defense or profession point as a free milestone.
 - **Kill counts:** `{kills}` and `{killsTotal}` in an "I kill an enemy" line now count the kill being spoken of, instead of reading one too low.
 
 ## 2.0.1

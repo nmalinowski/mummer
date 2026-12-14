@@ -120,8 +120,10 @@ local function skillMatchers()
   return list
 end
 
+-- A skill can go up every few swings or every herb, so a skill-up is paced like gathering, an ordinary
+-- line, and not as a milestone, which would be free and speak on every point.
 Moments.define({
-  type = "progress.skill", group = "progress", family = "milestone", label = "MOMENT_progress.skill",
+  type = "progress.skill", group = "progress", family = "gather", label = "MOMENT_progress.skill",
   sentence = function(filters)
     local name = Moments.filterText(filters, "name")
     return ns.L("MOMENT_SENTENCE_progress.skill" .. (name and "Named" or ""), name)

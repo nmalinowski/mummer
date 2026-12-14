@@ -57,7 +57,7 @@ local FAMILY = {
   ["self.idle"] = "routine", ["social.gesture"] = "social",
   ["social.firstMeet"] = "social", ["social.meetAgain"] = "social", ["social.buffed"] = "social",
   ["social.whisper"] = "social",
-  ["progress.skill"] = "milestone", ["world.bank"] = "routine", ["world.auction"] = "routine",
+  ["progress.skill"] = "gather", ["world.bank"] = "routine", ["world.auction"] = "routine",
   ["combat.killCount"] = "milestone",
 }
 
@@ -637,6 +637,23 @@ test("a skill-up system message fires with the skill name, rank and a name filte
   fire("CHAT_MSG_SKILL", MOCK.secret())
   eq(#calls, 2, "a hidden message does not fire")
   eq(#printed(), 0)
+end)
+
+test("skill-ups pay like ordinary lines, so a point every few seconds is not a line every few seconds", function()
+  local ns, scene, calls = setup("progress.skill")
+  ns.Pacing.set("quiet")
+  ns.Store.addMoment("progress.skill", scene.id)   -- left to the pacing, as a player adds it
+  enter()
+  sent()
+  local lines = 0
+  for i = 1, 60 do
+    advance(5)
+    fire("CHAT_MSG_SKILL", "Your skill in Swords has increased to " .. i .. ".")
+    lines = lines + #sent()
+  end
+  eq(#calls, 60)
+  eq(ns.Pacing.priorityOf({}, ns.Moments.def("progress.skill")), "normal")
+  truthy(lines >= 1 and lines <= 3, "five minutes of weapon skill-ups at Quiet say a line or two, got " .. lines)
 end)
 
 test("a skill-up is read with the client's own format string, in any language", function()
