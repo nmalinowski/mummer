@@ -231,11 +231,45 @@ test("live rewriting dialects completed words as you type, and leaves the word i
   eq(box.text, "Hello my fri", "editing in the middle is left alone")
   box.cursor = #box.text
   ns.DialectChat.translateLive(box)
-  eq(box.text, "Howzit me fri", "with live on, typing from the end rewrites completed words")
+  eq(box.text, "Hello my fri", "the edited text is left alone, not re-dialected")
+  box.text = ""
+  ns.DialectChat.translateLive(box)
+  box.text = "Hello my fri"
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "Howzit me fri", "a fresh message from an empty box is dialected once")
   ns.Store.updateVoice(voice.key, { dialectLive = false })
   box.text = "Hello my fri"
   ns.DialectChat.translateLive(box)
   eq(box.text, "Hello my fri", "live off: nothing happens until Enter intercepts")
+end)
+
+test("live rewriting never fights the backspace, and deleting it all starts over", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll", dialectLive = true })
+  local box = { text = "Hello my friend ", chatType = "SAY", focused = true }
+  function box:GetText() return self.text end
+  function box:SetText(t) self.text = t end
+  function box:GetCursorPosition() return #self.text end
+  function box:SetCursorPosition(p) self.cursor = p end
+  function box:HasFocus() return self.focused end
+  function box:SetFocus() end
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "Howzit me bruddah ")
+  -- Deleting one character at a time: each shorter text is settled as it is, never dialected again.
+  box.text = "Howzit me brudda"
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "Howzit me brudda", "a backspace changes nothing")
+  box.text = "Howzit me brudd"
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "Howzit me brudd", "another backspace changes nothing")
+  -- Delete the whole message, then type a new one.
+  box.text = ""
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "")
+  box.text = "Hello my friend "
+  ns.DialectChat.translateLive(box)
+  eq(box.text, "Howzit me bruddah ", "the fresh message is dialected once")
 end)
 
 test("the dialect travels with a voice pack", function()

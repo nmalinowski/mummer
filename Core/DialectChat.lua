@@ -101,17 +101,34 @@ function DialectChat.translateLive(box)
   local name, custom, strength, channels, live, words, sounds = current()
   if not name or not live then return end
   local text = box:GetText()
-  if type(text) ~= "string" or text == "" or text:sub(1, 1) == "/" then return end
-  if not channelOn(channels, channelKind(box)) then return end
-  local cursor = type(box.GetCursorPosition) == "function" and box:GetCursorPosition() or #text
-  if type(cursor) ~= "number" then cursor = #text end
-  local state = liveState[box] or { len = 0 }
+  if type(text) ~= "string" then return end
+  -- The per-box state exists even for an empty box or a slash command: an emptied box means the
+  -- next message starts over, and a command leaves nothing to continue.
+  local state = liveState[box] or { len = 0, text = "" }
   liveState[box] = state
-  if cursor < state.len or state.len > #text then
-    state.len = 0   -- editing behind the processed part (or the text shrank): start over next time
+  if text == "" then
+    state.len, state.text = 0, ""
     return
   end
+  if text:sub(1, 1) == "/" then
+    state.len, state.text = #text, text
+    return
+  end
+  if not channelOn(channels, channelKind(box)) then return end
+  if text == state.text then return end    -- our own SetText echo, or nothing new
+  local cursor = type(box.GetCursorPosition) == "function" and box:GetCursorPosition() or #text
+  if type(cursor) ~= "number" then cursor = #text end
+  -- Only text typed on at the end is ever dialected. Anything else (backspace, a selection deleted,
+  -- typing in the middle) settles what is there as it is, so deleting never fights a replacement or
+  -- re-dialects text that has already been transformed.
+  local grew = #text > #state.text and text:sub(1, #state.text) == state.text
+  if not grew then
+    state.len, state.text = #text, text
+    return
+  end
+  state.text = text
   if cursor ~= #text then return end   -- only the tail is being typed into
+  if state.len > #text then state.len = #text end
   local lastSpace = text:match("^.*()%s")
   if not lastSpace or lastSpace <= state.len then return end
   local segment = text:sub(state.len + 1, lastSpace)
@@ -128,6 +145,7 @@ function DialectChat.translateLive(box)
   box:SetText(newText)
   if focused and type(box.SetFocus) == "function" then box:SetFocus() end
   if type(box.SetCursorPosition) == "function" then box:SetCursorPosition(#newText) end
+  state.text = newText
   state.len = state.len + #transformed
   translating = false
 end

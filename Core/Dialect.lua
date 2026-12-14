@@ -2466,6 +2466,19 @@ function Dialect.list(customName)
   return out
 end
 
+-- The word and sound dictionaries of a built-in dialect as builder rules, for copying into a
+-- custom one. Patterns are folded into the sounds (they are plain substring replacements too).
+function Dialect.rules(name)
+  local def = dictionary(name)
+  local words, sounds = {}, {}
+  for word, to in pairs(def.words) do words[#words + 1] = { from = word, to = to } end
+  for from, to in pairs(def.patterns) do sounds[#sounds + 1] = { from = from, to = to } end
+  for _, pair in ipairs(def.sounds or {}) do sounds[#sounds + 1] = { from = pair[1], to = pair[2] } end
+  table.sort(words, function(a, b) return a.from < b.from end)
+  table.sort(sounds, function(a, b) return a.from < b.from end)
+  return words, sounds
+end
+
 function Dialect.known(name) return DIALECTS[name] ~= nil end
 
 -- The words, patterns and sounds of a dialect, plus the player's own word and sound rules (the old

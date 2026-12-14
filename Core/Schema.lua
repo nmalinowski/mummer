@@ -373,7 +373,7 @@ local function repairVoice(ctx, key, voice)
   if #voice.dialectCustomName > 32 then voice.dialectCustomName = Schema.cut(voice.dialectCustomName, 32); note(ctx, "cut") end
   -- The dialect builder's rules. A rule with one side still empty is kept (a half-typed row), but
   -- only rules with both sides set are applied by the engine.
-  local MAX_RULES, FROM_BYTES, TO_BYTES = 400, 40, 80
+  local MAX_RULES, FROM_BYTES, TO_BYTES = 1000, 40, 80
   local function repairRules(key, fromBytes, toBytes)
     local rules = voice[key]
     if not isTable(rules) then rules = {} end

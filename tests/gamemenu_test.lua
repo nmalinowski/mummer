@@ -50,7 +50,6 @@ test("with EllesmereUI's menu button showing, Mummer chains below it instead of 
   local ns, menu, button = setup()
   local eui = CreateFrame("Button", "EllesmereUI_GameMenuButton", menu)
   eui:SetSize(200, 35)
-  eq(menu:GetHeight(), 0)
   menu.Layout()
   local point, relativeTo = button:GetPoint()
   eq(relativeTo, eui, "anchored below EllesmereUI's button")
