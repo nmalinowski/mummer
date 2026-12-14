@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.0
+## 2.0.1
 
 A bug-fix release for every client. Nothing new to learn: what was meant to work now does.
 
