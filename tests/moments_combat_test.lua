@@ -236,6 +236,23 @@ test("combat.kill fires for the player's party kill with the victim's name", fun
   eq(#calls, 1)
 end)
 
+test("{kills} and {killsTotal} in a kill line count the kill being spoken of", function()
+  MOCK.flavor = "mop"
+  local ns, scene, calls = setup()
+  local killed = ns.Store.addScene("Killed")
+  ns.Store.addLine(killed.id, "That makes {kills} of {killsTotal}")
+  add(ns, killed, "combat.kill")
+  sent()
+  kill("Player-1-0001", "Creature-0-1", "Wolf")
+  eq(calls[1].ctx.kills, 1); eq(calls[1].ctx.killsTotal, 1)
+  eq(sent()[1].text, "That makes 1 of 1")
+  advance(5)
+  kill("Player-1-0001", "Creature-0-2", "Wolf")
+  eq(sent()[1].text, "That makes 2 of 2")
+  eq(ns.Store.char().sessionKills, 2, "each kill is counted once")
+  eq(ns.Store.char().kills, 2)
+end)
+
 test("combat.kill sets the unit token when the victim is the target", function()
   MOCK.flavor = "mop"   -- a client whose combat log is open
   local ns, scene, calls = setup()
@@ -506,6 +523,65 @@ test("spell.cast works with the older send and success arguments", function()
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Fireball", "Rank 3", 17, 133)
   eq(#calls, 1)
   eq(calls[1].ctx.spellName, "Fireball"); eq(calls[1].ctx.targetName, "Defias Thug")
+end)
+
+local function autoSpells()
+  WORLD.spells[6603] = { name = "Auto Attack", harmful = true }
+  WORLD.spells[75] = { name = "Auto Shot", harmful = true }
+  WORLD.spells[5019] = { name = "Shoot", harmful = true }
+  WORLD.spells[3018] = { name = "Shoot", harmful = true }
+  WORLD.spells[2764] = { name = "Throw", harmful = true }
+end
+
+test("auto attacks, auto shots, wand and ranged Shoot and Throw are marked as auto attacks", function()
+  local ns, scene, calls = setup("spell.cast")
+  spells(); autoSpells()
+  add(ns, scene, "spell.cast")
+  local ids = { 6603, 75, 5019, 3018, 2764, 133 }
+  for i, id in ipairs(ids) do
+    advance(5)
+    cast("", id, "Cast-auto-" .. i)
+  end
+  eq(#calls, #ids)
+  for i = 1, 5 do eq(calls[i].ctx.autoAttack, true, calls[i].ctx.spellName .. " is an auto attack") end
+  eq(calls[6].ctx.autoAttack, nil, "Fireball is not")
+end)
+
+test("an auto attack is known by its name where the client gives no spell id", function()
+  local ns, scene, calls = setup("spell.cast")
+  autoSpells()
+  fire("UNIT_SPELLCAST_SENT", "player", "Auto Shot", "", "Defias Thug")
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Auto Shot", "", 17)
+  eq(#calls, 1)
+  eq(calls[1].ctx.spellName, "Auto Shot")
+  eq(calls[1].ctx.autoAttack, true)
+end)
+
+-- Ten minutes of casting every three seconds at Quiet, from a moment pinned to always speak.
+local function linesOver10Minutes(id, priority)
+  local ns, scene = setup("spell.cast")
+  spells(); autoSpells()
+  ns.Pacing.set("quiet")
+  local m = add(ns, scene, "spell.cast")
+  ns.Store.updateMoment(m.id, { pinned = true, priority = priority })
+  sent()
+  local lines = 0
+  for i = 1, 200 do
+    advance(3)
+    cast("", id, "Cast-run-" .. i)
+    lines = lines + #sent()
+  end
+  return lines
+end
+
+test("an auto attack costs four times an ordinary line from the chatter budget", function()
+  local fireball = linesOver10Minutes(133)
+  local shoot, autoShot, melee = linesOver10Minutes(5019), linesOver10Minutes(75), linesOver10Minutes(6603)
+  truthy(fireball >= 15, "Fireball speaks about 18 times, got " .. fireball)
+  for name, n in pairs({ shoot = shoot, autoShot = autoShot, melee = melee }) do
+    truthy(n >= 3 and n <= 5, name .. " speaks about 4 times, got " .. n)
+  end
+  eq(linesOver10Minutes(5019, "urgent"), 200, "an auto attack the player made urgent still speaks every time")
 end)
 
 test("gather fires at the send, once per cast, with the spell name", function()

@@ -79,7 +79,15 @@ function Pacing.priorityOf(moment, def)
   return (def and FAMILY_PRIORITY[def.family]) or "normal"
 end
 
-function Pacing.cost(priority) return COSTS[priority] or COSTS.normal end
+-- An auto attack (Shoot, Auto Shot, Auto Attack, Throw) goes off every swing or shot, so a line it
+-- raises costs four ordinary ones, unless the player made the moment urgent.
+Pacing.AUTO_ATTACK_COST = 2
+
+function Pacing.cost(priority, ctx)
+  local cost = COSTS[priority] or COSTS.normal
+  if ctx and ctx.autoAttack and cost > 0 and cost < Pacing.AUTO_ATTACK_COST then cost = Pacing.AUTO_ATTACK_COST end
+  return cost
+end
 
 -- The chance, cooldown and every-district flag in force for this moment.
 function Pacing.timing(moment, def)

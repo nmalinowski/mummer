@@ -128,7 +128,7 @@ function Moments.evaluate(moment, ctx, opts)
   -- back without spending its roll, and the next moment (an urgent one, say) still gets its turn.
   -- Failing it starts no cooldown and spends nothing.
   local priority = ns.Pacing.priorityOf(moment, def)
-  local cost = ns.Pacing.cost(priority)
+  local cost = ns.Pacing.cost(priority, ctx)
   if cost > 0 then
     accrue(now)
     if tokens < cost then

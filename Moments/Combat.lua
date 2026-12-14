@@ -132,6 +132,22 @@ end
 
 local KILL = "PARTY_KILL"
 
+-- A kill is counted on the character here, once, by whichever of combat.kill and combat.killCount
+-- hears it first, so both read the tally with this kill in it ({kills}, {killsTotal}).
+local lastCounted
+local function countKill(destGuid)
+  local char = ns.Store.char()
+  if not char then return nil end
+  local ok, stamp = pcall(CombatLogGetCurrentEventInfo)
+  local key = tostring(ok and Client.readable(stamp) or "") .. "|" .. destGuid
+  if key ~= lastCounted then
+    lastCounted = key
+    char.kills = (char.kills or 0) + 1
+    char.sessionKills = (char.sessionKills or 0) + 1
+  end
+  return char
+end
+
 Moments.define({
   type = "combat.kill", group = "combat", family = "routine", label = "MOMENT_combat.kill",
   sentence = function(filters)
@@ -157,7 +173,7 @@ Moments.define({
       if not guid then return end
       local classification, unit = classificationOf(guid)
       local rare = classification == "rare" or classification == "rareelite"
-      local char = ns.Store.char()
+      local char = countKill(guid)
       fire({ targetName = name, targetUnit = unit,
              kills = char and math.floor(char.sessionKills or 0) or 0,
              killsTotal = char and math.floor(char.kills or 0) or 0 }, function(filters)
@@ -235,10 +251,8 @@ Moments.define({
       if not ok or Client.readable(subevent) ~= KILL then return end
       local guid, name = partyKill()
       if not guid then return end
-      local char = ns.Store.char()
+      local char = countKill(guid)
       if not char then return end
-      char.kills = (char.kills or 0) + 1
-      char.sessionKills = (char.sessionKills or 0) + 1
       local _, unit = classificationOf(guid)
       local passed
       for _, moment in ipairs(savedMoments()) do
