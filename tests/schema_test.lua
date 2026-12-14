@@ -14,6 +14,7 @@ local function validDb()
     voices = { v1 = {
       key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend",
       dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
+      dialectWords = {}, dialectSounds = {},
       dialectChannels = { say = true, emote = true, group = true, guild = true }, rpProfiles = { "Aria" },
       scenes = { { id = 1, name = "Combat", channel = "SAY", emote = "ROAR", cooldown = 10, enabled = true,
                    tags = {}, lines = { { id = 2, text = "Hello", emote = "WAVE", enabled = true } } } },

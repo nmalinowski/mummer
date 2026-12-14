@@ -276,6 +276,7 @@ function Pack.exportVoice(voiceKey)
     neutralHonorific = voice.neutralHonorific, dialect = voice.dialect,
     dialectCustom = voice.dialectCustom, dialectCustomName = voice.dialectCustomName, dialectAccept = voice.dialectAccept,
     dialectLive = voice.dialectLive,
+    dialectWords = voice.dialectWords, dialectSounds = voice.dialectSounds,
     dialectStrength = voice.dialectStrength, dialectChannels = voice.dialectChannels,
     scenes = scenes, moments = moments, wheel = { pages = pages },
   })
@@ -426,6 +427,8 @@ function Pack.plan(text)
     dialect = (type(raw.dialect) == "string" and ns.Dialect.known(raw.dialect)) and raw.dialect or "none",
     dialectCustom = cleanWord(raw.dialectCustom) or "", dialectCustomName = cleanWord(raw.dialectCustomName) or "",
     dialectAccept = raw.dialectAccept == true, dialectLive = raw.dialectLive == true,
+    dialectWords = ns.Dialect.cleanRules(raw.dialectWords, 40, 80),
+    dialectSounds = ns.Dialect.cleanRules(raw.dialectSounds, 40, 80),
     dialectStrength = (function()
       local n = tonumber(raw.dialectStrength)
       return n and math.max(0, math.min(100, math.floor(n))) or 100

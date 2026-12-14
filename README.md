@@ -4,6 +4,17 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3 or Kinship loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
+## What's new in 2.0.0
+
+- **Total RP 3 and Kinship**, alongside MyRolePlay: profiles link to voices, names, titles and pronouns come from the followed profile, and setting IC or OOC in Mummer now sets it in the followed addon too. Precedence is Total RP 3, then Kinship, then MyRolePlay.
+- **A speech dialect engine**: 27 dialects covering every playable race (including Stranglethorn Troll, Zandalari, Pirate and WoW Forever's Skyborne), each with 200+ dictionary entries and phonetic letter rules; typed chat is dialected before it is sent, with strength, per-channel toggles and an optional "rewrite as I type" mode.
+- **The dialect builder**: rows of words and phrases and rows of letter sounds, with a live preview. The first row names the dialect and adds it to the Speech dialect list beside the built-ins.
+- **Pacing, reworked**: a chatter budget (a token bucket that refills over time) replaces the flat overall chance roll. Ordinary lines cost from it, ambient lines cost more, urgent moments are free; each moment's priority can be set, and the 10-second gate is now a 2-second floor.
+- **Race and class starters**: home-ground and racial scenes for every race, a fused race-and-class scene (such as "Darkspear Priest") played on login, and class scenes installed with the voice.
+- **Five scene features**: fragment scenes (@lead/@speech/@close), scripted scenes, social memory, line conditions and a session mood.
+- **New moments and variables**: weather, campfire stories, social gestures, buffs, whispers, idle, skill-ups, bank and auction visits, a kill counter, and variables such as `{weather}`, `{buff}`, `{whisper}`, `{skill}`, `{kills}`, `{mood}` and `{memory.times}`.
+- **A Mummer button in the Escape menu**, chained below other addons' menu buttons and given room by the menu.
+
 <!--
 Screenshots to take for this page and the CurseForge page:
 1. The scene page in the Storybook theme: lines with variable chips, the live preview, When and On the wheel.
@@ -16,18 +27,20 @@ Screenshots to take for this page and the CurseForge page:
 ## Features
 
 - **Scenes and lines.** A scene is a pool of lines with a channel (Say, Yell, Emote, Party, Raid, Instance or Auto), an optional emote and cooldown. Every line is said once before any repeats, and never the same line twice running. Variables such as your target's name, the zone or the time of day are picked from a menu and shown as coloured chips; a live preview shows what the next line would say right now.
-- **Moments.** Tie a scene to something that happens in the game, written as a sentence: "I enter combat", "I cast a spell", "I gather something", "I enter a place", "I target a character", "Someone emotes at me", "I win a duel", "I gain a level", "I turn in a quest" and many more, each with its own filters. Every moment has a Test button that shows, inside its editor, what would be said; nothing is sent (the scene's own Test prints its next line to your own chat). A moment the client cannot detect is hidden on that client.
+- **Moments.** Tie a scene to something that happens in the game, written as a sentence: "I enter combat", "I cast a spell", "I gather something", "I enter a place", "I target a character", "Someone emotes at me", "I win a duel", "I gain a level", "I turn in a quest", "The weather changes", "I sit by a campfire", "Someone buffs me", "Someone whispers to me", "I stand idle", "I train a skill", "I visit the bank", "I visit the auction house" and many more, each with its own filters. Every moment has a Test button that shows, inside its editor, what would be said; nothing is sent (the scene's own Test prints its next line to your own chat). A moment the client cannot detect is hidden on that client.
 - **Voice book.** One window, one page per scene: its lines, its moments and its place on the wheel, all together. The Activity view tells you what was said and why something was not (lost the chance roll, on cooldown, muted, out of character).
 - **Context wheel.** Hold the wheel key, point and let go. Eight slots per page, up to ten pages, each holding a scene or an emote. The wheel lights the scene that best fits the moment, and letting go in the centre plays it.
 - **Pacing presets and a chatter budget.** Quiet, Moderate or Chatty set how often every moment speaks, by family; Custom keeps each moment's own chance and cooldown, and any moment can be pinned to its own timing. On top of that, ordinary and ambient lines spend from a budget that refills over time (a burst of three after quiet still lands, then it settles), so a voice with many moments cannot out-talk its pacing. Alarms and milestones are Urgent and never held back; any moment's priority can be set in its editor. Custom sets how fast the budget refills.
-- **Voices and dialects.** A voice is a whole set of scenes, moments and wheel. Each character starts with its own; switch, duplicate or share them between characters. A voice can also have an accent: Mummer writes lines in plain language and speaks them as any playable race — Darkspear and Stranglethorn Troll, Zandalari, Orc, Mag'har, Tauren, Highmountain, Forsaken, Human, Dwarf, Gnome, Mechagnome, Night/Blood/Void Elf, Draenei, Lightforged, Pandaren, Kul Tiran, Dracthyr, Earthen, Skyborne, Worgen or Goblin — or a dialect of your own, named and written with `word = replacement` pairs. Accent strength and which typed-chat channels it applies to are per voice. It intercepts what you type before it is sent, so no separate accent addon is needed. If one publishes a translator you can use that too. New voices also start with their race's home-ground and racial scenes.
+- **Voices and dialects.** A voice is a whole set of scenes, moments and wheel. Each character starts with its own; switch, duplicate or share them between characters. A voice can also have an accent: Mummer writes lines in plain language and speaks them as any playable race - 27 built-in dialects covering Darkspear and Stranglethorn Troll, Zandalari, Orc, Mag'har, Tauren, Highmountain, Forsaken, Human, Dwarf, Gnome, Mechagnome, Night/Blood/Void Elf, Draenei, Lightforged, Pandaren, Kul Tiran, Dracthyr, Earthen, Skyborne, Worgen, Goblin and Pirate - each with 200+ dictionary entries and phonetic letter rules, so unlisted words still come out accented. Or build a dialect of your own in Settings: rows of words and phrases, rows of letter sounds (`th` = `d`, `ing` = `in'`), and a live preview; the first row names it and adds it to the Speech dialect list beside the built-ins. Accent strength (0-100%) and which typed-chat channels it applies to (Say/Yell, emotes, party/raid/instance, guild, whispers) are per voice. It intercepts what you type before it is sent, so no separate accent addon is needed; "Rewrite as I type" dialects each completed word live in the box, or leave it off and the whole line is dialected when you press Enter. If a dialect addon publishes a translator you can use that too.
 - **Composed and scripted scenes.** A line can be assembled from lead, speech and close pools, so it sounds freshly worded every time; a scene can instead play timed steps in order (say this, wait, emote that). Lines can also carry conditions — only at a level, only in combat, only for strangers or old friends, only in a mood — written as `!level`, `!combat`, `!target`, `!met` and `!moodmin` rows in the line editor.
 - **Memory and mood.** Mummer remembers the players your character has met: first meetings and reunions are moments of their own, and lines can say how often you have met someone or when you last saw them. A session mood, moved by wins, deaths and drinks and settling back to calm, can colour lines through `{mood}` and mood conditions.
+- **More variables and a kill counter.** `{weather}`, `{buff}`, `{whisper}`, `{skill}`, `{kills}`, `{killsTotal}`, `{mood}`, `{memory.times}` and `{memory.lastSeen}` join the existing variables, and "I reach a kill count" fires every Nth kill where the combat log is open to addons.
 - **Sharing.** Export a voice or a single scene as text and import it on another account; nothing is overwritten without asking.
 - **Themes.** Storybook (parchment and ink), Modern Dark, and Blizzard, the game's own look.
-- **MyRolePlay, Total RP 3 and Kinship.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. When several are installed, Total RP 3 is followed first, then Kinship.
+- **Escape menu button.** A "Mummer" button in the game menu opens straight into Settings, chained below other addons' menu buttons (such as EllesmereUI's) and given room by the menu.
+- **MyRolePlay, Total RP 3 and Kinship.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. Setting IC or OOC in Mummer (or `/mum ic` / `/mum ooc`) sets it in the followed addon as well. When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay.
 - **EllesmereUI.** With EllesmereUI installed, Mummer draws in its look and follows its accent colour.
-- **Starter and class scenes.** Four starter scenes (Greeting, Farewell, Combat, Tavern) and optional scenes for your class's signature spells, yours to change.
+- **Starter and class scenes.** Four starter scenes (Greeting, Farewell, Combat, Tavern), a home-ground and racial scene for every race, a fused race-and-class scene (for example "Darkspear Priest") played on login, and scenes for your class's signature spells - all yours to change. Class scenes come installed with a new voice; `/mum classes off` removes the untouched ones.
 
 ## Getting started
 
@@ -35,6 +48,7 @@ Screenshots to take for this page and the CurseForge page:
 2. Pick a scene in the list, or add one, and write the lines your character says, one per row. "Paste many" takes a block of text and makes one line of each row.
 3. Under When, choose "+ Add a moment" and pick when the scene should speak, for example "I enter combat". Test shows what it would say.
 4. Open the Wheel view from the sidebar, put scenes and emotes in its slots and choose a key to hold for the wheel.
+5. For an accent, open Settings, Voices: choose a built-in under Speech dialect, or add rows to Words and phrases and Letter sounds to build your own - with the preview underneath showing how it sounds.
 
 ## Commands
 
@@ -76,11 +90,11 @@ For more detail, type `/console taintLog 1`, `/reload`, play until the message a
 
 ## MyRolePlay, Total RP 3 and Kinship
 
-Both are optional. When either is loaded:
+Both are optional. When any is loaded:
 
 - Lines can use your RP name and title and your target's RP name, race, class and pronouns, falling back to the game's own names.
 - A voice can be linked to a roleplay profile; switching profile switches voice. Switching to a profile with no linked voice prints a notice with a link (or `/mum link`) and pauses "only in character" moments until you link one or dismiss it.
-- Setting your status to Out Of Character silences "only in character" moments; `/mum ic` and `/mum ooc` override it until your status next changes.
+- Setting your status to Out Of Character silences "only in character" moments; `/mum ic` and `/mum ooc` override it until your status next changes, and set your status in the followed addon too.
 - Pronouns come from the target's profile when Mummer recognises them, otherwise they/them and a neutral word you choose per voice ("friend" by default). They are never guessed from a character's looks.
 
 When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay. Profiles are followed by name, so renaming a profile in any of them breaks its link until you link it again with `/mum link`. In Total RP 3, pronouns are read from the profile's pronouns misc info entry, and your status is its In Character switch. In Kinship, your status counts as in character while it is In Character or Looking for RP, and other players are read from the MSP fields they broadcast, with Kinship's title-before-the-name put back in front of their name.

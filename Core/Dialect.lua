@@ -2328,19 +2328,36 @@ local DIALECTS = {
   },
 }
 
--- A short custom dictionary the player can write, of the form "word=replacement" separated by
--- commas or newlines. Kept as a list of lowercase plain word -> replacement pairs.
-local function customPairs(text)
-  local pairsTable = {}
-  if type(text) ~= "string" then return pairsTable end
-  for part in (text .. "\n"):gmatch("(.-)[\n,]") do
-    local word, replacement = part:match("^%s*(.-)%s*=%s*(.-)%s*$")
-    if word and word ~= "" and replacement ~= "" then
-      pairsTable[#pairsTable + 1] = { word:lower(), replacement }
+-- A rule list the player builds in the dialect builder: { { from = "friend", to = "bruddah" }, ... }.
+-- Rules are plain text, matched as plain substrings (never Lua patterns). A blank row is kept (it is
+-- a row waiting to be typed into); the engine only applies rules with both sides set.
+local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+
+function Dialect.cleanRules(list, fromMax, toMax)
+  local out = {}
+  if type(list) ~= "table" then return out end
+  for _, rule in ipairs(list) do
+    if type(rule) == "table" then
+      local from = type(rule.from) == "string" and trim(rule.from) or ""
+      local to = type(rule.to) == "string" and trim(rule.to) or ""
+      if fromMax then from = ns.Schema.cut(from, fromMax) end
+      if toMax then to = ns.Schema.cut(to, toMax) end
+      out[#out + 1] = { from = from, to = to }
     end
   end
-  table.sort(pairsTable, function(a, b) return #a[1] > #b[1] end)
-  return pairsTable
+  return out
+end
+
+-- The old one-box custom dictionary ("word = replacement" per line or comma) parsed into the same
+-- rule shape, so whatever a player already wrote appears as rows in the builder and still applies.
+function Dialect.parseRules(text)
+  local out = {}
+  if type(text) ~= "string" then return out end
+  for part in (text .. "\n"):gmatch("(.-)[\n,]") do
+    local from, to = part:match("^%s*(.-)%s*=%s*(.-)%s*$")
+    if from and from ~= "" and to ~= "" then out[#out + 1] = { from = from, to = to } end
+  end
+  return out
 end
 
 -- For words, a letter, digit or apostrophe on either side means a part of another word. For plain
@@ -2451,35 +2468,50 @@ end
 
 function Dialect.known(name) return DIALECTS[name] ~= nil end
 
--- The words, patterns and sounds of a dialect, plus any custom pairs sorted longest first.
+-- The words, patterns and sounds of a dialect, plus the player's own word and sound rules (the old
+-- one-box dictionary is still read, so packs made before the builder keep their words).
 local cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds
 
-local function entries(name, custom)
-  if name == cacheName and custom == cacheCustom and cacheWords then return cacheWords, cachePatterns, cacheSounds end
+local function entries(name, custom, extraWords, extraSounds)
+  local hasExtras = (type(extraWords) == "table" and #extraWords > 0) or (type(extraSounds) == "table" and #extraSounds > 0)
+  if not hasExtras and name == cacheName and custom == cacheCustom and cacheWords then return cacheWords, cachePatterns, cacheSounds end
   local def = dictionary(name)
   local words, patterns, sounds = {}, {}, {}
   for word, replacement in pairs(def.words) do words[#words + 1] = { word, replacement } end
   for from, to in pairs(def.patterns) do patterns[#patterns + 1] = { from, to } end
   for _, pair in ipairs(def.sounds or {}) do sounds[#sounds + 1] = { pair[1], pair[2] } end
+  for _, rule in ipairs(Dialect.parseRules(custom)) do
+    words[#words + 1] = { rule.from:lower(), rule.to }
+  end
+  for _, rule in ipairs(Dialect.cleanRules(extraWords)) do
+    if rule.from ~= "" and rule.to ~= "" then words[#words + 1] = { rule.from:lower(), rule.to } end
+  end
+  for _, rule in ipairs(Dialect.cleanRules(extraSounds)) do
+    if rule.from ~= "" and rule.to ~= "" then sounds[#sounds + 1] = { rule.from:lower(), rule.to } end
+  end
   table.sort(words, function(a, b) return #a[1] > #b[1] end)
   table.sort(patterns, function(a, b) return #a[1] > #b[1] end)
   table.sort(sounds, function(a, b) return #a[1] > #b[1] end)
-  for _, pair in ipairs(customPairs(custom)) do words[#words + 1] = pair end
-  cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds = name, custom, words, patterns, sounds
+  if not hasExtras then
+    cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds = name, custom, words, patterns, sounds
+  end
   return words, patterns, sounds
 end
 
--- Apply the voice's dialect to a resolved line. Only the spoken text is changed: emote tokens and
--- variables are resolved before this runs, and the result is cut to a chat line again. strength is
--- the voice's 0..100 accent strength (nil for full strength).
-function Dialect.apply(text, name, custom, strength)
+-- Apply a dialect to a resolved line. Only the spoken text is changed: emote tokens and variables
+-- are resolved before this runs, and the result is cut to a chat line again. strength is the voice's
+-- 0..100 accent strength (nil for full strength). words and sounds are the player's own rules from
+-- the dialect builder (word/phrase rules and letter-sound rules), on top of the chosen dialect.
+function Dialect.apply(text, name, custom, strength, words, sounds)
   if type(text) ~= "string" or text == "" then return text end
   if strength ~= nil and type(strength) == "number" and strength <= 0 then return text end
+  local hasRules = (type(words) == "table" and #words > 0) or (type(sounds) == "table" and #sounds > 0)
+  local hasText = type(custom) == "string" and custom:gsub("%s", "") ~= ""
   if not DIALECTS[name] or name == "none" then
-    if type(custom) ~= "string" or custom:gsub("%s", "") == "" then return text end
+    if not hasText and not hasRules then return text end
   end
-  local words, patterns, sounds = entries(name or "none", custom)
-  local result = apply(text, words, patterns, strength, sounds)
+  local list, patterns, soundList = entries(name or "none", custom, words, sounds)
+  local result = apply(text, list, patterns, strength, soundList)
   return ns.Schema.cut(result, MAX_TEXT)
 end
 

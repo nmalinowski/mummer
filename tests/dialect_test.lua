@@ -49,6 +49,33 @@ test("custom words are applied after the dialect, longest first, with whole-word
   eq(ns.Dialect.apply("friendly", "none", "friend = bruddah"), "friendly")
 end)
 
+test("the dialect builder's words and letter sounds apply, and half-typed rows wait", function()
+  local ns = setup()
+  local words = { { from = "hello", to = "hoi" }, { from = "friend", to = "mate" } }
+  local sounds = { { from = "th", to = "d" }, { from = "ing", to = "in'" } }
+  eq(ns.Dialect.apply("Hello there, friend. Walking.", "custom", "", 100, words, sounds),
+     "Hoi dere, mate. Walkin'.")
+  eq(ns.Dialect.apply("Hello there.", "custom", "", 100, { { from = "hello", to = "" } }), "Hello there.",
+     "a row with no replacement yet changes nothing")
+  local cleaned = ns.Dialect.cleanRules({ { from = "  ", to = "  " }, { from = " friend ", to = " mate " } })
+  eq(#cleaned, 2, "blank rows are kept as placeholders")
+  eq(cleaned[1].from, ""); eq(cleaned[1].to, "")
+  eq(cleaned[2].from, "friend"); eq(cleaned[2].to, "mate", "rules are trimmed")
+end)
+
+test("the old one-box dictionary still becomes builder rows", function()
+  local ns = setup()
+  local rules = ns.Dialect.parseRules("friend = bruddah, Jazu=old friend")
+  eq(#rules, 2)
+  eq(rules[1].from, "friend"); eq(rules[1].to, "bruddah")
+  eq(rules[2].from, "Jazu"); eq(rules[2].to, "old friend")
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialectWords = { { from = "friend", to = "mate" } } })
+  eq(ns.Store.voice().dialectWords[1].to, "mate", "builder rules are saved on the voice")
+  ns.Store.updateVoice(voice.key, { dialectWords = { { from = "friend", to = "" } } })
+  eq(ns.Store.voice().dialectWords[1].from, "friend", "a half-typed row is kept")
+end)
+
 test("the result is cut to a chat line", function()
   local ns = setup()
   local text = string.rep("friend ", 60)
@@ -104,6 +131,25 @@ test("the chat edit box is translated on Enter, in the channels that count", fun
   box.text = "Hello, my friend!"
   ns.DialectChat.translateBox(box)
   eq(box.text, "Hello, my friend!", "a voice with no dialect does not translate")
+end)
+
+test("the ordinary say box is translated even with no chat type set", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll" })
+  ns.DialectChat.enable(true)
+  ns.Bus.emit("store.changed", "voice", voice.key)
+  local box = { text = "Hello, my friend!", focused = false }   -- no chatType at all, as the say box is
+  function box:GetText() return self.text end
+  function box:SetText(t) self.text = t end
+  function box:GetCursorPosition() return #self.text end
+  function box:HasFocus() return self.focused end
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Howzit, me bruddah!", "an unset channel means say")
+  -- The key hook and the send hook can both fire for one message: the second pass must not
+  -- dialect the already-dialected line again.
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Howzit, me bruddah!", "the line is translated once")
 end)
 
 test("strength below 100 dialects each word only when its roll wins", function()

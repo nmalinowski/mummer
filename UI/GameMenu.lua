@@ -95,9 +95,34 @@ local function addButton()
   return true
 end
 
-ns.Client.listen("PLAYER_LOGIN", addButton)
-ns.Client.listen("PLAYER_ENTERING_WORLD", addButton)
-ns.Client.listen("ADDON_LOADED", function() addButton() end)   -- the menu frame may appear after login
-ns.Bus.on("addon.loaded", addButton)
+-- The pause menu can be created after every event we listen to (it is loaded on demand), so if it is
+-- not there yet, look again once a second for a minute rather than never making the button.
+local watch
+
+local function watchForMenu()
+  if button then
+    if watch then watch:Cancel(); watch = nil end
+    return
+  end
+  if watch or type(C_Timer) ~= "table" or type(ns.Client.every) ~= "function" then return end
+  local tries = 0
+  watch = ns.Client.every(1, function()
+    tries = tries + 1
+    if addButton() or tries >= 60 then
+      if watch then watch:Cancel() end
+      watch = nil
+    end
+  end)
+end
+
+local function start()
+  if addButton() then return end
+  watchForMenu()
+end
+
+ns.Client.listen("PLAYER_LOGIN", start)
+ns.Client.listen("PLAYER_ENTERING_WORLD", start)
+ns.Client.listen("ADDON_LOADED", function() start() end)   -- the menu frame may appear after login
+ns.Bus.on("addon.loaded", start)
 
 ns.GameMenu = GameMenu

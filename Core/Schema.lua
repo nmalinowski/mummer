@@ -371,6 +371,36 @@ local function repairVoice(ctx, key, voice)
   field(ctx, voice, "dialectCustom", isString, "")
   field(ctx, voice, "dialectCustomName", isString, "")
   if #voice.dialectCustomName > 32 then voice.dialectCustomName = Schema.cut(voice.dialectCustomName, 32); note(ctx, "cut") end
+  -- The dialect builder's rules. A rule with one side still empty is kept (a half-typed row), but
+  -- only rules with both sides set are applied by the engine.
+  local MAX_RULES, FROM_BYTES, TO_BYTES = 400, 40, 80
+  local function repairRules(key, fromBytes, toBytes)
+    local rules = voice[key]
+    if not isTable(rules) then rules = {} end
+    local kept = {}
+    for _, rule in ipairs(rules) do
+      if isTable(rule) and #kept < MAX_RULES then
+        local from = isString(rule.from) and Schema.trim(rule.from) or ""
+        local to = isString(rule.to) and Schema.trim(rule.to) or ""
+        -- Blank rows are kept: they are rows in the builder waiting to be typed into.
+        kept[#kept + 1] = { from = Schema.cut(from, fromBytes), to = Schema.cut(to, toBytes) }
+      elseif #kept >= MAX_RULES then
+        note(ctx, "dropped")
+      end
+    end
+    voice[key] = kept
+  end
+  repairRules("dialectWords", FROM_BYTES, TO_BYTES)
+  repairRules("dialectSounds", FROM_BYTES, TO_BYTES)
+  -- Words written in the old single box become builder rows once, so nothing is lost; the old text
+  -- is then cleared, or deleting those rows would bring them back on the next login.
+  if #voice.dialectWords == 0 and voice.dialectCustom ~= "" and ns.Dialect and ns.Dialect.parseRules then
+    local old = ns.Dialect.parseRules(Schema.cut(voice.dialectCustom, 3000))
+    for i, rule in ipairs(old) do
+      if i <= MAX_RULES then voice.dialectWords[#voice.dialectWords + 1] = rule end
+    end
+    if #voice.dialectWords > 0 then voice.dialectCustom = "" end
+  end
   field(ctx, voice, "dialectAccept", isBoolean, false)
   field(ctx, voice, "dialectLive", isBoolean, false)
   field(ctx, voice, "dialectStrength", isNumber, 100)

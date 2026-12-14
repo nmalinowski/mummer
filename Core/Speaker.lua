@@ -41,7 +41,8 @@ local function emoteFor(scene, line) return line.emote or scene.emote end
 local function dialect(text)
   local voice = ns.Store.voice()
   if not voice or not ns.Dialect then return text end
-  text = ns.Dialect.apply(text, voice.dialect, voice.dialectCustom, voice.dialectStrength)
+  text = ns.Dialect.apply(text, voice.dialect, voice.dialectCustom, voice.dialectStrength,
+    voice.dialectWords, voice.dialectSounds)
   if voice.dialectAccept then text = ns.Dialect.external(text) end
   return text
 end

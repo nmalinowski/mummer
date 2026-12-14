@@ -521,14 +521,115 @@ local function buildVoices()
     return out
   end, onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialect = value }) end })
   UI.Tooltip.attach(V.dialect.frame, L.SETTINGS_DIALECT_TIP)
-  V.dialectCustomCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_CUSTOM, wrap = true })
-  V.dialectCustom = UI.Edit(g.frame, { width = WORD_W, maxBytes = 255,
-    onEnter = function() ns.Store.updateVoice(ns.Store.voice().key, { dialectCustom = V.dialectCustom:get() }) end })
-  UI.Tooltip.attach(V.dialectCustom.frame, L.SETTINGS_DIALECT_CUSTOM_TIP)
   V.dialectCustomNameCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_CUSTOM_NAME, wrap = true })
   V.dialectCustomName = UI.Edit(g.frame, { width = WORD_W, maxBytes = 32,
     onEnter = function() ns.Store.updateVoice(ns.Store.voice().key, { dialectCustomName = V.dialectCustomName:get() }) end })
   UI.Tooltip.attach(V.dialectCustomName.frame, L.SETTINGS_DIALECT_CUSTOM_NAME_TIP)
+  -- The builder: the player's own dialect as rows of rules, each saved as it is typed, with a live
+  -- preview. Word rules replace whole words or phrases; sound rules replace letter patterns in the
+  -- words that are left. Both are applied on top of whichever dialect is chosen.
+  V.ruleRows = { words = {}, sounds = {} }
+  local commit, updatePreview, ruleList, syncRows   -- used by the rows below, defined under them
+  V.wordsCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_WORDS, wrap = true })
+  V.wordsTip = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_WORDS_TIP, color = "muted", wrap = true })
+  V.soundsCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_SOUNDS, wrap = true })
+  V.soundsTip = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_SOUNDS_TIP, color = "muted", wrap = true })
+
+  ruleList = function(kind)
+    local out = {}
+    for _, row in ipairs(V.ruleRows[kind]) do
+      if row.frame:IsShown() then
+        -- A blank row is kept: it is a row waiting to be typed into, and dropping it would make
+        -- "+ Add" do nothing.
+        out[#out + 1] = { from = row.from:get(), to = row.to:get() }
+      end
+    end
+    return out
+  end
+
+  local function makeRow(kind)
+    local row = {}
+    row.frame = CreateFrame("Frame", nil, g.frame)
+    row.from = UI.Edit(row.frame, { width = 120, maxBytes = 40, placeholder = L.SETTINGS_DIALECT_FROM,
+      onChange = function() commit(kind) end })
+    row.to = UI.Edit(row.frame, { width = 120, maxBytes = 80, placeholder = L.SETTINGS_DIALECT_TO,
+      onChange = function() commit(kind) end })
+    row.del = UI.IconButton(row.frame, { glyph = "x", color = "muted", tooltip = L.SETTINGS_DIALECT_REMOVE,
+      onClick = function()
+        local rows = V.ruleRows[kind]
+        for i, other in ipairs(rows) do
+          if other == row then table.remove(rows, i) break end
+        end
+        row.frame:Hide()
+        commit(kind)
+        S.refresh()
+      end })
+    return row
+  end
+
+  syncRows = function(kind, rules)
+    local rows = V.ruleRows[kind]
+    for i, rule in ipairs(rules) do
+      local row = rows[i]
+      if not row then row = makeRow(kind); rows[i] = row end
+      row.frame:Show()
+      if not row.from.edit:HasFocus() then row.from:set(rule.from or "") end
+      if not row.to.edit:HasFocus() then row.to:set(rule.to or "") end
+    end
+    for i = #rules + 1, #rows do rows[i].frame:Hide() end
+  end
+
+  V.previewCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_PREVIEW, wrap = true })
+  V.previewIn = UI.Edit(g.frame, { width = WORD_W, maxBytes = 255,
+    placeholder = L.SETTINGS_DIALECT_PREVIEW_SAMPLE, onChange = function() updatePreview() end })
+  UI.Tooltip.attach(V.previewIn.frame, L.SETTINGS_DIALECT_PREVIEW_TIP)
+  V.previewOut = UI.Label(g.frame, { color = "muted", wrap = true })
+
+  updatePreview = function()
+    if not V.previewOut then return end
+    local sample = V.previewIn:get()
+    if sample == "" then sample = L.SETTINGS_DIALECT_PREVIEW_SAMPLE end
+    V.previewOut:setText(ns.Dialect.apply(sample, "custom", "", 100, ruleList("words"), ruleList("sounds")))
+  end
+
+  commit = function(kind)
+    local voice = ns.Store.voice()
+    if not voice then return end
+    local list = ruleList(kind)
+    local fields = kind == "words" and { dialectWords = list } or { dialectSounds = list }
+    local function hasContent()
+      for _, rule in ipairs(list) do
+        if rule.from ~= "" or rule.to ~= "" then return true end
+      end
+      return false
+    end
+    -- Building a dialect makes it usable and makes it appear in the Speech dialect list: the first
+    -- real row names it, and chooses it if nothing else is chosen.
+    if hasContent() and voice.dialectCustomName == "" then
+      fields.dialectCustomName = L.SETTINGS_DIALECT_DEFAULT_NAME
+    end
+    ns.Store.updateVoice(voice.key, fields)
+    local now = ns.Store.voice()
+    if now and hasContent() and now.dialect == "none" then
+      ns.Store.updateVoice(now.key, { dialect = "custom" })
+    end
+    updatePreview()
+  end
+
+  local function addRow(kind)
+    commit(kind)   -- save the row being typed before adding another
+    local voice = ns.Store.voice()
+    local rules = ruleList(kind)
+    rules[#rules + 1] = { from = "", to = "" }
+    ns.Store.updateVoice(voice.key, kind == "words" and { dialectWords = rules } or { dialectSounds = rules })
+    S.refresh()
+    local row = V.ruleRows[kind][#rules]
+    if row then row.from:focus() end
+  end
+  V.addWord = UI.Button(g.frame, { text = L.SETTINGS_DIALECT_ADD_WORD, kind = "plain",
+    onClick = function() addRow("words") end })
+  V.addSound = UI.Button(g.frame, { text = L.SETTINGS_DIALECT_ADD_SOUND, kind = "plain",
+    onClick = function() addRow("sounds") end })
   V.dialectAccept = UI.Check(g.frame, { label = L.SETTINGS_DIALECT_ACCEPT, tooltip = L.SETTINGS_DIALECT_ACCEPT_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectAccept = value }) end })
   V.dialectLive = UI.Check(g.frame, { label = L.SETTINGS_DIALECT_LIVE, tooltip = L.SETTINGS_DIALECT_LIVE_TIP,
@@ -582,8 +683,10 @@ local function buildVoices()
     if not V.fallback.edit:HasFocus() then V.fallback:set(active.fallbackTarget) end
     if not V.honorific.edit:HasFocus() then V.honorific:set(active.neutralHonorific) end
     V.dialect:set(ns.Dialect.known(active.dialect) and active.dialect or "none")
-    if not V.dialectCustom.edit:HasFocus() then V.dialectCustom:set(active.dialectCustom or "") end
     if not V.dialectCustomName.edit:HasFocus() then V.dialectCustomName:set(active.dialectCustomName or "") end
+    syncRows("words", active.dialectWords or {})
+    syncRows("sounds", active.dialectSounds or {})
+    updatePreview()
     V.dialectAccept:set(active.dialectAccept == true)
     V.dialectLive:set(active.dialectLive == true)
     if not V.dialectStrength.dragging then V.dialectStrength:set(active.dialectStrength or 100) end
@@ -641,10 +744,42 @@ local function buildVoices()
     y = pair(g, V.honorificCaption, V.honorific.frame, width, y)
     V.dialect.width = math.min(WIDGET_W, width); V.dialect:paint()
     y = pair(g, V.dialectCaption, V.dialect.frame, width, y)
-    V.dialectCustom.width = math.min(WORD_W, width); V.dialectCustom:paint()
-    y = pair(g, V.dialectCustomCaption, V.dialectCustom.frame, width, y)
     V.dialectCustomName.width = math.min(WORD_W, width); V.dialectCustomName:paint()
     y = pair(g, V.dialectCustomNameCaption, V.dialectCustomName.frame, width, y)
+    y = para(g, V.wordsCaption, width, y)
+    y = para(g, V.wordsTip, width, y)
+    local rowH, rowGap, delW = Theme.metric("row"), Theme.metric("gap"), Theme.metric("row")
+    local fieldW = math.max(60, math.floor((width - delW - 2 * rowGap) / 2))
+    for _, row in ipairs(V.ruleRows.words) do
+      if row.frame:IsShown() then
+        row.from.width, row.to.width = fieldW, fieldW
+        row.from:paint(); row.to:paint()
+        row.from.frame:ClearAllPoints(); row.from.frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, 0)
+        row.to.frame:ClearAllPoints(); row.to.frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", fieldW + rowGap, 0)
+        row.del.frame:ClearAllPoints(); row.del.frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 2 * fieldW + 2 * rowGap, 0)
+        row.frame:SetSize(width, rowH)
+        y = line(g, row.frame, y)
+      end
+    end
+    y = line(g, V.addWord.frame, y)
+    y = para(g, V.soundsCaption, width, y)
+    y = para(g, V.soundsTip, width, y)
+    for _, row in ipairs(V.ruleRows.sounds) do
+      if row.frame:IsShown() then
+        row.from.width, row.to.width = fieldW, fieldW
+        row.from:paint(); row.to:paint()
+        row.from.frame:ClearAllPoints(); row.from.frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, 0)
+        row.to.frame:ClearAllPoints(); row.to.frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", fieldW + rowGap, 0)
+        row.del.frame:ClearAllPoints(); row.del.frame:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 2 * fieldW + 2 * rowGap, 0)
+        row.frame:SetSize(width, rowH)
+        y = line(g, row.frame, y)
+      end
+    end
+    y = line(g, V.addSound.frame, y)
+    y = para(g, V.previewCaption, width, y)
+    V.previewIn.width = math.min(WORD_W, width); V.previewIn:paint()
+    y = line(g, V.previewIn.frame, y)
+    y = para(g, V.previewOut, width, y)
     y = line(g, V.dialectAccept.frame, y)
     y = line(g, V.dialectLive.frame, y)
     V.dialectStrength.width = math.min(WIDGET_W, width); V.dialectStrength:paint()

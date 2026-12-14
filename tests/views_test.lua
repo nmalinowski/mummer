@@ -440,6 +440,44 @@ test("the class scenes check installs and removes the set", function()
   eq(ns.Premades.hasClassSet(), false); eq(check:get(), false)
 end)
 
+test("the dialect builder adds rows, saves them as typed, and previews the dialect", function()
+  local ns = loaded()
+  local S = settings(ns, "voices")
+  local V = S.voices
+  reveal(S, V.addWord.frame)
+  click(V.addWord.frame)
+  eq(#V.ruleRows.words, 1, "a word row was added")
+  local row = V.ruleRows.words[1]
+  truthy(row.frame:IsShown())
+  reveal(S, row.frame)
+  typeInto(row.from.edit, "hello")
+  typeInto(row.to.edit, "howzit")
+  local voice = ns.Store.voice()
+  eq(voice.dialectWords[1].from, "hello")
+  eq(voice.dialectWords[1].to, "howzit", "the rule is saved as it is typed")
+  eq(voice.dialect, "custom", "the first word chooses the player's own dialect")
+  eq(voice.dialectCustomName, ns.L.SETTINGS_DIALECT_DEFAULT_NAME, "and gives it a name")
+  local listed = false
+  for _, option in ipairs(V.dialect.options()) do
+    if option.value == "custom" and option.text == ns.L.SETTINGS_DIALECT_DEFAULT_NAME then listed = true end
+  end
+  truthy(listed, "the new dialect appears in the Speech dialect list")
+
+  reveal(S, V.previewIn.frame)
+  typeInto(V.previewIn.edit, "Hello there.")
+  eq(textOf(V.previewOut.frame), "Howzit there.")
+
+  reveal(S, V.addSound.frame)
+  click(V.addSound.frame)
+  local sound = V.ruleRows.sounds[1]
+  truthy(sound and sound.frame:IsShown())
+  reveal(S, sound.frame)
+  typeInto(sound.from.edit, "th")
+  typeInto(sound.to.edit, "d")
+  eq(ns.Store.voice().dialectSounds[1].from, "th")
+  eq(textOf(V.previewOut.frame), "Howzit dere.", "letter sounds apply to the words that are left")
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- Settings: outdoors, look, share, about
 ----------------------------------------------------------------------------------------------------

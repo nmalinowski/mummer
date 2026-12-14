@@ -79,6 +79,7 @@ local function createVoice(name)
   local voice = {
     key = key, name = name, fallbackTarget = "friend", neutralHonorific = "friend",
     dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
+    dialectWords = {}, dialectSounds = {},
     dialectChannels = { say = true, emote = true, group = true, guild = true },
     rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() } },
   }
@@ -249,6 +250,7 @@ function Store.duplicateVoice(key, name)
   local voice = createVoice(uniqueVoiceName(name))
   voice.fallbackTarget, voice.neutralHonorific = source.fallbackTarget, source.neutralHonorific
   voice.dialect, voice.dialectCustom, voice.dialectCustomName, voice.dialectAccept, voice.dialectLive = source.dialect, source.dialectCustom, source.dialectCustomName, source.dialectAccept, source.dialectLive
+  voice.dialectWords, voice.dialectSounds = copyTable(source.dialectWords or {}), copyTable(source.dialectSounds or {})
   voice.dialectStrength, voice.dialectChannels = source.dialectStrength, copyTable(source.dialectChannels or {})
   local sceneMap = {}
   for _, scene in ipairs(source.scenes) do
@@ -335,6 +337,14 @@ function Store.updateVoice(key, fields)
   if fields.dialectCustomName ~= nil then
     local name = ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.dialectCustomName), 32), "drop")
     voice.dialectCustomName = trim(name)
+  end
+  -- The builder's rule lists. Rows may be half-typed as they are being edited, so a rule with one
+  -- side still empty is kept; the engine only applies rules with both sides.
+  if fields.dialectWords ~= nil then
+    voice.dialectWords = ns.Dialect.cleanRules(fields.dialectWords, 40, 80)
+  end
+  if fields.dialectSounds ~= nil then
+    voice.dialectSounds = ns.Dialect.cleanRules(fields.dialectSounds, 40, 80)
   end
   if type(fields.dialectAccept) == "boolean" then voice.dialectAccept = fields.dialectAccept end
   if type(fields.dialectLive) == "boolean" then voice.dialectLive = fields.dialectLive end
@@ -737,6 +747,8 @@ function Store.importPack(data, mode)
     voice.dialectCustomName = data.dialectCustomName or voice.dialectCustomName
     voice.dialectAccept = data.dialectAccept == true
     voice.dialectLive = data.dialectLive == true
+    voice.dialectWords = copyTable(data.dialectWords or {})
+    voice.dialectSounds = copyTable(data.dialectSounds or {})
     voice.dialectStrength = data.dialectStrength or voice.dialectStrength
     voice.dialectChannels = data.dialectChannels or voice.dialectChannels
   elseif mode == "merge" or mode == "replace" then
