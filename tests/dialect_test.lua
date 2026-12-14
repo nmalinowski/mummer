@@ -804,3 +804,33 @@ test("typographic punctuation next to a word is not a letter", function()
   eq(ns.Dialect.apply("noël the", "troll"), "noël da", "an accented letter is still a letter")
   eq(ns.Dialect.apply("I’m here", "troll"), "I’m here, mon", "a curly apostrophe inside a word joins it")
 end)
+
+test("no dialect says the same farewell twice when goodbye and see you later meet", function()
+  local ns = setup()
+  -- The longest run of words that comes back twice in a line, in lower case.
+  local function repeated(out, minWords)
+    local words = {}
+    for w in out:lower():gmatch("[%a']+") do words[#words + 1] = w end
+    for n = minWords, 4 do
+      for i = 1, #words - n do
+        for j = i + n, #words - n + 1 do
+          local same = true
+          for k = 0, n - 1 do if words[i + k] ~= words[j + k] then same = false; break end end
+          if same then return table.concat(words, " ", i, i + n - 1) end
+        end
+      end
+    end
+  end
+  local farewells = { "Goodbye, see you later.", "See you later, goodbye.", "Goodbye friend, see you later." }
+  for _, d in ipairs(ns.Dialect.list()) do
+    if d.name ~= "none" then
+      for _, line in ipairs(farewells) do
+        local out = ns.Dialect.apply(line, d.name)
+        eq(repeated(out, 2), nil, d.name .. ": " .. out)
+      end
+      -- Two blessings may name the same god ("the Light"), but not say the same three words.
+      local out = ns.Dialect.apply("Goodbye and good luck.", d.name)
+      eq(repeated(out, 3), nil, d.name .. ": " .. out)
+    end
+  end
+end)
