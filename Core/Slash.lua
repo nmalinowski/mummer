@@ -52,9 +52,10 @@ function commands.dialect()
   ns.Window.open("dialect")
   if ns.DialectView.rebuild then ns.DialectView.rebuild() end
   local function line(text) say(text) end
+  line("dialect: after opening, view is " .. tostring(ns.Window.current()))
   if not D.frame then line("dialect: no frame (the build did not finish; look for a Mummer error above)") return end
   line("dialect: frame " .. tostring(D.frame:GetWidth()) .. " x " .. tostring(D.frame:GetHeight())
-    .. ", shown " .. tostring(D.frame:IsShown()))
+    .. ", shown " .. tostring(D.frame:IsShown()) .. ", visible " .. tostring(D.frame:IsVisible()))
   local children = select("#", D.frame:GetChildren())
   line("dialect: children drawn " .. tostring(children))
   if D.list then
@@ -64,7 +65,8 @@ function commands.dialect()
     line("dialect: no list")
   end
   local v = ns.Store.voice()
-  line("dialect: " .. tostring(v and #v.dialectWords or 0) .. " words, " .. tostring(v and #v.dialectSounds or 0) .. " sounds")
+  line("dialect: " .. tostring(v and v.dialectWords and #v.dialectWords or 0) .. " words, "
+    .. tostring(v and v.dialectSounds and #v.dialectSounds or 0) .. " sounds")
 end
 
 function commands.ooc()

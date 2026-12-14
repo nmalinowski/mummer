@@ -77,9 +77,16 @@ function DialectChat.translateBox(box)
   local text = box:GetText()
   if type(text) ~= "string" or text == "" or text:sub(1, 1) == "/" then return end
   if lastText[box] == text then return end   -- already translated on an earlier hook
-  if not channelOn(channels, channelKind(box)) then return end
-  local result = ns.Dialect.apply(text, name, custom, strength, words, sounds)
-  if acceptsExternal() then result = ns.Dialect.external(result) end
+  local kind = channelKind(box)
+  if not channelOn(channels, kind) then return end
+  local function translate(piece)
+    local out = ns.Dialect.apply(piece, name, custom, strength, words, sounds)
+    if acceptsExternal() then out = ns.Dialect.external(out) end
+    return out
+  end
+  -- An emote is stage direction with speech inside it: only the quoted part is translated, so the
+  -- action stays readable. Every other channel is speech throughout.
+  local result = kind == "EMOTE" and ns.Dialect.quoted(text, translate) or translate(text)
   if result == text then return end
   translating = true
   local focused = type(box.HasFocus) == "function" and box:HasFocus() or false
@@ -114,7 +121,20 @@ function DialectChat.translateLive(box)
     state.len, state.text = #text, text
     return
   end
-  if not channelOn(channels, channelKind(box)) then return end
+  -- A link or colour code in the box is left for the send-time translation, which shields the whole
+  -- link: rewriting a piece of one here could break the code inside it.
+  if text:find("|", 1, true) then
+    state.len, state.text = #text, text
+    return
+  end
+  local kind = channelKind(box)
+  if not channelOn(channels, kind) then return end
+  -- Emote narration is left alone until send, where only the quoted speech is translated: rewriting
+  -- the whole box live would change the action wording as well.
+  if kind == "EMOTE" then
+    state.len, state.text = #text, text
+    return
+  end
   if text == state.text then return end    -- our own SetText echo, or nothing new
   local cursor = type(box.GetCursorPosition) == "function" and box:GetCursorPosition() or #text
   if type(cursor) ~= "number" then cursor = #text end

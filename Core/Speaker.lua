@@ -37,14 +37,20 @@ end
 
 local function emoteFor(scene, line) return line.emote or scene.emote end
 
--- The active voice's dialect, applied to a resolved line just before it is shown or sent.
-local function dialect(text)
+-- The active voice's dialect, applied to a resolved line just before it is shown or sent. An
+-- emote is mostly stage direction, so only the words in double quotes are translated there; the
+-- narration stays plain for everyone else to read.
+local function dialect(text, channel)
   local voice = ns.Store.voice()
   if not voice or not ns.Dialect then return text end
-  text = ns.Dialect.apply(text, voice.dialect, voice.dialectCustom, voice.dialectStrength,
-    voice.dialectWords, voice.dialectSounds)
-  if voice.dialectAccept then text = ns.Dialect.external(text) end
-  return text
+  local function translate(piece)
+    local out = ns.Dialect.apply(piece, voice.dialect, voice.dialectCustom, voice.dialectStrength,
+      voice.dialectWords, voice.dialectSounds)
+    if voice.dialectAccept then out = ns.Dialect.external(out) end
+    return out
+  end
+  if channel == "EMOTE" then return ns.Dialect.quoted(text, translate) end
+  return translate(text)
 end
 
 -- Fragment-composing lines. A line may carry fragments instead of (or as well as) its text: three
@@ -210,14 +216,15 @@ function Speaker.scriptText(script)
 end
 
 function Speaker.preview(scene, ctx, line)
+  local channel = Speaker.channelFor(scene)
   if not line and type(scene.script) == "table" and #scene.script > 0 then
     local first = scene.script[1]
-    return dialect(ns.Variables.resolve(first.text or "", ctx)), first.emote, Speaker.channelFor(scene)
+    return dialect(ns.Variables.resolve(first.text or "", ctx), channel), first.emote, channel
   end
   line = line or ns.Rotation.peek(scene)
-  if not line then return nil, nil, Speaker.channelFor(scene) end
+  if not line then return nil, nil, channel end
   local text = line.fragments and Speaker.assemble(line) or line.text
-  return dialect(ns.Variables.resolve(text, ctx)), emoteFor(scene, line), Speaker.channelFor(scene)
+  return dialect(ns.Variables.resolve(text, ctx), channel), emoteFor(scene, line), channel
 end
 
 -- Seconds until the scene may speak again; 0 when it may.
@@ -237,7 +244,7 @@ local function playScript(scene, ctx, opts)
   local steps = scene.script
   local channel = Speaker.channelFor(scene)
   local first = steps[1]
-  local firstText = dialect(ns.Variables.resolve(first.text or "", ctx))
+  local firstText = dialect(ns.Variables.resolve(first.text or "", ctx), channel)
   lastPlayed[scene.id] = GetTime()
   local finished, returned, queued = false, false, nil
   local firstDispatch = true
@@ -278,7 +285,7 @@ local function playScript(scene, ctx, opts)
     if index > #steps then finish("said", firstText) return end
     if ns.Store.scene(scene.id) ~= scene or not scene.enabled then finish("expired", firstText) return end
     local step = steps[index]
-    local text = dialect(ns.Variables.resolve(step.text or "", ctx))
+    local text = dialect(ns.Variables.resolve(step.text or "", ctx), channel)
     local function dispatch() sendStep(step, text, function() run(index + 1) end) end
     if step.wait and step.wait > 0 then ns.Client.after(step.wait, dispatch) else dispatch() end
   end
@@ -307,10 +314,11 @@ function Speaker.play(scene, ctx, opts)
   end
 
   local chosen, chosenText
+  local channel = Speaker.channelFor(scene)
   local line = ns.Rotation.next(scene, function(candidate)
     if not conditionsFit(candidate, ctx) then return false end
     local raw = candidate.fragments and Speaker.assemble(candidate) or candidate.text
-    local text = dialect(ns.Variables.resolve(raw, ctx))
+    local text = dialect(ns.Variables.resolve(raw, ctx), channel)
     if text ~= "" or emoteFor(scene, candidate) then
       chosen, chosenText = candidate, text
       return true
@@ -319,7 +327,7 @@ function Speaker.play(scene, ctx, opts)
   end)
   if not line then return "nolines" end
 
-  local text, emote, channel = chosenText, emoteFor(scene, chosen), Speaker.channelFor(scene)
+  local text, emote = chosenText, emoteFor(scene, chosen)
   local how = "aloud"
   -- "said", or "blocked" when the game stopped the send: it raises no error then, only
   -- ADDON_ACTION_BLOCKED (or FORBIDDEN) during the call, which Debug counts.

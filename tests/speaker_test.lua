@@ -105,6 +105,17 @@ test("outdoors an emote-channel line and its emote token wait, then go out as /e
   eq(#list, 2); eq(list[1].text, "Hello there"); eq(list[1].channel, "EMOTE"); eq(list[2].token, "BOW")
 end)
 
+test("an emote line translates only the words in quotes, and sends the action plain", function()
+  local ns, scene = setup({ channel = "EMOTE",
+    lines = { 'Vuzaji touches two fingers to his brow. "You are my friend."' } })
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll" })
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  local list = sent()
+  eq(list[1].text, 'Vuzaji touches two fingers to his brow. "Ya be me bruddah."')
+  eq(list[1].channel, "EMOTE")
+end)
+
 test("outdoors a line that is only an emote token waits too, then does the emote alone", function()
   local ns, scene = setup({ lines = { "{spell}" }, emote = "WAVE" })
   eq(ns.Speaker.play(scene, {}), "primed")

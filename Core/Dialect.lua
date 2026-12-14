@@ -2481,6 +2481,28 @@ end
 
 function Dialect.known(name) return DIALECTS[name] ~= nil end
 
+-- Spelling shorthand and slang understood in every dialect. Each short form is replaced by plain
+-- English, or by the dialect's own word for that English when the dialect has one ("u" becomes "ya"
+-- in Troll, because Troll says "you" as "ya"). Distinctive slang only: ordinary words that merely
+-- have a slang sense (cap, bet, mid, slay, goat) are left alone so normal speech is never mangled.
+local SHARED = {
+  ["u"] = "you", ["ur"] = "your", ["r"] = "are", ["y"] = "why", ["k"] = "okay",
+  ["pls"] = "please", ["plz"] = "please", ["thx"] = "thanks", ["ty"] = "thank you",
+  ["np"] = "no problem", ["yw"] = "you're welcome", ["idk"] = "I don't know",
+  ["imo"] = "in my opinion", ["imho"] = "in my opinion", ["btw"] = "by the way",
+  ["omw"] = "on my way", ["brb"] = "be right back", ["afk"] = "away from keyboard",
+  ["tbh"] = "to be honest", ["ngl"] = "not going to lie", ["fr"] = "for real",
+  ["irl"] = "in real life", ["rn"] = "right now", ["tho"] = "though", ["thru"] = "through",
+  ["til"] = "until", ["b4"] = "before", ["gr8"] = "great", ["m8"] = "mate",
+  ["any1"] = "anyone", ["every1"] = "everyone", ["some1"] = "someone", ["no1"] = "no one",
+  ["lol"] = "ha", ["omg"] = "oh my", ["gg"] = "well played",
+  ["rizz"] = "charm", ["rizzing"] = "charming", ["rizzler"] = "charmer",
+  ["rizzing her up"] = "charming her", ["rizzing him up"] = "charming him",
+  ["rizzing them up"] = "charming them",
+  ["sus"] = "suspicious", ["sussy"] = "suspicious", ["bussin"] = "excellent",
+  ["no cap"] = "honestly", ["lowkey"] = "quietly", ["highkey"] = "openly",
+}
+
 -- The words, patterns and sounds of a dialect, plus the player's own word and sound rules (the old
 -- one-box dictionary is still read, so packs made before the builder keep their words).
 local cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds
@@ -2499,6 +2521,15 @@ local function entries(name, custom, extraWords, extraSounds)
   for _, rule in ipairs(Dialect.cleanRules(extraWords)) do
     if rule.from ~= "" and rule.to ~= "" then words[#words + 1] = { rule.from:lower(), rule.to } end
   end
+  -- Shorthand and slang go last: the dialect and the player's own rules always win the same token,
+  -- and the short form takes the dialect's own word for the plain one where there is such a word.
+  local defined = {}
+  for _, entry in ipairs(words) do defined[entry[1]] = true end
+  for short, plain in pairs(SHARED) do
+    if not defined[short] then
+      words[#words + 1] = { short, def.words[plain] or plain }
+    end
+  end
   for _, rule in ipairs(Dialect.cleanRules(extraSounds)) do
     if rule.from ~= "" and rule.to ~= "" then sounds[#sounds + 1] = { rule.from:lower(), rule.to } end
   end
@@ -2509,6 +2540,107 @@ local function entries(name, custom, extraWords, extraSounds)
     cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds = name, custom, words, patterns, sounds
   end
   return words, patterns, sounds
+end
+
+-- Chat links are parsed by the client from the code inside them, so a dialect must never touch one:
+-- items, quests, spells, achievements, professions, players and battle.net all use the same |H...|h
+-- form for their clickable span, with |K for a battle.net link and |T for a texture. Such spans are
+-- set aside before any pass and put back exactly as they were, display brackets included.
+local SHIELDS = { "|H.-|h.-|h", "|W.-|w", "|K.-|k", "|T.-|t", "|A.-|a", "|cn%u+%d*:", "|c%x+", "|r", "|n" }
+
+local function shield(text)
+  local kept = {}
+  for _, pattern in ipairs(SHIELDS) do
+    text = text:gsub(pattern, function(span)
+      kept[#kept + 1] = span
+      return "\1" .. #kept .. "\1"
+    end)
+  end
+  return text, kept
+end
+
+local function restore(text, kept)
+  if #kept == 0 then return text end
+  return (text:gsub("\1(%d+)\1", function(index) return kept[tonumber(index)] or "" end))
+end
+
+-- Emote narration is written around the spoken words: "Aria touches her brow. 'Names first.'"
+-- Only the words inside double quotes are speech. Straight and curly double quotes are both
+-- understood; an unclosed quote runs to the end of the line, so a half-typed sentence still reads
+-- as speech.
+local QUOTE_PAIRS = { { open = '"', close = '"' }, { open = "“", close = "”" } }
+
+-- A quote inside a chat link's display text (an item or quest whose name has one) belongs to the
+-- link, not to the emote, so the scanner ignores anything the shield patterns cover.
+local function protectedRanges(text)
+  local ranges = {}
+  for _, pattern in ipairs(SHIELDS) do
+    local from = 1
+    while true do
+      local a, b = text:find(pattern, from)
+      if not a then break end
+      ranges[#ranges + 1] = { a, b }
+      from = b + 1
+    end
+  end
+  return ranges
+end
+
+local function protectedAt(ranges, at)
+  for _, range in ipairs(ranges) do
+    if at >= range[1] and at <= range[2] then return true end
+  end
+  return false
+end
+
+local function findQuote(text, from, ranges)
+  local best, pair
+  for _, candidate in ipairs(QUOTE_PAIRS) do
+    local pos = from
+    while true do
+      local at = text:find(candidate.open, pos, true)
+      if not at then break end
+      if not protectedAt(ranges, at) then
+        if not best or at < best then best, pair = at, candidate end
+        break
+      end
+      pos = at + 1
+    end
+  end
+  return best, pair
+end
+
+local function findClose(text, pair, from, ranges)
+  local pos = from
+  while true do
+    local at = text:find(pair.close, pos, true)
+    if not at then return nil end
+    if not protectedAt(ranges, at) then return at end
+    pos = at + 1
+  end
+end
+
+-- Run transform over the quoted speech in an emote, leaving everything outside the quotes exactly
+-- as written so other players can read what the character is doing. A line with no quotes is all
+-- narration and comes back untouched.
+function Dialect.quoted(text, transform)
+  if type(text) ~= "string" or text == "" or type(transform) ~= "function" then return text end
+  local ranges = protectedRanges(text)
+  local out, pos = {}, 1
+  while true do
+    local open, pair = findQuote(text, pos, ranges)
+    if not open then break end
+    local after = open + #pair.open
+    local close = findClose(text, pair, after, ranges)
+    out[#out + 1] = text:sub(pos, after - 1)
+    out[#out + 1] = transform(text:sub(after, (close or #text + 1) - 1))
+    if close then out[#out + 1] = pair.close end
+    pos = close and (close + #pair.close) or (#text + 1)
+  end
+  out[#out + 1] = text:sub(pos)
+  local result = table.concat(out)
+  if result == text then return text end
+  return ns.Schema.cut(result, MAX_TEXT)
 end
 
 -- Apply a dialect to a resolved line. Only the spoken text is changed: emote tokens and variables
@@ -2524,8 +2656,9 @@ function Dialect.apply(text, name, custom, strength, words, sounds)
     if not hasText and not hasRules then return text end
   end
   local list, patterns, soundList = entries(name or "none", custom, words, sounds)
-  local result = apply(text, list, patterns, strength, soundList)
-  return ns.Schema.cut(result, MAX_TEXT)
+  local shielded, kept = shield(text)
+  local result = apply(shielded, list, patterns, strength, soundList)
+  return ns.Schema.cut(restore(result, kept), MAX_TEXT)
 end
 
 -- Let a dialect addon translate the line when it publishes a usable translator. Different addons
