@@ -9,7 +9,8 @@ local GameMenu = {}
 local button
 
 local function addButton()
-  if button or type(GameMenuFrame) ~= "table" then return false end
+  -- Frames are userdata on retail (tables only in the test mock), so never test their type.
+  if button or GameMenuFrame == nil then return false end
   if type(hooksecurefunc) ~= "function" then return false end
   button = CreateFrame("Button", "MummerGameMenuButton", GameMenuFrame, "MainMenuFrameButtonTemplate")
   button:SetText(ns.L.GAMEMENU_MUMMER)
@@ -32,9 +33,9 @@ local function addButton()
     local anchor
     for _, name in ipairs({ "EllesmereUI_GameMenuButton", "EllesmereUI_UnlockMenuButton", "EllesmereUI_ReloadMenuButton" }) do
       local extra = _G[name]
-      if type(extra) == "table" and extra.IsShown and extra:IsShown() then anchor = extra end
+      if extra and extra.IsShown and extra:IsShown() then anchor = extra end
     end
-    if not anchor and type(GameMenuFrame.buttonPool) == "table" and type(GameMenuFrame.buttonPool.EnumerateActive) == "function" then
+    if not anchor and GameMenuFrame.buttonPool and GameMenuFrame.buttonPool.EnumerateActive then
       for menuButton in GameMenuFrame.buttonPool:EnumerateActive() do
         local text = menuButton:GetText()
         if text == BLIZZARD_STORE or text == GAMEMENU_OPTIONS then anchor = menuButton end
@@ -52,7 +53,7 @@ local function addButton()
     -- out after the anchor moves down by our height plus the gap. Without this ours would sit on
     -- top of the next button, which is created later and so draws over it.
     local shiftFrom = anchor.layoutIndex
-    if type(GameMenuFrame.buttonPool) == "table" and type(GameMenuFrame.buttonPool.EnumerateActive) == "function" then
+    if GameMenuFrame.buttonPool and GameMenuFrame.buttonPool.EnumerateActive then
       if not shiftFrom then
         for menuButton in GameMenuFrame.buttonPool:EnumerateActive() do
           local text = menuButton:GetText()
