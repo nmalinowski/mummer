@@ -215,3 +215,52 @@ test("cursorSpellOrItem names the spell or item on the cursor on each client", f
   ns = fresh()
   eq(ns.Client.cursorSpellOrItem(), nil, "no GetCursorInfo")
 end)
+
+test("knowsSpell asks IsPlayerSpell, else C_SpellBook.IsSpellKnown, and is nil where neither can say", function()
+  local ns = fresh()
+  eq(ns.Client.knowsSpell(26297), nil, "the mocked client has no way to say")
+  IsPlayerSpell = function(id) return id == 26297 end
+  eq(ns.Client.knowsSpell(26297), true)
+  eq(ns.Client.knowsSpell(20554), false)
+  eq(ns.Client.knowsSpell("26297"), nil, "not a spell id")
+  IsPlayerSpell = nil
+  C_SpellBook.IsSpellKnown = function(id) return id == 20554 end
+  eq(ns.Client.knowsSpell(20554), true)
+  eq(ns.Client.knowsSpell(26297), false)
+  C_SpellBook.IsSpellKnown = function() return MOCK.secret() end
+  eq(ns.Client.knowsSpell(20554), nil, "a hidden answer says nothing")
+  C_SpellBook.IsSpellKnown = function() error("boom") end
+  eq(ns.Client.knowsSpell(20554), nil, "a failing API says nothing")
+  eq(#printed(), 0)
+end)
+
+test("mapName reads the map's own name by the numbering this client uses", function()
+  local asked
+  local function maps() return { GetMapInfo = function(id) asked = id; return { name = "Map" .. id } end } end
+  for flavor, wanted in pairs({ retail = 1, mop = 1, era = 1411, tbc = 1411, wrath = 1411 }) do
+    MOCK.flavor = flavor
+    MOCK.globals = { C_Map = maps() }
+    local ns = fresh()
+    eq(ns.Client.mapName({ modern = 1, classic = 1411 }), "Map" .. wanted, flavor)
+    eq(asked, wanted, flavor)
+  end
+  MOCK.flavor = "forever"
+  MOCK.globals = { C_Map = maps() }
+  asked = nil
+  local ns = fresh()
+  eq(ns.Client.mapName({ modern = 1, classic = 1411 }), nil, "Forever's own map numbers are not known")
+  eq(asked, nil)
+  MOCK.flavor = "retail"
+  MOCK.globals = { C_Map = { GetMapInfo = function() return nil end } }
+  ns = fresh()
+  eq(ns.Client.mapName({ modern = 1 }), nil, "no such map")
+  eq(ns.Client.mapName({ classic = 1411 }), nil, "no map in this numbering")
+  eq(ns.Client.mapName(nil), nil)
+  MOCK.globals = { C_Map = { GetMapInfo = function() return { name = MOCK.secret() } end } }
+  ns = fresh()
+  eq(ns.Client.mapName({ modern = 1 }), nil, "a hidden name reads as none")
+  MOCK.globals = nil
+  ns = fresh()
+  eq(ns.Client.mapName({ modern = 1 }), nil, "no C_Map")
+  eq(#printed(), 0)
+end)

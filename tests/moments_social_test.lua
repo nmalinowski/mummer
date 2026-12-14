@@ -200,6 +200,19 @@ test("nameSpoken also matches the RP first name from the provider", function()
   eq(#calls, 1, "the first word only")
 end)
 
+test("nameSpoken skips an honorific at the start of the RP name and hears the full name", function()
+  local ns, scene, calls = setup()
+  ns.Persona.setProvider({ myName = function() return "Sir Aldric Vane" end })
+  add(ns, scene, "social.nameSpoken")
+  enter()
+  fire("CHAT_MSG_SAY", "Yes, sir, right away.", "Bob")
+  eq(#calls, 0, "a title alone is not the player's name")
+  fire("CHAT_MSG_SAY", "Well met, Aldric.", "Bob")
+  eq(#calls, 1, "the first name after the title")
+  fire("CHAT_MSG_SAY", "All hail Sir Aldric Vane!", "Bob")
+  eq(#calls, 2, "the whole RP name")
+end)
+
 test("nameSpoken ignores the player's own messages", function()
   local ns, scene, calls = setup()
   add(ns, scene, "social.nameSpoken")
@@ -296,14 +309,45 @@ test("duelStart fires when the countdown starts after a request, once", function
   local ns, scene, calls = setup()
   add(ns, scene, "social.duelStart")
   enter()
-  fire("START_TIMER", 1, 3, 3)
+  fire("START_TIMER", 0, 3, 3)
   eq(#calls, 0, "no duel was requested")
   fire("DUEL_REQUESTED", "Bob")
   eq(#calls, 0, "a request alone is not a duel")
-  fire("START_TIMER", 1, 3, 3)
+  fire("START_TIMER", 0, 3, 3)
   eq(#calls, 1); eq(calls[1].type, "social.duelStart"); eq(calls[1].ctx.targetName, "Bob")
-  fire("START_TIMER", 1, 2, 3)
+  fire("START_TIMER", 0, 2, 3)
   eq(#calls, 1)
+end)
+
+test("duelStart hears only the PvP countdown, not a group countdown or a keystone's", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelStart")
+  enter()
+  fire("DUEL_REQUESTED", "Bob")
+  fire("START_TIMER", 2, 10, 10)   -- PlayerCountdown: /countdown in a group
+  fire("START_TIMER", 1, 10, 10)   -- ChallengeModeCountdown
+  eq(#calls, 0)
+  fire("START_TIMER", MOCK.secret(), 3, 3)
+  eq(#calls, 0, "a hidden type is not taken for a duel")
+  fire("START_TIMER", 0, 3, 3)
+  eq(#calls, 1, "the request still stands for the duel's own countdown")
+  eq(#printed(), 0)
+end)
+
+test("duelStart also fires for a duel the player asked for", function()
+  StartDuel = function() end
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelStart")
+  enter()
+  WORLD.target = { name = "Carol", guid = "Player-1-0003" }
+  StartDuel("target")
+  fire("START_TIMER", 0, 3, 3)
+  eq(#calls, 1); eq(calls[1].ctx.targetName, "Carol"); eq(calls[1].ctx.targetUnit, "target")
+  StartDuel("Dave-OtherRealm")
+  fire("START_TIMER", 0, 3, 3)
+  eq(#calls, 2); eq(calls[2].ctx.targetName, "Dave")
+  StartDuel = nil
+  eq(#printed(), 0)
 end)
 
 test("a declined or finished duel request does not start a duel later", function()
@@ -312,11 +356,11 @@ test("a declined or finished duel request does not start a duel later", function
   enter()
   fire("DUEL_REQUESTED", "Bob")
   fire("DUEL_FINISHED")
-  fire("START_TIMER", 1, 3, 3)
+  fire("START_TIMER", 0, 3, 3)
   eq(#calls, 0)
   fire("DUEL_REQUESTED", "Bob")
   advance(120)
-  fire("START_TIMER", 1, 3, 3)
+  fire("START_TIMER", 0, 3, 3)
   eq(#calls, 0, "a stale request is dropped")
 end)
 
@@ -332,6 +376,21 @@ test("duelWon and duelLost read the client's own duel string", function()
   fire("CHAT_MSG_SYSTEM", "Bob has defeated Carol in a duel.")
   fire("CHAT_MSG_SYSTEM", "Something else entirely")
   eq(#calls, 2)
+end)
+
+test("a duel won or lost by retreat fires too", function()
+  MOCK.globals = { DUEL_WINNER_RETREAT = "%2$s has fled from %1$s in a duel." }
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelWon"); add(ns, scene, "social.duelLost")
+  enter()
+  fire("CHAT_MSG_SYSTEM", "Bob has fled from Tester in a duel.")
+  eq(#calls, 1); eq(calls[1].type, "social.duelWon"); eq(calls[1].ctx.targetName, "Bob")
+  advance(11)
+  fire("CHAT_MSG_SYSTEM", "Tester has fled from Bob in a duel.")
+  eq(#calls, 2); eq(calls[2].type, "social.duelLost"); eq(calls[2].ctx.targetName, "Bob")
+  fire("CHAT_MSG_SYSTEM", "Bob has fled from Carol in a duel.")
+  eq(#calls, 2)
+  eq(#printed(), 0)
 end)
 
 test("the duel pattern copes with magic characters and a client's own word order", function()
@@ -598,14 +657,37 @@ test("eat tells Drink from Food and ignores other units", function()
   eq(calls[1].match({ kind = "food" }), false)
 end)
 
-test("eat recognises the aura by its icon when the name is unknown", function()
+test("eat recognises a Food & Drink aura as both, by its name in the client's language", function()
   local ns, scene, calls = eatSetup()
+  WORLD.spells[192002] = { name = "Speis & Trank" }
   add(ns, scene, "self.eat")
   enter()
-  WORLD.auras = { { name = "Gourmet Feast", icon = "Interface\\Icons\\INV_Misc_Fork&Knife" } }
+  WORLD.auras = { { name = "Speis & Trank", icon = 134062 } }
   fire("UNIT_AURA", "player")
   eq(#calls, 1)
   eq(calls[1].match({ kind = "food" }), true)
+  eq(calls[1].match({ kind = "drink" }), true)
+end)
+
+test("eat recognises a known Food or Drink spell by its id whatever the aura is called", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  enter()
+  WORLD.auras = { { name = "Gourmet Feast", spellId = 435, icon = 134062 } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1)
+  eq(calls[1].match({ kind = "food" }), true)
+  eq(calls[1].match({ kind = "drink" }), false)
+end)
+
+test("eat ignores an aura it cannot name as Food or Drink, whatever its icon", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  enter()
+  WORLD.auras = { { name = "Well Fed", icon = 136000 }, { name = "Gourmet Feast", icon = "Interface\\Icons\\INV_Misc_Fork&Knife" } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0)
+  eq(#printed(), 0)
 end)
 
 test("eat does not fire for food already being eaten at world entry", function()
@@ -735,5 +817,110 @@ test("standing idle fires after the minutes, moving resets the count", function(
   eq(#calls, 1, "moving reset the idle count")
   advance(45)
   eq(#calls, 2, "idle again fires again")
+  eq(#printed(), 0)
+end)
+
+test("a cast the client hides still counts as doing something, and raises no error", function()
+  local ns, scene, calls = setup("self.idle")
+  add(ns, scene, "self.idle", { minutes = 1 })
+  WORLD.speed = 0
+  UnitCastingInfo = function() return MOCK.secret() end
+  enter()
+  advance(90)
+  eq(#calls, 0, "casting, though the spell is hidden")
+  UnitCastingInfo = function() return nil end
+  advance(30); advance(65)
+  eq(#calls, 1)
+  UnitCastingInfo = nil
+  eq(#printed(), 0)
+end)
+
+-- social.buffed: whose aura it is --------------------------------------------------------------------
+
+test("buffed on modern clients needs a player other than you as the caster", function()
+  local ns, scene, calls = setup("social.buffed")
+  add(ns, scene, "social.buffed")
+  WORLD.party1 = { name = "Bob", guid = "Player-1-0002" }
+  WORLD.auras = {}
+  enter()
+  WORLD.auras = { { name = "Zone Blessing", spellId = 1001 } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0, "an aura with no caster comes from the zone, a quest or an item")
+  WORLD.auras = { { name = "Zone Blessing", spellId = 1001 }, { name = "Totem Aura", spellId = 1002, sourceUnit = "party1", isFromPlayerOrPlayerPet = false } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0, "a creature's aura is not someone's gift")
+  WORLD.auras = { { name = "Zone Blessing", spellId = 1001 }, { name = "Totem Aura", spellId = 1002 }, { name = "Mine", spellId = 1003, sourceUnit = "player", isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0, "my own")
+  WORLD.auras = { { name = "Zone Blessing", spellId = 1001 }, { name = "Totem Aura", spellId = 1002 }, { name = "Mine", spellId = 1003 },
+    { name = "Blessing of Wisdom", spellId = 19740, sourceUnit = "party1", isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1); eq(calls[1].ctx.buffName, "Blessing of Wisdom"); eq(calls[1].ctx.targetName, "Bob"); eq(calls[1].ctx.targetUnit, "party1")
+  WORLD.auras = { { name = "Hidden", spellId = 1004, sourceUnit = MOCK.secret(), isFromPlayerOrPlayerPet = MOCK.secret() } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1, "a caster the client hides is skipped")
+  WORLD.party1 = nil
+  eq(#printed(), 0)
+end)
+
+test("buffed on a client with only UnitAura still fires, as it cannot name the caster", function()
+  MOCK.flavor = "era"
+  local ns, scene, calls = setup("social.buffed")
+  add(ns, scene, "social.buffed")
+  WORLD.auras = {}
+  enter()
+  WORLD.auras = { { name = "Power Word: Fortitude", icon = 135987 } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1); eq(calls[1].ctx.buffName, "Power Word: Fortitude")
+  eq(#printed(), 0)
+end)
+
+test("buffed fires for a passing player's buff though the client gives no unit for the caster", function()
+  local ns, scene, calls = setup("social.buffed")
+  add(ns, scene, "social.buffed")
+  WORLD.auras = {}
+  enter()
+  -- A stranger out of your group, not targeted, no nameplate: no sourceUnit, but a player's aura.
+  WORLD.auras = { { name = "Power Word: Fortitude", spellId = 21562, isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1, "someone cast it on you")
+  eq(calls[1].ctx.buffName, "Power Word: Fortitude"); eq(calls[1].ctx.targetName, nil); eq(calls[1].ctx.targetUnit, nil)
+  WORLD.auras = { { name = "Power Word: Fortitude", spellId = 21562, isFromPlayerOrPlayerPet = true }, { name = "Zone Blessing", spellId = 1001, isFromPlayerOrPlayerPet = false } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1, "an aura no player cast is still not a gift")
+  eq(#printed(), 0)
+end)
+
+test("buffed on a client with only UnitAura skips an aura no player cast", function()
+  MOCK.flavor = "era"
+  local ns, scene, calls = setup("social.buffed")
+  add(ns, scene, "social.buffed")
+  WORLD.auras = {}
+  enter()
+  local real = UnitAura
+  UnitAura = function(u, i)
+    local a = u == "player" and WORLD.auras and WORLD.auras[i]
+    if a then return a.name, a.icon, 0, nil, 0, 0, a.sourceUnit, false, false, a.spellId, false, false, a.castByPlayer end
+  end
+  WORLD.auras = { { name = "Zone Blessing", spellId = 1001, castByPlayer = false } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0, "a zone's aura")
+  WORLD.auras = { { name = "Zone Blessing", spellId = 1001, castByPlayer = false }, { name = "Mark of the Wild", spellId = 1126, castByPlayer = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1); eq(calls[1].ctx.buffName, "Mark of the Wild")
+  UnitAura = real
+  eq(#printed(), 0)
+end)
+
+test("duelStart arms for /duel typed with no name, which challenges the target", function()
+  StartDuel = function() end
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelStart")
+  enter()
+  WORLD.target = { name = "Carol", guid = "Player-1-0003" }
+  StartDuel("")   -- the /duel slash command passes its (empty) text
+  fire("START_TIMER", 0, 3, 3)
+  eq(#calls, 1); eq(calls[1].ctx.targetName, "Carol"); eq(calls[1].ctx.targetUnit, "target")
+  StartDuel = nil
   eq(#printed(), 0)
 end)

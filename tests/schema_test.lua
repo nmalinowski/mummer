@@ -10,7 +10,7 @@ local function emptyPage() return { false, false, false, false, false, false, fa
 
 local function validDb()
   return {
-    version = 1,
+    version = 2,
     voices = { v1 = {
       key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend",
       dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
@@ -41,7 +41,7 @@ end
 test("repair of nil gives a valid empty db with no notes", function()
   local ns = fresh()
   local db, charDb, notes = ns.Schema.repair(nil, nil)
-  eq(db.version, 1); eq(next(db.voices), nil); eq(next(db.chars), nil)
+  eq(db.version, 2); eq(next(db.voices), nil); eq(next(db.chars), nil)
   eq(db.settings.muted, false); eq(db.settings.pacing, "moderate"); eq(db.settings.globalChance, 100); eq(db.settings.primeExpiry, 8)
   eq(db.settings.speakKey, false); eq(db.settings.outdoorWait, nil); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
   eq(charDb.steps, 0); eq(charDb.kills, 0); eq(charDb.sessionKills, 0)
@@ -391,4 +391,102 @@ test("settings.seenWelcome is a boolean, false when missing or of the wrong type
   eq(db.settings.seenWelcome, true)
   local db2, _, notes = ns.Schema.repair({ settings = { seenWelcome = "yes" } }, {})
   eq(db2.settings.seenWelcome, false); eq(#notes, 1)
+end)
+
+-- As the lookups and /mum see them: case is ignored, a name is at most 64 bytes, and no name
+-- begins with a command word.
+test("scene names are made unique ignoring case, cut to 64 bytes and kept off command words", function()
+  local ns = fresh()
+  local long = string.rep("n", 70)
+  local db = voiceWith(nil, function(v)
+    v.scenes = { { id = 1, name = "Greet", lines = {} }, { id = 5, name = "greet", lines = {} },
+                 { id = 6, name = "Debug things", lines = {} }, { id = 7, name = long, lines = {} },
+                 { id = 8, name = string.rep("n", 64), lines = {} }, { id = 9, name = "   ", lines = {} } }
+    v.moments = {}; v.wheel = nil
+  end)
+  local out, _, notes = ns.Schema.repair(db)
+  local s = out.voices.v1.scenes
+  eq(s[1].name, "Greet"); eq(s[2].name, "greet 2")
+  eq(s[3].name, "Scene Debug things")
+  eq(s[4].name, string.rep("n", 64))
+  eq(s[5].name, string.rep("n", 62) .. " 2", "a number added still fits the limit")
+  eq(s[6].name, "Scene")
+  truthy(#notes > 0)
+  -- Repaired once, the names are stable: a second load notes nothing.
+  local _, _, again = ns.Schema.repair(out)
+  eq(#again, 0)
+end)
+
+test("dialect rules lose escape codes and are capped at 1,000 on load", function()
+  local ns = fresh()
+  local many = {}
+  for i = 1, 1005 do many[i] = { from = "w" .. i, to = "x" } end
+  local db = voiceWith(nil, function(v)
+    v.dialectWords = { { from = "|cffff0000hi|r", to = "he|llo|" } }
+    v.dialectSounds = many
+  end)
+  local out = ns.Schema.repair(db)
+  local v = out.voices.v1
+  eq(v.dialectWords[1].from, "hi"); eq(v.dialectWords[1].to, "hello")
+  eq(#v.dialectSounds, 1000)
+end)
+
+test("old one-box dialect words become the voice's own dialect, so they keep being spoken", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v) v.dialect = "none"; v.dialectCustom = "friend = pal" end)
+  local fixed = ns.Schema.repair(db, nil)
+  local v = fixed.voices.v1
+  eq(#v.dialectWords, 1)
+  eq(v.dialectCustom, "")
+  eq(v.dialect, "custom", "the migrated words are the voice's own dialect")
+  eq(v.dialectCustomName, ns.L.SETTINGS_DIALECT_DEFAULT_NAME)
+  eq(ns.Dialect.apply("hello friend", v.dialect, v.dialectCustom, 100, v.dialectWords, v.dialectSounds), "hello pal")
+  local kept = voiceWith(nil, function(x) x.dialect = "dwarf"; x.dialectCustom = "friend = pal" end)
+  local k = ns.Schema.repair(kept, nil).voices.v1
+  eq(k.dialect, "dwarf", "a chosen built-in dialect is left as it was")
+end)
+
+test("a built-in dialect with old one-box words keeps speaking those words", function()
+  local ns = fresh()
+  -- 2.0.0 spoke one-box words under every dialect; builder rows now apply only as the voice's own.
+  local db = voiceWith(nil, function(v) v.dialect = "dwarf"; v.dialectCustom = "friend = pal" end)
+  local v = ns.Schema.repair(db, nil).voices.v1
+  eq(v.dialect, "dwarf")
+  eq(v.dialectCustom, "friend = pal", "the words stay where a built-in dialect still reads them")
+  eq(#v.dialectWords, 0)
+  local out = ns.Dialect.apply("hello friend", v.dialect, v.dialectCustom, 100, v.dialectWords, v.dialectSounds)
+  eq(out:find("pal", 1, true) ~= nil, true, "the player's word is still spoken: " .. tostring(out))
+end)
+
+test("a 2.0.0 voice that spoke its builder words with no dialect chosen keeps speaking them, once", function()
+  local ns = fresh()
+  -- In 2.0.0 builder words applied whatever the dialect, so a voice whose one-box words were
+  -- moved to the builder then (dialect left "none") spoke them. They now apply only as its own dialect.
+  local db = voiceWith(nil, function(v)
+    v.dialect = "none"; v.dialectWords = { { from = "friend", to = "pal" } }
+  end)
+  db.version = 1
+  local out = ns.Schema.repair(db)
+  local v = out.voices.v1
+  eq(v.dialect, "custom")
+  eq(v.dialectCustomName, ns.L.SETTINGS_DIALECT_DEFAULT_NAME)
+  eq(ns.Dialect.apply("hello friend", v.dialect, v.dialectCustom, 100, v.dialectWords, v.dialectSounds), "hello pal")
+  eq(out.version, 2)
+  -- A name the player gave is kept, and a voice with only half-typed rows or a built-in dialect is left alone.
+  local named = voiceWith(nil, function(x)
+    x.dialect = "none"; x.dialectCustomName = "Pirate"; x.dialectSounds = { { from = "th", to = "d" } }
+  end)
+  named.version = 1
+  local n = ns.Schema.repair(named).voices.v1
+  eq(n.dialect, "custom"); eq(n.dialectCustomName, "Pirate")
+  local function old(db) db.version = 1 return db end
+  local half = ns.Schema.repair(old(voiceWith(nil, function(x) x.dialectWords = { { from = "friend", to = "" } } end))).voices.v1
+  eq(half.dialect, "none")
+  local troll = ns.Schema.repair(old(voiceWith(nil, function(x)
+    x.dialect = "troll"; x.dialectWords = { { from = "friend", to = "pal" } }
+  end))).voices.v1
+  eq(troll.dialect, "troll")
+  -- Once only: switched off in 2.0.1, the voice stays off on the next load.
+  v.dialect = "none"
+  eq(ns.Schema.repair(out).voices.v1.dialect, "none")
 end)

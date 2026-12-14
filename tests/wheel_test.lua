@@ -319,6 +319,35 @@ test("the lit slot follows a new target within 0.2 s and no slot moves", functio
   up()
 end)
 
+test("let go in the hub between refreshes: the scene the hub showed, not a fresh ranking", function()
+  local ns = loaded()
+  local friendly = scene(ns, "Greeting", { tags = { "friendlyTarget" } })
+  local hostile = scene(ns, "Threat", { tags = { "hostileTarget" } })
+  pin(ns, 1, 1, friendly); pin(ns, 1, 5, hostile)
+  WORLD.target = { name = "Innkeeper", guid = "Creature-0-2", hostile = false }
+  down()
+  eq(ns.Wheel.best, 1)
+  truthy(hasText(ns.Wheel.hub, "Greeting"), "the hub shows the friendly scene")
+  -- The target changes, but no refresh has run yet: the hub still shows Greeting.
+  WORLD.target = { name = "Thug", guid = "Creature-0-3", hostile = true }
+  up()
+  local said = sent()
+  eq(#said, 1); eq(said[1].text, "Greeting line", "what the hub showed is what is said")
+end)
+
+test("let go in the hub with no suggestion shown: nothing, though one has come up since the draw", function()
+  local ns = loaded()
+  local friendly = scene(ns, "Greeting", { tags = { "friendlyTarget" } })
+  pin(ns, 1, 1, friendly)
+  WORLD.target = nil
+  down()
+  eq(ns.Wheel.best, nil, "nothing suggested at the draw")
+  -- A friendly target comes up, but no refresh has run: the hub still shows no suggestion.
+  WORLD.target = { name = "Innkeeper", guid = "Creature-0-2", hostile = false }
+  up()
+  eq(#sent(), 0, "the hub showed nothing, so nothing is said")
+end)
+
 test("the hub previews the next line of the scene pointed at, as Speaker.preview has it", function()
   local ns = loaded()
   local a = ns.Store.addScene("Greeting")

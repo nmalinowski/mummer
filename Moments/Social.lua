@@ -96,11 +96,28 @@ local function listOf(words)
   return out
 end
 
--- The names the player answers to: the game name and the first word of the RP name.
+-- Titles an RP name may open with; the name the player answers to is the word after them.
+local HONORIFICS = {
+  sir = true, dame = true, lady = true, lord = true, master = true, mistress = true, madam = true,
+  madame = true, miss = true, mister = true, mr = true, ["mr."] = true, mrs = true, ["mrs."] = true,
+  ms = true, ["ms."] = true, dr = true, ["dr."] = true, doctor = true, captain = true, commander = true,
+  general = true, sergeant = true, lieutenant = true, father = true, mother = true, brother = true,
+  sister = true, king = true, queen = true, prince = true, princess = true, baron = true,
+  baroness = true, count = true, countess = true, duke = true, duchess = true, archmage = true,
+  magister = true, high = true, elder = true, the = true,
+}
+
+-- The names the player answers to: the game name, the whole RP name, and the RP name's first word
+-- that is not a title ("Sir Aldric Vane" answers to "Aldric", never to "sir").
 local function ownNames()
   local names = { myName() }
   local rp = ns.Persona.myName()
-  if rp then names[#names + 1] = rp:match("%S+") end
+  if type(rp) == "string" and rp:find("%S") then
+    names[#names + 1] = rp:match("^%s*(.-)%s*$")
+    for word in rp:gmatch("%S+") do
+      if not HONORIFICS[word:lower()] then names[#names + 1] = word break end
+    end
+  end
   return names
 end
 
@@ -203,20 +220,27 @@ local function readAuras()
   if not modern and type(UnitAura) ~= "function" then return nil end
   local list = {}
   for i = 1, 255 do
-    local ok, name, spellId, source = pcall(function()
+    local ok, name, spellId, source, unowned = pcall(function()
       if modern then
         local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
         if not data then return nil end
-        return readString(data.name), Client.readNumber(data.spellId), readString(data.sourceUnit)
+        -- Only a player (or a player's pet) counts as someone casting on you; an aura no player cast
+        -- comes from a zone, a creature, a quest or an item. Where the client cannot say, it is skipped.
+        -- A player the client has no unit token for (a passer-by out of your group, not targeted) gives
+        -- no sourceUnit, yet the aura is theirs: it fires without a named caster.
+        local fromPlayer = Client.readBool(data.isFromPlayerOrPlayerPet) == true
+        return readString(data.name), Client.readNumber(data.spellId), readString(data.sourceUnit), not fromPlayer
       end
-      local auraName, _, _, _, _, _, caster = UnitAura("player", i, "HELPFUL")
+      -- name, icon, count, dispelType, duration, expires, caster, stealable, nameplateShowPersonal,
+      -- spellId, canApplyAura, isBossAura, castByPlayer (the flag AuraData calls isFromPlayerOrPlayerPet).
+      local auraName, _, _, _, _, _, caster, _, _, auraId, _, _, castByPlayer = UnitAura("player", i, "HELPFUL")
       if not auraName then return nil end
-      return readString(auraName), nil, readString(caster)
+      return readString(auraName), Client.readNumber(auraId), readString(caster), Client.readable(castByPlayer) == false
     end)
     if not ok then return nil end
     if name == nil and spellId == nil and source == nil then break end   -- past the last aura
     if name == nil then return nil end                                    -- a hidden aura: skip this look
-    list[#list + 1] = { key = spellId and ("id" .. spellId) or name, name = name, source = source }
+    list[#list + 1] = { key = spellId and ("id" .. spellId) or name, name = name, source = source, unowned = unowned }
   end
   return list
 end
@@ -263,7 +287,7 @@ Moments.define({
       local at = GetTime()
       for _, aura in ipairs(now) do
         if not before[aura.key] then
-          local selfCast = aura.source == "player" or aura.source == "pet"
+          local selfCast = aura.unowned or aura.source == "player" or aura.source == "pet"
             or (selfCasts[aura.key] and at - selfCasts[aura.key] < 2)
           if not selfCast then
             local casterUnit, casterName
@@ -348,16 +372,40 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_social.duelStart"),
   available = function() return Client.supports("DUEL_REQUESTED", "START_TIMER") end,
   start = function(fire)
-    local challenger, asked   -- who challenged, and GetTime() when
+    local challenger, asked   -- the other duellist, and GetTime() when the duel was asked for
     Client.listen("DUEL_REQUESTED", function(name)
       challenger, asked = readString(name), GetTime()
     end)
+    -- A duel the player asks for raises no DUEL_REQUESTED on their side; a post-hook on StartDuel
+    -- (unit token or name) arms the same state. hooksecurefunc replaces nothing of the game's.
+    if type(rawget(_G, "StartDuel")) == "function" and type(_G.hooksecurefunc) == "function" then
+      hooksecurefunc("StartDuel", ns.Guard.wrap(function(who)
+        local name = readString(who)
+        -- /duel typed alone passes its empty text, and the game challenges the target.
+        local bareCommand = name == "" or (name == nil and not Client.isSecret(who) and who == nil)
+        if bareCommand then name = "target" end
+        if not name then return end
+        if UnitExists(name) then
+          name = readString((UnitName(name)))
+        elseif bareCommand then
+          return   -- no target: no duel
+        end
+        challenger, asked = name and bare(name), GetTime()
+      end, "StartDuel"))
+    end
     if Client.supports("DUEL_FINISHED") then
       Client.listen("DUEL_FINISHED", function() challenger, asked = nil, nil end)
     end
-    -- The countdown starts once the duel is accepted.
-    Client.listen("START_TIMER", function()
+    -- The duel's countdown is the PvP one (Enum.StartTimerType.PvPBeginTimer, 0); a group's
+    -- /countdown or a keystone's is another type and leaves the request standing.
+    local pvpTimer = 0
+    pcall(function()
+      local value = Client.readNumber(Enum.StartTimerType.PvPBeginTimer)
+      if value then pvpTimer = value end
+    end)
+    Client.listen("START_TIMER", function(timerType)
       if not asked then return end
+      if timerType ~= nil and Client.readNumber(timerType) ~= pvpTimer then return end
       local name, at = challenger, asked
       challenger, asked = nil, nil
       if GetTime() - at > DUEL_REQUEST_SECONDS then return end
@@ -370,14 +418,24 @@ local function duelResult(momentType, playerWins)
   Moments.define({
     type = momentType, group = "social", family = "milestone", label = "MOMENT_" .. momentType, sentence = Moments.plain("MOMENT_SENTENCE_" .. momentType),
     available = function()
-      return Client.supports("CHAT_MSG_SYSTEM") and matcherFor(_G.DUEL_WINNER_KNOCKOUT) ~= nil
+      return Client.supports("CHAT_MSG_SYSTEM")
+        and (matcherFor(_G.DUEL_WINNER_KNOCKOUT) ~= nil or matcherFor(_G.DUEL_WINNER_RETREAT) ~= nil)
     end,
     start = function(fire)
-      local match = matcherFor(_G.DUEL_WINNER_KNOCKOUT)
+      -- Both strings put the winner first (%1$s) and the loser second, whatever the word order.
+      local matchers = {}
+      for _, format in ipairs({ _G.DUEL_WINNER_KNOCKOUT, _G.DUEL_WINNER_RETREAT }) do
+        local match = matcherFor(format)
+        if match then matchers[#matchers + 1] = match end
+      end
       Client.listen("CHAT_MSG_SYSTEM", function(text)
         local ok, found = pcall(function()
           local message = readString(text)
-          return message and match(message) or nil
+          if not message then return nil end
+          for _, match in ipairs(matchers) do
+            local result = match(message)
+            if result then return result end
+          end
         end)
         if not ok or not found then return end
         local winner, loser = found[1], found[2]

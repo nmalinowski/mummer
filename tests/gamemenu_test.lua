@@ -111,3 +111,153 @@ test("in combat the Escape-menu button stays hidden", function()
   menu.Layout()
   eq(button:IsShown(), false)
 end)
+
+-- The game's own Layout puts every pooled button back where it belongs; ours must then move them
+-- down by exactly one button's room however many times it runs (Layout hook, OnShow, next frame).
+test("running the layout again and again leaves the menu's buttons where one pass put them", function()
+  local ns, menu, button = setup()
+  local options = CreateFrame("Button", "GM_Options2", menu)
+  options:SetSize(200, 35)
+  options.layoutIndex = 1
+  function options:GetText() return GAMEMENU_OPTIONS end
+  local addons = CreateFrame("Button", "GM_AddOns2", menu)
+  addons:SetSize(200, 35)
+  addons.layoutIndex = 2
+  function addons:GetText() return "AddOns" end
+  -- Stand in for the game's vertical layout: each button at a fixed spot from the menu's top.
+  local blizzardLayout = function()
+    options:ClearAllPoints(); options:SetPoint("TOP", menu, "TOP", 0, -100)
+    addons:ClearAllPoints(); addons:SetPoint("TOP", menu, "TOP", 0, -147)
+  end
+  blizzardLayout()
+  menu.buttonPool = { EnumerateActive = function()
+    local list, i = { options, addons }, 0
+    return function() i = i + 1 return list[i] end
+  end }
+  for _ = 1, 3 do
+    menu.Layout()
+    menu:GetScript("OnShow")(menu)
+    tick(0)
+  end
+  local _, _, _, _, y = addons:GetPoint(1)
+  eq(y, -147 - 47, "moved down once, not once per pass")
+  local _, _, _, _, optionsY = options:GetPoint(1)
+  eq(optionsY, -100, "the anchor itself never moves")
+  eq(menu:GetHeight(), 47, "the menu grew once")
+  -- The game lays the menu out afresh (as on every opening): the base is read again.
+  blizzardLayout()
+  menu.Layout()
+  menu:GetScript("OnShow")(menu)
+  tick(0)
+  _, _, _, _, y = addons:GetPoint(1)
+  eq(y, -147 - 47, "after the game's own layout, still one button's room lower")
+end)
+
+test("a later Layout hook's reset is re-grown once, not again on the next pass", function()
+  local ns, menu, button = setup()
+  hooksecurefunc(menu, "Layout", function() menu:SetHeight(120) end)
+  menu.Layout()
+  tick(0)
+  eq(menu:GetHeight(), 167)
+  menu:GetScript("OnShow")(menu)
+  tick(0)
+  eq(menu:GetHeight(), 167, "a pass with nothing reset leaves the height alone")
+end)
+
+-- The Classic clients' menu: no button pool, no Layout; named buttons chained one below the other,
+-- placed (and the frame's height set) by GameMenuFrame_UpdateVisibleButtons on every opening.
+local function classicSetup(inCombat)
+  MOCK.allowTemplates = true
+  _G.GAMEMENU_OPTIONS = "Options"
+  local ns = fresh()
+  WORLD.combat = inCombat
+  local menu = CreateFrame("Frame", "GameMenuFrame")
+  menu.Hide = function() menu.hidden = true end
+  local names = { "GameMenuButtonHelp", "GameMenuButtonOptions", "GameMenuButtonUIOptions", "GameMenuButtonLogout" }
+  local made = {}
+  for i, name in ipairs(names) do
+    local b = CreateFrame("Button", name, menu)
+    b:SetSize(144, 21)
+    made[i] = b
+  end
+  _G.GameMenuFrame_UpdateVisibleButtons = function()
+    made[1]:ClearAllPoints(); made[1]:SetPoint("TOP", menu, "TOP", 0, -30)
+    made[2]:ClearAllPoints(); made[2]:SetPoint("TOP", made[1], "BOTTOM", 0, -1)
+    made[4]:ClearAllPoints(); made[4]:SetPoint("TOP", made[3], "BOTTOM", 0, -16)
+    menu:SetHeight(200)
+  end
+  made[3]:SetPoint("TOP", made[2], "BOTTOM", 0, -1)
+  _G.GameMenuFrame_UpdateVisibleButtons()
+  menu:SetScript("OnShow", function() GameMenuFrame_UpdateVisibleButtons() end)
+  _G.HideUIPanel = function(f) f.hidden = true end
+  ns.Store.load({}, {}, "Aria-Realm")
+  ns.Bus.emit("addon.loaded")
+  return ns, menu, _G.MummerGameMenuButton, made
+end
+
+test("on Classic the Escape menu gets the button below Options, from the named buttons", function()
+  local ns, menu, button, made = classicSetup()
+  truthy(button, "the button was created")
+  local open = function() menu:GetScript("OnShow")(menu); tick(0) end
+  open()
+  eq(button:IsShown(), true)
+  local _, relativeTo, _, _, y = button:GetPoint(1)
+  eq(relativeTo, made[2], "chained below the Options button")
+  eq(y, -1, "with the same gap as the game's own buttons")
+  eq(button:GetWidth(), 144)
+  eq(button:GetHeight(), 21)
+  local _, rel3, _, _, y3 = made[3]:GetPoint(1)
+  eq(rel3, made[2])
+  eq(y3, -1 - 22, "the next button moved down by ours")
+  eq(menu:GetHeight(), 222, "the frame grew by our button")
+  open(); open()
+  _, _, _, _, y3 = made[3]:GetPoint(1)
+  eq(y3, -1 - 22, "opening the menu again moves nothing further")
+  eq(menu:GetHeight(), 222, "nor grows it again")
+  local _, rel4, _, _, y4 = made[4]:GetPoint(1)
+  eq(rel4, made[3]); eq(y4, -16, "buttons further down follow their chain untouched")
+end)
+
+test("on Classic in combat the menu is left alone", function()
+  local ns, menu, button, made = classicSetup(true)
+  menu:GetScript("OnShow")(menu); tick(0)
+  eq(button:IsShown(), false)
+  local _, _, _, _, y3 = made[3]:GetPoint(1)
+  eq(y3, -1, "no game button was moved")
+  eq(menu:GetHeight(), 200, "nor the frame grown")
+end)
+
+-- The game's button pool hands its buttons out again on every opening, in no fixed order: the
+-- button that was Shop last time can be Log Out this time. The anchor is found by label each time.
+test("a pooled button reused for another label is not kept as the anchor", function()
+  local ns, menu, button = setup()
+  _G.BLIZZARD_STORE = "Shop"
+  local pooled = {}
+  for i = 1, 3 do
+    local b = CreateFrame("Button", "GM_Pooled" .. i, menu)
+    b:SetSize(200, 36)
+    function b:GetText() return self.label end
+    pooled[i] = b
+  end
+  local function deal(labels)
+    for i, b in ipairs(pooled) do
+      b.label, b.layoutIndex = labels[i][1], labels[i][2]
+      b:ClearAllPoints(); b:SetPoint("TOP", menu, "TOP", 0, -48 - 36 * (b.layoutIndex - 1))
+    end
+  end
+  menu.buttonPool = { EnumerateActive = function()
+    local i = 0
+    return function() i = i + 1 return pooled[i] end
+  end }
+  deal({ { "Options", 1 }, { "Shop", 2 }, { "Log Out", 3 } })
+  menu.Layout()
+  local _, relativeTo = button:GetPoint(1)
+  eq(relativeTo, pooled[2], "below Shop")
+  -- The menu opens again and the pool deals its buttons out in another order.
+  deal({ { "Log Out", 3 }, { "Options", 1 }, { "Shop", 2 } })
+  menu.Layout()
+  _, relativeTo = button:GetPoint(1)
+  eq(relativeTo, pooled[3], "below the button that is Shop now, not the one that was")
+  local _, _, _, _, y = pooled[1]:GetPoint(1)
+  eq(y, -48 - 72 - 48, "Log Out moved down to make room")
+end)

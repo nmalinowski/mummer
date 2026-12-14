@@ -631,3 +631,51 @@ test("filter strings are capped at 255 bytes on import and on repair", function(
   local repaired = ns.Schema.repair(db)
   eq(#repaired.voices.v1.moments[1].filters.spell, 255)
 end)
+
+test("an imported pack's dialect channels, rules, names and tags are cleaned as the window's edits are", function()
+  local ns, Store, Pack = setup()
+  local many = {}
+  for i = 1, 1100 do many[i] = { from = "w" .. i, to = "x" } end
+  local plan = assert(Pack.plan(Pack.encode({ kind = "voice", name = "|cffff0000Red|r voice",
+    dialectChannels = { say = false, emote = "yes", junk = true, nested = { a = 1 } },
+    dialectWords = { { from = "|Hitem:1|hhi|h", to = "a|b" } }, dialectSounds = many,
+    dialectCustomName = string.rep("c", 50),
+    scenes = { { name = "|cff00ff00Green|r scene", tags = { "|Tx:0|ttag", "  ", 5 }, lines = { { text = "hi" } } } },
+    moments = {} })))
+  local d = plan.data
+  eq(d.name, "Red voice")
+  eq(d.dialectChannels.say, false); eq(d.dialectChannels.emote, nil); eq(d.dialectChannels.junk, nil)
+  eq(d.dialectChannels.nested, nil)
+  eq(d.dialectWords[1].from, "hi"); eq(d.dialectWords[1].to, "ab")
+  eq(#d.dialectSounds, 1000)
+  eq(#d.dialectCustomName, 32)
+  eq(d.scenes[1].name, "Green scene")
+  eq(#d.scenes[1].tags, 1); eq(d.scenes[1].tags[1], "tag")
+  truthy(Pack.apply(plan, "newVoice"))
+end)
+
+test("an imported scene name stays within 64 bytes when it is numbered or kept off a command word", function()
+  local ns, Store, Pack = setup()
+  local long = string.rep("a", 70)
+  local reserved = "mute " .. string.rep("b", 59)
+  local plan = assert(Pack.plan(Pack.encode({ kind = "scene", moments = {},
+    scenes = { { name = long, lines = {} }, { name = long .. "x", lines = {} }, { name = reserved, lines = {} } } })))
+  local s = plan.data.scenes
+  eq(s[1].name, string.rep("a", 64))
+  eq(s[2].name, string.rep("a", 62) .. " 2", "the number fits within the limit")
+  truthy(#s[3].name <= 64, "the added word fits within the limit")
+  eq(s[3].name:sub(1, 11), "Scene mute ")
+  truthy(Pack.apply(plan, "merge"))
+  eq(#Store.voice().scenes, 3)
+  eq(Store.scene(string.rep("a", 62) .. " 2").name, string.rep("a", 62) .. " 2")
+end)
+
+test("an old pack's one-box dialect keeps one rule per row, as the window keeps it", function()
+  local ns, Store, Pack = setup()
+  local plan = assert(Pack.plan(Pack.encode({ kind = "voice", name = "Old", scenes = {}, moments = {},
+    dialectCustom = "friend = pal\nhello = ahoy\r\nyes = aye" })))
+  local rules = ns.Dialect.parseRules(plan.data.dialectCustom)
+  eq(#rules, 3)
+  eq(rules[1].to, "pal"); eq(rules[2].from, "hello"); eq(rules[3].to, "aye")
+  truthy(Pack.apply(plan, "newVoice"))
+end)

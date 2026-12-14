@@ -19,10 +19,43 @@ function commands.mute()
   say(ns.L(muted and "SLASH_MUTED" or "SLASH_UNMUTED"))
 end
 
--- Debug messages on or off, the report of what the game blocked, or forgetting it.
+-- What Mummer sees of the Escape menu and its button, and make it now if it can be made.
+local function debugMenu()
+  if not ns.GameMenu then say(ns.L("SLASH_DEBUG_MENU_MISSING")) return end
+  ns.GameMenu.force()
+  for _, line in ipairs(ns.GameMenu.report()) do say(line) end
+end
+
+-- What the Dialect page is doing: build it and report its frame, list and rules.
+local function debugDialect()
+  local D = ns.DialectView
+  if not D then say(ns.L("SLASH_DEBUG_DIALECT_MISSING")) return end
+  say(ns.L("SLASH_DEBUG_DIALECT_VIEW", tostring(ns.Window.current())))
+  ns.Window.open("dialect")
+  if D.rebuild then D.rebuild() end
+  say(ns.L("SLASH_DEBUG_DIALECT_OPENED", tostring(ns.Window.current())))
+  if not D.frame then say(ns.L("SLASH_DEBUG_DIALECT_NO_FRAME")) return end
+  say(ns.L("SLASH_DEBUG_DIALECT_FRAME", tostring(D.frame:GetWidth()), tostring(D.frame:GetHeight()),
+    tostring(D.frame:IsShown()), tostring(D.frame:IsVisible())))
+  say(ns.L("SLASH_DEBUG_DIALECT_CHILDREN", tostring(select("#", D.frame:GetChildren()))))
+  if D.list then
+    say(ns.L("SLASH_DEBUG_DIALECT_LIST", tostring(D.list.frame:GetWidth()), tostring(D.list.frame:GetHeight()),
+      tostring(#D.list.items), tostring(#D.list.rows)))
+  else
+    say(ns.L("SLASH_DEBUG_DIALECT_NO_LIST"))
+  end
+  local v = ns.Store.voice()
+  say(ns.L("SLASH_DEBUG_DIALECT_RULES", tostring(v and v.dialectWords and #v.dialectWords or 0),
+    tostring(v and v.dialectSounds and #v.dialectSounds or 0)))
+end
+
+-- Debug messages on or off, the report of what the game blocked, or forgetting it; and two checks
+-- for a bug report: what Mummer sees of the Escape menu, and of the Dialect page.
 function commands.debug(arg)
   arg = arg:lower()
   if arg == "report" then ns.Debug.report() return end
+  if arg == "menu" then debugMenu() return end
+  if arg == "dialect" then debugDialect() return end
   if arg == "reset" then
     ns.Store.clearDiagnostics()
     say(ns.L("SLASH_DEBUG_RESET"))
@@ -35,38 +68,6 @@ function commands.debug(arg)
   else say(ns.L("SLASH_DEBUG_USAGE")) return end
   ns.Store.setDebug(on)
   say(ns.L(on and "SLASH_DEBUG_ON" or "SLASH_DEBUG_OFF"))
-end
-
--- What Mummer sees of the Escape menu and its button, and make it now if it can be made.
-function commands.menu()
-  if not ns.GameMenu then say("menu: GameMenu module not loaded") return end
-  ns.GameMenu.force()
-  for _, line in ipairs(ns.GameMenu.report()) do say(line) end
-end
-
--- What the Dialect page is doing: build it and report its frame, list and rules.
-function commands.dialect()
-  local D = ns.DialectView
-  if not D then say("dialect: the view is not loaded") return end
-  say("dialect: current view is " .. tostring(ns.Window.current()))
-  ns.Window.open("dialect")
-  if ns.DialectView.rebuild then ns.DialectView.rebuild() end
-  local function line(text) say(text) end
-  line("dialect: after opening, view is " .. tostring(ns.Window.current()))
-  if not D.frame then line("dialect: no frame (the build did not finish; look for a Mummer error above)") return end
-  line("dialect: frame " .. tostring(D.frame:GetWidth()) .. " x " .. tostring(D.frame:GetHeight())
-    .. ", shown " .. tostring(D.frame:IsShown()) .. ", visible " .. tostring(D.frame:IsVisible()))
-  local children = select("#", D.frame:GetChildren())
-  line("dialect: children drawn " .. tostring(children))
-  if D.list then
-    line("dialect: list " .. tostring(D.list.frame:GetWidth()) .. " x " .. tostring(D.list.frame:GetHeight())
-      .. ", items " .. tostring(#D.list.items) .. ", rows " .. tostring(#D.list.rows))
-  else
-    line("dialect: no list")
-  end
-  local v = ns.Store.voice()
-  line("dialect: " .. tostring(v and v.dialectWords and #v.dialectWords or 0) .. " words, "
-    .. tostring(v and v.dialectSounds and #v.dialectSounds or 0) .. " sounds")
 end
 
 function commands.ooc()

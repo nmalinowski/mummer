@@ -3,12 +3,17 @@ local _, ns = ...
 -- Typed-chat dialect. This makes Mummer's dialect engine work on the chat edit box as well as its
 -- own lines, so no separate "accent" addon is needed.
 --
--- Three layers, so one of them always catches the send: the game's ChatEdit_SendText is wrapped
--- (the path every chat box goes through), each box's OnEnterPressed script is wrapped (the client
--- may read the box there), and each box's OnKeyDown is wrapped for Enter (for boxes that send on the
--- key press). All run while the text is still in the box, and the translated text is remembered so a
--- second layer firing for the same message changes nothing. Nothing of the game's own function is
--- removed: only our wrappers are added, and they call the original. Lua 5.1 only.
+-- Nothing of the game's is replaced. On every client the chat box's own SendText method parses the
+-- box (box:ParseText(1)), then calls box:OnPreSendText, which fires the EventRegistry event
+-- "ChatFrame.OnEditBoxPreSendText" for addons to make final edits, and only then reads the text it
+-- sends. That event is the send hook: it reaches every chat box, the whisper windows the game opens
+-- during play included. Only where a client lacks it, a secure post-hook on the box's ParseText
+-- method (and on the old global ChatEdit_ParseText, which the current clients keep only as an alias
+-- the send never calls) does the same job; the remembered last text makes a second hook for the same
+-- send change nothing. Slash commands and macros run through the game's own code untouched. Live
+-- rewriting ("Rewrite as I type") uses HookScript on each box's OnTextChanged, put in when the box
+-- first takes the focus. Every hook body is guarded, so an error in the dialect can never stop the
+-- player's message from being sent. Lua 5.1 only.
 local DialectChat = {}
 
 local enabled = true
@@ -18,27 +23,25 @@ local function current()
   local voice = ns.Store.voice()
   if not voice then return nil end
   local name, custom = voice.dialect, voice.dialectCustom
-  local hasRules = (type(voice.dialectWords) == "table" and #voice.dialectWords > 0)
-    or (type(voice.dialectSounds) == "table" and #voice.dialectSounds > 0)
-  if (not name or name == "none") and (type(custom) ~= "string" or custom:gsub("%s", "") == "") and not hasRules then
-    return nil
-  end
+  if not ns.Dialect.active(name, custom) then return nil end
   return name or "none", custom, voice.dialectStrength, voice.dialectChannels, voice.dialectLive == true,
     voice.dialectWords, voice.dialectSounds
 end
 
--- Which channel groups the voice's dialect applies to in typed chat. Whispers are off unless chosen;
--- the other groups are on unless switched off.
+-- Which channel groups the voice's dialect applies to in typed chat. Whispers (Battle.net ones too)
+-- are off unless chosen; the other groups are on unless switched off. Numbered channels (General,
+-- Trade, communities) and any chat type not listed here are never dialected.
 local GROUP_OF = {
-  SAY = "say", YELL = "say", EMOTE = "emote", PARTY = "group", RAID = "group",
-  INSTANCE_CHAT = "group", RAID_WARNING = "group", GUILD = "guild", OFFICER = "guild", WHISPER = "whisper",
+  SAY = "say", YELL = "say", EMOTE = "emote",
+  PARTY = "group", PARTY_LEADER = "group", RAID = "group", RAID_LEADER = "group", RAID_WARNING = "group",
+  INSTANCE_CHAT = "group", INSTANCE_CHAT_LEADER = "group",
+  GUILD = "guild", OFFICER = "guild",
+  WHISPER = "whisper", BN_WHISPER = "whisper",
 }
 
 local function channelOn(channels, kind)
-  -- The default box is say, and it often has no chatType set at all, so an unknown kind is say
-  -- (before this, typing in the ordinary say box was refused and nothing was translated).
-  local group = kind == true and "say" or GROUP_OF[kind]
-  if not group then group = "say" end
+  local group = kind and GROUP_OF[kind]
+  if not group then return false end
   if group == "whisper" then return type(channels) == "table" and channels.whisper == true end
   return not (type(channels) == "table" and channels[group] == false)
 end
@@ -48,37 +51,96 @@ local function acceptsExternal()
   return voice and voice.dialectAccept == true or false
 end
 
+-- The box's chat type. The game keeps it as an attribute; the plain field is read only where a box
+-- has no such attribute (an addon's own box).
 local function channelKind(box)
-  local kind = box and box.chatType
-  if type(kind) == "string" and kind ~= "" then return kind end
-  if box and type(box.channel) == "number" then
-    local get = type(C_ChatInfo) == "table" and rawget(C_ChatInfo, "GetChannelInfo")
-    if type(get) == "function" then
-      local ok, name = pcall(get, box.channel)
-      if ok and type(name) == "string" and (name:lower():find("trade") or name:lower():find("general")) then
-        return true
-      end
-    end
+  local kind
+  if type(box.GetAttribute) == "function" then
+    local ok, value = pcall(box.GetAttribute, box, "chatType")
+    if ok then kind = value end
   end
-  return nil
+  if type(kind) ~= "string" or kind == "" then kind = box.chatType end
+  if type(kind) ~= "string" or kind == "" then return nil end
+  return kind
+end
+
+-- A slash command, a client command (".gm on" on some servers) or a bot command ("!roll") is left
+-- exactly as typed.
+local function isCommand(text)
+  return text:sub(1, 1) == "/" or text:find("^[%.!]%a") ~= nil
 end
 
 local translating
 
--- A box's text as we last left it. Two hooks can fire for one message (the key press and the game's
--- send call); this stops the line being dialected twice, which could cascade replacements.
+-- A box's text as we last left it at send time (changed or not). The send can be caught by more
+-- than one hook; this stops the line being dialected (and its accent strength rolled) twice.
 local lastText = setmetatable({}, { __mode = "k" })
 
--- Rewrite a box's text now. Exposed for tests and for addons that want to translate a box directly.
+-- The lines this box sent after we dialected them, most recent last. The game's chat history
+-- recalls them as sent; sending one again must not dialect it a second time.
+local PRODUCED_MAX = 64
+local produced = setmetatable({}, { __mode = "k" })
+
+local function remember(box, text)
+  local list = produced[box]
+  if not list then list = {}; produced[box] = list end
+  list[#list + 1] = text
+  if #list > PRODUCED_MAX then table.remove(list, 1) end
+end
+
+local function wasProduced(box, text)
+  local list = produced[box]
+  if not list then return false end
+  for i = #list, 1, -1 do
+    if list[i] == text then return true end
+  end
+  return false
+end
+
+-- Where a settled start falls inside a word (a backspace in mid-word settles all that is there), the
+-- rest of that word counts as settled too: "here" typed after "w" is the end of "where", not a word.
+local WORD_CHAR = "[%w'\128-\255]"
+
+local function pastWord(text, len)
+  if len <= 0 or len >= #text or not text:sub(len, len):find(WORD_CHAR) then return len end
+  while len < #text and text:sub(len + 1, len + 1):find(WORD_CHAR) do len = len + 1 end
+  return len
+end
+
+-- Live rewriting state per box (weak-keyed): text is the box text as last seen, len how much of
+-- its start is settled (already dialected, or left as it is on purpose).
+local liveState = setmetatable({}, { __mode = "k" })
+
+local function setBoxText(box, text)
+  local focused = type(box.HasFocus) == "function" and box:HasFocus() or false
+  translating = true
+  local ok, err = pcall(function()
+    box:SetText(text)
+    if focused and type(box.SetFocus) == "function" then box:SetFocus() end
+    if type(box.SetCursorPosition) == "function" then box:SetCursorPosition(#text) end
+  end)
+  translating = false
+  if not ok then error(err, 0) end
+end
+
+-- Rewrite a box's text now, as at send time. Exposed for tests and for addons that want to
+-- translate a box directly. With live rewriting on, only the part typed since the last live rewrite
+-- is dialected, so nothing is dialected twice.
 function DialectChat.translateBox(box)
   if translating or not box or type(box.GetText) ~= "function" or type(box.SetText) ~= "function" then return end
-  local name, custom, strength, channels, _, words, sounds = current()
+  local name, custom, strength, channels, live, words, sounds = current()
   if not name then return end
   local text = box:GetText()
-  if type(text) ~= "string" or text == "" or text:sub(1, 1) == "/" then return end
-  if lastText[box] == text then return end   -- already translated on an earlier hook
+  if type(text) ~= "string" or text == "" or isCommand(text) then return end
+  if lastText[box] == text then return end   -- already handled by an earlier hook for this send
+  if wasProduced(box, text) then return end  -- a line recalled from the history, dialected when first sent
   local kind = channelKind(box)
   if not channelOn(channels, kind) then return end
+  lastText[box] = text
+  local keep = 0
+  local state = liveState[box]
+  if live and state and state.text == text then keep = pastWord(text, math.min(state.len, #text)) end
+  local head, tail = text:sub(1, keep), text:sub(keep + 1)
   local function translate(piece)
     local out = ns.Dialect.apply(piece, name, custom, strength, words, sounds)
     if acceptsExternal() then out = ns.Dialect.external(out) end
@@ -86,23 +148,18 @@ function DialectChat.translateBox(box)
   end
   -- An emote is stage direction with speech inside it: only the quoted part is translated, so the
   -- action stays readable. Every other channel is speech throughout.
-  local result = kind == "EMOTE" and ns.Dialect.quoted(text, translate) or translate(text)
-  if result == text then return end
-  translating = true
-  local focused = type(box.HasFocus) == "function" and box:HasFocus() or false
-  local cursor = type(box.GetCursorPosition) == "function" and box:GetCursorPosition() or #result
-  box:SetText(result)
-  if focused and box.SetFocus then box:SetFocus() end
-  if box.SetCursorPosition then box:SetCursorPosition(math.min(cursor, #result)) end
-  translating = false
+  local done = kind == "EMOTE" and ns.Dialect.quoted(tail, translate) or translate(tail)
+  local result = done == tail and text or keep > 0 and ns.Dialect.fit(head .. done) or done
   lastText[box] = result
+  if result == text then return end
+  remember(box, result)
+  setBoxText(box, result)
+  if state then state.text, state.len = result, #result end
 end
 
 -- Live rewriting (the voice's opt-in): as the player types, each completed word (everything up to
 -- the last space) is dialected in place, while the word being typed and the cursor stay put. The
--- Enter interception above still finishes the last word at send time. State is per box, weak-keyed.
-local liveState = setmetatable({}, { __mode = "k" })
-
+-- send hook still finishes the rest of the line. State is per box, weak-keyed.
 function DialectChat.translateLive(box)
   if translating or not box or type(box.GetText) ~= "function" or type(box.SetText) ~= "function" then return end
   local name, custom, strength, channels, live, words, sounds = current()
@@ -117,14 +174,14 @@ function DialectChat.translateLive(box)
     state.len, state.text = 0, ""
     return
   end
-  if text:sub(1, 1) == "/" then
+  if isCommand(text) then
     state.len, state.text = #text, text
     return
   end
-  -- A link or colour code in the box is left for the send-time translation, which shields the whole
-  -- link: rewriting a piece of one here could break the code inside it.
+  -- A link or colour code in the box is left for the send, which shields the whole link: rewriting
+  -- a piece of one here could break the code inside it. What is settled stays settled.
   if text:find("|", 1, true) then
-    state.len, state.text = #text, text
+    state.text = text
     return
   end
   local kind = channelKind(box)
@@ -132,7 +189,7 @@ function DialectChat.translateLive(box)
   -- Emote narration is left alone until send, where only the quoted speech is translated: rewriting
   -- the whole box live would change the action wording as well.
   if kind == "EMOTE" then
-    state.len, state.text = #text, text
+    state.text = text
     return
   end
   if text == state.text then return end    -- our own SetText echo, or nothing new
@@ -149,120 +206,114 @@ function DialectChat.translateLive(box)
   state.text = text
   if cursor ~= #text then return end   -- only the tail is being typed into
   if state.len > #text then state.len = #text end
+  local start = pastWord(text, state.len)
   local lastSpace = text:match("^.*()%s")
-  if not lastSpace or lastSpace <= state.len then return end
-  local segment = text:sub(state.len + 1, lastSpace)
-  if #segment > 250 then return end   -- a pasted wall of text: leave it for the Enter interception
+  if not lastSpace or lastSpace <= start then return end
+  local segment = text:sub(start + 1, lastSpace)
+  if #segment > 250 then return end   -- a pasted wall of text: leave it for the send
   local transformed = ns.Dialect.apply(segment, name, custom, strength, words, sounds)
   local rest = text:sub(lastSpace + 1)
   if transformed == segment then
     state.len = lastSpace
     return
   end
-  translating = true
-  local focused = type(box.HasFocus) == "function" and box:HasFocus() or false
-  local newText = text:sub(1, state.len) .. transformed .. rest
-  box:SetText(newText)
-  if focused and type(box.SetFocus) == "function" then box:SetFocus() end
-  if type(box.SetCursorPosition) == "function" then box:SetCursorPosition(#newText) end
+  local newText = text:sub(1, start) .. transformed .. rest
+  setBoxText(box, newText)
   state.text = newText
-  state.len = state.len + #transformed
-  translating = false
+  state.len = start + #transformed
 end
 
--- The edit box calls ChatEdit_OnEditFocusLost after it has sent. That is too late, so hook the
--- box's OnKeyDown at the point where the game itself installs it: ChatEdit_CreateEditBox (via a
--- post-hook), wrapping each box's script with our translator *before* Blizzard's handler by using a
--- separate frame with a higher frame level is not reliable; instead, hooksecurefunc on the global
--- ChatEdit_SendText cannot rewrite its argument safely, so we hook the OnKeyDown script directly.
--- Wrapping a script is safe in practice (we do not replace or remove game state) and is how the
--- accent addons themselves hook outgoing chat. Our wrapper calls Blizzard's script unchanged first
--- for every key, and translates only on Enter, when the text is still in the box.
-local hinted = setmetatable({}, { __mode = "k" })
+-- The box's text was set by code, not typed: a line recalled from the chat history, a link
+-- inserted, the game clearing the box. Text added at the end (an inserted link) changes nothing
+-- settled; anything else is a new text, settled if we produced it (a recalled line) so typing on
+-- after it never dialects it again.
+local function noteSet(box)
+  local text = box:GetText()
+  if type(text) ~= "string" then return end
+  local state = liveState[box] or { len = 0, text = "" }
+  liveState[box] = state
+  if text == state.text then return end
+  if text == "" then
+    state.len, state.text = 0, ""
+  elseif state.text ~= "" and #text > #state.text and text:sub(1, #state.text) == state.text then
+    state.text = text
+  else
+    state.len = wasProduced(box, text) and #text or 0
+    state.text = text
+  end
+end
+
+local function onTextChanged(box, userInput)
+  if translating or type(box) ~= "table" or type(box.GetText) ~= "function" then return end
+  -- A changed text is a new line to send: forget what the last send left in the box.
+  if lastText[box] ~= nil and box:GetText() ~= lastText[box] then lastText[box] = nil end
+  if userInput == false then noteSet(box) else DialectChat.translateLive(box) end
+end
+
+local guardedText = ns.Guard.wrap(onTextChanged, "DialectChat.live")
+
+local attached = setmetatable({}, { __mode = "k" })
 
 local function attach(box)
-  if not box or hinted[box] or type(box.GetScript) ~= "function" then return end
-  local wrapped = false
-  local script = box:GetScript("OnKeyDown")
-  if type(script) == "function" then
-    box:SetScript("OnKeyDown", function(self, key, ...)
-      if key == "ENTER" or key == "RETURN" then DialectChat.translateBox(self) end
-      return script(self, key, ...)
-    end)
-    wrapped = true
-  end
-  local textScript = box:GetScript("OnTextChanged")
-  if type(textScript) == "function" then
-    box:SetScript("OnTextChanged", function(self, ...)
-      lastText[self] = nil   -- the player is editing: this text has not been dialected
-      local result = textScript(self, ...)
-      DialectChat.translateLive(self)
-      return result
-    end)
-    wrapped = true
-  end
-  -- Clients that read the box in its OnEnterPressed script are covered here too, and this runs
-  -- before the game's handler because ours calls it, not the other way round.
-  local enterScript = box:GetScript("OnEnterPressed")
-  if type(enterScript) == "function" then
-    box:SetScript("OnEnterPressed", function(self, ...)
-      DialectChat.translateBox(self)
-      return enterScript(self, ...)
-    end)
-    wrapped = true
-  end
-  if wrapped then hinted[box] = true end
+  if type(box) ~= "table" or attached[box] or type(box.HookScript) ~= "function" then return end
+  attached[box] = true
+  box:HookScript("OnTextChanged", function(self, userInput) guardedText(self, userInput) end)
 end
 
--- The game's own send function, wrapped so the text is still in the box when it is dialected. This
--- is the path every chat box goes through, including boxes created after login and boxes whose key
--- handling is not a Lua script. translateBox refuses to transform a text it already transformed, so
--- having both this and the key hook never dialects a line twice.
-local sendWrapper
-
-local function hookSend()
-  if type(ChatEdit_SendText) ~= "function" or ChatEdit_SendText == sendWrapper then return end
-  local original = ChatEdit_SendText
-  sendWrapper = function(box, ...)
-    if box then DialectChat.translateBox(box) end
-    return original(box, ...)
-  end
-  ChatEdit_SendText = sendWrapper
+-- The game parses the box with send = 1 just before it reads the text to send; send = 0 is the
+-- parse it runs as the player types, which we use only to meet chat boxes made after login.
+local function onParse(box, send)
+  if type(box) ~= "table" then return end
+  attach(box)
+  if send == 1 or send == true then DialectChat.translateBox(box) end
 end
 
--- Wrapping ChatEdit_OnEnterPressed where the client has it covers the older send path too; the
--- translated-text guard makes all of these safe to stack.
-local enterWrapper
+local guardedParse = ns.Guard.wrap(onParse, "DialectChat.send")
 
-local function hookEnter()
-  if type(ChatEdit_OnEnterPressed) ~= "function" or ChatEdit_OnEnterPressed == enterWrapper then return end
-  local original = ChatEdit_OnEnterPressed
-  enterWrapper = function(box, ...)
-    if box then DialectChat.translateBox(box) end
-    return original(box, ...)
-  end
-  ChatEdit_OnEnterPressed = enterWrapper
+-- EventRegistry calls a callback registered without extra arguments as func(owner, ...).
+local function onPreSend(_, box) guardedParse(box, 1) end
+local onFocus = ns.Guard.wrap(function(_, box) attach(box) end, "DialectChat.focus")
+
+-- Each hook is put in once, never again (hooksecurefunc cannot be taken back).
+local parseHooked, eventsHooked = false, false
+local boxMethodHooked = setmetatable({}, { __mode = "k" })
+
+local function hookBoxMethod(box)
+  if type(box) ~= "table" or boxMethodHooked[box] or type(box.ParseText) ~= "function" then return end
+  if type(hooksecurefunc) ~= "function" then return end
+  boxMethodHooked[box] = true
+  hooksecurefunc(box, "ParseText", function(self, send) guardedParse(self, send) end)
 end
 
-local createHooked
+-- Whether the send event is hooked; the ParseText hooks are then not needed and not put in.
+local function hookEvents()
+  if eventsHooked then return true end
+  local registry = rawget(_G, "EventRegistry")
+  if type(registry) ~= "table" or type(registry.RegisterCallback) ~= "function" then return false end
+  eventsHooked = pcall(registry.RegisterCallback, registry, "ChatFrame.OnEditBoxPreSendText", onPreSend, DialectChat)
+  if eventsHooked then
+    pcall(registry.RegisterCallback, registry, "ChatFrame.OnEditBoxFocusGained", onFocus, DialectChat)
+  end
+  return eventsHooked
+end
 
 local function hookAll()
-  hookSend()
-  hookEnter()
-  for i = 1, 20 do attach(_G["ChatFrame" .. i .. "EditBox"]) end
-  if not createHooked and type(hooksecurefunc) == "function" and type(ChatEdit_CreateEditBox) == "function" then
-    createHooked = true
-    hooksecurefunc("ChatEdit_CreateEditBox", function() hookAll() end)
+  local viaEvent = hookEvents()
+  if not viaEvent and not parseHooked and type(hooksecurefunc) == "function" and type(rawget(_G, "ChatEdit_ParseText")) == "function" then
+    parseHooked = true
+    hooksecurefunc("ChatEdit_ParseText", function(box, send) guardedParse(box, send) end)
+  end
+  local count = type(NUM_CHAT_WINDOWS) == "number" and NUM_CHAT_WINDOWS or 10
+  for i = 1, math.max(count, 10) do
+    local box = rawget(_G, "ChatFrame" .. i .. "EditBox")
+    attach(box)
+    if not viaEvent then hookBoxMethod(box) end
   end
 end
 
 -- Kept for callers that want to switch the engine off by hand; translation itself reads the voice
 -- each time (a cached flag went stale when it was read before the saved data had loaded).
 function DialectChat.enable(value) enabled = value and true or false end
-
-ns.Bus.on("store.changed", function(what)
-  if what == "voice" or what == "active" then hookAll() end
-end)
 
 ns.Client.listen("PLAYER_LOGIN", function() hookAll() end)
 ns.Client.listen("PLAYER_ENTERING_WORLD", function() hookAll() end)

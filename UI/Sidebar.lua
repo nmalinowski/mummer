@@ -23,6 +23,10 @@ local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
 end
 
+-- A scene or voice name as typed, shown as is: a "|" in it starts no escape code (ScenePage.inert;
+-- looked up when called, as ScenePage loads after this file).
+local function inert(s) return ns.ScenePage.inert(s) end
+
 local function fontSize(object)
   local _, size = object:GetFont()
   return size or 12
@@ -102,7 +106,7 @@ local function renderRow(row, scene)
   row.name:ClearAllPoints()
   row.name:SetPoint("LEFT", row, "LEFT", gap, 0)
   row.name:SetPoint("RIGHT", n == 0 and row.warn or row.count, "LEFT", -gap, 0)
-  row.name:SetText(scene.name)
+  row.name:SetText(inert(scene.name))
   row.name:SetTextColor(Theme.color(selected and "selInk" or (scene.enabled == false and "muted" or "ink")))
 end
 
@@ -196,7 +200,7 @@ local function voiceMenu()
   local items = {}
   for _, voice in ipairs(ns.Store.voices()) do
     local key = voice.key
-    items[#items + 1] = { text = voice.name, checked = key == active.key, onClick = function()
+    items[#items + 1] = { text = inert(voice.name), checked = key == active.key, onClick = function()
       if key ~= ns.Store.voice().key then ns.Store.useVoice(key) end
     end }
   end
@@ -270,7 +274,7 @@ function Sidebar.refresh()
   if not sceneIn(voice, selectedId) then
     selectedId = voice.scenes[1] and voice.scenes[1].id or nil
   end
-  S.voiceName:SetText(voice.name)
+  S.voiceName:SetText(inert(voice.name))
   local what, why = state()
   S.statusText:SetText(what == "in" and L.STATUS_IC or what == "ooc" and L.STATUS_OOC or L.STATUS_PAUSED)
   UI.fillColor(S.dot, what == "in" and "ok" or what == "ooc" and "muted" or "danger")

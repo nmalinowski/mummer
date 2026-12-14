@@ -359,29 +359,6 @@ local DIALECTS = {
       ["well done"] = "well done, brother", ["good luck"] = "good luck to you, brother",
       ["see you later"] = "see you later, brother",
     },
-      ["get"] = "gettin'", ["make"] = "makin'", ["take"] = "takin'",
-      ["see"] = "seein'", ["know"] = "knowin'", ["think"] = "thinkin'",
-      ["want"] = "wantin'", ["use"] = "usin'", ["find"] = "findin'",
-      ["give"] = "givin'", ["tell"] = "tellin'", ["call"] = "callin'",
-      ["try"] = "tryin'", ["ask"] = "askin'", ["need"] = "needin'",
-      ["feel"] = "feelin'", ["leave"] = "leavin'", ["put"] = "puttin'",
-      ["keep"] = "keepin'", ["let"] = "lettin'", ["begin"] = "beginnin'",
-      ["help"] = "helpin'", ["talk"] = "talkin'", ["turn"] = "turnin'",
-      ["start"] = "startin'", ["show"] = "showin'", ["hear"] = "hearin'",
-      ["play"] = "playin'", ["run"] = "runnin'", ["move"] = "movin'",
-      ["live"] = "livin'", ["hold"] = "holdin'", ["bring"] = "bringin'",
-      ["write"] = "writin'", ["sit"] = "sittin'", ["stand"] = "standin'",
-      ["pay"] = "payin'", ["meet"] = "meetin'", ["learn"] = "learnin'",
-      ["change"] = "changin'", ["lead"] = "leadin'", ["watch"] = "watchin'",
-      ["follow"] = "followin'", ["speak"] = "speakin'", ["read"] = "readin'",
-      ["spend"] = "spendin'", ["grow"] = "growin'", ["open"] = "openin'",
-      ["walk"] = "walkin'", ["remember"] = "rememberin'", ["build"] = "buildin'",
-      ["break"] = "breakin'", ["save"] = "savin'", ["send"] = "sendin'",
-      ["agree"] = "agreein'", ["hand"] = "hand", ["eye"] = "eye",
-      ["face"] = "face", ["health"] = "health", ["force"] = "force",
-      ["heart"] = "heart", ["head"] = "head", ["own"] = "own",
-      ["better"] = "better", ["different"] = "different", ["able"] = "able",
-      ["full"] = "full", ["possible"] = "possible", ["free"] = "free, brother",
     patterns = { ["and"] = "an'", ["ing "] = "in' " },
     sounds = { { "th", "da" }, { "ing", "in'" }, { "and", "an'" } },
   },
@@ -406,69 +383,15 @@ local DIALECTS = {
       ["death"] = "the grave", ["dead"] = "departed", ["life"] = "the former arrangement", ["living"] = "breathing",
       ["today"] = "this day", ["tomorrow"] = "another rotation", ["now"] = "now", ["later"] = "in time",
       ["here"] = "here, among the stones", ["there"] = "over there, where the breathing happens",
+      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
+      ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
+      ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
+      ["you're"] = "thou art", ["we're"] = "we are", ["they're"] = "they are", ["let's"] = "let us",
+      ["i don't know"] = "I do not know, mortal", ["let me know"] = "tell me, mortal",
+      ["by the way"] = "by the way, mortal", ["never mind"] = "never mind it, mortal",
+      ["well done"] = "well done, mortal", ["good luck"] = "good luck to thee, mortal",
+      ["see you later"] = "until the grave calls, mortal",
     },
-      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not",
-      ["isn't"] = "is not", ["aren't"] = "are not", ["wasn't"] = "was not",
-      ["couldn't"] = "could not", ["wouldn't"] = "would not", ["didn't"] = "did not",
-      ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
-      ["you're"] = "thou art", ["he's"] = "he is", ["she's"] = "she is",
-      ["it's"] = "it is", ["we're"] = "we are", ["they're"] = "they are",
-      ["let's"] = "let us", ["that's"] = "that is", ["what's"] = "what is",
-      ["there's"] = "there is", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "shall", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, mortal",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, mortal", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, mortal",
-      ["party"] = "that party", ["information"] = "word of it, mortal", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, mortal", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, mortal", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, mortal", ["public"] = "all folk",
-      ["same"] = "the same, mortal", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as a grave",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, mortal",
-      ["true"] = "true enough, mortal", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark as the grave", ["light"] = "faint light", ["often"] = "often, mortal",
-      ["sometimes"] = "sometimes, mortal", ["just"] = "just so", ["only"] = "only that",
-      ["even"] = "even so", ["also"] = "and also", ["still"] = "still, mortal",
-      ["already"] = "already done", ["yet"] = "yet, mortal", ["almost"] = "almost there",
-      ["enough"] = "plenty enough", ["quite"] = "quite rightly", ["rather"] = "rather a lot",
-      ["together"] = "all together, mortal", ["alone"] = "all alone, mortal", ["i don't know"] = "I do not know, mortal",
-      ["let me know"] = "tell me, mortal", ["by the way"] = "by the way, mortal", ["never mind"] = "never mind it, mortal",
-      ["well done"] = "well done, mortal", ["good luck"] = "good luck to thee, mortal", ["see you later"] = "until the grave calls, mortal",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er", ["over"] = "o'er" },
     sounds = { { "ing", "in'" }, { "our", "oor" }, { "er", "a" } },
   },
@@ -494,69 +417,11 @@ local DIALECTS = {
       ["today"] = "today", ["tomorrow"] = "tomorrow", ["now"] = "right now", ["later"] = "later, pal",
       ["here"] = "right here", ["there"] = "over there", ["quick"] = "quick-quick", ["wow"] = "wowzers",
       ["cool"] = "super cool", ["awesome"] = "fantastic", ["terrible"] = "awful", ["wonderful"] = "wonderful",
+      ["isn't"] = "ain't", ["aren't"] = "ain't", ["i don't know"] = "I dunno, pal",
+      ["let me know"] = "tell me, pal", ["by the way"] = "by the way, pal",
+      ["never mind"] = "never mind it, pal", ["well done"] = "well done, pal", ["good luck"] = "good luck, pal",
+      ["see you later"] = "see ya later, pal",
     },
-      ["don't"] = "don'tcha", ["can't"] = "can'tcha", ["won't"] = "won'tcha",
-      ["isn't"] = "ain't", ["aren't"] = "ain't", ["wasn't"] = "wasn'tcha",
-      ["couldn't"] = "couldn'tcha", ["wouldn't"] = "wouldn'tcha", ["didn't"] = "didn'tcha",
-      ["doesn't"] = "doesn'tcha", ["haven't"] = "haven'tcha", ["i'm"] = "I'm",
-      ["you're"] = "you're", ["he's"] = "he's", ["she's"] = "she's",
-      ["it's"] = "it's", ["we're"] = "we're", ["they're"] = "they're",
-      ["let's"] = "let's go, pal", ["that's"] = "that's it, pal", ["what's"] = "what's that, pal",
-      ["there's"] = "there's one, pal", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine, pal", ["have"] = "got", ["has"] = "got",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "will", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, pal",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, pal", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, pal",
-      ["party"] = "that party", ["information"] = "the scoop, pal", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the mornin'", ["reason"] = "the reason, pal", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, pal", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, pal", ["public"] = "all folks",
-      ["same"] = "the same, pal", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as a bell",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, pal",
-      ["true"] = "true enough, pal", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark", ["light"] = "bright light", ["often"] = "often, pal",
-      ["sometimes"] = "sometimes, pal", ["just"] = "just so", ["only"] = "only that",
-      ["even"] = "even so", ["also"] = "and also", ["still"] = "still, pal",
-      ["already"] = "already done", ["yet"] = "yet, pal", ["almost"] = "almost there",
-      ["enough"] = "plenty enough", ["quite"] = "quite rightly", ["rather"] = "rather a lot",
-      ["together"] = "all together, pal", ["alone"] = "all alone, pal", ["i don't know"] = "I dunno, pal",
-      ["let me know"] = "tell me, pal", ["by the way"] = "by the way, pal", ["never mind"] = "never mind it, pal",
-      ["well done"] = "well done, pal", ["good luck"] = "good luck, pal", ["see you later"] = "see ya later, pal",
     patterns = { ["and"] = "an'", ["ing "] = "in' " },
     sounds = { { "ing", "in'" }, { "and", "an'" }, { "th", "t" }, { "er", "a" } },
   },
@@ -580,69 +445,15 @@ local DIALECTS = {
       ["today"] = "this day", ["tomorrow"] = "the morrow", ["now"] = "now", ["later"] = "in time",
       ["here"] = "here", ["there"] = "there", ["beautiful"] = "fair", ["terrible"] = "dire",
       ["wonderful"] = "marvellous", ["strange"] = "strange", ["dangerous"] = "perilous",
+      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
+      ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
+      ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
+      ["you're"] = "thou art", ["we're"] = "we are", ["they're"] = "they are", ["let's"] = "let us",
+      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend",
+      ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
+      ["well done"] = "well done, friend", ["good luck"] = "good fortune to thee, friend",
+      ["see you later"] = "until we meet again, friend",
     },
-      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not",
-      ["isn't"] = "is not", ["aren't"] = "are not", ["wasn't"] = "was not",
-      ["couldn't"] = "could not", ["wouldn't"] = "would not", ["didn't"] = "did not",
-      ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
-      ["you're"] = "thou art", ["he's"] = "he is", ["she's"] = "she is",
-      ["it's"] = "it is", ["we're"] = "we are", ["they're"] = "they are",
-      ["let's"] = "let us", ["that's"] = "that is", ["what's"] = "what is",
-      ["there's"] = "there is", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "shall", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, friend",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, friend", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, friend",
-      ["party"] = "that party", ["information"] = "word of it, friend", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, friend", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, friend", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, friend", ["public"] = "all folk",
-      ["same"] = "the same, friend", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, friend",
-      ["true"] = "true enough, friend", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark", ["light"] = "fair light", ["often"] = "often, friend",
-      ["sometimes"] = "sometimes, friend", ["just"] = "just so", ["only"] = "only that",
-      ["even"] = "even so", ["also"] = "and also", ["still"] = "still, friend",
-      ["already"] = "already done", ["yet"] = "yet, friend", ["almost"] = "almost there",
-      ["enough"] = "plenty enough", ["quite"] = "quite rightly", ["rather"] = "rather a lot",
-      ["together"] = "all together, friend", ["alone"] = "all alone, friend", ["i don't know"] = "I do not know, friend",
-      ["let me know"] = "tell me, friend", ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
-      ["well done"] = "well done, friend", ["good luck"] = "good fortune to thee, friend", ["see you later"] = "until we meet again, friend",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
   },
@@ -668,69 +479,11 @@ local DIALECTS = {
       ["here"] = "right here", ["there"] = "over there", ["quick"] = "quick-quick", ["wow"] = "wowee",
       ["cool"] = "cool beans", ["awesome"] = "the bomb", ["terrible"] = "a rip-off", ["wonderful"] = "fantastic",
       ["business"] = "business", ["trade"] = "trade", ["buy"] = "pick up", ["sell"] = "move",
-    },
-      ["don't"] = "don'cha", ["can't"] = "can'tcha", ["won't"] = "won'tcha",
-      ["isn't"] = "ain't", ["aren't"] = "ain't", ["wasn't"] = "wasn'tcha",
-      ["couldn't"] = "couldn'tcha", ["wouldn't"] = "wouldn'tcha", ["didn't"] = "didn'tcha",
-      ["doesn't"] = "doesn'tcha", ["haven't"] = "haven'tcha", ["i'm"] = "I'm",
-      ["you're"] = "you're", ["he's"] = "he's", ["she's"] = "she's",
-      ["it's"] = "it's", ["we're"] = "we're", ["they're"] = "they're",
-      ["let's"] = "let's go, buddy", ["that's"] = "that's the deal, buddy", ["what's"] = "what's the deal, buddy",
-      ["there's"] = "there's one, buddy", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine, buddy", ["have"] = "got", ["has"] = "got",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "will", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, buddy",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, buddy", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, buddy",
-      ["party"] = "that party", ["information"] = "the scoop, buddy", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the mornin'", ["reason"] = "the reason, buddy", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["system"] = "the system", ["first"] = "first of all",
-      ["last"] = "last of all", ["long"] = "long enough", ["own"] = "own",
-      ["other"] = "that other one", ["right"] = "right enough", ["better"] = "better",
-      ["high"] = "high up", ["different"] = "different", ["large"] = "great",
-      ["next"] = "the next one", ["early"] = "bright and early", ["important"] = "mighty important",
-      ["few"] = "a few, buddy", ["public"] = "all folks", ["same"] = "the same, buddy",
-      ["able"] = "able", ["half"] = "halfway", ["full"] = "full",
-      ["sure"] = "sure enough", ["clear"] = "clear as day", ["possible"] = "possible",
-      ["whole"] = "the whole of it", ["free"] = "free, buddy", ["true"] = "true enough, buddy",
-      ["real"] = "real enough", ["safe"] = "safe and sound", ["dark"] = "dark",
-      ["light"] = "bright light", ["often"] = "often, buddy", ["sometimes"] = "sometimes, buddy",
-      ["just"] = "just so", ["only"] = "only that", ["even"] = "even so",
-      ["also"] = "and also", ["still"] = "still, buddy", ["already"] = "already done",
-      ["yet"] = "yet, buddy", ["almost"] = "almost there", ["enough"] = "plenty enough",
-      ["quite"] = "quite rightly", ["rather"] = "rather a lot", ["together"] = "all together, buddy",
-      ["alone"] = "all alone, buddy", ["i don't know"] = "I dunno, buddy", ["let me know"] = "tell me, buddy",
-      ["by the way"] = "by the way, buddy", ["never mind"] = "never mind it, buddy", ["well done"] = "well done, buddy",
+      ["isn't"] = "ain't", ["aren't"] = "ain't", ["i don't know"] = "I dunno, buddy",
+      ["let me know"] = "tell me, buddy", ["by the way"] = "by the way, buddy",
+      ["never mind"] = "never mind it, buddy", ["well done"] = "well done, buddy",
       ["good luck"] = "good luck, buddy", ["see you later"] = "see ya later, buddy",
+    },
     patterns = { ["and"] = "an'", ["ing "] = "in' " },
     sounds = { { "ing", "in'" }, { "and", "an'" }, { "er", "a" }, { "ou", "u" } },
   },
@@ -758,69 +511,12 @@ local DIALECTS = {
       ["here"] = "here aboard", ["there"] = "yonder", ["quick"] = "smartly now", ["wow"] = "blimey",
       ["cool"] = "fine as fair weather", ["awesome"] = "bully", ["terrible"] = "a dreadful sight",
       ["wonderful"] = "a treasure of a day", ["strange"] = "queer as a three-sided coin",
+      ["don't"] = "don'", ["isn't"] = "ain't", ["aren't"] = "ain't", ["you're"] = "ye be", ["we're"] = "we be",
+      ["they're"] = "they be", ["i don't know"] = "I dunno, matey", ["let me know"] = "tell me, matey",
+      ["by the way"] = "by the way, matey", ["never mind"] = "never mind it, matey",
+      ["well done"] = "well done, matey", ["good luck"] = "good luck, matey",
+      ["see you later"] = "see ye later, matey",
     },
-      ["don't"] = "don'", ["can't"] = "can't", ["won't"] = "won't",
-      ["isn't"] = "ain't", ["aren't"] = "ain't", ["wasn't"] = "wasn't",
-      ["couldn't"] = "couldn't", ["wouldn't"] = "wouldn't", ["didn't"] = "didn't",
-      ["doesn't"] = "doesn't", ["haven't"] = "haven't", ["i'm"] = "I'm",
-      ["you're"] = "ye be", ["he's"] = "he be", ["she's"] = "she be",
-      ["it's"] = "it be", ["we're"] = "we be", ["they're"] = "they be",
-      ["let's"] = "let's go, matey", ["that's"] = "that be", ["what's"] = "what be",
-      ["there's"] = "there be", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine, matey", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "will", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, matey",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, matey", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, matey",
-      ["party"] = "that party", ["information"] = "word of it, matey", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the mornin'", ["reason"] = "the reason, matey", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, matey", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, matey", ["public"] = "all hands",
-      ["same"] = "the same, matey", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, matey",
-      ["true"] = "true enough, matey", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark", ["light"] = "fair light", ["often"] = "often, matey",
-      ["sometimes"] = "sometimes, matey", ["just"] = "just so", ["only"] = "only that",
-      ["even"] = "even so", ["also"] = "and also", ["still"] = "still, matey",
-      ["already"] = "already done", ["yet"] = "yet, matey", ["almost"] = "almost there",
-      ["enough"] = "plenty enough", ["quite"] = "quite rightly", ["rather"] = "rather a lot",
-      ["together"] = "all together, matey", ["alone"] = "all alone, matey", ["i don't know"] = "I dunno, matey",
-      ["let me know"] = "tell me, matey", ["by the way"] = "by the way, matey", ["never mind"] = "never mind it, matey",
-      ["well done"] = "well done, matey", ["good luck"] = "good luck, matey", ["see you later"] = "see ye later, matey",
     patterns = { ["over"] = "o'er", ["around"] = "a'round" },
     sounds = { { "ing", "in'" }, { "our", "oor" }, { "and", "an'" }, { "er", "ar" } },
   },
@@ -841,72 +537,16 @@ local DIALECTS = {
       ["sword"] = "sword", ["shield"] = "shield", ["today"] = "this day", ["tomorrow"] = "the morrow",
       ["now"] = "now", ["later"] = "in due course", ["here"] = "here", ["there"] = "there",
       ["sir"] = "good sir", ["madam"] = "good madam", ["lord"] = "my lord", ["lady"] = "my lady",
-    },
-      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not",
-      ["isn't"] = "is not", ["aren't"] = "are not", ["wasn't"] = "was not",
-      ["couldn't"] = "could not", ["wouldn't"] = "would not", ["didn't"] = "did not",
-      ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
-      ["you're"] = "you are", ["he's"] = "he is", ["she's"] = "she is",
-      ["it's"] = "it is", ["we're"] = "we are", ["they're"] = "they are",
-      ["let's"] = "let us", ["that's"] = "that is", ["what's"] = "what is",
-      ["there's"] = "there is", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "will", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "getting", ["make"] = "making",
-      ["take"] = "taking", ["see"] = "seeing", ["know"] = "knowing",
-      ["think"] = "thinking", ["want"] = "wanting", ["use"] = "using",
-      ["find"] = "finding", ["give"] = "giving", ["tell"] = "telling",
-      ["call"] = "calling", ["try"] = "trying", ["ask"] = "asking",
-      ["need"] = "needing", ["feel"] = "feeling", ["leave"] = "leaving",
-      ["put"] = "putting", ["keep"] = "keeping", ["let"] = "letting",
-      ["begin"] = "beginning", ["help"] = "helping", ["talk"] = "talking",
-      ["turn"] = "turning", ["start"] = "starting", ["show"] = "showing",
-      ["hear"] = "hearing", ["play"] = "playing", ["run"] = "running",
-      ["move"] = "moving", ["live"] = "living", ["believe"] = "believing",
-      ["hold"] = "holding", ["bring"] = "bringing", ["write"] = "writing",
-      ["sit"] = "sitting", ["stand"] = "standing", ["pay"] = "paying",
-      ["meet"] = "meeting", ["learn"] = "learning", ["change"] = "changing",
-      ["lead"] = "leading", ["watch"] = "watching", ["follow"] = "following",
-      ["speak"] = "speaking", ["read"] = "reading", ["spend"] = "spending",
-      ["grow"] = "growing", ["open"] = "opening", ["walk"] = "walking",
-      ["remember"] = "remembering", ["build"] = "building", ["break"] = "breaking",
-      ["save"] = "saving", ["send"] = "sending", ["agree"] = "agreeing",
-      ["time"] = "time, friend", ["year"] = "the year", ["hand"] = "hand",
-      ["part"] = "that part", ["eye"] = "eye", ["place"] = "that place",
-      ["week"] = "the week", ["case"] = "that case", ["point"] = "the point, friend",
-      ["world"] = "the world", ["group"] = "that group", ["country"] = "the country",
-      ["problem"] = "that problem, friend", ["party"] = "that party", ["information"] = "word of it, friend",
-      ["face"] = "face", ["door"] = "the door", ["health"] = "health",
-      ["person"] = "that one", ["art"] = "the art", ["history"] = "old tales",
-      ["result"] = "the result", ["morning"] = "the morning", ["reason"] = "the reason, friend",
-      ["moment"] = "that moment", ["force"] = "force", ["heart"] = "heart",
-      ["head"] = "head", ["word"] = "that word", ["business"] = "business, friend",
-      ["system"] = "the system", ["first"] = "first of all", ["last"] = "last of all",
-      ["long"] = "long enough", ["own"] = "own", ["other"] = "that other one",
-      ["right"] = "right enough", ["better"] = "better", ["high"] = "high up",
-      ["different"] = "different", ["large"] = "great", ["next"] = "the next one",
-      ["early"] = "bright and early", ["important"] = "mighty important", ["few"] = "a few, friend",
-      ["public"] = "all folk", ["same"] = "the same, friend", ["able"] = "able",
-      ["half"] = "halfway", ["full"] = "full", ["sure"] = "sure enough",
-      ["clear"] = "clear as day", ["possible"] = "possible", ["whole"] = "the whole of it",
-      ["free"] = "free, friend", ["true"] = "true enough, friend", ["real"] = "real enough",
-      ["safe"] = "safe and sound", ["dark"] = "dark", ["light"] = "fair light",
-      ["often"] = "often, friend", ["sometimes"] = "sometimes, friend", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still, friend", ["already"] = "already done", ["yet"] = "yet, friend",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together, friend", ["alone"] = "all alone, friend",
-      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend", ["by the way"] = "by the way, friend",
-      ["never mind"] = "never mind it, friend", ["well done"] = "well done, friend", ["good luck"] = "good luck to you, friend",
+      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
+      ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
+      ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
+      ["you're"] = "you are", ["we're"] = "we are", ["they're"] = "they are", ["let's"] = "let us",
+      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend",
+      ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
+      ["well done"] = "well done, friend", ["good luck"] = "good luck to you, friend",
       ["see you later"] = "until we meet again, friend",
+    },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
-    sounds = { { "ing", "in'" } },
     sounds = { { "ing", "in'" } },
   },
   nightelf = { key = "DIALECT_nightelf",
@@ -928,69 +568,15 @@ local DIALECTS = {
       ["today"] = "this night", ["tomorrow"] = "the coming night", ["now"] = "now", ["later"] = "in time",
       ["here"] = "here among the trees", ["there"] = "yonder, where Elune watches",
       ["moon"] = "Elune", ["star"] = "Elune's star", ["forest"] = "the forest", ["night"] = "Elune's hour",
+      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
+      ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
+      ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
+      ["you're"] = "thou art", ["we're"] = "we are", ["they're"] = "they are", ["let's"] = "let us",
+      ["i don't know"] = "I do not know, traveler", ["let me know"] = "tell me, traveler",
+      ["by the way"] = "by the way, traveler", ["never mind"] = "never mind it, traveler",
+      ["well done"] = "well done, traveler", ["good luck"] = "Elune watch over thee, traveler",
+      ["see you later"] = "Elune guide thy path, traveler",
     },
-      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not",
-      ["isn't"] = "is not", ["aren't"] = "are not", ["wasn't"] = "was not",
-      ["couldn't"] = "could not", ["wouldn't"] = "would not", ["didn't"] = "did not",
-      ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
-      ["you're"] = "thou art", ["he's"] = "he is", ["she's"] = "she is",
-      ["it's"] = "it is", ["we're"] = "we are", ["they're"] = "they are",
-      ["let's"] = "let us", ["that's"] = "that is", ["what's"] = "what is",
-      ["there's"] = "there is", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "shall", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, traveler",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, traveler", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, traveler",
-      ["party"] = "that party", ["information"] = "word of it, traveler", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, traveler", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, traveler", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, traveler", ["public"] = "all folk",
-      ["same"] = "the same, traveler", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as starlight",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, traveler",
-      ["true"] = "true enough, traveler", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark as the grove at night", ["light"] = "Elune's light", ["often"] = "often, traveler",
-      ["sometimes"] = "sometimes, traveler", ["just"] = "just so", ["only"] = "only that",
-      ["even"] = "even so", ["also"] = "and also", ["still"] = "still, traveler",
-      ["already"] = "already done", ["yet"] = "yet, traveler", ["almost"] = "almost there",
-      ["enough"] = "plenty enough", ["quite"] = "quite rightly", ["rather"] = "rather a lot",
-      ["together"] = "all together, traveler", ["alone"] = "all alone, traveler", ["i don't know"] = "I do not know, traveler",
-      ["let me know"] = "tell me, traveler", ["by the way"] = "by the way, traveler", ["never mind"] = "never mind it, traveler",
-      ["well done"] = "well done, traveler", ["good luck"] = "Elune watch over thee, traveler", ["see you later"] = "Elune guide thy path, traveler",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er", ["over"] = "o'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
   },
@@ -1014,69 +600,11 @@ local DIALECTS = {
       ["today"] = "this lovely day", ["tomorrow"] = "tomorrow, darling", ["now"] = "immediately, darling",
       ["later"] = "later, darling", ["here"] = "here, darling", ["there"] = "over there, darling",
       ["beautiful"] = "ravishing", ["wonderful"] = "marvellous, darling", ["magic"] = "the finest magic",
+      ["i don't know"] = "I don't know, darling", ["let me know"] = "tell me, darling",
+      ["by the way"] = "by the way, darling", ["never mind"] = "never mind it, darling",
+      ["well done"] = "well done, darling", ["good luck"] = "good luck, darling",
+      ["see you later"] = "do stay beautiful, darling",
     },
-      ["don't"] = "don't, darling", ["can't"] = "can't, darling", ["won't"] = "won't, darling",
-      ["isn't"] = "isn't it, darling", ["aren't"] = "aren't they, darling", ["wasn't"] = "wasn't it, darling",
-      ["couldn't"] = "couldn't possibly, darling", ["wouldn't"] = "wouldn't dream of it, darling", ["didn't"] = "didn't, darling",
-      ["doesn't"] = "doesn't, darling", ["haven't"] = "haven't, darling", ["i'm"] = "I am, darling",
-      ["you're"] = "you are, darling", ["he's"] = "he is, darling", ["she's"] = "she is, darling",
-      ["it's"] = "it is, darling", ["we're"] = "we are, darling", ["they're"] = "they are, darling",
-      ["let's"] = "let's go, darling", ["that's"] = "that's darling", ["what's"] = "what's that, darling",
-      ["there's"] = "there's one, darling", ["i"] = "I, darling", ["he"] = "he, darling",
-      ["she"] = "she, darling", ["it"] = "it, darling", ["we"] = "we, darling",
-      ["they"] = "they, darling", ["me"] = "little old me, darling", ["him"] = "him, darling",
-      ["her"] = "her, darling", ["us"] = "us, darling", ["them"] = "them, darling",
-      ["mine"] = "mine, darling", ["have"] = "have, darling", ["has"] = "has, darling",
-      ["had"] = "had, darling", ["do"] = "do, darling", ["does"] = "does, darling",
-      ["did"] = "did, darling", ["will"] = "shall, darling", ["would"] = "would, darling",
-      ["can"] = "can, darling", ["could"] = "could, darling", ["shall"] = "shall, darling",
-      ["should"] = "should, darling", ["may"] = "may, darling", ["might"] = "might, darling",
-      ["must"] = "must, darling", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, darling",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, darling", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, darling",
-      ["party"] = "that party", ["information"] = "word of it, darling", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, darling", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, darling", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, darling", ["public"] = "all folk",
-      ["same"] = "the same, darling", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as crystal",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, darling",
-      ["true"] = "true enough, darling", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark", ["light"] = "fair light", ["often"] = "often, darling",
-      ["sometimes"] = "sometimes, darling", ["just"] = "just so, darling", ["only"] = "only that, darling",
-      ["even"] = "even so, darling", ["also"] = "and also, darling", ["still"] = "still, darling",
-      ["already"] = "already done, darling", ["yet"] = "yet, darling", ["almost"] = "almost there, darling",
-      ["enough"] = "plenty enough, darling", ["quite"] = "quite rightly, darling", ["rather"] = "rather a lot, darling",
-      ["together"] = "all together, darling", ["alone"] = "all alone, darling", ["i don't know"] = "I don't know, darling",
-      ["let me know"] = "tell me, darling", ["by the way"] = "by the way, darling", ["never mind"] = "never mind it, darling",
-      ["well done"] = "well done, darling", ["good luck"] = "good luck, darling", ["see you later"] = "do stay beautiful, darling",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "er", "a" } },
   },
@@ -1099,69 +627,15 @@ local DIALECTS = {
       ["shield"] = "the Light's ward", ["today"] = "this day", ["tomorrow"] = "the morrow",
       ["now"] = "now", ["later"] = "in time", ["here"] = "here", ["there"] = "there",
       ["light"] = "the Light", ["dark"] = "the shadow", ["beautiful"] = "radiant", ["wonderful"] = "marvellous",
-    },
-      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not",
-      ["isn't"] = "is not", ["aren't"] = "are not", ["wasn't"] = "was not",
-      ["couldn't"] = "could not", ["wouldn't"] = "would not", ["didn't"] = "did not",
-      ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
-      ["you're"] = "you are", ["he's"] = "he is", ["she's"] = "she is",
-      ["it's"] = "it is", ["we're"] = "we are", ["they're"] = "they are",
-      ["let's"] = "let us", ["that's"] = "that is", ["what's"] = "what is",
-      ["there's"] = "there is", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "shall", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, friend",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, friend", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, friend",
-      ["party"] = "that party", ["information"] = "word of it, friend", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, friend", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, friend", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, friend", ["public"] = "all folk",
-      ["same"] = "the same, friend", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as crystal light",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, friend",
-      ["true"] = "true enough, friend", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["often"] = "often, friend", ["sometimes"] = "sometimes, friend", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still, friend", ["already"] = "already done", ["yet"] = "yet, friend",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together, friend", ["alone"] = "all alone, friend",
-      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend", ["by the way"] = "by the way, friend",
-      ["never mind"] = "never mind it, friend", ["well done"] = "well done, friend", ["good luck"] = "the Light guide you, friend",
+      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
+      ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
+      ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
+      ["you're"] = "you are", ["we're"] = "we are", ["they're"] = "they are", ["let's"] = "let us",
+      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend",
+      ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
+      ["well done"] = "well done, friend", ["good luck"] = "the Light guide you, friend",
       ["see you later"] = "walk in the Light, friend",
+    },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" } },
   },
@@ -1185,69 +659,15 @@ local DIALECTS = {
       ["today"] = "this day", ["tomorrow"] = "the morrow", ["now"] = "now", ["later"] = "in season",
       ["here"] = "here on the plains", ["there"] = "over the ridge", ["earth"] = "the Earthmother",
       ["sky"] = "the sky father", ["sun"] = "the sun father", ["moon"] = "the moon",
+      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
+      ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
+      ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
+      ["you're"] = "thou art", ["we're"] = "we are", ["they're"] = "they are", ["let's"] = "let us",
+      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend",
+      ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
+      ["well done"] = "well done, friend", ["good luck"] = "may the Earthmother watch thee, friend",
+      ["see you later"] = "walk with the Earthmother, friend",
     },
-      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not",
-      ["isn't"] = "is not", ["aren't"] = "are not", ["wasn't"] = "was not",
-      ["couldn't"] = "could not", ["wouldn't"] = "would not", ["didn't"] = "did not",
-      ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
-      ["you're"] = "thou art", ["he's"] = "he is", ["she's"] = "she is",
-      ["it's"] = "it is", ["we're"] = "we are", ["they're"] = "they are",
-      ["let's"] = "let us", ["that's"] = "that is", ["what's"] = "what is",
-      ["there's"] = "there is", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "shall", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, friend",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, friend", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, friend",
-      ["party"] = "that party", ["information"] = "word of it, friend", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, friend", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, friend", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, friend", ["public"] = "all folk",
-      ["same"] = "the same, friend", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as the plains sky",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, friend",
-      ["true"] = "true enough, friend", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark", ["light"] = "fair light", ["often"] = "often, friend",
-      ["sometimes"] = "sometimes, friend", ["just"] = "just so", ["only"] = "only that",
-      ["even"] = "even so", ["also"] = "and also", ["still"] = "still, friend",
-      ["already"] = "already done", ["yet"] = "yet, friend", ["almost"] = "almost there",
-      ["enough"] = "plenty enough", ["quite"] = "quite rightly", ["rather"] = "rather a lot",
-      ["together"] = "all together, friend", ["alone"] = "all alone, friend", ["i don't know"] = "I do not know, friend",
-      ["let me know"] = "tell me, friend", ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
-      ["well done"] = "well done, friend", ["good luck"] = "may the Earthmother watch thee, friend", ["see you later"] = "walk with the Earthmother, friend",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er", ["over"] = "o'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
   },
@@ -1271,69 +691,11 @@ local DIALECTS = {
       ["shield"] = "ward", ["today"] = "this day", ["tomorrow"] = "tomorrow", ["now"] = "now",
       ["later"] = "in time", ["here"] = "here", ["there"] = "there", ["balance"] = "balance",
       ["fortune"] = "fortune", ["harmony"] = "harmony", ["peace"] = "peace",
+      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend",
+      ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
+      ["well done"] = "well done, friend", ["good luck"] = "may fortune smile on you, friend",
+      ["see you later"] = "may your burdens be light, friend",
     },
-      ["don't"] = "do not, friend", ["can't"] = "cannot, friend", ["won't"] = "will not, friend",
-      ["isn't"] = "is not, friend", ["aren't"] = "are not, friend", ["wasn't"] = "was not, friend",
-      ["couldn't"] = "could not, friend", ["wouldn't"] = "would not, friend", ["didn't"] = "did not, friend",
-      ["doesn't"] = "does not, friend", ["haven't"] = "have not, friend", ["i'm"] = "I am, friend",
-      ["you're"] = "you are, friend", ["he's"] = "he is, friend", ["she's"] = "she is, friend",
-      ["it's"] = "it is, friend", ["we're"] = "we are, friend", ["they're"] = "they are, friend",
-      ["let's"] = "let us, friend", ["that's"] = "that is, friend", ["what's"] = "what is, friend",
-      ["there's"] = "there is, friend", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "shall", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, friend",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, friend", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, friend",
-      ["party"] = "that party", ["information"] = "word of it, friend", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, friend", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, friend", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, friend", ["public"] = "all folk",
-      ["same"] = "the same, friend", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, friend",
-      ["true"] = "true enough, friend", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark", ["light"] = "fair light", ["often"] = "often, friend",
-      ["sometimes"] = "sometimes, friend", ["just"] = "just so", ["only"] = "only that",
-      ["even"] = "even so", ["also"] = "and also", ["still"] = "still, friend",
-      ["already"] = "already done", ["yet"] = "yet, friend", ["almost"] = "almost there",
-      ["enough"] = "plenty enough", ["quite"] = "quite rightly", ["rather"] = "rather a lot",
-      ["together"] = "all together, friend", ["alone"] = "all alone, friend", ["i don't know"] = "I do not know, friend",
-      ["let me know"] = "tell me, friend", ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
-      ["well done"] = "well done, friend", ["good luck"] = "may fortune smile on you, friend", ["see you later"] = "may your burdens be light, friend",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
   },
@@ -1358,69 +720,11 @@ local DIALECTS = {
       ["today"] = "this evening", ["tomorrow"] = "tomorrow night", ["now"] = "immediately, mortal",
       ["later"] = "later, mortal", ["here"] = "here in Suramar", ["there"] = "over there, mortal",
       ["magic"] = "arcane majesty", ["beautiful"] = "ravishing", ["wonderful"] = "marvellous",
+      ["i don't know"] = "I do not know, mortal", ["let me know"] = "tell me, mortal",
+      ["by the way"] = "by the way, mortal", ["never mind"] = "never mind it, mortal",
+      ["well done"] = "well done, mortal", ["good luck"] = "the Nightwell provides, mortal",
+      ["see you later"] = "do try to stay presentable, mortal",
     },
-      ["don't"] = "do not, mortal", ["can't"] = "cannot, mortal", ["won't"] = "will not, mortal",
-      ["isn't"] = "is not, mortal", ["aren't"] = "are not, mortal", ["wasn't"] = "was not, mortal",
-      ["couldn't"] = "could not, mortal", ["wouldn't"] = "would not, mortal", ["didn't"] = "did not, mortal",
-      ["doesn't"] = "does not, mortal", ["haven't"] = "have not, mortal", ["i'm"] = "I am, mortal",
-      ["you're"] = "you are, mortal", ["he's"] = "he is, mortal", ["she's"] = "she is, mortal",
-      ["it's"] = "it is, mortal", ["we're"] = "we are, mortal", ["they're"] = "they are, mortal",
-      ["let's"] = "let us, mortal", ["that's"] = "that is, mortal", ["what's"] = "what is, mortal",
-      ["there's"] = "there is, mortal", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "shall", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, mortal",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, mortal", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, mortal",
-      ["party"] = "that party", ["information"] = "word of it, mortal", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, mortal", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, mortal", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, mortal", ["public"] = "all folk",
-      ["same"] = "the same, mortal", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, mortal",
-      ["true"] = "true enough, mortal", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark", ["light"] = "fair light", ["often"] = "often, mortal",
-      ["sometimes"] = "sometimes, mortal", ["just"] = "just so", ["only"] = "only that",
-      ["even"] = "even so", ["also"] = "and also", ["still"] = "still, mortal",
-      ["already"] = "already done", ["yet"] = "yet, mortal", ["almost"] = "almost there",
-      ["enough"] = "plenty enough", ["quite"] = "quite rightly", ["rather"] = "rather a lot",
-      ["together"] = "all together, mortal", ["alone"] = "all alone, mortal", ["i don't know"] = "I do not know, mortal",
-      ["let me know"] = "tell me, mortal", ["by the way"] = "by the way, mortal", ["never mind"] = "never mind it, mortal",
-      ["well done"] = "well done, mortal", ["good luck"] = "the Nightwell provides, mortal", ["see you later"] = "do try to stay presentable, mortal",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "er", "a" }, { "our", "oor" } },
   },
@@ -1447,69 +751,11 @@ local DIALECTS = {
       ["now"] = "now", ["later"] = "in time", ["here"] = "here, where the veil thins",
       ["there"] = "there, in the dark between", ["void"] = "the void", ["shadow"] = "the shadow",
       ["whisper"] = "the whispers", ["dark"] = "comforting dark",
+      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend",
+      ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
+      ["well done"] = "well done, friend", ["good luck"] = "may the shadows be kind, friend",
+      ["see you later"] = "walk in shadow, friend",
     },
-      ["don't"] = "do not, friend", ["can't"] = "cannot, friend", ["won't"] = "will not, friend",
-      ["isn't"] = "is not, friend", ["aren't"] = "are not, friend", ["wasn't"] = "was not, friend",
-      ["couldn't"] = "could not, friend", ["wouldn't"] = "would not, friend", ["didn't"] = "did not, friend",
-      ["doesn't"] = "does not, friend", ["haven't"] = "have not, friend", ["i'm"] = "I am, friend",
-      ["you're"] = "you are, friend", ["he's"] = "he is, friend", ["she's"] = "she is, friend",
-      ["it's"] = "it is, friend", ["we're"] = "we are, friend", ["they're"] = "they are, friend",
-      ["let's"] = "let us, friend", ["that's"] = "that is, friend", ["what's"] = "what is, friend",
-      ["there's"] = "there is, friend", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "shall", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, friend",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, friend", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, friend",
-      ["party"] = "that party", ["information"] = "word of it, friend", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, friend", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, friend", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, friend", ["public"] = "all folk",
-      ["same"] = "the same, friend", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, friend",
-      ["true"] = "true enough, friend", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["light"] = "fair light", ["often"] = "often, friend", ["sometimes"] = "sometimes, friend",
-      ["just"] = "just so", ["only"] = "only that", ["even"] = "even so",
-      ["also"] = "and also", ["still"] = "still, friend", ["already"] = "already done",
-      ["yet"] = "yet, friend", ["almost"] = "almost there", ["enough"] = "plenty enough",
-      ["quite"] = "quite rightly", ["rather"] = "rather a lot", ["together"] = "all together, friend",
-      ["alone"] = "all alone, friend", ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend",
-      ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend", ["well done"] = "well done, friend",
-      ["good luck"] = "may the shadows be kind, friend", ["see you later"] = "walk in shadow, friend",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "er", "a" } },
   },
@@ -1533,60 +779,11 @@ local DIALECTS = {
       ["sword"] = "me blade", ["shield"] = "me shield", ["today"] = "today, mate",
       ["tomorrow"] = "the morrow", ["now"] = "right now", ["later"] = "later, mate",
       ["here"] = "right here", ["there"] = "over there",
-    },
-      ["don't"] = "do not, mate", ["can't"] = "cannot, mate", ["won't"] = "will not, mate",
-      ["isn't"] = "is not, mate", ["aren't"] = "are not, mate", ["wasn't"] = "was not, mate",
-      ["couldn't"] = "could not, mate", ["wouldn't"] = "would not, mate", ["didn't"] = "did not, mate",
-      ["doesn't"] = "does not, mate", ["haven't"] = "have not, mate", ["i'm"] = "I am, mate",
-      ["you're"] = "you are, mate", ["he's"] = "he is, mate", ["she's"] = "she is, mate",
-      ["it's"] = "it is, mate", ["we're"] = "we are, mate", ["they're"] = "they are, mate",
-      ["let's"] = "let us, mate", ["that's"] = "that is, mate", ["what's"] = "what is, mate",
-      ["there's"] = "there is, mate", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, mate",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, mate", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, mate",
-      ["party"] = "that party", ["information"] = "word of it, mate", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, mate", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, mate", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, mate", ["public"] = "all hands",
-      ["same"] = "the same, mate", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, mate",
-      ["true"] = "true enough, mate", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["often"] = "often, mate", ["sometimes"] = "sometimes, mate", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still, mate", ["already"] = "already done", ["yet"] = "yet, mate",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together, mate", ["alone"] = "all alone, mate",
-      ["i don't know"] = "I dunno, mate", ["let me know"] = "tell me, mate", ["by the way"] = "by the way, mate",
-      ["never mind"] = "never mind it, mate", ["well done"] = "well done, mate", ["good luck"] = "good luck, mate",
+      ["i don't know"] = "I dunno, mate", ["let me know"] = "tell me, mate",
+      ["by the way"] = "by the way, mate", ["never mind"] = "never mind it, mate",
+      ["well done"] = "well done, mate", ["good luck"] = "good luck, mate",
       ["see you later"] = "see ya later, mate",
+    },
     patterns = { ["and"] = "an'", ["ing "] = "in' ", ["ever"] = "e'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" }, { "th", "t" }, { "er", "a" } },
   },
@@ -1614,70 +811,14 @@ local DIALECTS = {
       ["shield"] = "defense module", ["today"] = "current cycle", ["tomorrow"] = "next cycle",
       ["now"] = "immediately", ["later"] = "at a later cycle", ["here"] = "current location",
       ["there"] = "target location", ["beep"] = "beep", ["click"] = "click-whirr",
-    },
-      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not",
-      ["isn't"] = "is not", ["aren't"] = "are not", ["wasn't"] = "was not",
-      ["couldn't"] = "could not", ["wouldn't"] = "would not", ["didn't"] = "did not",
-      ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am unit",
-      ["you're"] = "you are unit", ["he's"] = "he unit is", ["she's"] = "she unit is",
-      ["it's"] = "it unit is", ["we're"] = "we units are", ["they're"] = "they units are",
-      ["let's"] = "let us proceed", ["that's"] = "that unit is", ["what's"] = "what unit is",
-      ["there's"] = "there unit is", ["i"] = "this unit", ["he"] = "he unit",
-      ["she"] = "she unit", ["it"] = "it unit", ["we"] = "we units",
-      ["they"] = "they units", ["me"] = "this unit", ["him"] = "him unit",
-      ["her"] = "her unit", ["us"] = "us units", ["them"] = "them units",
-      ["mine"] = "mine unit", ["have"] = "have unit", ["has"] = "has unit",
-      ["had"] = "had unit", ["do"] = "do unit", ["does"] = "does unit",
-      ["did"] = "did unit", ["will"] = "will unit", ["would"] = "would unit",
-      ["can"] = "can unit", ["could"] = "could unit", ["shall"] = "shall unit",
-      ["should"] = "should unit", ["may"] = "may unit", ["might"] = "might unit",
-      ["must"] = "must unit", ["get"] = "obtaining", ["make"] = "fabricating",
-      ["take"] = "taking unit into custody", ["see"] = "observing", ["know"] = "registered in memory",
-      ["think"] = "processing thought", ["want"] = "requesting", ["use"] = "utilizing",
-      ["find"] = "locating", ["give"] = "transferring", ["tell"] = "transmitting",
-      ["call"] = "summoning by frequency", ["try"] = "attempting", ["ask"] = "querying",
-      ["need"] = "requiring", ["feel"] = "sensing", ["leave"] = "departing",
-      ["put"] = "placing", ["keep"] = "retaining", ["let"] = "allowing",
-      ["begin"] = "initiating", ["help"] = "assisting", ["talk"] = "vocalizing",
-      ["turn"] = "rotating", ["start"] = "initiating", ["show"] = "displaying",
-      ["hear"] = "receiving audio", ["play"] = "engaging recreation protocol", ["run"] = "locomoting rapidly",
-      ["move"] = "relocating", ["live"] = "functioning", ["believe"] = "accepting as true",
-      ["hold"] = "gripping", ["bring"] = "delivering", ["write"] = "recording",
-      ["sit"] = "seating servos", ["stand"] = "standing by", ["pay"] = "transferring currency units",
-      ["meet"] = "encountering", ["learn"] = "downloading knowledge", ["change"] = "modifying",
-      ["lead"] = "directing", ["watch"] = "monitoring", ["follow"] = "tracking",
-      ["speak"] = "vocalizing", ["read"] = "scanning text", ["spend"] = "expending resources",
-      ["grow"] = "expanding", ["open"] = "opening access", ["walk"] = "locomoting",
-      ["remember"] = "recalling from memory", ["build"] = "assembling", ["break"] = "deconstructing",
-      ["save"] = "archiving", ["send"] = "transmitting", ["agree"] = "affirmative agreement",
-      ["time"] = "time unit", ["year"] = "year cycle", ["hand"] = "hand unit",
-      ["part"] = "component", ["eye"] = "optical sensor", ["place"] = "location unit",
-      ["week"] = "week cycle", ["case"] = "case unit", ["point"] = "point of concern",
-      ["world"] = "the world unit", ["group"] = "unit cluster", ["country"] = "territory unit",
-      ["problem"] = "malfunction report", ["party"] = "expedition unit", ["information"] = "data packet",
-      ["face"] = "face plate", ["door"] = "access portal", ["health"] = "functionality status",
-      ["person"] = "that unit", ["art"] = "aesthetic programming", ["history"] = "archived records",
-      ["result"] = "outcome data", ["morning"] = "morning cycle", ["reason"] = "causal factor",
-      ["moment"] = "that temporal unit", ["force"] = "force unit", ["heart"] = "core unit",
-      ["head"] = "head unit", ["word"] = "that word unit", ["business"] = "commerce protocol",
-      ["system"] = "operating system", ["first"] = "primary", ["last"] = "final",
-      ["long"] = "extended", ["own"] = "own unit", ["other"] = "alternate unit",
-      ["right"] = "correct", ["better"] = "improved", ["high"] = "elevated",
-      ["different"] = "alternate", ["large"] = "oversized", ["next"] = "subsequent",
-      ["early"] = "early cycle", ["important"] = "high priority", ["few"] = "few units",
-      ["public"] = "all units", ["same"] = "identical unit", ["able"] = "capable",
-      ["half"] = "fifty percent", ["full"] = "complete", ["sure"] = "affirmative certainty",
-      ["clear"] = "clear signal", ["possible"] = "possible", ["whole"] = "entire unit",
-      ["free"] = "unrestricted", ["true"] = "verified true", ["real"] = "real unit",
-      ["safe"] = "secure", ["dark"] = "darkness: optical absence", ["light"] = "illumination unit",
-      ["often"] = "frequently", ["sometimes"] = "intermittently", ["just"] = "merely",
-      ["only"] = "sole unit", ["even"] = "even unit", ["also"] = "additionally",
-      ["still"] = "still unit", ["already"] = "already archived", ["yet"] = "yet unit",
-      ["almost"] = "nearly complete", ["enough"] = "sufficient units", ["quite"] = "quite unit",
-      ["rather"] = "rather unit", ["together"] = "jointly", ["alone"] = "solo unit",
-      ["i don't know"] = "database has no such entry", ["let me know"] = "transmit the data", ["by the way"] = "additional transmission",
-      ["never mind"] = "disregard that packet", ["well done"] = "performance rated optimal", ["good luck"] = "success probability maximized",
+      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
+      ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
+      ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not",
+      ["i don't know"] = "database has no such entry", ["let me know"] = "transmit the data",
+      ["by the way"] = "additional transmission", ["never mind"] = "disregard that packet",
+      ["well done"] = "performance rated optimal", ["good luck"] = "success probability maximized",
       ["see you later"] = "unit departing. goodbye",
+    },
     patterns = { ["ing "] = "in' " },
     sounds = { { "ing", "in'" }, { "and", "an'" }, { "th", "t" } },
   },
@@ -1703,60 +844,11 @@ local DIALECTS = {
       ["sea"] = "the sea", ["tide"] = "the tide", ["storm"] = "the storm", ["ship"] = "the good ship",
       ["today"] = "this day", ["tomorrow"] = "the morrow", ["now"] = "this instant", ["later"] = "later, shipmate",
       ["here"] = "here aboard", ["there"] = "yonder across the water",
-    },
-      ["don't"] = "do not, shipmate", ["can't"] = "cannot, shipmate", ["won't"] = "will not, shipmate",
-      ["isn't"] = "is not, shipmate", ["aren't"] = "are not, shipmate", ["wasn't"] = "was not, shipmate",
-      ["couldn't"] = "could not, shipmate", ["wouldn't"] = "would not, shipmate", ["didn't"] = "did not, shipmate",
-      ["doesn't"] = "does not, shipmate", ["haven't"] = "have not, shipmate", ["i'm"] = "I am, shipmate",
-      ["you're"] = "you are, shipmate", ["he's"] = "he is, shipmate", ["she's"] = "she is, shipmate",
-      ["it's"] = "it is, shipmate", ["we're"] = "we are, shipmate", ["they're"] = "they are, shipmate",
-      ["let's"] = "let us, shipmate", ["that's"] = "that is, shipmate", ["what's"] = "what is, shipmate",
-      ["there's"] = "there is, shipmate", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, shipmate",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, shipmate", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, shipmate",
-      ["party"] = "that party", ["information"] = "word of it, shipmate", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, shipmate", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, shipmate", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, shipmate", ["public"] = "all hands",
-      ["same"] = "the same, shipmate", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, shipmate",
-      ["true"] = "true enough, shipmate", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["often"] = "often, shipmate", ["sometimes"] = "sometimes, shipmate", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still, shipmate", ["already"] = "already done", ["yet"] = "yet, shipmate",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together, shipmate", ["alone"] = "all alone, shipmate",
-      ["i don't know"] = "I dunno, shipmate", ["let me know"] = "tell me, shipmate", ["by the way"] = "by the way, shipmate",
-      ["never mind"] = "never mind it, shipmate", ["well done"] = "well done, shipmate", ["good luck"] = "fair winds to ye, shipmate",
+      ["i don't know"] = "I dunno, shipmate", ["let me know"] = "tell me, shipmate",
+      ["by the way"] = "by the way, shipmate", ["never mind"] = "never mind it, shipmate",
+      ["well done"] = "well done, shipmate", ["good luck"] = "fair winds to ye, shipmate",
       ["see you later"] = "fair winds, shipmate",
+    },
     patterns = { ["over"] = "o'er", ["around"] = "a'round" },
     sounds = { { "ing", "in'" }, { "our", "oor" }, { "er", "ar" }, { "and", "an'" } },
   },
@@ -1781,60 +873,10 @@ local DIALECTS = {
       ["sword"] = "de royal blade", ["shield"] = "de king's shield", ["loa"] = "de loa", ["god"] = "de loa",
       ["today"] = "dis day", ["tomorrow"] = "de morrow", ["now"] = "right now, mon", ["later"] = "later, mon",
       ["here"] = "here in Zandalar", ["there"] = "over dere, mon",
-    },
-      ["don't"] = "do not, mon", ["can't"] = "cannot, mon", ["won't"] = "will not, mon",
-      ["isn't"] = "is not, mon", ["aren't"] = "are not, mon", ["wasn't"] = "was not, mon",
-      ["couldn't"] = "could not, mon", ["wouldn't"] = "would not, mon", ["didn't"] = "did not, mon",
-      ["doesn't"] = "does not, mon", ["haven't"] = "have not, mon", ["i'm"] = "I am, mon",
-      ["you're"] = "you are, mon", ["he's"] = "he is, mon", ["she's"] = "she is, mon",
-      ["it's"] = "it is, mon", ["we're"] = "we are, mon", ["they're"] = "they are, mon",
-      ["let's"] = "let us, mon", ["that's"] = "that is, mon", ["what's"] = "what is, mon",
-      ["there's"] = "there is, mon", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, mon",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, mon", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, mon",
-      ["party"] = "that party", ["information"] = "word of it, mon", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, mon", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, mon", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, mon", ["public"] = "all hands",
-      ["same"] = "the same, mon", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, mon",
-      ["true"] = "true enough, mon", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["often"] = "often, mon", ["sometimes"] = "sometimes, mon", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still, mon", ["already"] = "already done", ["yet"] = "yet, mon",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together, mon", ["alone"] = "all alone, mon",
       ["i don't know"] = "me no know, mon", ["let me know"] = "tell me, mon", ["by the way"] = "by da way, mon",
-      ["never mind"] = "neva mind, mon", ["well done"] = "well done, mon", ["good luck"] = "de loa smile upon you, mon",
-      ["see you later"] = "walk wit' de loa, mon",
+      ["never mind"] = "neva mind, mon", ["well done"] = "well done, mon",
+      ["good luck"] = "de loa smile upon you, mon", ["see you later"] = "walk wit' de loa, mon",
+    },
     patterns = { ["ing "] = "in' ", ["and"] = "an'" },
     sounds = { { "th", "d" }, { "ing", "in'" }, { "er", "a" }, { "ou", "u" } },
   },
@@ -1857,60 +899,11 @@ local DIALECTS = {
       ["blood"] = "blood", ["glory"] = "glory", ["honor"] = "honor", ["victory"] = "victory",
       ["ancestors"] = "the ancestors", ["today"] = "this day", ["tomorrow"] = "the next dawn",
       ["now"] = "now", ["later"] = "later", ["here"] = "here", ["there"] = "there",
-    },
-      ["don't"] = "do not, brother", ["can't"] = "cannot, brother", ["won't"] = "will not, brother",
-      ["isn't"] = "is not, brother", ["aren't"] = "are not, brother", ["wasn't"] = "was not, brother",
-      ["couldn't"] = "could not, brother", ["wouldn't"] = "would not, brother", ["didn't"] = "did not, brother",
-      ["doesn't"] = "does not, brother", ["haven't"] = "have not, brother", ["i'm"] = "I am, brother",
-      ["you're"] = "you are, brother", ["he's"] = "he is, brother", ["she's"] = "she is, brother",
-      ["it's"] = "it is, brother", ["we're"] = "we are, brother", ["they're"] = "they are, brother",
-      ["let's"] = "let us, brother", ["that's"] = "that is, brother", ["what's"] = "what is, brother",
-      ["there's"] = "there is, brother", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, brother",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, brother", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, brother",
-      ["party"] = "that party", ["information"] = "word of it, brother", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, brother", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, brother", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, brother", ["public"] = "all folk",
-      ["same"] = "the same, brother", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, brother",
-      ["true"] = "true enough, brother", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["often"] = "often, brother", ["sometimes"] = "sometimes, brother", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still, brother", ["already"] = "already done", ["yet"] = "yet, brother",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together, brother", ["alone"] = "all alone, brother",
-      ["i don't know"] = "I do not know, brother", ["let me know"] = "tell me, brother", ["by the way"] = "by the way, brother",
-      ["never mind"] = "never mind it, brother", ["well done"] = "well done, brother", ["good luck"] = "the ancestors watch over you, brother",
+      ["i don't know"] = "I do not know, brother", ["let me know"] = "tell me, brother",
+      ["by the way"] = "by the way, brother", ["never mind"] = "never mind it, brother",
+      ["well done"] = "well done, brother", ["good luck"] = "the ancestors watch over you, brother",
       ["see you later"] = "walk in the ancestors' steps, brother",
+    },
     patterns = { ["and"] = "an'", ["ing "] = "in' " },
     sounds = { { "th", "da" }, { "ing", "in'" }, { "and", "an'" } },
   },
@@ -1935,60 +928,11 @@ local DIALECTS = {
       ["sword"] = "blade", ["shield"] = "the great shield", ["mountain"] = "the mountain", ["sky"] = "the mountain sky",
       ["today"] = "this day", ["tomorrow"] = "the morrow", ["now"] = "now", ["later"] = "in season",
       ["here"] = "here under the peaks", ["there"] = "over the ridge",
-    },
-      ["don't"] = "do not, friend", ["can't"] = "cannot, friend", ["won't"] = "will not, friend",
-      ["isn't"] = "is not, friend", ["aren't"] = "are not, friend", ["wasn't"] = "was not, friend",
-      ["couldn't"] = "could not, friend", ["wouldn't"] = "would not, friend", ["didn't"] = "did not, friend",
-      ["doesn't"] = "does not, friend", ["haven't"] = "have not, friend", ["i'm"] = "I am, friend",
-      ["you're"] = "you are, friend", ["he's"] = "he is, friend", ["she's"] = "she is, friend",
-      ["it's"] = "it is, friend", ["we're"] = "we are, friend", ["they're"] = "they are, friend",
-      ["let's"] = "let us, friend", ["that's"] = "that is, friend", ["what's"] = "what is, friend",
-      ["there's"] = "there is, friend", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, friend",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, friend", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, friend",
-      ["party"] = "that party", ["information"] = "word of it, friend", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, friend", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, friend", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, friend", ["public"] = "all folk",
-      ["same"] = "the same, friend", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, friend",
-      ["true"] = "true enough, friend", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["often"] = "often, friend", ["sometimes"] = "sometimes, friend", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still, friend", ["already"] = "already done", ["yet"] = "yet, friend",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together, friend", ["alone"] = "all alone, friend",
-      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend", ["by the way"] = "by the way, friend",
-      ["never mind"] = "never mind it, friend", ["well done"] = "well done, friend", ["good luck"] = "may the mountain sky watch over thee, friend",
+      ["i don't know"] = "I do not know, friend", ["let me know"] = "tell me, friend",
+      ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
+      ["well done"] = "well done, friend", ["good luck"] = "may the mountain sky watch over thee, friend",
       ["see you later"] = "walk under mountain skies, friend",
+    },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er", ["over"] = "o'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
   },
@@ -2014,60 +958,11 @@ local DIALECTS = {
       ["light"] = "the Light", ["fire"] = "holy fire", ["burn"] = "burn bright",
       ["today"] = "this burning day", ["tomorrow"] = "the morrow's dawn", ["now"] = "now, for the Light",
       ["later"] = "when the Light wills", ["here"] = "here in the fire", ["there"] = "there, where darkness gathers",
-    },
-      ["don't"] = "do not, brother", ["can't"] = "cannot, brother", ["won't"] = "will not, brother",
-      ["isn't"] = "is not, brother", ["aren't"] = "are not, brother", ["wasn't"] = "was not, brother",
-      ["couldn't"] = "could not, brother", ["wouldn't"] = "would not, brother", ["didn't"] = "did not, brother",
-      ["doesn't"] = "does not, brother", ["haven't"] = "have not, brother", ["i'm"] = "I am, brother",
-      ["you're"] = "you are, brother", ["he's"] = "he is, brother", ["she's"] = "she is, brother",
-      ["it's"] = "it is, brother", ["we're"] = "we are, brother", ["they're"] = "they are, brother",
-      ["let's"] = "let us, brother", ["that's"] = "that is, brother", ["what's"] = "what is, brother",
-      ["there's"] = "there is, brother", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, brother",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, brother", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, brother",
-      ["party"] = "that party", ["information"] = "word of it, brother", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, brother", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, brother", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, brother", ["public"] = "all folk",
-      ["same"] = "the same, brother", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, brother",
-      ["true"] = "true enough, brother", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["often"] = "often, brother", ["sometimes"] = "sometimes, brother", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still, brother", ["already"] = "already done", ["yet"] = "yet, brother",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together, brother", ["alone"] = "all alone, brother",
-      ["i don't know"] = "I do not know, brother", ["let me know"] = "tell me, brother", ["by the way"] = "by the way, brother",
-      ["never mind"] = "never mind it, brother", ["well done"] = "well done, brother", ["good luck"] = "burn bright, brother",
+      ["i don't know"] = "I do not know, brother", ["let me know"] = "tell me, brother",
+      ["by the way"] = "by the way, brother", ["never mind"] = "never mind it, brother",
+      ["well done"] = "well done, brother", ["good luck"] = "burn bright, brother",
       ["see you later"] = "for the Light, brother",
+    },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
   },
@@ -2093,60 +988,11 @@ local DIALECTS = {
       ["sky"] = "the skies", ["wing"] = "wing", ["today"] = "this day", ["tomorrow"] = "the morrow",
       ["now"] = "now", ["later"] = "in time", ["here"] = "here", ["there"] = "there",
       ["aspect"] = "Aspect", ["flight"] = "flight",
-    },
-      ["don't"] = "do not, traveler", ["can't"] = "cannot, traveler", ["won't"] = "will not, traveler",
-      ["isn't"] = "is not, traveler", ["aren't"] = "are not, traveler", ["wasn't"] = "was not, traveler",
-      ["couldn't"] = "could not, traveler", ["wouldn't"] = "would not, traveler", ["didn't"] = "did not, traveler",
-      ["doesn't"] = "does not, traveler", ["haven't"] = "have not, traveler", ["i'm"] = "I am, traveler",
-      ["you're"] = "you are, traveler", ["he's"] = "he is, traveler", ["she's"] = "she is, traveler",
-      ["it's"] = "it is, traveler", ["we're"] = "we are, traveler", ["they're"] = "they are, traveler",
-      ["let's"] = "let us, traveler", ["that's"] = "that is, traveler", ["what's"] = "what is, traveler",
-      ["there's"] = "there is, traveler", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, traveler",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, traveler", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, traveler",
-      ["party"] = "that party", ["information"] = "word of it, traveler", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, traveler", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, traveler", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, traveler", ["public"] = "all folk",
-      ["same"] = "the same, traveler", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, traveler",
-      ["true"] = "true enough, traveler", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["often"] = "often, traveler", ["sometimes"] = "sometimes, traveler", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still, traveler", ["already"] = "already done", ["yet"] = "yet, traveler",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together, traveler", ["alone"] = "all alone, traveler",
-      ["i don't know"] = "I do not know, traveler", ["let me know"] = "tell me, traveler", ["by the way"] = "by the way, traveler",
-      ["never mind"] = "never mind it, traveler", ["well done"] = "well done, traveler", ["good luck"] = "may the flights watch over you, traveler",
+      ["i don't know"] = "I do not know, traveler", ["let me know"] = "tell me, traveler",
+      ["by the way"] = "by the way, traveler", ["never mind"] = "never mind it, traveler",
+      ["well done"] = "well done, traveler", ["good luck"] = "may the flights watch over you, traveler",
       ["see you later"] = "soar safely, traveler",
+    },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er", ["over"] = "o'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
   },
@@ -2181,69 +1027,11 @@ local DIALECTS = {
       ["beautiful"] = "fair as dawn over Zephras", ["wonderful"] = "marvellous as a tailwind",
       ["strange"] = "strange as the rift winds", ["dangerous"] = "perilous as a downdraft",
       ["quick"] = "swift with the current", ["slowly"] = "drift slowly",
+      ["i don't know"] = "I do not know, traveler", ["let me know"] = "tell me, traveler",
+      ["by the way"] = "by the way, traveler", ["never mind"] = "never mind it, traveler",
+      ["well done"] = "well done, traveler", ["good luck"] = "may favorable winds carry you, traveler",
+      ["see you later"] = "may the winds bear you, traveler",
     },
-      ["don't"] = "do not, traveler", ["can't"] = "cannot, traveler", ["won't"] = "will not, traveler",
-      ["isn't"] = "is not, traveler", ["aren't"] = "are not, traveler", ["wasn't"] = "was not, traveler",
-      ["couldn't"] = "could not, traveler", ["wouldn't"] = "would not, traveler", ["didn't"] = "did not, traveler",
-      ["doesn't"] = "does not, traveler", ["haven't"] = "have not, traveler", ["i'm"] = "I am, traveler",
-      ["you're"] = "you are, traveler", ["he's"] = "he is, traveler", ["she's"] = "she is, traveler",
-      ["it's"] = "it is, traveler", ["we're"] = "we are, traveler", ["they're"] = "they are, traveler",
-      ["let's"] = "let us, traveler", ["that's"] = "that is, traveler", ["what's"] = "what is, traveler",
-      ["there's"] = "there is, traveler", ["i"] = "I", ["he"] = "he",
-      ["she"] = "she", ["it"] = "it", ["we"] = "we",
-      ["they"] = "they", ["me"] = "me", ["him"] = "him",
-      ["her"] = "her", ["us"] = "us", ["them"] = "them",
-      ["mine"] = "mine", ["have"] = "have", ["has"] = "has",
-      ["had"] = "had", ["do"] = "do", ["does"] = "does",
-      ["did"] = "did", ["will"] = "shall", ["would"] = "would",
-      ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
-      ["should"] = "should", ["may"] = "may", ["might"] = "might",
-      ["must"] = "must", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time, traveler",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point, traveler", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, traveler",
-      ["party"] = "that party", ["information"] = "word of it, traveler", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason, traveler", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business, traveler", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few, traveler", ["public"] = "all folk",
-      ["same"] = "the same, traveler", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free, traveler",
-      ["true"] = "true enough, traveler", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["dark"] = "dark", ["light"] = "fair light", ["often"] = "often, traveler",
-      ["sometimes"] = "sometimes, traveler", ["just"] = "just so", ["only"] = "only that",
-      ["even"] = "even so", ["also"] = "and also", ["still"] = "still, traveler",
-      ["already"] = "already done", ["yet"] = "yet, traveler", ["almost"] = "almost there",
-      ["enough"] = "plenty enough", ["quite"] = "quite rightly", ["rather"] = "rather a lot",
-      ["together"] = "all together, traveler", ["alone"] = "all alone, traveler", ["i don't know"] = "I do not know, traveler",
-      ["let me know"] = "tell me, traveler", ["by the way"] = "by the way, traveler", ["never mind"] = "never mind it, traveler",
-      ["well done"] = "well done, traveler", ["good luck"] = "may favorable winds carry you, traveler", ["see you later"] = "may the winds bear you, traveler",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er", ["over"] = "o'er" },
     sounds = { { "ing", "in'" }, { "er", "a" }, { "our", "oor" } },
   },
@@ -2269,60 +1057,11 @@ local DIALECTS = {
       ["sword"] = "stone blade", ["shield"] = "stone shield", ["stone"] = "stone", ["earth"] = "the earth",
       ["today"] = "this cycle", ["tomorrow"] = "the next cycle", ["now"] = "now",
       ["later"] = "in a later cycle", ["here"] = "here in the stone", ["there"] = "there, where the stone thins",
+      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
+      ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
+      ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
+      ["you're"] = "you are", ["we're"] = "we are", ["they're"] = "they are", ["let's"] = "let us",
     },
-      ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not",
-      ["isn't"] = "is not", ["aren't"] = "are not", ["wasn't"] = "was not",
-      ["couldn't"] = "could not", ["wouldn't"] = "would not", ["didn't"] = "did not",
-      ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
-      ["you're"] = "you are", ["he's"] = "he is", ["she's"] = "she is",
-      ["it's"] = "it is", ["we're"] = "we are", ["they're"] = "they are",
-      ["let's"] = "let us", ["that's"] = "that is", ["what's"] = "what is",
-      ["there's"] = "there is", ["get"] = "gettin'", ["make"] = "makin'",
-      ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'",
-      ["find"] = "findin'", ["give"] = "givin'", ["tell"] = "tellin'",
-      ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
-      ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'",
-      ["put"] = "puttin'", ["keep"] = "keepin'", ["let"] = "lettin'",
-      ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'",
-      ["turn"] = "turnin'", ["start"] = "startin'", ["show"] = "showin'",
-      ["hear"] = "hearin'", ["play"] = "playin'", ["run"] = "runnin'",
-      ["move"] = "movin'", ["live"] = "livin'", ["hold"] = "holdin'",
-      ["bring"] = "bringin'", ["write"] = "writin'", ["sit"] = "sittin'",
-      ["stand"] = "standin'", ["pay"] = "payin'", ["meet"] = "meetin'",
-      ["learn"] = "learnin'", ["change"] = "changin'", ["lead"] = "leadin'",
-      ["watch"] = "watchin'", ["follow"] = "followin'", ["speak"] = "speakin'",
-      ["read"] = "readin'", ["spend"] = "spendin'", ["grow"] = "growin'",
-      ["open"] = "openin'", ["walk"] = "walkin'", ["remember"] = "rememberin'",
-      ["build"] = "buildin'", ["break"] = "breakin'", ["save"] = "savin'",
-      ["send"] = "sendin'", ["agree"] = "agreein'", ["time"] = "time",
-      ["year"] = "the year", ["hand"] = "hand", ["part"] = "that part",
-      ["eye"] = "eye", ["place"] = "that place", ["week"] = "the week",
-      ["case"] = "that case", ["point"] = "the point", ["world"] = "the world",
-      ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem",
-      ["party"] = "that party", ["information"] = "word of it", ["face"] = "face",
-      ["door"] = "the door", ["health"] = "health", ["person"] = "that one",
-      ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
-      ["morning"] = "the morning", ["reason"] = "the reason", ["moment"] = "that moment",
-      ["force"] = "force", ["heart"] = "heart", ["head"] = "head",
-      ["word"] = "that word", ["business"] = "business", ["system"] = "the system",
-      ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough",
-      ["own"] = "own", ["other"] = "that other one", ["right"] = "right enough",
-      ["better"] = "better", ["high"] = "high up", ["different"] = "different",
-      ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
-      ["important"] = "mighty important", ["few"] = "a few", ["public"] = "all folk",
-      ["same"] = "the same", ["able"] = "able", ["half"] = "halfway",
-      ["full"] = "full", ["sure"] = "sure enough", ["clear"] = "clear as day",
-      ["possible"] = "possible", ["whole"] = "the whole of it", ["free"] = "free",
-      ["true"] = "true enough", ["real"] = "real enough", ["safe"] = "safe and sound",
-      ["often"] = "often", ["sometimes"] = "sometimes", ["just"] = "just so",
-      ["only"] = "only that", ["even"] = "even so", ["also"] = "and also",
-      ["still"] = "still", ["already"] = "already done", ["yet"] = "yet",
-      ["almost"] = "almost there", ["enough"] = "plenty enough", ["quite"] = "quite rightly",
-      ["rather"] = "rather a lot", ["together"] = "all together", ["alone"] = "all alone",
-      ["i don't know"] = "database has no such entry", ["let me know"] = "transmit the data", ["by the way"] = "additional transmission",
-      ["never mind"] = "disregard that packet", ["well done"] = "performance rated optimal", ["good luck"] = "success probability maximized",
-      ["see you later"] = "unit departing. goodbye",
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
   },
@@ -2362,23 +1101,116 @@ end
 
 -- For words, a letter, digit or apostrophe on either side means a part of another word. For plain
 -- substrings (the "patterns") any neighbouring letter counts, but punctuation and spaces do not.
+-- Text is UTF-8: an accented letter is a letter ("no" is not a word inside "noël"), while
+-- typographic punctuation and symbols (… — “ ” « » ¡ ¿ and the like) are not, and a curly
+-- apostrophe joins a word only between two letters ("I’m").
+local RSQUO = "\226\128\153"   -- ’
+
+-- The whole character ending just before position at (and where it starts), or starting at at (and
+-- where it ends).
+local function charBefore(text, at)
+  if at <= 1 then return nil end
+  local i = at - 1
+  while i > 1 and text:byte(i) >= 128 and text:byte(i) < 192 do i = i - 1 end
+  return text:sub(i, at - 1), i
+end
+
+local function charAt(text, at)
+  if at > #text then return nil end
+  local j = at
+  if text:byte(at) >= 192 then
+    while j < #text and text:byte(j + 1) >= 128 and text:byte(j + 1) < 192 do j = j + 1 end
+  end
+  return text:sub(at, j), j
+end
+
+local function isLetter(c)
+  if not c then return false end
+  local b1 = c:byte(1)
+  if b1 < 128 then return c:find("^%w$") ~= nil end
+  if b1 < 192 then return false end
+  local cp
+  if b1 < 224 then cp = (b1 % 32) * 64 + (c:byte(2) or 128) % 64
+  elseif b1 < 240 then cp = (b1 % 16) * 4096 + ((c:byte(2) or 128) % 64) * 64 + (c:byte(3) or 128) % 64
+  else return true end
+  if cp <= 0xBF or cp == 0xD7 or cp == 0xF7 then return false end         -- Latin-1 punctuation and signs
+  if cp >= 0x2000 and cp <= 0x2BFF then return false end                    -- punctuation, symbols, arrows
+  if cp >= 0x3000 and cp <= 0x303F then return false end                    -- CJK punctuation
+  if cp >= 0xFF01 and cp <= 0xFF0F then return false end                    -- full-width punctuation
+  return true
+end
+
+-- Whether the character just before position at (wordCharBefore), or the one starting at at
+-- (wordCharAt), belongs to the word next to it.
+local function wordCharBefore(text, at)
+  local c, i = charBefore(text, at)
+  if not c then return false end
+  if c == "'" or isLetter(c) then return true end
+  return c == RSQUO and isLetter((charBefore(text, i))) and isLetter((charAt(text, at)))
+end
+
+local function wordCharAt(text, at)
+  local c, j = charAt(text, at)
+  if not c then return false end
+  if c == "'" or isLetter(c) then return true end
+  return c == RSQUO and isLetter((charAt(text, j + 1))) and isLetter((charBefore(text, at)))
+end
+
 local function wordBoundary(text, a, b)
-  local before = a > 1 and text:sub(a - 1, a - 1):lower()
-  local after = b < #text and text:sub(b + 1, b + 1):lower()
-  return not (before and before:match("[%w']")) and not (after and after:match("[%w']"))
+  return not wordCharBefore(text, a) and not wordCharAt(text, b + 1)
 end
 
 local function patternBoundary(text, a, b)
-  local before = a > 1 and text:sub(a - 1, a - 1):lower()
-  local after = b < #text and text:sub(b + 1, b + 1):lower()
-  return not (before and before:match("%w")) and not (after and after:match("%w"))
+  return not isLetter((charBefore(text, a))) and not isLetter((charAt(text, b + 1)))
 end
 
--- Capitalise the replacement when the source word was capitalised.
-local function likeCase(source, replacement)
+-- Whether position at starts a sentence: nothing but spaces and opening quotes or brackets before
+-- it, back to the start of the text or to a full stop, question or exclamation mark.
+local function sentenceStart(text, at)
+  local i = at - 1
+  while i > 0 do
+    local c = text:sub(i, i)
+    if c:find("[%s\"'%(%[%*]") then
+      i = i - 1
+    elseif i >= 3 and (text:sub(i - 2, i) == "“" or text:sub(i - 2, i) == "‘") then
+      i = i - 3
+    else
+      return c:find("[%.!%?]") ~= nil
+    end
+  end
+  return true
+end
+
+-- Where the word holding position at begins.
+local function wordStart(text, at)
+  local i = at
+  while i > 1 and wordCharBefore(text, i) do i = (select(2, charBefore(text, i))) end
+  return i
+end
+
+local function capitalise(s) return s:sub(1, 1):upper() .. s:sub(2) end
+
+-- Give the replacement the casing of the source: shouted (two or more letters, all capitals) stays
+-- shouted, a capitalised word stays capitalised. A lone "I" is a lowercase word that English always
+-- capitalises, so it only capitalises its replacement at the start of a sentence. Shorthand (short)
+-- written in capitals is an abbreviation (BRB, LOL), not shouting: its words are only capitalised.
+local function likeCase(source, replacement, atStart, short)
+  if source == "I" then return atStart and capitalise(replacement) or replacement end
+  local letters = source:gsub("%A", "")
+  if #letters >= 2 and letters:upper() == letters and not short then return replacement:upper() end
   local first = source:sub(1, 1)
-  if first:lower() ~= first then return replacement:sub(1, 1):upper() .. replacement:sub(2) end
+  if first:lower() ~= first then return capitalise(replacement) end
   return replacement
+end
+
+-- Letter sounds leave names alone: a capitalised word that does not start a sentence is a name
+-- (Thrall stays Thrall), so no sound rule touches it. Dictionary words are matched as whole words
+-- and are not held back this way.
+local function soundAllowed(text, a)
+  local start = wordStart(text, a)
+  local first = text:sub(start, start)
+  if not first:find("%u") then return true end
+  return sentenceStart(text, start)
 end
 
 -- Replace whole words and phrases longest-first, then patterns longest-first, on a lowercase copy
@@ -2394,17 +1226,19 @@ local function apply(text, words, patterns, strength, sounds)
   -- One pass over an entry list: matches are chosen on the text as it was, longest first where
   -- they start together, and never overlap — so a replacement is never re-transformed by a later
   -- entry ("thank you" -> "thou hast my thanks" keeps its "my").
-  local function collect(current, entries, boundary)
+  local function collect(current, entries, allowed)
     local lower = current:lower()
     local matches = {}
     for _, entry in ipairs(entries) do
-      local word, replacement = entry[1], entry[2]
+      local word, replacement, short = entry[1], entry[2], entry[3]
       local pos = 1
       while true do
         local a, b = lower:find(word, pos, true)
         if not a then break end
-        if boundary(lower, a, b) and rolled() then
-          matches[#matches + 1] = { a = a, b = b, value = likeCase(current:sub(a, b), replacement) }
+        if allowed(current, a, b) and rolled() then
+          local source = current:sub(a, b)
+          local atStart = source == "I" and sentenceStart(current, a)
+          matches[#matches + 1] = { a = a, b = b, value = likeCase(source, replacement, atStart, short) }
         end
         pos = b + 1
       end
@@ -2435,7 +1269,7 @@ local function apply(text, words, patterns, strength, sounds)
   local all = {}
   for _, m in ipairs(wordMatches) do all[#all + 1] = m end
   if sounds then
-    for _, m in ipairs(collect(original, sounds, function() return true end)) do
+    for _, m in ipairs(collect(original, sounds, soundAllowed)) do
       local overlaps = false
       for _, w in ipairs(wordMatches) do
         if m.a <= w.b and w.a <= m.b then overlaps = true break end
@@ -2484,9 +1318,11 @@ function Dialect.known(name) return DIALECTS[name] ~= nil end
 -- Spelling shorthand and slang understood in every dialect. Each short form is replaced by plain
 -- English, or by the dialect's own word for that English when the dialect has one ("u" becomes "ya"
 -- in Troll, because Troll says "you" as "ya"). Distinctive slang only: ordinary words that merely
--- have a slang sense (cap, bet, mid, slay, goat) are left alone so normal speech is never mangled.
+-- have a slang sense (cap, bet, mid, slay, goat) are left alone so normal speech is never mangled,
+-- and so is "y", which as often means yes as why. Only a chosen dialect reads shorthand: normal
+-- speech leaves the player's typing exactly as it is.
 local SHARED = {
-  ["u"] = "you", ["ur"] = "your", ["r"] = "are", ["y"] = "why", ["k"] = "okay",
+  ["u"] = "you", ["ur"] = "your", ["r"] = "are", ["k"] = "okay",
   ["pls"] = "please", ["plz"] = "please", ["thx"] = "thanks", ["ty"] = "thank you",
   ["np"] = "no problem", ["yw"] = "you're welcome", ["idk"] = "I don't know",
   ["imo"] = "in my opinion", ["imho"] = "in my opinion", ["btw"] = "by the way",
@@ -2503,65 +1339,179 @@ local SHARED = {
   ["no cap"] = "honestly", ["lowkey"] = "quietly", ["highkey"] = "openly",
 }
 
+-- A rule may hold no control byte (the engine marks shielded links with those, see shield below)
+-- and no "|": an escape code put into a line by a rule would make the game refuse the whole send.
+local function usable(from, to)
+  if from == "" or to == "" then return false end
+  for _, s in ipairs({ from, to }) do
+    if s:find("[\1-\31|]") or s:find("\0", 1, true) then return false end
+  end
+  return true
+end
+
+-- Longest first, and alphabetical among the same length, so the order never depends on pairs().
+local function byLength(a, b)
+  if #a[1] ~= #b[1] then return #a[1] > #b[1] end
+  return a[1] < b[1]
+end
+
+-- Entries keyed by their lowercase source, so a later rule for the same word replaces an earlier one.
+-- short marks a shorthand entry (see likeCase).
+local function keyed()
+  local map, order, shorts = {}, {}, {}
+  return {
+    set = function(from, to, short)
+      if not map[from] then order[#order + 1] = from end
+      map[from] = to
+      shorts[from] = short or nil
+    end,
+    get = function(from) return map[from] end,
+    list = function()
+      local out = {}
+      for _, from in ipairs(order) do out[#out + 1] = { from, map[from], shorts[from] } end
+      table.sort(out, byLength)
+      return out
+    end,
+  }
+end
+
 -- The words, patterns and sounds of a dialect, plus the player's own word and sound rules (the old
--- one-box dictionary is still read, so packs made before the builder keep their words).
+-- one-box dictionary is still read, so packs made before the builder keep their words). The
+-- player's rules replace a built-in entry for the same word or sound. Builder rules belong to the
+-- player's own dialect ("custom"): the caller passes them only when that dialect is chosen.
 local cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds
 
 local function entries(name, custom, extraWords, extraSounds)
   local hasExtras = (type(extraWords) == "table" and #extraWords > 0) or (type(extraSounds) == "table" and #extraSounds > 0)
   if not hasExtras and name == cacheName and custom == cacheCustom and cacheWords then return cacheWords, cachePatterns, cacheSounds end
   local def = dictionary(name)
-  local words, patterns, sounds = {}, {}, {}
-  for word, replacement in pairs(def.words) do words[#words + 1] = { word, replacement } end
-  for from, to in pairs(def.patterns) do patterns[#patterns + 1] = { from, to } end
-  for _, pair in ipairs(def.sounds or {}) do sounds[#sounds + 1] = { pair[1], pair[2] } end
+  local words, patterns, sounds = keyed(), keyed(), keyed()
+  for word, replacement in pairs(def.words) do words.set(word:lower(), replacement) end
+  for from, to in pairs(def.patterns) do patterns.set(from:lower(), to) end
+  for _, pair in ipairs(def.sounds or {}) do sounds.set(pair[1]:lower(), pair[2]) end
   for _, rule in ipairs(Dialect.parseRules(custom)) do
-    words[#words + 1] = { rule.from:lower(), rule.to }
+    if usable(rule.from, rule.to) then words.set(rule.from:lower(), rule.to) end
   end
   for _, rule in ipairs(Dialect.cleanRules(extraWords)) do
-    if rule.from ~= "" and rule.to ~= "" then words[#words + 1] = { rule.from:lower(), rule.to } end
-  end
-  -- Shorthand and slang go last: the dialect and the player's own rules always win the same token,
-  -- and the short form takes the dialect's own word for the plain one where there is such a word.
-  local defined = {}
-  for _, entry in ipairs(words) do defined[entry[1]] = true end
-  for short, plain in pairs(SHARED) do
-    if not defined[short] then
-      words[#words + 1] = { short, def.words[plain] or plain }
-    end
+    if usable(rule.from, rule.to) then words.set(rule.from:lower(), rule.to) end
   end
   for _, rule in ipairs(Dialect.cleanRules(extraSounds)) do
-    if rule.from ~= "" and rule.to ~= "" then sounds[#sounds + 1] = { rule.from:lower(), rule.to } end
+    if usable(rule.from, rule.to) then sounds.set(rule.from:lower(), rule.to) end
   end
-  table.sort(words, function(a, b) return #a[1] > #b[1] end)
-  table.sort(patterns, function(a, b) return #a[1] > #b[1] end)
-  table.sort(sounds, function(a, b) return #a[1] > #b[1] end)
+  -- Shorthand and slang go last, and only in a chosen dialect: the dialect and the player's own
+  -- rules always win the same token, and the short form takes the dialect's (or the player's) own
+  -- word for the plain one where there is such a word.
+  if name ~= "none" and DIALECTS[name] then
+    for short, plain in pairs(SHARED) do
+      if not words.get(short) then words.set(short, words.get(plain:lower()) or plain, true) end
+    end
+  end
+  local wordList, patternList, soundList = words.list(), patterns.list(), sounds.list()
   if not hasExtras then
-    cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds = name, custom, words, patterns, sounds
+    cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds = name, custom, wordList, patternList, soundList
   end
-  return words, patterns, sounds
+  return wordList, patternList, soundList
 end
 
--- Chat links are parsed by the client from the code inside them, so a dialect must never touch one:
--- items, quests, spells, achievements, professions, players and battle.net all use the same |H...|h
--- form for their clickable span, with |K for a battle.net link and |T for a texture. Such spans are
--- set aside before any pass and put back exactly as they were, display brackets included.
-local SHIELDS = { "|H.-|h.-|h", "|W.-|w", "|K.-|k", "|T.-|t", "|A.-|a", "|cn%u+%d*:", "|c%x+", "|r", "|n" }
+-- Text a dialect must never touch is set aside before any pass and put back exactly as it was.
+-- Chat links are parsed by the client from the code inside them: items, quests, spells,
+-- achievements, professions, players and battle.net all use the same |H...|h form for their
+-- clickable span, with |K for a battle.net link, |T for a texture, |A for an atlas, |W for a waypoint,
+-- and colour codes (|cffRRGGBB, the named |cnNAME:, and |r). Web addresses and raid markers
+-- ({star}, {rt1}) are left as typed too. URLs go first, before anything inside them is set aside.
+local SHIELDS = {
+  "%a+://[^%s|]+", "[Ww][Ww][Ww]%.[^%s|]+", "{[^{}|]*}",
+  "|H.-|h.-|h", "|W.-|w", "|K.-|k", "|T.-|t", "|A.-|a",
+  "|cn[%w_]+:", "|c%x%x%x%x%x%x%x%x", "|r", "|n",
+}
+
+-- A shielded span is replaced by a token: byte 1, its number written in bytes 16-31, byte 2. No
+-- rule can hold those bytes (see usable above), no word or letter pattern matches them, and they
+-- are not spaces, so a token is never changed, split or matched as part of a word.
+local TOKEN = "\1([\16-\31]+)\2"
+local TOKEN_AT = "^\1([\16-\31]+)\2"
+
+local function token(n)
+  local digits = ""
+  repeat
+    digits = string.char(16 + n % 16) .. digits
+    n = math.floor(n / 16)
+  until n == 0
+  return "\1" .. digits .. "\2"
+end
+
+local function tokenIndex(digits)
+  local n = 0
+  for i = 1, #digits do n = n * 16 + (digits:byte(i) - 16) end
+  return n
+end
 
 local function shield(text)
   local kept = {}
   for _, pattern in ipairs(SHIELDS) do
     text = text:gsub(pattern, function(span)
       kept[#kept + 1] = span
-      return "\1" .. #kept .. "\1"
+      return token(#kept)
     end)
   end
   return text, kept
 end
 
+-- Put the spans back; a span set aside later may hold one set aside earlier, so this repeats until
+-- no token is left.
 local function restore(text, kept)
   if #kept == 0 then return text end
-  return (text:gsub("\1(%d+)\1", function(index) return kept[tonumber(index)] or "" end))
+  for _ = 1, #SHIELDS do
+    local found = false
+    text = text:gsub(TOKEN, function(digits)
+      found = true
+      return kept[tokenIndex(digits)] or ""
+    end)
+    if not found then break end
+  end
+  return text
+end
+
+-- Cut a line to one chat message (255 bytes) without breaking anything in it: links, textures and
+-- colour codes stay whole or go whole, the cut falls between words where it can (else between
+-- characters), and a colour left open by the cut is closed with |r.
+function Dialect.fit(text, limit)
+  limit = limit or MAX_TEXT
+  if type(text) ~= "string" or #text <= limit then return text end
+  local s, kept = shield(text)
+  local pos, size, colour = 1, 0, false
+  local cut, cutColour = 0, false      -- the longest prefix that fits
+  local word, wordColour = 0, false    -- the longest that fits and ends before a space
+  while pos <= #s do
+    local a, b, digits = s:find(TOKEN_AT, pos)
+    local piece
+    if a then
+      piece = restore(kept[tokenIndex(digits)] or "", kept)
+    else
+      b = pos
+      if s:byte(pos) >= 192 then
+        while b < #s do
+          local nextByte = s:byte(b + 1)
+          if nextByte < 128 or nextByte >= 192 then break end
+          b = b + 1
+        end
+      end
+      piece = s:sub(pos, b)
+    end
+    if piece:find("^%s$") and size + (colour and 2 or 0) <= limit then word, wordColour = pos - 1, colour end
+    local nextColour = colour
+    if a and piece:find("^|c") then nextColour = true elseif a and piece == "|r" then nextColour = false end
+    local nextSize = size + #piece
+    if nextSize + (nextColour and 2 or 0) > limit then break end
+    size, colour = nextSize, nextColour
+    cut, cutColour = b, colour
+    pos = b + 1
+  end
+  local stop, open = cut, cutColour
+  if word > 0 then stop, open = word, wordColour end
+  local out = restore(s:sub(1, stop), kept):gsub("%s+$", "")
+  if open then out = out .. "|r" end
+  return out
 end
 
 -- Emote narration is written around the spoken words: "Aria touches her brow. 'Names first.'"
@@ -2640,25 +1590,35 @@ function Dialect.quoted(text, transform)
   out[#out + 1] = text:sub(pos)
   local result = table.concat(out)
   if result == text then return text end
-  return ns.Schema.cut(result, MAX_TEXT)
+  return Dialect.fit(result)
+end
+
+-- Whether a dialect is applied to a voice at all: a chosen built-in or the player's own dialect, or
+-- (for voices made before the builder) words in the old one-box dictionary.
+function Dialect.active(name, custom)
+  if DIALECTS[name] and name ~= "none" then return true end
+  return type(custom) == "string" and custom:gsub("%s", "") ~= ""
 end
 
 -- Apply a dialect to a resolved line. Only the spoken text is changed: emote tokens and variables
 -- are resolved before this runs, and the result is cut to a chat line again. strength is the voice's
 -- 0..100 accent strength (nil for full strength). words and sounds are the player's own rules from
--- the dialect builder (word/phrase rules and letter-sound rules), on top of the chosen dialect.
+-- the dialect builder (word/phrase rules and letter-sound rules); they are the "custom" dialect, so
+-- they apply only when that dialect is chosen. A line that is a client or bot command (".gm on",
+-- "!roll") is left as typed.
 function Dialect.apply(text, name, custom, strength, words, sounds)
   if type(text) ~= "string" or text == "" then return text end
-  if strength ~= nil and type(strength) == "number" and strength <= 0 then return text end
-  local hasRules = (type(words) == "table" and #words > 0) or (type(sounds) == "table" and #sounds > 0)
-  local hasText = type(custom) == "string" and custom:gsub("%s", "") ~= ""
-  if not DIALECTS[name] or name == "none" then
-    if not hasText and not hasRules then return text end
-  end
-  local list, patterns, soundList = entries(name or "none", custom, words, sounds)
+  if type(strength) == "number" and strength <= 0 then return text end
+  if text:find("^[%.!]%a") or text:find("[\1\2]") then return text end
+  if not DIALECTS[name] then name = "none" end
+  if not Dialect.active(name, custom) then return text end
+  local own = name == "custom"
+  local list, patterns, soundList = entries(name, custom, own and words or nil, own and sounds or nil)
   local shielded, kept = shield(text)
-  local result = apply(shielded, list, patterns, strength, soundList)
-  return ns.Schema.cut(restore(result, kept), MAX_TEXT)
+  local result = restore(apply(shielded, list, patterns, strength, soundList), kept)
+  -- A line the dialect left as it was goes back whole: it is cut only when the dialect made it.
+  if result == text then return text end
+  return Dialect.fit(result)
 end
 
 -- Let a dialect addon translate the line when it publishes a usable translator. Different addons
@@ -2679,7 +1639,10 @@ function Dialect.external(text)
     local fn = type(root) == "table" and rawget(root, hook.field)
     if type(fn) == "function" then
       local ok, result = pcall(fn, text)
-      if ok and type(result) == "string" and result ~= "" then return ns.Schema.cut(result, MAX_TEXT) end
+      if ok and type(result) == "string" and result ~= "" then
+        if result == text then return text end
+        return Dialect.fit(result)
+      end
     end
   end
   return text

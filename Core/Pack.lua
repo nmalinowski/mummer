@@ -24,6 +24,7 @@ local MAX_SCENES = 500
 local MAX_LINES = 200    -- per scene
 local MAX_MOMENTS = 2000
 local MAX_TYPE = 64      -- bytes in a moment type
+local MAX_CUSTOM_NAME = 32   -- bytes in the custom dictionary's name, as the saved data holds it
 
 local function L(key) return ns.L(key) end
 
@@ -291,16 +292,20 @@ local function plain(s) return (s:gsub("%c", " ")) end
 
 local function trim(s) return ns.Schema.trim(s) end
 
--- A scene name as the pack's own lookups see it: cut, control characters gone, trimmed, lowercased.
+-- Escape codes go, as they do from the window's edits: a pack is written by strangers.
+local function noEscapes(s) return ns.Schema.stripEscapes(s, "drop") end
+
+-- A scene name as the pack's own lookups see it: cut, escape codes and control characters gone, trimmed.
 local function cleanText(raw)
-  return trim(ns.Schema.cut(trim(plain(str(raw) or "")), MAX_NAME))
+  return trim(ns.Schema.cut(trim(plain(noEscapes(str(raw) or ""))), MAX_NAME))
 end
 
 local function nameKey(raw) return cleanText(raw):lower() end
 
--- Free text a line carries (fallback target, neutral honorific): cleaned as lines are; nil when empty.
-local function cleanWord(raw)
-  local text = trim(ns.Schema.cut(trim(plain(str(raw) or "")), MAX_TEXT))
+-- Free text a voice carries (fallback target, neutral honorific, the custom dictionary and its name):
+-- cleaned as lines are, without escape codes, at most maxBytes (a line's length by default); nil when empty.
+local function cleanWord(raw, maxBytes)
+  local text = trim(ns.Schema.cut(trim(plain(noEscapes(str(raw) or ""))), maxBytes or MAX_TEXT))
   if text ~= "" then return text end
 end
 
@@ -337,12 +342,29 @@ local function cleanLines(raw)
   return lines
 end
 
+-- The old one-box dictionary ("word = replacement" per row or comma): cleaned as the window keeps
+-- it, its row breaks kept (each row is a rule), at most MAX_TEXT bytes.
+local function cleanCustom(raw)
+  local text = noEscapes(str(raw) or ""):gsub("\r\n?", "\n")
+  text = text:gsub("%c", function(c) return c == "\n" and c or " " end)
+  return trim(ns.Schema.cut(trim(text), MAX_TEXT))
+end
+
+local function cleanTags(raw)
+  local tags = {}
+  for _, tag in ipairs(tagList(raw)) do
+    tag = trim(plain(noEscapes(tag)))
+    if tag ~= "" then tags[#tags + 1] = tag end
+  end
+  return tags
+end
+
 -- A scene or moment of the pack, as a saved record with the pack's checks applied, or nil.
 local function cleanScene(raw)
   if type(raw) ~= "table" then return nil end
   local scene = {
     name = str(raw.name), channel = raw.channel, emote = str(raw.emote), cooldown = raw.cooldown,
-    enabled = raw.enabled, tags = tagList(raw.tags), script = copyPlain(raw.script, 1), lines = cleanLines(raw.lines),
+    enabled = raw.enabled, tags = cleanTags(raw.tags), script = copyPlain(raw.script, 1), lines = cleanLines(raw.lines),
   }
   if scene.emote == "" then scene.emote = nil end
   scene = ns.Schema.cleanScene(scene)
@@ -364,16 +386,22 @@ local function cleanMoment(raw)
 end
 
 -- A name that is safe to keep: no control characters, not empty, not a command word, unique in the pack.
+-- Every name stays within MAX_NAME bytes, as the window and the saved data keep it: the name is
+-- cut, not the word or number added to it.
 local function cleanName(raw, names)
   local name = cleanText(raw)
   if name == "" then name = "Scene" end
-  if ns.Store.isReservedName(name) then name = "Scene " .. name end
+  if ns.Store.isReservedName(name) then name = trim(ns.Schema.cut("Scene " .. name, MAX_NAME)) end
+  local function numbered(n)
+    local suffix = " " .. n
+    return trim(ns.Schema.cut(name, MAX_NAME - #suffix)) .. suffix
+  end
   local final = name
   if names.taken[final:lower()] then
     local n = names.nextNumber[final:lower()] or 2
-    while names.taken[(name .. " " .. n):lower()] do n = n + 1 end
+    while names.taken[numbered(n):lower()] do n = n + 1 end
     names.nextNumber[final:lower()] = n + 1
-    final = name .. " " .. n
+    final = numbered(n)
   end
   names.taken[final:lower()] = true
   return final
@@ -425,15 +453,15 @@ function Pack.plan(text)
     kind = raw.kind, name = cleanText(raw.name),
     fallbackTarget = cleanWord(raw.fallbackTarget), neutralHonorific = cleanWord(raw.neutralHonorific),
     dialect = (type(raw.dialect) == "string" and ns.Dialect.known(raw.dialect)) and raw.dialect or "none",
-    dialectCustom = cleanWord(raw.dialectCustom) or "", dialectCustomName = cleanWord(raw.dialectCustomName) or "",
+    dialectCustom = cleanCustom(raw.dialectCustom), dialectCustomName = cleanWord(raw.dialectCustomName, MAX_CUSTOM_NAME) or "",
     dialectAccept = raw.dialectAccept == true, dialectLive = raw.dialectLive == true,
-    dialectWords = ns.Dialect.cleanRules(raw.dialectWords, 40, 80),
-    dialectSounds = ns.Dialect.cleanRules(raw.dialectSounds, 40, 80),
+    dialectWords = (ns.Schema.cleanRules(raw.dialectWords, 40, 80)),
+    dialectSounds = (ns.Schema.cleanRules(raw.dialectSounds, 40, 80)),
     dialectStrength = (function()
       local n = tonumber(raw.dialectStrength)
       return n and math.max(0, math.min(100, math.floor(n))) or 100
     end)(),
-    dialectChannels = copyPlain(raw.dialectChannels, 1),
+    dialectChannels = ns.Schema.cleanDialectChannels(raw.dialectChannels),
     scenes = {}, moments = {},
   }
   local existing = {}

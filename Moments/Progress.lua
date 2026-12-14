@@ -32,6 +32,39 @@ local function questTitle(id, index)
   return ok and title or nil
 end
 
+-- Retail's world quests and bonus objectives (task quests) come and go as the player rides through
+-- their area; they are not the quests a character takes on, so they are not quest moments.
+local function questIsTask(id)
+  if type(id) ~= "number" then return false end
+  for _, name in ipairs({ "IsWorldQuest", "IsQuestTask" }) do
+    if Client.has("C_QuestLog." .. name) then
+      local ok, yes = pcall(C_QuestLog[name], id)
+      if ok and Client.readable(yes) then return true end
+    end
+  end
+  return false
+end
+
+-- The title the turn-in window showed (QUEST_COMPLETE, GetTitleText), for a turn-in nothing else
+-- names: by the window's quest id where the client says it (GetQuestID), else for the next turn-in.
+local completing   -- { id = questId or nil, title = title }
+
+local function readCompleting()
+  completing = nil
+  local ok, title = pcall(function() return GetTitleText and readString((GetTitleText())) or nil end)
+  if not ok or not title or title == "" then return end
+  local okId, id = pcall(function() return GetQuestID and Client.readNumber((GetQuestID())) or nil end)
+  completing = { id = okId and id or nil, title = title }
+end
+
+local function completedTitle(id)
+  local entry = completing
+  completing = nil
+  if not entry then return nil end
+  if entry.id ~= nil and entry.id ~= id then return nil end
+  return entry.title
+end
+
 local function questMoment(momentType, event, accepting)
   Moments.define({
     type = momentType, group = "progress", family = "routine", label = "MOMENT_" .. momentType,
@@ -42,11 +75,20 @@ local function questMoment(momentType, event, accepting)
     filters = { { key = "name", kind = "text", default = "", label = "FILTER_name" } },
     available = function() return Client.supports(event) end,
     start = function(fire)
+      if not accepting then Client.listen("QUEST_COMPLETE", readCompleting) end
       Client.listen(event, function(first, second)
         -- Retail sends the quest id; the other clients send the log position, then the id.
         local id, index = first, nil
         if accepting and type(second) == "number" then id, index = second, first end
+        if questIsTask(id) then
+          if not accepting then completing = nil end
+          return
+        end
         local title = questTitle(id, index)
+        if not accepting then
+          local shown = completedTitle(id)
+          title = title or shown
+        end
         if accepting and title and type(id) == "number" then titles[id] = title end
         fire({ questName = title }, function(filters) return containsName(title, filters and filters.name) end)
       end)
@@ -58,8 +100,26 @@ questMoment("progress.questDone", "QUEST_TURNED_IN", false)
 
 -- progress.skill --------------------------------------------------------------------------------------
 
--- Training a skill: the client's own "Your skill in X has increased to Y" system message, read as a
--- format from the game's SKILL_UP message when it has one, else the wording in any language.
+-- Training a skill: the client's own "Your skill in X has increased to Y." system message, read
+-- with the client's own format string (ERR_SKILL_UP_SI), so it works in any game language; the
+-- English wording is the last resort where the client has no such string. The skill keeps its case.
+local function skillMatchers()
+  local list = {}
+  local own = Moments.matcherFor(_G.ERR_SKILL_UP_SI)
+  if own then
+    list[#list + 1] = function(message)
+      local found = own(message)
+      if found then return found[1], found[2] end
+    end
+  end
+  list[#list + 1] = function(message)
+    local name, rank = message:match("[Ss]kill in (.+) has increased to (%d+)")
+    if not name then name, rank = message:match("(.+) has increased to (%d+)") end
+    return name, rank
+  end
+  return list
+end
+
 Moments.define({
   type = "progress.skill", group = "progress", family = "milestone", label = "MOMENT_progress.skill",
   sentence = function(filters)
@@ -69,16 +129,19 @@ Moments.define({
   filters = { { key = "name", kind = "text", default = "", label = "FILTER_name" } },
   available = function() return Client.supports("CHAT_MSG_SKILL") end,
   start = function(fire)
+    local matchers = skillMatchers()
     Client.listen("CHAT_MSG_SKILL", function(text)
-      local ok, message = pcall(function() return readString(text) end)
-      if not ok or not message or message == "" then return end
-      -- The first word after "in" up to "has" is the skill; the number before the end is the new rank.
-      local name, rank = message:lower():match("skill in (.+) has increased to (%d+)")
-      if not name then
-        name, rank = message:lower():match("(.+) has increased to (%d+)")
-      end
-      if not name then return end
+      local ok, name, rank = pcall(function()
+        local message = readString(text)
+        if not message or message == "" then return nil end
+        for _, match in ipairs(matchers) do
+          local found, number = match(message)
+          if type(found) == "string" then return found, number end
+        end
+      end)
+      if not ok or type(name) ~= "string" then return end
       name = name:match("^%s*(.-)%s*$")
+      if name == "" then return end
       fire({ skillName = name, skillRank = tonumber(Client.readable(rank)) }, function(filters)
         return containsName(name, filters and filters.name)
       end)
@@ -93,7 +156,11 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_progress.achievement"),
   available = function() return Client.supports("ACHIEVEMENT_EARNED") end,
   start = function(fire)
-    Client.listen("ACHIEVEMENT_EARNED", function() fire({}) end)
+    -- alreadyEarned: an account-wide achievement another character of the account already had.
+    Client.listen("ACHIEVEMENT_EARNED", function(_, alreadyEarned)
+      if Client.readable(alreadyEarned) == true then return end
+      fire({})
+    end)
   end,
 })
 

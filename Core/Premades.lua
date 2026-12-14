@@ -23,31 +23,80 @@ local function raceToken()
   return ns.Client.readString((select(2, UnitRace("player"))))
 end
 
--- The race's own scenes: a home-ground scene tied to its starting zone, and its racial ability
--- tied by spell id (dropped on clients that have no such spell, like the class set).
-local function installRaceSet()
-  local token = raceToken()
-  local defs = token and localised(ns.Data and ns.Data.Races)[token] or nil
-  if not defs then return end
-  for _, def in ipairs(defs) do
-    local spellName
-    if def.spell then
-      spellName = ns.Client.spellName(def.spell)
-      if not spellName then spellName = false end
-    end
-    if def.spell and not spellName then
-      -- no such spell on this client: the scene goes with it, as in the class set
-    else
-      local scene = addScene(def, "race")
-      local momentType = def.moment and def.moment.type or (def.spell and "spell.cast" or nil)
-      if scene and momentType then
-        local filters = {}
-        for k, v in pairs(def.moment and def.moment.filters or {}) do filters[k] = v end
-        if spellName then filters.spell = spellName end
-        ns.Store.addMoment(momentType, scene.id, filters)
-      end
+-- Race tokens some clients report under another name than the one the data is keyed by. The
+-- haranir's client files spell the race "Harronir"; which one UnitRace gives is still to be seen.
+local RACE_ALIASES = { Earthen = "EarthenDwarf", Harronir = "Haranir" }
+
+-- The race's entry in a set of race data, by its token or the token's alias; nil when it has none.
+local function raceEntry(data, token)
+  if not token or type(data) ~= "table" then return nil end
+  return data[token] or (RACE_ALIASES[token] and data[RACE_ALIASES[token]]) or nil
+end
+
+-- The name of the spell a racial scene is tied to: one id or a list of them (a racial has an id per
+-- class or client). The first id the player knows, where the client can say; where it cannot, the
+-- first id the client can name. Nil when the player knows none of them.
+local function racialSpellName(spell)
+  local ids = type(spell) == "table" and spell or { spell }
+  local fallback
+  for _, id in ipairs(ids) do
+    local name = ns.Client.spellName(id)
+    if name then
+      local known = ns.Client.knowsSpell(id)
+      if known == true then return name end
+      if known == nil and not fallback then fallback = name end
     end
   end
+  return fallback
+end
+
+-- Whether the player is in the world, so the spellbook can be asked. The first voice is made at
+-- ADDON_LOADED, before PLAYER_LOGIN, when the spellbook may still read as empty.
+local function loggedIn()
+  if type(IsLoggedIn) ~= "function" then return true end
+  local ok, value = pcall(IsLoggedIn)
+  if not ok then return true end
+  return ns.Client.readBool(value) ~= false
+end
+
+local function installRaceScene(def)
+  local spellName
+  if def.spell then
+    spellName = racialSpellName(def.spell)
+    if not spellName then return end   -- not a spell this character knows: the scene goes with it
+  end
+  local scene = addScene(def, "race")
+  local momentType = def.moment and def.moment.type or (def.spell and "spell.cast" or nil)
+  if scene and momentType then
+    local filters = {}
+    for k, v in pairs(def.moment and def.moment.filters or {}) do filters[k] = v end
+    -- A home ground is named by the client in its own language where it can say, else in English.
+    local zone = def.moment and def.moment.map and ns.Client.mapName(def.moment.map)
+    if zone then filters.zone = zone end
+    if spellName then filters.spell = spellName end
+    ns.Store.addMoment(momentType, scene.id, filters)
+  end
+end
+
+local pendingRacials   -- { voice, defs }: racial scenes waiting for PLAYER_LOGIN to ask the spellbook
+
+ns.Client.listen("PLAYER_LOGIN", function()
+  local pending = pendingRacials
+  pendingRacials = nil
+  if not pending or not ns.Store.ready() or ns.Store.voice() ~= pending.voice then return end
+  for _, def in ipairs(pending.defs) do installRaceScene(def) end
+end)
+
+-- The race's own scenes: a home-ground scene tied to its starting zone, and its racial ability
+-- tied by spell id, installed only where the player knows the spell (asked once in the world).
+local function installRaceSet(voice)
+  local defs = raceEntry(localised(ns.Data and ns.Data.Races), raceToken())
+  if not defs then return end
+  local waiting = {}
+  for _, def in ipairs(defs) do
+    if def.spell and not loggedIn() then waiting[#waiting + 1] = def else installRaceScene(def) end
+  end
+  if #waiting > 0 then pendingRacials = { voice = voice, defs = waiting } end
 end
 
 local installClassSet   -- defined below with the class set it installs
@@ -57,7 +106,7 @@ local installClassSet   -- defined below with the class set it installs
 -- has one and no impossible combination can be made.
 local function installComboScene()
   local token = raceToken()
-  local def = token and localised(ns.Data and ns.Data.Combos).races[token] or nil
+  local def = raceEntry(localised(ns.Data and ns.Data.Combos).races, token)
   if not def then return end
   local classLocal = ns.Client.readString((UnitClass("player")))
   if not classLocal or classLocal == "" then return end
@@ -73,7 +122,7 @@ end
 function Premades.installStarter(voice)
   if ns.Store.voice() ~= voice then return end
   for _, def in ipairs(localised(ns.Data and ns.Data.Starter)) do addScene(def, "starter") end
-  installRaceSet()
+  installRaceSet(voice)
   installComboScene()
   installClassSet()   -- the class set comes with the voice; /mum classes off still removes it
 end

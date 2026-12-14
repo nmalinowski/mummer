@@ -302,3 +302,196 @@ test("class lines for self-cast spells do not name a target", function()
     end
   end
 end)
+
+-- Races: home ground names, known racials, tokens and gender-neutral lines ---------------------------
+
+local function raceVoice(race, setup)
+  local ns = fresh(true)
+  MOCK.WORLD.player.race = race
+  if setup then setup(ns) end
+  ns.Store.load({}, {}, "Aria-Realm")
+  return ns
+end
+
+local function momentFor(ns, scene)
+  return scene and ns.Store.momentsFor(scene.id)[1]
+end
+
+test("a home ground takes the client's own name for its map, by the numbering the client uses", function()
+  for flavor, id in pairs({ retail = 1, mop = 1, era = 1411, wrath = 1411 }) do
+    MOCK.flavor = flavor
+    local asked
+    MOCK.globals = { C_Map = { GetMapInfo = function(mapId) asked = mapId; return { name = "Durotar (local)" } end } }
+    local ns = raceVoice("Orc")
+    local home = sceneNamed(ns.Store, "Orcish Ground")
+    truthy(home, flavor)
+    eq(momentFor(ns, home).filters.zone, "Durotar (local)", flavor)
+    eq(asked, id, flavor)
+  end
+end)
+
+test("a home ground keeps its English name where the client cannot name the map", function()
+  MOCK.flavor = "forever"
+  MOCK.globals = { C_Map = { GetMapInfo = function() return { name = "Wrong" } end } }
+  local ns = raceVoice("Orc")
+  eq(momentFor(ns, sceneNamed(ns.Store, "Orcish Ground")).filters.zone, "Durotar")
+  MOCK.flavor = "retail"
+  MOCK.globals = nil
+  ns = raceVoice("Orc")
+  eq(momentFor(ns, sceneNamed(ns.Store, "Orcish Ground")).filters.zone, "Durotar", "no C_Map")
+end)
+
+test("every home ground gives a zone and, where it gives map ids, numbers", function()
+  local ns = load()
+  for token, sets in pairs(ns.Data.Races.enUS) do
+    for _, set in ipairs(sets) do
+      if set.moment and set.moment.type == "travel.zone" then
+        eq(type(set.moment.filters.zone), "string", token)
+        for numbering, id in pairs(set.moment.map or {}) do
+          truthy(numbering == "modern" or numbering == "classic", token .. " " .. numbering)
+          eq(type(id), "number", token)
+        end
+      end
+    end
+  end
+end)
+
+test("a racial scene installs only where the player knows one of its spells", function()
+  local ns = raceVoice("Troll", function()
+    MOCK.WORLD.spells[26297] = { name = "Berserking" }
+    MOCK.WORLD.spells[20554] = { name = "Berserking" }
+    IsPlayerSpell = function() return false end
+  end)
+  eq(sceneNamed(ns.Store, "Berserking"), nil, "known to the client but not to the player")
+  ns = raceVoice("Troll", function()
+    MOCK.WORLD.spells[26297] = { name = "Berserking" }
+    MOCK.WORLD.spells[20554] = { name = "Berserking (mana)" }
+    IsPlayerSpell = function(id) return id == 20554 end
+  end)
+  local racial = sceneNamed(ns.Store, "Berserking")
+  truthy(racial, "the player knows one of its ids")
+  eq(momentFor(ns, racial).filters.spell, "Berserking (mana)")
+  IsPlayerSpell = nil
+end)
+
+test("before PLAYER_LOGIN the racial waits for the spellbook; the home ground does not", function()
+  local loggedIn = false
+  local ns = raceVoice("Troll", function()
+    MOCK.WORLD.spells[26297] = { name = "Berserking" }
+    IsLoggedIn = function() return loggedIn end
+    IsPlayerSpell = function(id) return loggedIn and id == 26297 end
+  end)
+  truthy(sceneNamed(ns.Store, "Darkspear Ways"), "the home ground is there at once")
+  eq(sceneNamed(ns.Store, "Berserking"), nil, "the spellbook is not asked before login")
+  loggedIn = true
+  fire("PLAYER_LOGIN")
+  local racial = sceneNamed(ns.Store, "Berserking")
+  truthy(racial, "installed once the player is in the world")
+  eq(racial.premade, "race")
+  eq(momentFor(ns, racial).filters.spell, "Berserking")
+  fire("PLAYER_LOGIN")
+  local count = 0
+  for _, s in ipairs(ns.Store.voice().scenes) do if s.name == "Berserking" then count = count + 1 end end
+  eq(count, 1, "installed once")
+  IsLoggedIn, IsPlayerSpell = nil, nil
+end)
+
+test("racial spell ids are the ones the races actually have", function()
+  local ns = load()
+  local function ids(token, name)
+    for _, set in ipairs(ns.Data.Races.enUS[token]) do
+      if set.name == name then return type(set.spell) == "table" and set.spell or { set.spell } end
+    end
+  end
+  eq(ids("Nightborne", "Arcane Pulse")[1], 260364)
+  eq(ids("LightforgedDraenei", "Light's Judgment")[1], 255647)
+  eq(ids("Pandaren", "Quaking Palm")[1], 107079)
+  eq(ids("HighmountainTauren", "Bull Rush")[1], 255654)
+  eq(ids("Troll", "Berserking")[1], 26297)
+  eq(ids("NightElf", "Shadowmeld")[1], 58984)
+  eq(ids("DarkIronDwarf", "Fireblood")[1], 265221)
+  eq(ids("Vulpera", "Bag of Tricks")[1], 312411)
+  eq(ids("Haranir", "Thorn Bloom")[1], 1237885)
+end)
+
+test("Earthen read as EarthenDwarf, and the older Earthen token still works", function()
+  for _, token in ipairs({ "EarthenDwarf", "Earthen" }) do
+    local ns = raceVoice(token)
+    truthy(sceneNamed(ns.Store, "Isle of Dorn"), token)
+    truthy(sceneNamed(ns.Store, "Earthen Warrior"), token .. " combo")
+  end
+end)
+
+test("Dark Iron dwarves, vulpera and haranir get a home ground, a racial and a combo", function()
+  local want = {
+    DarkIronDwarf = { home = "Shadowforge Kin", racial = "Fireblood", spell = 265221, combo = "Dark Iron Warrior" },
+    Vulpera = { home = "Vol'dun Caravans", racial = "Bag of Tricks", spell = 312411, combo = "Vulpera Warrior" },
+    Haranir = { home = "Harandar Roots", racial = "Thorn Bloom", spell = 1237885, combo = "Haranir Warrior" },
+  }
+  for token, w in pairs(want) do
+    local ns = raceVoice(token, function() MOCK.WORLD.spells[w.spell] = { name = w.racial } end)
+    local home = sceneNamed(ns.Store, w.home)
+    truthy(home, token .. " home"); eq(#home.lines, 5, token)
+    eq(momentFor(ns, home).type, "travel.zone", token)
+    local racial = sceneNamed(ns.Store, w.racial)
+    truthy(racial, token .. " racial"); eq(#racial.lines, 5, token)
+    eq(momentFor(ns, racial).filters.spell, w.racial, token)
+    local combo = sceneNamed(ns.Store, w.combo)
+    truthy(combo, token .. " combo"); eq(#combo.lines, 5, token)
+  end
+end)
+
+test("every race with scenes also has a combo, and every combo a race", function()
+  local ns = load()
+  for token in pairs(ns.Data.Races.enUS) do truthy(ns.Data.Combos.enUS.races[token], "combo for " .. token) end
+  for token in pairs(ns.Data.Combos.enUS.races) do truthy(ns.Data.Races.enUS[token], "race for " .. token) end
+end)
+
+test("race and combo lines name no gender for the speaker", function()
+  local ns = load()
+  local words = { "he", "his", "him", "himself", "she", "her", "hers", "herself" }
+  local function check(where, text)
+    local lowered = " " .. text:lower():gsub("[^%a']", " ") .. " "
+    for _, word in ipairs(words) do truthy(not lowered:find(" " .. word .. " ", 1, true), where .. ": " .. text) end
+  end
+  for token, sets in pairs(ns.Data.Races.enUS) do
+    for _, set in ipairs(sets) do
+      for _, text in ipairs(set.lines) do
+        -- quoted speech is the character's own words, which may speak of someone else
+        check(token, (text:gsub('".-"', "")))
+      end
+    end
+  end
+  for token, combo in pairs(ns.Data.Combos.enUS.races) do
+    for _, text in ipairs(combo.lines) do check(token, text) end
+  end
+end)
+
+test("Haranir also installs under the Harronir token the client files name the race by", function()
+  local ns = raceVoice("Harronir", function() MOCK.WORLD.spells[1237885] = { name = "Thorn Bloom" } end)
+  truthy(sceneNamed(ns.Store, "Harandar Roots"), "home ground")
+  truthy(sceneNamed(ns.Store, "Thorn Bloom"), "racial")
+  truthy(sceneNamed(ns.Store, "Haranir Warrior"), "combo")
+end)
+
+test("every home ground of a playable race names its map by id, so it matches in any game language", function()
+  local ns = load()
+  local unmapped = {}
+  for token, sets in pairs(ns.Data.Races.enUS) do
+    for _, set in ipairs(sets) do
+      if set.moment and set.moment.type == "travel.zone" and not (set.moment.map and set.moment.map.modern)
+        and token ~= "Skyborne" then
+        unmapped[#unmapped + 1] = token
+      end
+    end
+  end
+  table.sort(unmapped)
+  eq(table.concat(unmapped, ","), "")
+  local function home(token)
+    for _, set in ipairs(ns.Data.Races.enUS[token]) do
+      if set.moment and set.moment.type == "travel.zone" then return set.moment.map end
+    end
+  end
+  eq(home("Pandaren").modern, 378)
+  eq(home("VoidElf").modern, 971)
+end)

@@ -10,6 +10,16 @@ local WHEEL_PAGES = 10
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
 local PACINGS = { quiet = true, moderate = true, chatty = true, custom = true }
 local PREMADES = { starter = true, class = true, race = true }
+local MAX_NAME = 64       -- bytes in a scene name
+Schema.MAX_NAME = MAX_NAME
+
+-- Words the slash command handles itself: no scene name may begin with one, or /mum <name>
+-- would run the command instead of playing the scene.
+local RESERVED = {
+  mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
+  export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
+  debug = true,
+}
 
 -- Note kinds in the order they are reported; each maps to a locale key taking a count.
 local NOTE_ORDER = { "reset", "type", "channel", "range", "cut", "ids", "names", "wheel", "chars", "dropped" }
@@ -93,6 +103,48 @@ function Schema.stripEscapes(text, lone)
     pos = nextPos
   end
   return table.concat(out)
+end
+
+-- Whether a scene name begins with a command word.
+function Schema.isReservedName(name)
+  if type(name) ~= "string" then return false end
+  return RESERVED[(Schema.trim(name):match("^(%S+)") or ""):lower()] == true
+end
+
+-- The builder's dialect rules as saved: { from, to } each trimmed, without escape codes (a "|" in
+-- a rule would make every send of the voice throw) and cut, at most MAX_RULES of them. Rows with a
+-- side still empty are kept: they are rows in the builder waiting to be typed into. Returns the
+-- rules and how many were dropped over the cap.
+local MAX_RULES = 1000
+Schema.MAX_RULES = MAX_RULES
+function Schema.cleanRules(rules, fromBytes, toBytes)
+  local kept, dropped = {}, 0
+  if type(rules) ~= "table" then return kept, dropped end
+  local function side(v, bytes)
+    if type(v) ~= "string" then return "" end
+    return Schema.trim(Schema.cut(Schema.trim(Schema.stripEscapes(v, "drop")), bytes))
+  end
+  for _, rule in ipairs(rules) do
+    if type(rule) == "table" then
+      if #kept < MAX_RULES then
+        kept[#kept + 1] = { from = side(rule.from, fromBytes), to = side(rule.to, toBytes) }
+      else
+        dropped = dropped + 1
+      end
+    end
+  end
+  return kept, dropped
+end
+
+-- Which chat channels a voice's dialect applies to: only these keys, each a boolean.
+local DIALECT_GROUPS = { "say", "emote", "group", "guild", "whisper", "channel" }
+function Schema.cleanDialectChannels(channels)
+  local kept = {}
+  if type(channels) ~= "table" then return kept end
+  for _, group in ipairs(DIALECT_GROUPS) do
+    if type(channels[group]) == "boolean" then kept[group] = channels[group] end
+  end
+  return kept
 end
 
 -- A finite number: not NaN and not infinite.
@@ -288,20 +340,39 @@ local function repairMoment(ctx, moment)
   return moment
 end
 
--- Scene names unique within a voice: later duplicates get " 2", " 3"...
+-- A scene name as the slash command and the lookups need it: trimmed, at most MAX_NAME bytes,
+-- not empty and not beginning with a command word.
+local function cleanSceneName(ctx, name)
+  local clean = Schema.trim(Schema.cut(Schema.trim(name), MAX_NAME))
+  if clean == "" then clean = "Scene" end
+  if Schema.isReservedName(clean) then clean = Schema.trim(Schema.cut("Scene " .. clean, MAX_NAME)) end
+  if clean ~= name then note(ctx, "names") end
+  return clean
+end
+
+-- name with " n" added, the name cut so the whole stays within MAX_NAME bytes.
+local function numbered(name, n)
+  local suffix = " " .. n
+  return Schema.trim(Schema.cut(name, MAX_NAME - #suffix)) .. suffix
+end
+
+-- Scene names unique within a voice, ignoring case as the lookups do: later duplicates get " 2", " 3"...
 local function uniqueNames(ctx, scenes)
   local taken = {}
-  for _, scene in ipairs(scenes) do taken[scene.name] = true end
+  for _, scene in ipairs(scenes) do
+    scene.name = cleanSceneName(ctx, scene.name)
+    taken[scene.name:lower()] = true
+  end
   local seen = {}
   for _, scene in ipairs(scenes) do
-    if seen[scene.name] then
+    if seen[scene.name:lower()] then
       local n = 2
-      while taken[scene.name .. " " .. n] do n = n + 1 end
-      scene.name = scene.name .. " " .. n
-      taken[scene.name] = true
+      while taken[numbered(scene.name, n):lower()] do n = n + 1 end
+      scene.name = numbered(scene.name, n)
+      taken[scene.name:lower()] = true
       note(ctx, "names")
     end
-    seen[scene.name] = true
+    seen[scene.name:lower()] = true
   end
 end
 
@@ -373,33 +444,31 @@ local function repairVoice(ctx, key, voice)
   if #voice.dialectCustomName > 32 then voice.dialectCustomName = Schema.cut(voice.dialectCustomName, 32); note(ctx, "cut") end
   -- The dialect builder's rules. A rule with one side still empty is kept (a half-typed row), but
   -- only rules with both sides set are applied by the engine.
-  local MAX_RULES, FROM_BYTES, TO_BYTES = 1000, 40, 80
+  local FROM_BYTES, TO_BYTES = 40, 80
   local function repairRules(key, fromBytes, toBytes)
-    local rules = voice[key]
-    if not isTable(rules) then rules = {} end
-    local kept = {}
-    for _, rule in ipairs(rules) do
-      if isTable(rule) and #kept < MAX_RULES then
-        local from = isString(rule.from) and Schema.trim(rule.from) or ""
-        local to = isString(rule.to) and Schema.trim(rule.to) or ""
-        -- Blank rows are kept: they are rows in the builder waiting to be typed into.
-        kept[#kept + 1] = { from = Schema.cut(from, fromBytes), to = Schema.cut(to, toBytes) }
-      elseif #kept >= MAX_RULES then
-        note(ctx, "dropped")
-      end
-    end
+    local kept, dropped = Schema.cleanRules(voice[key], fromBytes, toBytes)
+    for _ = 1, dropped do note(ctx, "dropped") end
     voice[key] = kept
   end
   repairRules("dialectWords", FROM_BYTES, TO_BYTES)
   repairRules("dialectSounds", FROM_BYTES, TO_BYTES)
   -- Words written in the old single box become builder rows once, so nothing is lost; the old text
-  -- is then cleared, or deleting those rows would bring them back on the next login.
-  if #voice.dialectWords == 0 and voice.dialectCustom ~= "" and ns.Dialect and ns.Dialect.parseRules then
+  -- is then cleared, or deleting those rows would bring them back on the next login. Under a chosen
+  -- built-in dialect they stay in the old box, which is still read there, because builder rows
+  -- apply only under the voice's own dialect.
+  local builtIn = voice.dialect ~= "none" and voice.dialect ~= "custom"
+  if not builtIn and #voice.dialectWords == 0 and voice.dialectCustom ~= "" and ns.Dialect and ns.Dialect.parseRules then
     local old = ns.Dialect.parseRules(Schema.cut(voice.dialectCustom, 3000))
-    for i, rule in ipairs(old) do
-      if i <= MAX_RULES then voice.dialectWords[#voice.dialectWords + 1] = rule end
+    voice.dialectWords = (Schema.cleanRules(old, FROM_BYTES, TO_BYTES))
+    if #voice.dialectWords > 0 then
+      voice.dialectCustom = ""
+      -- Builder rules apply only under the voice's own dialect, so a voice that spoke these words
+      -- with no built-in dialect chosen keeps speaking them as its own dialect.
+      if voice.dialect == "none" then
+        voice.dialect = "custom"
+        if voice.dialectCustomName == "" then voice.dialectCustomName = ns.L.SETTINGS_DIALECT_DEFAULT_NAME end
+      end
     end
-    if #voice.dialectWords > 0 then voice.dialectCustom = "" end
   end
   field(ctx, voice, "dialectAccept", isBoolean, false)
   field(ctx, voice, "dialectLive", isBoolean, false)
@@ -412,11 +481,7 @@ local function repairVoice(ctx, key, voice)
     voice.dialectChannels = { say = true, emote = true, group = true, guild = true }
     note(ctx, "type")
   else
-    local kept = {}
-    for _, group in ipairs({ "say", "emote", "group", "guild", "whisper" }) do
-      if isBoolean(voice.dialectChannels[group]) then kept[group] = voice.dialectChannels[group] end
-    end
-    voice.dialectChannels = kept
+    voice.dialectChannels = Schema.cleanDialectChannels(voice.dialectChannels)
   end
   local profiles = list(ctx, voice, "rpProfiles")
   local names = {}
@@ -581,12 +646,33 @@ local function repairDiagnostics(ctx, db)
   db.blocked = blocked
 end
 
+-- The saved data's version. 2: builder rules apply only under the voice's own dialect (2.0.1).
+local DATA_VERSION = 2
+
+-- Once, from version 1 (2.0.0 and before): in 2.0.0 builder rules were spoken whatever the dialect,
+-- so a voice with usable rules and no dialect chosen (its old one-box words moved to the builder by
+-- 2.0.0, say) spoke them. It keeps speaking them as its own dialect. Only once, so a voice switched
+-- off since stays off.
+local function rulesAsOwnDialect(voice)
+  if voice.dialect ~= "none" then return end
+  local usable = false
+  for _, key in ipairs({ "dialectWords", "dialectSounds" }) do
+    for _, rule in ipairs(voice[key]) do
+      if rule.from ~= "" and rule.to ~= "" then usable = true end
+    end
+  end
+  if not usable then return end
+  voice.dialect = "custom"
+  if voice.dialectCustomName == "" then voice.dialectCustomName = ns.L.SETTINGS_DIALECT_DEFAULT_NAME end
+end
+
 local function repairDb(ctx, db)
   if not isTable(db) then
     if db ~= nil then note(ctx, "reset") end
     db = {}
   end
   field(ctx, db, "version", isNumber, 1)
+  local fromVersion = db.version
   repairSettings(ctx, db)
   repairDiagnostics(ctx, db)
 
@@ -598,6 +684,10 @@ local function repairDb(ctx, db)
   end
   for k in pairs(db.voices) do if not isString(k) then note(ctx, "dropped") end end
   db.voices = voices
+  if fromVersion < 2 then
+    for _, key in ipairs(sortedStringKeys(voices)) do rulesAsOwnDialect(voices[key]) end
+  end
+  if fromVersion < DATA_VERSION then db.version = DATA_VERSION end
 
   repairIds(ctx, db)
   for _, key in ipairs(sortedStringKeys(voices)) do

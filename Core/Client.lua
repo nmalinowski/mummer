@@ -232,6 +232,47 @@ function Client.spellName(id)
   end
 end
 
+-- Whether the player knows a spell: true or false, or nil where the client has no way to say (or
+-- hides the answer). IsPlayerSpell where the client has it, else C_SpellBook.IsSpellKnown (Retail
+-- 11+), else the old IsSpellKnown.
+local KNOWS = { "IsPlayerSpell", "C_SpellBook.IsSpellKnown", "IsSpellKnown" }
+
+function Client.knowsSpell(id)
+  if type(id) ~= "number" then return nil end
+  for _, path in ipairs(KNOWS) do
+    if Client.has(path) then
+      local fn = _G
+      for part in string.gmatch(path, "[^%.]+") do fn = fn[part] end
+      if type(fn) == "function" then
+        local ok, known = pcall(fn, id)
+        if ok then
+          known = Client.readBool(known)
+          if known ~= nil then return known end
+        end
+      end
+    end
+  end
+  return nil
+end
+
+-- The uiMapID numbering each client uses: the Classic clients on the 1.13 engine number the old
+-- world from 1411 (Durotar), Retail and Mists Classic from 1. The Forever client redrew its maps,
+-- and their numbers are not known here, so it reads none.
+local MAP_NUMBERING = { retail = "modern", mop = "modern", era = "classic", tbc = "classic", wrath = "classic" }
+
+-- The client's own (localised) name for a map given as { modern = uiMapID, classic = uiMapID }, or
+-- nil where this client has no such map or cannot say.
+function Client.mapName(ids)
+  if type(ids) ~= "table" or not Client.has("C_Map.GetMapInfo") then return nil end
+  local id = ids[MAP_NUMBERING[Client.flavor] or "none"]
+  if type(id) ~= "number" then return nil end
+  local ok, info = pcall(C_Map.GetMapInfo, id)
+  if not ok or Client.isSecret(info) or type(info) ~= "table" then return nil end
+  local name = Client.readString(info.name)
+  if name and name ~= "" then return name end
+  return nil
+end
+
 -- The name of the spell or item on the cursor (dragged from the spellbook or the bags), or nil.
 -- GetCursorInfo gives "spell", slot, book, spellID (the id on Retail and the Classic clients
 -- since 1.13; the slot elsewhere) or "item", itemID, link. A spell by its id (C_Spell on Retail,

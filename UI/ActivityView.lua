@@ -43,8 +43,10 @@ local function collect()
 end
 
 -- What happened, without the count (the row shows that on its own).
+-- What happened, shown as is: the scene's name and the line said may hold a "|", which must start
+-- no escape code (ScenePage.inert; the LOG_ phrases themselves hold none).
 local function describe(entry)
-  return ns.Log.describe(entry, 1)
+  return ns.ScenePage.inert(ns.Log.describe(entry, 1))
 end
 
 local function clock(entry)

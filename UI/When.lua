@@ -363,8 +363,8 @@ local function build(parent)
     end
   end, "When.tick")
   script(frame, "OnHide", function() if ns.MomentEditor then ns.MomentEditor.close() end end, "When.hide")
-  -- The editor hangs beside its row: it follows when the page scrolls, and closes (unsaved) once
-  -- the row has left the page's view.
+  -- The editor hangs beside its row: it follows when the page scrolls, and closes (keeping what
+  -- was edited) once the row has left the page's view.
   if P.scroll then
     P.scroll:HookScript("OnVerticalScroll", Guard.wrap(function()
       if ns.MomentEditor then ns.MomentEditor.scrolled() end
