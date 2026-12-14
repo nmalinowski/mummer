@@ -208,6 +208,9 @@ function MOCK.install()
     function f:Show() self.shown = true end
     function f:Hide() self.shown = false end
     function f:IsShown() return self.shown end
+    -- Frame attributes (a chat edit box keeps its chat type as the "chatType" attribute).
+    function f:SetAttribute(k, v) self.attributes = self.attributes or {}; self.attributes[k] = v end
+    function f:GetAttribute(k) return self.attributes and self.attributes[k] end
     if MOCK.frameModel then MOCK.frameModel.adopt(f, frameType, parent, template) end
     frames[#frames + 1] = f
     if name then set(name, f) end

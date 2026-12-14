@@ -127,6 +127,16 @@ test("the filter shows all, only what was said, or only what was not", function(
   eq(#A.list.items, 3)
 end)
 
+test("a scene name or line with a \"|\" is drawn as typed in the activity's description", function()
+  local ns = loaded()
+  local a = ns.Store.addScene("Red|cffff0000Alert")
+  ns.Log.add({ outcome = "said", sceneId = a.id, text = "Pay 5|r gold" })
+  local A = activity(ns)
+  local rows = shownRows(A.list)
+  truthy(findText(rows[1].desc, "Red|cffff0000Alert"), textOf(rows[1]))
+  truthy(findText(rows[1].desc, "Pay 5|r gold"), textOf(rows[1]))
+end)
+
 test("a collapsed entry shows how many times it happened", function()
   local ns = loaded()
   ns.Log.add({ outcome = "muted", momentId = 7 })
@@ -377,23 +387,49 @@ test("a voice is used, renamed, duplicated and deleted from its row", function()
   for _, v in ipairs(ns.Store.voices()) do truthy(v.key ~= first.key) end
 end)
 
-test("deleting the voice in use is refused with the Store's message", function()
+test("the voice in use cannot be deleted: its Delete is off and says why", function()
   local ns = loaded()
-  ns.Store.newVoice("Bard")
+  local bard = ns.Store.newVoice("Bard")
   local active = ns.Store.voice()
   local S = settings(ns)
   local row = voiceRow(S, active.name)
   reveal(S, row.frame)
-  local asked = {}
+  eq(row.delete.enabled, false, "Delete is off for the voice in use")
+  local asked = 0
   local real = ns.Store.deleteVoice
-  ns.Store.deleteVoice = function(key) asked[#asked + 1] = key; return real(key) end
-  click(row.delete.frame)
+  ns.Store.deleteVoice = function(key) asked = asked + 1; return real(key) end
+  eq(pcall(click, row.delete.frame), false, "it cannot be clicked")
   ns.Store.deleteVoice = real
-  eq(asked[1], active.key, "the Store is asked and refuses")
-  eq(S.lastConfirm, nil, "no question first")
-  local _, err = ns.Store.deleteVoice(active.key)
-  truthy(visible(S.voices.error.frame)); truthy(findText(S.voices.error.frame, err), textOf(S.voices.error.frame))
-  eq(ns.Store.voice().key, active.key)
+  eq(asked, 0); eq(S.lastConfirm, nil)
+  row.delete.frame:GetScript("OnEnter")(row.delete.frame)
+  eq(GameTooltip.lines[1] and GameTooltip.lines[1].text, ns.L.VOICE_IN_USE, "its tooltip says why")
+  row.delete.frame:GetScript("OnLeave")(row.delete.frame)
+  local other = voiceRow(S, "Bard")
+  eq(other.delete.enabled, true, "another voice's Delete is on")
+  -- Using the other voice turns the first one's Delete on and the new one's off.
+  reveal(S, other.frame)
+  click(other.use.frame)
+  eq(ns.Store.voice().key, bard.key)
+  eq(voiceRow(S, active.name).delete.enabled, true)
+  eq(voiceRow(S, "Bard").delete.enabled, false)
+end)
+
+test("the chatter rate is shown through the locale", function()
+  local ns = loaded()
+  local S = settings(ns)
+  ns.Pacing.set("quiet")
+  eq(S.pacing.cells.global.value:GetText(), ns.L("PACING_RATE", ns.Pacing.earnRate() * 60))
+end)
+
+test("the mute wording says moments are silenced and the wheel and /mum still speak", function()
+  local ns = loaded()
+  for _, key in ipairs({ "SETTINGS_MUTE_TIP", "SLASH_MUTED", "STATUS_TIP_MUTED" }) do
+    local text = ns.L[key]
+    truthy(text:find("[Mm]oments"), key .. " names moments")
+    truthy(text:find("wheel", 1, true) and text:find("/mum", 1, true), key .. " says the wheel and /mum still speak")
+    eq(text:find("[Nn]othing will be said") or text:find("[Ss]ay nothing at all") or text:find("nothing is said"), nil,
+      key .. " no longer says nothing at all is said")
+  end
 end)
 
 test("+ New voice adds one and starts renaming it", function()
@@ -749,9 +785,9 @@ test("Settings lays out with every optional part showing, a narrow voice row, an
   reveal(S, bard.frame)
   click(bard.rename.frame)
   truthy(bard.edit.frame:IsShown(), "a row being renamed")
-  local active = voiceRow(S, ns.Store.voice().name)
-  reveal(S, active.frame)
-  click(active.delete.frame)
+  typeInto(bard.edit.edit, ns.Store.voice().name)   -- a taken name: the voice error shows
+  press("ENTER")
+  truthy(bard.edit.frame:IsShown(), "still being renamed")
   truthy(S.voices.error.frame:IsShown(), "the voice error")
   noOverlaps(S, "all parts")
   -- A row too narrow for its buttons beside the name puts them under it.

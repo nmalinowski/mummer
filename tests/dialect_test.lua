@@ -26,8 +26,10 @@ end)
 test("whole words are replaced, not parts of words, and case is kept", function()
   local ns = setup()
   eq(ns.Dialect.apply("You are my friend.", "troll"), "Ya be me bruddah.")
-  eq(ns.Dialect.apply("Yesterday I walked there.", "troll"), "Yestaday Me walkin' dere.")
-  eq(ns.Dialect.apply("The THE the.", "troll"), "Da Da da.")
+  -- A lone "I" is a lowercase word for casing: it only capitalises its replacement at a sentence start.
+  eq(ns.Dialect.apply("Yesterday I walked there.", "troll"), "Yestaday me walkin' dere.")
+  eq(ns.Dialect.apply("I walked there.", "troll"), "Me walkin' dere.")
+  eq(ns.Dialect.apply("The THE the.", "troll"), "Da DA da.", "a shouted word stays shouted")
   eq(ns.Dialect.apply("Hello, friend!", "dwarf"), "Hoi, lad!")
   eq(ns.Dialect.apply("No, thank you.", "forsaken"), "Hardly, thou hast my thanks.")
   eq(ns.Dialect.apply("Aye, aye.", "dwarf"), "Aye, aye.")
@@ -191,8 +193,7 @@ test("the chat edit box is translated on Enter, in the channels that count", fun
   function box:SetText(t) self.text = t end
   function box:GetCursorPosition() return #self.text end
   function box:HasFocus() return self.focused end
-  -- STORE.changed enabled it; the login hook would attach boxes, here we call translateBox directly.
-  ns.Bus.emit("store.changed", "voice", voice.key)
+  -- The login hook would catch the send; here translateBox is called directly.
   ns.DialectChat.translateBox(box)
   eq(box.text, "Howzit, me bruddah!")
   box.text = "Hello, my friend!"
@@ -227,23 +228,60 @@ test("a typed emote keeps its action plain and translates only the quoted speech
   eq(box.text, "Aria touches her brow.", "an emote with no quote is left alone")
 end)
 
-test("the ordinary say box is translated even with no chat type set", function()
+test("the chat type is read from the box's attribute, and unknown types are left alone", function()
   local ns = setup()
   local voice = ns.Store.voice()
   ns.Store.updateVoice(voice.key, { dialect = "troll" })
   ns.DialectChat.enable(true)
-  ns.Bus.emit("store.changed", "voice", voice.key)
-  local box = { text = "Hello, my friend!", focused = false }   -- no chatType at all, as the say box is
-  function box:GetText() return self.text end
-  function box:SetText(t) self.text = t end
-  function box:GetCursorPosition() return #self.text end
-  function box:HasFocus() return self.focused end
-  ns.DialectChat.translateBox(box)
-  eq(box.text, "Howzit, me bruddah!", "an unset channel means say")
-  -- The key hook and the send hook can both fire for one message: the second pass must not
-  -- dialect the already-dialected line again.
-  ns.DialectChat.translateBox(box)
-  eq(box.text, "Howzit, me bruddah!", "the line is translated once")
+  local function box(text, field, attribute)
+    local b = { text = text, chatType = field, focused = false }
+    function b:GetText() return self.text end
+    function b:SetText(t) self.text = t end
+    function b:GetCursorPosition() return #self.text end
+    function b:HasFocus() return self.focused end
+    function b:GetAttribute(k) if k == "chatType" then return attribute end end
+    return b
+  end
+  local b = box("Hello, my friend!", nil, nil)
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Hello, my friend!", "no chat type at all is not guessed to be say")
+  b = box("Hello, my friend!", nil, "SAY")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Howzit, me bruddah!", "the say box, by its attribute")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Howzit, me bruddah!", "a second hook for the same send changes nothing")
+  b = box("Hello, my friend!", "SAY", "WHISPER")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Hello, my friend!", "the attribute wins over the field: a whisper, off by default")
+  b = box("Hello, my friend!", nil, "BN_WHISPER")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Hello, my friend!", "a Battle.net whisper is a whisper")
+  b = box("Hello, my friend!", nil, "CHANNEL")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Hello, my friend!", "General, Trade and community channels are never dialected")
+  b = box("Hello, my friend!", nil, "SOMETHING_NEW")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Hello, my friend!", "an unknown chat type is skipped")
+  b = box("Hello, my friend!", nil, "GUILD")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Howzit, me bruddah!", "guild is on by default")
+  ns.Store.updateVoice(voice.key, { dialectChannels = { say = true, emote = true, group = true, guild = false } })
+  b = box("Hello, my friend!", nil, "OFFICER")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Hello, my friend!", "the guild switch covers officer chat")
+  b = box("Hello, my friend!", nil, "PARTY")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Howzit, me bruddah!", "the group switch covers party")
+  ns.Store.updateVoice(voice.key, { dialectChannels = { say = true, emote = true, group = true, guild = true, whisper = true } })
+  b = box("Hello, my friend!", nil, "BN_WHISPER")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "Howzit, me bruddah!", "chosen, a Battle.net whisper is dialected")
+  b = box(".gm on", nil, "SAY")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, ".gm on", "a client command is left alone")
+  b = box("!roll good", nil, "SAY")
+  ns.DialectChat.translateBox(b)
+  eq(b.text, "!roll good", "a bot command is left alone")
 end)
 
 test("strength below 100 dialects each word only when its roll wins", function()
@@ -392,4 +430,247 @@ test("the dialect travels with a voice pack", function()
   local ns2 = setup()
   local ok, imported = ns2.Pack.plan(text)
   truthy(ok or imported, "the pack is understood")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- The chat hook: a secure post-hook on the game's parse, nothing replaced
+----------------------------------------------------------------------------------------------------
+
+-- A chat edit box as the game builds it: its chat type is an attribute, its OnTextChanged parses the
+-- box (send = 0) as the player types, and Enter sends through ChatEdit_SendText, which parses with
+-- send = 1, then sends what the box holds and clears it. opts.method gives the box its own ParseText
+-- too, which the game's send also calls. Returns the box, the list of what was sent, and the game's
+-- own Enter script and send function.
+local function chatBox(opts)
+  opts = opts or {}
+  local sends = {}
+  _G.ChatEdit_ParseText = function(box, send) end
+  _G.ChatEdit_SendText = function(box, addHistory)
+    if box.ParseText then box:ParseText(1) end
+    ChatEdit_ParseText(box, 1)
+    sends[#sends + 1] = { text = box:GetText(), chatType = box:GetAttribute("chatType") }
+    box:SetText("")
+  end
+  local sendText = _G.ChatEdit_SendText
+  local box = CreateFrame("EditBox", "ChatFrame1EditBox", UIParent)
+  box:SetSize(300, 20)
+  box:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+  box:SetAttribute("chatType", opts.chatType or "SAY")
+  if opts.method then box.ParseText = function(self, send) end end
+  box:SetScript("OnTextChanged", function(self) ChatEdit_ParseText(self, 0) end)
+  local enter = function(self) ChatEdit_SendText(self, 1) end
+  box:SetScript("OnEnterPressed", enter)
+  fire("PLAYER_LOGIN")
+  return box, sends, enter, sendText
+end
+
+local function unhookChat()
+  _G.ChatEdit_ParseText, _G.ChatEdit_SendText = nil, nil
+end
+
+test("the chat hook replaces no game function or box script, and dialects what Enter sends", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll" })
+  local box, sends, enter, sendText = chatBox()
+  eq(ChatEdit_SendText, sendText, "ChatEdit_SendText is still the game's own")
+  eq(rawget(_G, "ChatEdit_OnEnterPressed"), nil, "no Enter function is put in the game's place")
+  eq(box:GetScript("OnEnterPressed"), enter, "the box's Enter script is the game's own")
+  eq(box:GetScript("OnKeyDown"), nil, "no key script is added")
+  typeKeys(box, "Hello, my friend!")
+  press("ENTER")
+  eq(#sends, 1)
+  eq(sends[1].text, "Howzit, me bruddah!", "the line is dialected before it is sent")
+  typeKeys(box, "/dance")
+  press("ENTER")
+  eq(sends[2].text, "/dance", "a slash command goes through as typed")
+  -- Hooked once: more logins, world entries and voice changes add no second hook.
+  fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD")
+  ns.Store.updateVoice(voice.key, { dialectStrength = 100 })
+  local calls, real = 0, ns.Dialect.apply
+  ns.Dialect.apply = function(...) calls = calls + 1 return real(...) end
+  typeKeys(box, "Hello, my friend!")
+  press("ENTER")
+  eq(calls, 1, "one send, one translation")
+  eq(sends[3].text, "Howzit, me bruddah!")
+  ns.Dialect.apply = real
+  unhookChat()
+end)
+
+test("an error in the dialect never stops the player's message", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll", dialectLive = true })
+  local box, sends = chatBox()
+  local real = ns.Dialect.apply
+  ns.Dialect.apply = function() error("boom") end
+  typeKeys(box, "Hello, my friend!")
+  press("ENTER")
+  eq(#sends, 1, "the message is still sent")
+  eq(sends[1].text, "Hello, my friend!", "as typed")
+  truthy(#printed() > 0, "the error is reported, not thrown")
+  ns.Dialect.apply = real
+  typeKeys(box, "Hello, my friend!")
+  press("ENTER")
+  eq(sends[2].text, "Howzit, me bruddah!", "nothing is left stuck: the next line is dialected")
+  unhookChat()
+end)
+
+test("live rewriting then Enter dialects each word once", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll", dialectLive = true })
+  local box, sends = chatBox()
+  typeKeys(box, "good friend good")
+  eq(box:GetText(), "good, good bruddah good", "completed words are dialected as they are typed")
+  press("ENTER")
+  eq(sends[1].text, "good, good bruddah good, good", "Enter dialects only the last word, not the whole line again")
+  unhookChat()
+end)
+
+test("a line recalled from the chat history is not dialected again", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll" })
+  local box, sends = chatBox()
+  typeKeys(box, "good")
+  press("ENTER")
+  eq(sends[1].text, "good, good")
+  box:SetFocus()
+  box:SetText("good, good")   -- the history recalls the line as it was sent
+  press("ENTER")
+  eq(sends[2].text, "good, good", "sent again as it was")
+  -- With live rewriting, typing on after a recalled line never dialects the recalled part.
+  ns.Store.updateVoice(voice.key, { dialectLive = true })
+  box:SetText("good, good")
+  typeKeys(box, " friend ")
+  eq(box:GetText(), "good, good bruddah ", "only the new word is dialected")
+  press("ENTER")
+  eq(sends[3].text, "good, good bruddah ")
+  unhookChat()
+end)
+
+test("accent strength is rolled once per send, however many hooks catch it", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll", dialectStrength = 50 })
+  local rolls = 0
+  ns.random = function() rolls = rolls + 1 return 100 end   -- every roll loses: nothing changes
+  ns.Dialect.apply("Hello, my friend!", "troll", nil, 50)
+  local once = rolls
+  truthy(once > 0)
+  rolls = 0
+  local box, sends = chatBox({ method = true })
+  typeKeys(box, "Hello, my friend!")
+  press("ENTER")
+  eq(sends[1].text, "Hello, my friend!", "every roll lost")
+  eq(rolls, once, "the line was rolled once, not once per hook")
+  unhookChat()
+end)
+
+test("with no dialect chosen, builder rules and shorthand do nothing", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  local words = { { from = "friend", to = "mate" } }
+  eq(ns.Dialect.apply("u r my friend", "none", "", 100, words), "u r my friend",
+     "\"Use this dialect\" off: the builder's words and the shorthand are not applied")
+  eq(ns.Dialect.apply("u r my friend", "custom", "", 100, words), "you are my mate", "on: both apply")
+  eq(ns.Dialect.apply("my friend", "troll", "", 100, words), "me bruddah",
+     "a built-in chosen in Settings speaks as itself, without the builder's words")
+  ns.Store.updateVoice(voice.key, { dialect = "none", dialectWords = words })
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.addLine(scene.id, "Hello, my friend!")
+  eq(ns.Speaker.preview(scene, {}), "Hello, my friend!", "a spoken line is left plain")
+  local box = { text = "Hello, my friend!", chatType = "SAY" }
+  function box:GetText() return self.text end
+  function box:SetText(t) self.text = t end
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Hello, my friend!", "typed chat is left plain")
+  ns.Store.updateVoice(voice.key, { dialect = "custom" })
+  eq(ns.Speaker.preview(scene, {}), "Hello, my mate!", "chosen again, the builder's words apply")
+end)
+
+test("shorthand leaves y alone and finds the dialect's phrase whatever its case", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("y not", "custom"), "y not", "y is as often yes as why")
+  eq(ns.Dialect.apply("idk", "human"), "I do not know, friend", "a phrase the dialect has is found")
+  eq(ns.Dialect.apply("idk", "troll"), "me no know, mon")
+end)
+
+test("the player's own word replaces the dialect's, every time", function()
+  local ns = setup()
+  for _ = 1, 5 do
+    eq(ns.Dialect.apply("my friend", "troll", "Friend = pal"), "me pal")
+  end
+end)
+
+test("casing: shouted stays shouted, names keep their sounds, accented letters are letters", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("HELLO there", "troll"), "HOWZIT dere", "a shouted word is replaced shouted")
+  eq(ns.Dialect.apply("I met Thrall there.", "troll"), "Me met Thrall dere.",
+     "a capitalised word in mid-sentence is a name: no letter sound touches it")
+  eq(ns.Dialect.apply("Thanks. Thrall there.", "troll"), "T'anks. Drall dere.",
+     "at the start of a sentence a capital is just a capital")
+  eq(ns.Dialect.apply("noël", "troll"), "noël", "no is not a word inside noël")
+end)
+
+test("raid markers, web addresses, named colours and commands are never dialected", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("the {moon} is up", "troll"), "da {moon} be up high", "a raid marker is kept")
+  eq(ns.Dialect.apply("see https://example.com/the-thing now", "troll"),
+     "see https://example.com/the-thing now, mon", "a web address is kept whole")
+  eq(ns.Dialect.apply("go to www.the.com", "troll"), "go on to www.the.com", "so is a www address")
+  eq(ns.Dialect.apply("|cnRED_FONT_COLOR:the|r", "troll"), "|cnRED_FONT_COLOR:da|r", "a named colour is kept")
+  eq(ns.Dialect.apply("|cffff0000bad|r", "troll"), "|cffff0000bad news|r",
+     "a colour code is eight digits: the word after it is still a word")
+  eq(ns.Dialect.apply(".gm on", "troll"), ".gm on", "a client command is left alone")
+  eq(ns.Dialect.apply("!roll the dice", "troll"), "!roll the dice", "a bot command is left alone")
+  eq(ns.Dialect.apply("...the end", "troll"), "...da end", "a line that starts with dots is still speech")
+end)
+
+test("a rule with a digit never breaks a shielded link", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("hello there", "custom", "", 100, { { from = "hello", to = "|cffff0000hi" } }), "hello there",
+     "a rule that would put an escape code in the line is not applied")
+  eq(ns.Dialect.apply("look |Hitem:19019|h[Sword]|h 1", "custom", "", 100, {}, { { from = "1", to = "one" } }),
+     "look |Hitem:19019|h[Sword]|h one")
+  eq(ns.Dialect.apply("|Hitem:1|h[A]|h |Hitem:2|h[B]|h 2", "custom", "", 100, { { from = "2", to = "two" } }),
+     "|Hitem:1|h[A]|h |Hitem:2|h[B]|h two")
+end)
+
+test("a long line is cut between words and never inside a link or colour", function()
+  local ns = setup()
+  local x = string.rep("x", 230)
+  eq(ns.Dialect.fit(x .. " |cffa335ee|Hitem:1|h[Sword]|h|r more"), x,
+     "a link that does not fit goes whole, with its colour")
+  local y = string.rep("y", 200)
+  eq(ns.Dialect.fit(y .. " |cffa335ee|Hitem:1|h[Sword]|h " .. string.rep("z", 60)),
+     y .. " |cffa335ee|Hitem:1|h[Sword]|h|r", "a colour left open by the cut is closed")
+  eq(ns.Dialect.fit("short"), "short")
+  local out = ns.Dialect.apply(string.rep("good ", 40) .. "|cffa335ee|Hitem:1|h[Sword]|h|r", "troll")
+  truthy(#out <= 255, "cut to a chat line")
+  truthy(not out:find("|", 1, true), "the link that no longer fits is dropped whole")
+  truthy(out:sub(-4) == "good" or out:sub(-5) == "good,", "the cut falls between words: " .. out:sub(-12))
+end)
+
+test("every dialect holds only its words, patterns and sounds", function()
+  local src = READ_FILE("Core/Dialect.lua")
+  local a = src:find("local DIALECTS = {", 1, true)
+  local b = src:find("\n-- A rule list the player builds", 1, true)
+  truthy(a and b, "the dialect table is found")
+  local body = src:sub(a + #"local DIALECTS = ", b):gsub("%s*$", "")
+  local defs = assert(loadstring("return " .. body))()
+  local allowed = { key = true, words = true, patterns = true, sounds = true }
+  local count = 0
+  for name, def in pairs(defs) do
+    count = count + 1
+    for k in pairs(def) do
+      truthy(allowed[k], name .. " has a stray entry outside its words: " .. tostring(k))
+    end
+    truthy(type(def.words) == "table", name .. " has words")
+    for k in pairs(def.words) do eq(k, k:lower(), name .. ": word keys are lowercase") end
+  end
+  truthy(count >= 29)
+  local dupes = select(2, src:gsub("\n    sounds = [^\n]*\n    sounds = ", ""))
+  eq(dupes, 0, "no dialect sets its sounds twice")
 end)

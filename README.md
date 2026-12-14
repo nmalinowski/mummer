@@ -69,8 +69,8 @@ Screenshots to take for this page and the CurseForge page:
 | `/mum theme <name>` | Choose a theme: `storybook`, `modern`, `blizzard`, `ellesmere` or `auto`. |
 | `/mum gallery` | Show every widget in one window, for checking a theme. |
 | `/mum debug` | Turn debug messages on or off (`/mum debug on`, `/mum debug off`): a chat line for each moment that fires or is skipped and why, and each line sent. `/mum debug report` prints the client, the moments it cannot have and anything the game blocked; `/mum debug reset` forgets what was blocked. |
-| `/mum menu` | Show what Mummer sees of the Escape menu and its Mummer button (and make the button if it can be made). |
-| `/mum dialect` | Show what the Dialect page is doing: build it, then report its frame, list and rule counts. |
+| `/mum debug menu` | Show what Mummer sees of the Escape menu and its Mummer button (and make the button if it can be made). |
+| `/mum debug dialect` | Show what the Dialect page is doing: build it, then report its frame, list and rule counts. |
 
 Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel" and "Say the waiting line".
 

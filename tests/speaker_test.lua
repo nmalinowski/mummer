@@ -478,13 +478,58 @@ test("switching voice drops a held line; other store changes do not", function()
   ns.Prime.flush(); eq(#sent(), 0)
 end)
 
-test("a send that throws starts no scene cooldown", function()
+test("a send that throws is reported as blocked, starts no scene cooldown and does not escape", function()
   local ns, scene = setup({ channel = "PARTY", cooldown = 60 })
   WORLD.instance = true; WORLD.group = true
   ns.Client.chat = function() error("Invalid escape code in chat message") end
-  local ok = pcall(ns.Speaker.play, scene, {})
-  eq(ok, false)
+  printed()
+  local ok, outcome = pcall(ns.Speaker.play, scene, {})
+  eq(ok, true, "the error does not escape")
+  eq(outcome, "blocked")
   eq(ns.Speaker.cooldownLeft(scene), 0, "the scene may speak again")
+  eq(#printed(), 1, "the error is reported")
+end)
+
+test("a held line whose send throws reports blocked to its caller", function()
+  local ns, scene = setup({ cooldown = 60 })
+  local results = {}
+  eq(ns.Speaker.play(scene, {}, { onResult = function(r) results[#results + 1] = r end }), "primed")
+  ns.Client.chat = function() error("boom") end
+  ns.Prime.flush()
+  eq(results[1], "blocked")
+  eq(ns.Speaker.cooldownLeft(scene), 0)
+end)
+
+test("a moment whose send throws logs blocked and keeps no timers or spend", function()
+  local ns, scene = setup({ channel = "PARTY" })
+  WORLD.instance = true; WORLD.group = true
+  ns.random = function() return 1 end
+  ns.Moments.define({ type = "t.x", group = "test", family = "spell", label = "T_X",
+    available = function() return true end, start = function() end })
+  local m = ns.Store.addMoment("t.x", scene.id)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 60 })
+  local realChat = ns.Client.chat
+  ns.Client.chat = function() error("boom") end
+  ns.Moments.fire("t.x", {})
+  eq(ns.Log.entries()[1].outcome, "blocked")
+  ns.Client.chat = realChat
+  ns.Moments.fire("t.x", {})
+  eq(ns.Log.entries()[1].outcome, "said", "no moment cooldown or global window was left behind")
+end)
+
+-- Every send path cleans the line after the dialect: escapes go, a lone pipe is doubled and
+-- control characters become spaces, so a rule that puts a "|" back cannot break the send.
+test("a dialect rule that writes a pipe or escape code cannot break a send", function()
+  local ns, scene = setup({ channel = "PARTY", lines = { "hello friend" } })
+  WORLD.instance = true; WORLD.group = true
+  -- Whatever the dialect's own rules do, its output is what is cleaned.
+  ns.Dialect.apply = function() return "he|lo |cffff0000pal|r\n" end
+  eq(ns.Speaker.play(scene, {}), "said")
+  local out = sent()
+  eq(#out, 1)
+  eq(out[1].text, "he||lo pal")
+  eq(ns.Speaker.chatSafe(string.rep("a", 254) .. "|"), string.rep("a", 254), "the cut never leaves half a ||")
+  eq(ns.Speaker.chatSafe("a\1b\tc"), "a b c")
 end)
 
 -- The game stops the call without an error and fires ADDON_ACTION_BLOCKED during it, as it does

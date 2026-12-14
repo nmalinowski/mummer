@@ -377,10 +377,29 @@ function Lines.save()
   P.layout()
 end
 
+-- Before the editor opens on another line: save the draft in it if it was changed (closing it
+-- otherwise). A changed draft that cannot be saved (too long, or empty) is kept open instead, and
+-- false returned, so nothing typed is lost.
+local function commitDraft()
+  if not editing then return true end
+  local E = Lines.editor
+  if E.area:get() == (E.loaded or "") then
+    closeEditor()
+    return true
+  end
+  if not E.save.enabled then
+    E.area:focus()
+    return false
+  end
+  Lines.save()
+  return true
+end
+
 local function openEditor(what, text)
   local E = Lines.editor
   if hoverRow then unhover() end
   editing = what
+  E.loaded = text or ""
   E.area:set(text or "")
   E.frame:Show()
   counterPaint()
@@ -392,6 +411,8 @@ end
 
 -- Edit a line of the scene shown in place.
 function Lines.edit(lineId)
+  if editing == lineId then return end
+  if not commitDraft() then return end
   local line = findLine(lineId)
   if not line then return end
   openEditor(lineId, editorTextFor(line))
@@ -400,6 +421,8 @@ end
 -- Open an empty editor under the last line; Save adds it.
 function Lines.add()
   if not scene() then return end
+  if editing == "new" then Lines.editor.area:focus() return end
+  if not commitDraft() then return end
   openEditor("new", "")
 end
 
@@ -443,8 +466,15 @@ local function buildEditor()
     Lines.updatePreview()
   end })
   UI.Tooltip.attach(E.area.frame, L.LINE_COMPOSE_TIP)
-  -- Enter saves and Escape gives up, as in the game's own edit boxes.
-  script(E.area.edit, "OnEnterPressed", function() Lines.save() end, "Lines.enter")
+  -- Enter saves and Escape gives up, as in the game's own edit boxes; Shift+Enter starts a new row,
+  -- for the @group and !directive rows of a composed line.
+  script(E.area.edit, "OnEnterPressed", function()
+    if type(IsShiftKeyDown) == "function" and IsShiftKeyDown() then
+      E.area:insert("\n")
+    else
+      Lines.save()
+    end
+  end, "Lines.enter")
   script(E.area.edit, "OnEscapePressed", function() Lines.cancel() end, "Lines.escape")
   E.counter = E.frame:CreateFontString(nil, "OVERLAY")
   E.counter:SetWordWrap(false)

@@ -267,7 +267,8 @@ test("someone else's buff on me fires with its name; my own cast does not", func
   WORLD.auras = {}
   fire("PLAYER_ENTERING_WORLD", true, false)
   advance(6)
-  WORLD.auras = { { name = "Blessing of Wisdom", spellId = 19740 } }
+  -- Cast by another player (item 30: an aura with no player caster is a zone's, a quest's or an item's).
+  WORLD.auras = { { name = "Blessing of Wisdom", spellId = 19740, sourceUnit = "party1", isFromPlayerOrPlayerPet = true } }
   fire("UNIT_AURA", "player")
   local out = sent()
   eq(#out, 1); eq(out[1].text, "Thank you for Blessing of Wisdom.")
@@ -279,7 +280,8 @@ test("someone else's buff on me fires with its name; my own cast does not", func
   fire("UNIT_AURA", "player")
   eq(#sent(), 0, "a buff I cast on myself is not thanked")
   -- ...and a different buff is filtered out by the moment's name.
-  WORLD.auras = { { name = "Inner Fire", spellId = 20594 }, { name = "Blessing of Might", spellId = 19838 } }
+  WORLD.auras = { { name = "Inner Fire", spellId = 20594 },
+    { name = "Blessing of Might", spellId = 19838, sourceUnit = "party1", isFromPlayerOrPlayerPet = true } }
   fire("UNIT_AURA", "player")
   eq(#sent(), 0, "the Wisdom filter turns Might away")
 end)
@@ -350,4 +352,127 @@ test("the moment editor's priority and the lines editor's fragments save through
   eq(ns.Store.voice().moments[1].priority, nil, "false clears back to Automatic")
   ns.Store.updateMoment(m.id, { priority = "sometimes" })
   eq(ns.Store.voice().moments[1].priority, nil, "an unknown priority is refused")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- 2.1 fixes: memory by game name and realm, scripts that stop
+
+-- The mocked UnitName gives no realm; these tests give the target one.
+local function withRealms(fn)
+  local real = UnitName
+  UnitName = function(u)
+    if u == "target" and WORLD.target then return WORLD.target.name, WORLD.target.realm end
+    return real(u)
+  end
+  local ok, err = pcall(fn)
+  UnitName = real
+  if not ok then error(err, 0) end
+end
+
+test("memory variables read the game name, not the roleplay name", function()
+  local ns = setup()
+  ns.Persona.setProvider({ about = function() return { name = "Lady Vexiana of the Vale" } end })
+  playerTarget("Vex")
+  fire("PLAYER_TARGET_CHANGED")
+  eq(ns.Variables.resolve("{target.name}", {}), "Lady Vexiana of the Vale")
+  eq(ns.Variables.resolve("{memory.times}", {}), "1")
+  truthy(ns.Variables.resolve("{memory.lastSeen}", {}) ~= "")
+  eq(ns.Variables.resolve("{memory.times}", { targetName = "Vex-TestRealm", targetUnit = "target" }), "1")
+end)
+
+test("memory keeps same-named characters on different realms apart", function()
+  local ns = setup()
+  withRealms(function()
+    playerTarget("Vex", "Other Realm")
+    fire("PLAYER_TARGET_CHANGED")
+    WORLD.target = nil
+    fire("PLAYER_TARGET_CHANGED")
+    advance(10)
+    playerTarget("Vex")   -- the player's own realm
+    fire("PLAYER_TARGET_CHANGED")
+    WORLD.target = nil
+    fire("PLAYER_TARGET_CHANGED")
+    playerTarget("Vex")
+    fire("PLAYER_TARGET_CHANGED")
+    eq(ns.Memory.countForName("Vex-OtherRealm"), 1)
+    eq(ns.Memory.countForName("Vex-TestRealm"), 2)
+    eq(ns.Memory.countForName("vex-testrealm"), 2, "case is ignored")
+    eq(ns.Memory.countForName("Vex-ThirdRealm"), 0, "another realm's Vex has not been met")
+    eq(ns.Memory.countForName(nil, "target"), 2, "the unit in view is its own character")
+    -- A bare name is the most recently met Vex.
+    ns.Store.char().memory["Vex-OtherRealm"].last = time() + 100
+    eq(ns.Memory.countForName("Vex"), 1)
+    eq(ns.Variables.resolve("{memory.times}", { targetName = "Vex-OtherRealm" }), "1")
+  end)
+end)
+
+local function scripted(ns, scene, steps)
+  ns.Store.updateScene(scene.id, { channel = "SAY", script = steps })
+  return ns.Store.scene(scene.id)
+end
+
+test("a moment's script stops when Mummer is muted between steps, and counts as said once a step was heard", function()
+  local ns, scene = setup()
+  scene = scripted(ns, scene, { { wait = 0, text = "One." }, { wait = 2, text = "Two." } })
+  local results = {}
+  ns.Speaker.play(scene, {}, { fromMoment = true, onResult = function(o) results[#results + 1] = o end })
+  eq(#sent(), 1)
+  ns.Store.setMuted(true)
+  advance(3)
+  eq(#sent(), 0, "the second step is not said")
+  eq(results[1], "said", "the first step was heard: not expired")
+  ns.Store.setMuted(false)
+end)
+
+test("a script played from the wheel or /mum goes on while muted, as mute only silences moments", function()
+  local ns, scene = setup()
+  scene = scripted(ns, scene, { { wait = 0, text = "One." }, { wait = 2, text = "Two." } })
+  ns.Store.setMuted(true)
+  ns.Speaker.play(scene, {}, {})
+  eq(#sent(), 1)
+  advance(3)
+  eq(#sent(), 1, "the second step is said")
+  ns.Store.setMuted(false)
+end)
+
+test("a moment's script stops when paused or out of character, but a played one only for mute", function()
+  local ns, scene = setup()
+  scene = scripted(ns, scene, { { wait = 0, text = "One." }, { wait = 2, text = "Two." } })
+  ns.Speaker.play(scene, {}, { icOnly = true })
+  eq(#sent(), 1)
+  ns.Moments.setPaused(true)
+  advance(3)
+  eq(#sent(), 0, "paused: an in-character moment's script stops")
+  ns.Moments.setPaused(false)
+  advance(5)
+  ns.Speaker.play(scene, {}, { icOnly = true, ignoreCooldown = true })
+  eq(#sent(), 1)
+  ns.Persona.setManual(true)
+  advance(3)
+  eq(#sent(), 0, "out of character: it stops")
+  ns.Speaker.play(scene, {}, { ignoreCooldown = true })   -- from the wheel or /mum: not kept to IC
+  eq(#sent(), 1)
+  advance(3)
+  eq(#sent(), 1, "played by hand, it goes on out of character")
+  ns.Persona.setManual(false)
+end)
+
+test("a script stopped before its first step is unsaid: no scene cooldown and the moment's timers go back", function()
+  local ns, scene = setup()
+  ns.Store.updateScene(scene.id, { cooldown = 60 })
+  scene = scripted(ns, scene, { { wait = 2, text = "Late." } })
+  ns.Moments.define({ type = "t.x", group = "test", family = "spell", label = "T_X",
+    available = function() return true end, start = function() end })
+  local m = addMoment(ns, scene, "t.x")
+  ns.Store.updateMoment(m.id, { cooldown = 60 })
+  ns.Moments.fire("t.x", {})
+  eq(lastOutcome(ns), "primed")
+  ns.Store.setMuted(true)
+  advance(3)
+  eq(#sent(), 0)
+  eq(lastOutcome(ns), "muted")
+  eq(ns.Speaker.cooldownLeft(scene), 0)
+  ns.Store.setMuted(false)
+  ns.Moments.fire("t.x", {})
+  eq(lastOutcome(ns), "primed", "no moment cooldown was left behind")
 end)

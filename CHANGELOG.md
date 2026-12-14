@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.1.0
+
+A bug-fix release for every client. Nothing new to learn: what was meant to work now does.
+
+- **Typed chat and the dialect:** Mummer no longer replaces the game's chat functions; it hooks them, so `/cast`, `/use` and macros typed or run in combat are never blocked by it, and an error in the dialect can no longer stop a message being sent. The chat type is read the way the game stores it, so whispers stay plain unless you turn them on, emotes dialect only the quoted speech, the party, raid and guild switches work, and numbered, trade and community channels are left alone. "Rewrite as I type" no longer dialects a line twice when you press Enter, a line recalled from chat history goes out as it was, and the accent strength is rolled once per line.
+- **Dialect wording:** about 290 dialect words and phrases that never loaded now do, and around 3,800 stray entries that would have mangled common words are removed. Raid markers (`{skull}`), web links, colour names and `.` or `!` commands are left untouched; a long line is cut at a whole word without breaking a link; your own rules always win over a built-in word; capitals are kept (`HELLO` stays loud, names such as Thrall are not respelled); accented letters count as letters; and "y" is no longer read as "why". Your own builder rules apply when your own dialect is chosen, as the switch says, and words from the old one-box dictionary carry over as your own dialect.
+- **Lines that go out:** a dialect rule or imported voice can no longer put a stray `|` into chat and stop a voice from speaking; a line the game refuses is logged as blocked and starts no cooldown.
+- **Memory:** `{memory.times}` and `{memory.lastSeen}` work for players with a roleplay profile, and two characters of the same name on different realms are kept apart.
+- **Pacing:** a line that goes unsaid gives back only its own cost, so the chatter budget no longer lets the voice talk more than its pacing.
+- **Scripted scenes:** a moment's script stops when you mute, pause or go out of character, and once a step has been heard the script counts as said, so its opening is not repeated.
+- **Moments that share an action:** the more specific moment now speaks (a gesture before an emote at you, a holiday greeting before the login line, entering a dungeon before entering a zone, stealth before a shapeshift or spell).
+- **Every language:** skill-ups, duel results and home-ground zones are read from the game's own text, so they work on non-English clients; duels won by retreat count, and a duel you ask for counts too.
+- **Races:** corrected racial spells (Nightborne, Lightforged, Highmountain, Pandaren), racial scenes only for spells your character knows, the Earthen race recognised, Dark Iron Dwarf, Vulpera and Haranir scenes added, and every race and combo emote written so it fits any character.
+- **Other moments:** a flight path no longer counts as mounting, world quests and bonus objectives don't trigger quest moments, "someone buffs me" ignores zone and quest auras, eating and drinking are recognised on every client, an account-wide achievement earned before doesn't fire, and "Yes, sir" no longer counts as someone saying your RP name.
+- **The window:** Escape in a box gives back what was there instead of saving; a scene rename is kept when you click away; Shift+Enter starts a new row in the line editor; opening another line or moment saves the one you were editing; letting go in the middle of the wheel plays the scene it showed; names with colour or link codes are shown as plain text; and the voice in use can't be deleted.
+- **The Escape menu:** its buttons no longer slide down each time the menu opens, and the Mummer button now appears on the Classic clients too.
+- **Mute** now says what it does: moments are silenced, and the wheel and `/mum` still speak.
+- **Debug commands:** `/mum menu` and `/mum dialect` are now `/mum debug menu` and `/mum debug dialect`, so scenes whose names start with those words play.
+- Scene names are unique regardless of capitals, and imported voices are cleaned to the same standard as edits made in the window.
+
 ## 2.0.0
 
 A major update. New roleplay addon support, many new moments, a built-in dialect engine that also works on the chat edit box, and a button in the game's Escape menu.

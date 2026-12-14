@@ -392,3 +392,55 @@ test("settings.seenWelcome is a boolean, false when missing or of the wrong type
   local db2, _, notes = ns.Schema.repair({ settings = { seenWelcome = "yes" } }, {})
   eq(db2.settings.seenWelcome, false); eq(#notes, 1)
 end)
+
+-- As the lookups and /mum see them: case is ignored, a name is at most 64 bytes, and no name
+-- begins with a command word.
+test("scene names are made unique ignoring case, cut to 64 bytes and kept off command words", function()
+  local ns = fresh()
+  local long = string.rep("n", 70)
+  local db = voiceWith(nil, function(v)
+    v.scenes = { { id = 1, name = "Greet", lines = {} }, { id = 5, name = "greet", lines = {} },
+                 { id = 6, name = "Debug things", lines = {} }, { id = 7, name = long, lines = {} },
+                 { id = 8, name = string.rep("n", 64), lines = {} }, { id = 9, name = "   ", lines = {} } }
+    v.moments = {}; v.wheel = nil
+  end)
+  local out, _, notes = ns.Schema.repair(db)
+  local s = out.voices.v1.scenes
+  eq(s[1].name, "Greet"); eq(s[2].name, "greet 2")
+  eq(s[3].name, "Scene Debug things")
+  eq(s[4].name, string.rep("n", 64))
+  eq(s[5].name, string.rep("n", 62) .. " 2", "a number added still fits the limit")
+  eq(s[6].name, "Scene")
+  truthy(#notes > 0)
+  -- Repaired once, the names are stable: a second load notes nothing.
+  local _, _, again = ns.Schema.repair(out)
+  eq(#again, 0)
+end)
+
+test("dialect rules lose escape codes and are capped at 1,000 on load", function()
+  local ns = fresh()
+  local many = {}
+  for i = 1, 1005 do many[i] = { from = "w" .. i, to = "x" } end
+  local db = voiceWith(nil, function(v)
+    v.dialectWords = { { from = "|cffff0000hi|r", to = "he|llo|" } }
+    v.dialectSounds = many
+  end)
+  local out = ns.Schema.repair(db)
+  local v = out.voices.v1
+  eq(v.dialectWords[1].from, "hi"); eq(v.dialectWords[1].to, "hello")
+  eq(#v.dialectSounds, 1000)
+end)
+
+test("old one-box dialect words become the voice's own dialect, so they keep being spoken", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v) v.dialect = "none"; v.dialectCustom = "friend = pal" end)
+  local fixed = ns.Schema.repair(db, nil)
+  local v = fixed.voices.v1
+  eq(#v.dialectWords, 1)
+  eq(v.dialectCustom, "")
+  eq(v.dialect, "custom", "the migrated words are the voice's own dialect")
+  eq(v.dialectCustomName, ns.L.SETTINGS_DIALECT_DEFAULT_NAME)
+  eq(ns.Dialect.apply("hello friend", v.dialect, v.dialectCustom, 100, v.dialectWords, v.dialectSounds), "hello pal")
+  local kept = voiceWith(nil, function(x) x.dialect = "dwarf"; x.dialectCustom = "friend = pal" end)
+  eq(ns.Schema.repair(kept, nil).voices.v1.dialect, "dwarf", "a chosen built-in dialect is left as it was")
+end)

@@ -10,13 +10,6 @@ local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
 
--- Words the slash command handles itself.
-local RESERVED = {
-  mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
-  export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
-  debug = true,
-}
-
 local db, charDb, charKey
 
 local function L(key) return ns.L(key) end
@@ -101,7 +94,10 @@ function Store.load(rawDb, rawCharDb, key)
     end
     local voice = createVoice(name)
     db.chars[charKey] = voice.key
-    if ns.Premades and ns.Premades.installStarter then ns.Premades.installStarter(voice) end
+    -- Guarded: an error in the starter set must not stop the saved data from being kept.
+    if ns.Premades and ns.Premades.installStarter then
+      ns.Guard.wrap(ns.Premades.installStarter, "Premades.installStarter")(voice)
+    end
   end
   -- What waited for the saved data (the moments' detectors, a record of a blocked action) goes on now.
   ns.Bus.emit("store.loaded")
@@ -341,10 +337,10 @@ function Store.updateVoice(key, fields)
   -- The builder's rule lists. Rows may be half-typed as they are being edited, so a rule with one
   -- side still empty is kept; the engine only applies rules with both sides.
   if fields.dialectWords ~= nil then
-    voice.dialectWords = ns.Dialect.cleanRules(fields.dialectWords, 40, 80)
+    voice.dialectWords = (ns.Schema.cleanRules(fields.dialectWords, 40, 80))
   end
   if fields.dialectSounds ~= nil then
-    voice.dialectSounds = ns.Dialect.cleanRules(fields.dialectSounds, 40, 80)
+    voice.dialectSounds = (ns.Schema.cleanRules(fields.dialectSounds, 40, 80))
   end
   if type(fields.dialectAccept) == "boolean" then voice.dialectAccept = fields.dialectAccept end
   if type(fields.dialectLive) == "boolean" then voice.dialectLive = fields.dialectLive end
@@ -352,11 +348,7 @@ function Store.updateVoice(key, fields)
     voice.dialectStrength = clampNumber(math.floor(fields.dialectStrength), 0, 100)
   end
   if type(fields.dialectChannels) == "table" then
-    local kept = {}
-    for _, group in ipairs({ "say", "emote", "group", "guild", "whisper" }) do
-      if type(fields.dialectChannels[group]) == "boolean" then kept[group] = fields.dialectChannels[group] end
-    end
-    voice.dialectChannels = kept
+    voice.dialectChannels = ns.Schema.cleanDialectChannels(fields.dialectChannels)
   end
   emit("voice", key)
   return true
@@ -422,9 +414,10 @@ local function findScene(voice, id)
 end
 
 -- The slash command reads the first word as a command, so no scene name may begin with one.
-local function startsWithReserved(name)
-  return RESERVED[(name:match("^(%S+)") or ""):lower()] == true
-end
+local function startsWithReserved(name) return ns.Schema.isReservedName(name) end
+
+-- A typed scene name: trimmed and cut to the saved limit, as the saved data is repaired to.
+local function sceneName(name) return trim(ns.Schema.cut(trim(name), ns.Schema.MAX_NAME)) end
 
 function Store.scene(idOrName)
   local voice = Store.voice()
@@ -438,7 +431,7 @@ end
 
 function Store.addScene(name)
   local voice = Store.voice()
-  name = trim(name)
+  name = sceneName(name)
   if name == "" then return nil, L("SCENE_NAME_EMPTY") end
   if startsWithReserved(name) then return nil, L("SCENE_NAME_RESERVED") end
   if sceneNameTaken(voice, name) then return nil, L("SCENE_NAME_TAKEN") end
@@ -457,7 +450,7 @@ function Store.updateScene(id, fields)
   fields = fields or {}
   local name
   if fields.name ~= nil then
-    name = trim(fields.name)
+    name = sceneName(fields.name)
     if name == "" then return false, L("SCENE_NAME_EMPTY") end
     if startsWithReserved(name) then return false, L("SCENE_NAME_RESERVED") end
     if sceneNameTaken(voice, name, id) then return false, L("SCENE_NAME_TAKEN") end
@@ -484,10 +477,21 @@ function Store.duplicateScene(id)
   local voice = Store.voice()
   local source, index = findScene(voice, id)
   if not source then return nil, L("SCENE_MISSING") end
-  local name, n = ns.L("SCENE_COPY_NAME", source.name), 1
+  -- The name is cut, not the "(copy n)", when the whole would pass the saved limit.
+  local function copyName(n)
+    local function named(base)
+      return n == 1 and ns.L("SCENE_COPY_NAME", base) or ns.L("SCENE_COPY_NAME_N", base, n)
+    end
+    local name = named(source.name)
+    local over = #name - ns.Schema.MAX_NAME
+    if over > 0 then name = named(trim(ns.Schema.cut(source.name, #source.name - over))) end
+    return name
+  end
+  local n = 1
+  local name = copyName(n)
   while sceneNameTaken(voice, name) do
     n = n + 1
-    name = ns.L("SCENE_COPY_NAME_N", source.name, n)
+    name = copyName(n)
   end
   local copy = copyTable(source)
   copy.id, copy.name, copy.premade = newId(), name, nil
@@ -720,11 +724,16 @@ end
 local function freeSceneName(names, name)
   local lower = name:lower()
   local function used(candidate) return names.at[candidate] or names.taken[candidate] end
+  -- name with " n" added, cut so the whole stays within the saved limit.
+  local function numbered(n)
+    local suffix = " " .. n
+    return trim(ns.Schema.cut(name, ns.Schema.MAX_NAME - #suffix)) .. suffix
+  end
   if used(lower) then
     local n = names.nextNumber[lower] or 2
-    while used((name .. " " .. n):lower()) do n = n + 1 end
+    while used(numbered(n):lower()) do n = n + 1 end
     names.nextNumber[lower] = n + 1
-    name = name .. " " .. n
+    name = numbered(n)
   end
   names.taken[name:lower()] = true
   return name

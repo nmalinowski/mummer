@@ -127,9 +127,10 @@ function Edit:setEnabled(on) setFieldEnabled(self, on) end
 -- maxBytes (longer text is cut on a character boundary), numeric (digits only), onChange(text,
 -- widget) (typing, not set), onEnter(text, widget), onEscape(widget), width (160).
 -- Enter lets the focus go and calls onEnter. Escape puts back the text from before the focus,
--- lets the focus go and calls onEscape. The focus is also let go when the box hides, and the box
+-- lets the focus go and calls onEscape. While Enter or Escape lets the focus go, leaving is "enter"
+-- or "escape", so a focus-lost hook can tell those from a click away. The focus is also let go when the box hides, and the box
 -- never takes it by itself.
--- Returns { frame, edit (the EditBox), placeholder, border, get(), set(s), focus(),
+-- Returns { frame, edit (the EditBox), placeholder, border, leaving, get(), set(s), focus(),
 -- setPlaceholder(s), setEnabled(b) }.
 function UI.Edit(parent, opts)
   opts = opts or {}
@@ -176,18 +177,23 @@ function UI.Edit(parent, opts)
   end, "Edit.blur")
   script(edit, "OnEnterPressed", function()
     local text = self:get()
+    self.leaving = "enter"
     edit:ClearFocus()   -- first, so the focus is let go whatever onEnter does
+    self.leaving = nil
     if self.onEnter then self.onEnter(text, self) end
   end, "Edit.enter")
   script(edit, "OnEscapePressed", function()
     local before = self.before
-    edit:ClearFocus()
+    -- Put the text back before the focus goes, so a focus-lost hook that saves sees the old text.
     if before ~= nil and before ~= (edit:GetText() or "") then
       self.settling = true
       edit:SetText(before)
       self.settling = nil
       settle(self, true)   -- the caller heard the typing, so it hears the text go back
     end
+    self.leaving = "escape"
+    edit:ClearFocus()
+    self.leaving = nil
     if self.onEscape then self.onEscape(self) end
   end, "Edit.escape")
   script(edit, "OnHide", function() edit:ClearFocus() end, "Edit.hide")

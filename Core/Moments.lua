@@ -27,7 +27,10 @@ local function accrue(now)
   bucketAt = now
 end
 
+local epoch = 0                 -- counts timer resets: a refund goes only to the budget it was spent from
+
 local function resetTimers()
+  epoch = epoch + 1
   lastSpoke = nil
   tokens, bucketAt = nil, nil   -- a fresh voice starts with a full budget
   for id in pairs(startedAt) do startedAt[id] = nil end
@@ -142,15 +145,20 @@ function Moments.evaluate(moment, ctx, opts)
   end
 
   -- A primed line starts the cooldown and the global window at once, so a storm of events cannot
-  -- queue lines; if it then expires unsaid (or chat closes first, or the game blocks it), both go
-  -- back to what they were.
-  local stamp, previousSpoke, previousStart, previousTokens
+  -- queue lines; if it then goes unsaid (it expires, chat closes first, the game blocks it, or a
+  -- script is stopped before its first step), both go back to what they were and its cost is
+  -- given back. Only the cost: whatever was spent or earned in between stays as it is.
+  local stamp, previousSpoke, previousStart, spent, spentEpoch
   local outcome, text, emote, channel = ns.Speaker.play(scene, ctx, {
+    icOnly = moment.icOnly,
+    fromMoment = true,
     onResult = function(result, sentText)
-      if (result == "expired" or result == "locked" or result == "blocked") and stamp then
+      if result ~= "said" and stamp then
         if lastSpoke == stamp then lastSpoke = previousSpoke end
         if startedAt[moment.id] == stamp then startedAt[moment.id] = previousStart end
-        if previousTokens ~= nil then tokens = previousTokens end   -- an unsaid line spends nothing
+        if spent and spentEpoch == epoch and tokens ~= nil then
+          tokens = math.min(ns.Pacing.BUCKET_CAP, tokens + spent)   -- an unsaid line spends nothing
+        end
       end
       log(moment, result, { text = sentText })
     end,
@@ -164,8 +172,8 @@ function Moments.evaluate(moment, ctx, opts)
     if outcome == "primed" then stamp = lastSpoke end
     if cost > 0 then
       accrue(lastSpoke)
-      previousTokens = tokens
       tokens = tokens - cost
+      spent, spentEpoch = cost, epoch
     end
   end
   local wait
@@ -179,7 +187,7 @@ end
 -- at or after the roll (result.roll is set), such as the scene's own cooldown.
 local MOMENT_ONLY = { ooc = true, paused = true, noscene = true, cooldown = true, chatter = true }
 
-Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
+local function fireNow(momentType, ctx, match)
   local voice = ns.Store.voice()
   local def = defs[momentType]
   local candidates = {}
@@ -195,6 +203,69 @@ Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
   for _, candidate in ipairs(candidates) do
     local result = Moments.evaluate(candidate.moment, ctx)
     if result.roll ~= nil or not MOMENT_ONLY[result.outcome] then return result end
+  end
+end
+
+-- One action can raise several moments in the same frame: an aimed /wave is both a gesture and
+-- an emote at you, the first login of a holiday is both, arriving in a dungeon is an instance, a
+-- zone and perhaps rest, and a rogue's Stealth is a stealth, maybe a form, and a spell. The more
+-- specific moment speaks for that action, as the more specific moment of one type does above.
+-- Rank 1 is the most specific of its set.
+local RIVALS = {
+  ["social.gesture"] = { set = "emote", rank = 1 }, ["social.emoteAtMe"] = { set = "emote", rank = 2 },
+  ["world.holiday"] = { set = "login", rank = 1 }, ["self.login"] = { set = "login", rank = 2 },
+  ["travel.instance"] = { set = "arrival", rank = 1 },
+  ["travel.zone"] = { set = "arrival", rank = 2 }, ["travel.rest"] = { set = "arrival", rank = 2 },
+  ["self.stealth"] = { set = "stealth", rank = 1 }, ["self.shapeshift"] = { set = "stealth", rank = 2 },
+  ["spell.cast"] = { set = "stealth", rank = 3 },
+}
+
+local claimed = {}     -- [set] = { at = GetTime(), rank } of the latest moment that took an action
+local pending = {}     -- fires of less specific moments held to the end of the frame
+local flushing = false
+
+-- Whether a more specific rival than momentType is switched on in the active voice: only then
+-- need it wait to see whether that rival takes the action.
+local function rivalled(momentType)
+  local mine = RIVALS[momentType]
+  for _, moment in ipairs(ns.Store.voice().moments) do
+    local other = moment.enabled and RIVALS[moment.type]
+    if other and other.set == mine.set and other.rank < mine.rank then return true end
+  end
+  return false
+end
+
+local function fireRanked(momentType, ctx, match, since)
+  local mine = RIVALS[momentType]
+  local claim = claimed[mine.set]
+  if claim and claim.rank < mine.rank and claim.at >= since then return nil end   -- a more specific one took it
+  local result = fireNow(momentType, ctx, match)
+  if result then claimed[mine.set] = { at = since, rank = mine.rank } end
+  return result
+end
+
+-- The held fires, the most specific first (in the order they came within a rank).
+local function flush()
+  flushing = false
+  local list = pending
+  pending = {}
+  table.sort(list, function(a, b)
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    return a.seq < b.seq
+  end)
+  for _, item in ipairs(list) do fireRanked(item.type, item.ctx, item.match, item.at) end
+end
+
+-- A moment with no rival speaks at once. One with a more specific rival switched on waits to the
+-- end of the frame (Client.after(0)), so a rival raised by the same action has its turn first.
+Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
+  local mine = RIVALS[momentType]
+  if not mine then return fireNow(momentType, ctx, match) end
+  if not rivalled(momentType) then return fireRanked(momentType, ctx, match, GetTime()) end
+  pending[#pending + 1] = { type = momentType, ctx = ctx, match = match, rank = mine.rank, at = GetTime(), seq = #pending + 1 }
+  if not flushing then
+    flushing = true
+    ns.Client.after(0, flush)   -- Client.after guards it
   end
 end, "Moments.fire")
 

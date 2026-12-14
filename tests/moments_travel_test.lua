@@ -363,6 +363,18 @@ test("travel.flight fires when the taxi starts", function()
   eq(#calls, 1)
 end)
 
+test("a flight path is a flight, not a mount, though the client calls the player mounted on it", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "travel.flight"); add(ns, scene, "travel.mount"); add(ns, scene, "travel.dismount")
+  enter()
+  WORLD.taxi, WORLD.mounted = true, true
+  advance(0.5)
+  eq(#calls, 1); eq(calls[1].type, "travel.flight")
+  WORLD.taxi, WORLD.mounted = false, false
+  advance(0.5)
+  eq(#calls, 1, "landing is not a dismount")
+end)
+
 test("travel.swim fires when swimming starts, at most once per 30 seconds", function()
   local ns, scene, calls = setup()
   add(ns, scene, "travel.swim")
@@ -945,10 +957,10 @@ test("sitting by a campfire fires on sitting down and every few minutes, never f
   eq(#calls, 1, "not yet time for the next story")
   advance(240)
   eq(#calls, 2, "five minutes by the fire, the next story")
-  WORLD.auras = { { spellId = 1229739, name = "Welcoming Campfire" }, { spellId = 999999, name = "Well-Rested" } }
+  WORLD.auras = { { spellId = 1229739, name = "Welcoming Campfire" }, { spellId = 429959, name = "Ausgeruht" } }
   advance(1)
   advance(360)
-  eq(#calls, 2, "in the sleeping bag no stories are told")
+  eq(#calls, 2, "in the sleeping bag no stories are told, whatever the game language")
   WORLD.auras = { { spellId = 1229739, name = "Welcoming Campfire" } }
   advance(1)
   eq(#calls, 3, "sitting up by the fire again starts a story")
@@ -956,5 +968,22 @@ test("sitting by a campfire fires on sitting down and every few minutes, never f
   advance(1)
   advance(360)
   eq(#calls, 3, "walking away from the fire stops the stories")
+  eq(#printed(), 0)
+end)
+
+test("the sleeping bag's Well-Rested is known by the client's own name for it when the id differs", function()
+  MOCK.flavor = "forever"
+  local ns, scene, calls = setup("travel.campfire")
+  WORLD.spells[429959] = { name = "Bien reposé" }
+  WORLD.auras = {}
+  add(ns, scene, "travel.campfire", { every = 5 })
+  enter(true)
+  WORLD.auras = { { spellId = 1229739, name = "Welcoming Campfire" }, { spellId = 999999, name = "Bien reposé" } }
+  advance(1)
+  advance(360)
+  eq(#calls, 0, "lying in the sleeping bag")
+  WORLD.auras = { { spellId = 1229739, name = "Welcoming Campfire" } }
+  advance(1)
+  eq(#calls, 1)
   eq(#printed(), 0)
 end)

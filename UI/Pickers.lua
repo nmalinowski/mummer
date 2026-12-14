@@ -220,7 +220,7 @@ function Pickers.scene(anchor, onPick)
   local items = {}
   for _, scene in ipairs(ns.Store.voice().scenes) do
     local id = scene.id
-    items[#items + 1] = { text = scene.name, onClick = function() if onPick then onPick(id) end end }
+    items[#items + 1] = { text = ns.ScenePage.inert(scene.name), onClick = function() if onPick then onPick(id) end end }
   end
   if #items == 0 then items[1] = { text = L.SCENE_PICKER_EMPTY, disabled = true } end
   return UI.Menu.open(anchor, items)

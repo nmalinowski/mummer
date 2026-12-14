@@ -195,7 +195,7 @@ local function buildPacing()
       c.name:SetShown(row ~= nil); c.value:SetShown(row ~= nil)
     end
     P.cells.global.name:SetText(L.FAMILY_global)
-    P.cells.global.value:SetText(string.format("%.1f/min", ns.Pacing.earnRate() * 60))
+    P.cells.global.value:SetText(L("PACING_RATE", ns.Pacing.earnRate() * 60))
     P.cells.global.name:SetShown(row ~= nil); P.cells.global.value:SetShown(row ~= nil)
     P.note:setText(row and L("PACING_TABLE", L["PACING_NAME_" .. current]) or L.PACING_TABLE_CUSTOM)
     local custom = current == "custom"
@@ -446,7 +446,11 @@ local function voiceRow(g, i)
       local _, err = ns.Store.duplicateVoice(row.voiceKey)
       if err then showError(err) end
     end })
-  row.delete = UI.Button(row.frame, { text = L.VOICE_DELETE, kind = "danger", onClick = function()
+  -- The voice in use cannot be deleted (the Store refuses it): its Delete is off and says why.
+  row.delete = UI.Button(row.frame, { text = L.VOICE_DELETE, kind = "danger", tooltip = function()
+    if row.voiceKey and row.voiceKey == ns.Store.voice().key then return L.VOICE_IN_USE end
+    return nil
+  end, onClick = function()
     local key, name = row.voiceKey, row.voiceName
     if key == ns.Store.voice().key then
       -- The Store refuses the voice in use: ask it rather than a question it would refuse.
@@ -564,6 +568,7 @@ local function buildVoices()
       local inUse = voice.key == active.key
       row.nameText:SetText(inUse and L("VOICE_IN_USE_TAG", inert(voice.name)) or inert(voice.name))
       row.use:setEnabled(not inUse)
+      row.delete:setEnabled(not inUse)
       local editing = voice.key == renaming
       if editing then exists = true end
       if editing and not row.edit.edit:HasFocus() then row.edit:set(voice.name) end

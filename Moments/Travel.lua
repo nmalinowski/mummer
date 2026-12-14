@@ -216,7 +216,8 @@ Moments.define({
   end,
 })
 
-local function mounted() return api("IsMounted") and true or false end
+-- A flight path counts as mounted to the client; it is travel.flight, not a mount.
+local function mounted() return (api("IsMounted") and not api("UnitOnTaxi", "player")) and true or false end
 
 Moments.define({
   type = "travel.mount", group = "travel", family = "routine", label = "MOMENT_travel.mount",
@@ -326,6 +327,13 @@ Moments.define({
 -- seated), whether or not the hour of Camp Benefits has been earned yet. Lying in a Cozy Sleeping
 -- Bag at the same fire carries Well-Rested instead, and is not sitting by the fire for a story.
 local CAMPFIRE_SPELLS = { [1229739] = true, [1289723] = true }   -- Welcoming Campfire
+local WELL_RESTED = 429959   -- Cozy Sleeping Bag's Well-Rested; its name comes from the client
+
+local function wellRested(data)
+  if Client.readNumber(rawget(data, "spellId")) == WELL_RESTED then return true end
+  local name = Client.readString(rawget(data, "name"))
+  return name ~= nil and name == (Client.spellName(WELL_RESTED) or "Well-Rested")
+end
 
 local function byCampfire()
   local auras = _G.C_UnitAuras
@@ -335,7 +343,7 @@ local function byCampfire()
   for i = 1, 64 do
     local ok, data = pcall(get, "player", i, "HELPFUL")
     if not ok or type(data) ~= "table" then break end
-    if Client.readString(rawget(data, "name")) == "Well-Rested" then return false end   -- in the sleeping bag
+    if wellRested(data) then return false end   -- in the sleeping bag
     local spellId = Client.readNumber(rawget(data, "spellId"))
     if spellId and CAMPFIRE_SPELLS[spellId] then seated = true end
   end

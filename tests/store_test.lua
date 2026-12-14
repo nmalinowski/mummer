@@ -256,3 +256,31 @@ test("duplicateVoice empties a wheel slot whose scene has no copy", function()
   eq(copy.wheel.pages[1][2].id, copy.scenes[1].id)
   eq(copy.wheel.pages[1][4].token, "WAVE")
 end)
+
+test("the builder's rules are saved without escape codes and at most 1,000 of them", function()
+  local ns, Store = load()
+  local key = Store.voice().key
+  local many = {}
+  for i = 1, 1200 do many[i] = { from = "w" .. i, to = "x" } end
+  truthy(Store.updateVoice(key, { dialectWords = { { from = " |cffff0000hi|r ", to = "he|llo" }, { from = "", to = "" } },
+    dialectSounds = many }))
+  local v = Store.voice()
+  eq(v.dialectWords[1].from, "hi"); eq(v.dialectWords[1].to, "hello")
+  eq(v.dialectWords[2].from, "", "a half-typed row is kept")
+  eq(#v.dialectSounds, 1000)
+  truthy(Store.updateVoice(key, { dialectChannels = { say = false, junk = true, whisper = "yes" } }))
+  eq(v.dialectChannels.say, false); eq(v.dialectChannels.junk, nil); eq(v.dialectChannels.whisper, nil)
+end)
+
+test("a scene name is cut to 64 bytes, and a copy's name fits it too", function()
+  local ns, Store = load()
+  local scene = Store.addScene(string.rep("a", 80))
+  eq(scene.name, string.rep("a", 64))
+  local copy = Store.duplicateScene(scene.id)
+  truthy(#copy.name <= 64, "the copy's name fits")
+  eq(copy.name, ns.L("SCENE_COPY_NAME", string.rep("a", 64 - #ns.L("SCENE_COPY_NAME", ""))))
+  local copy2 = Store.duplicateScene(scene.id)
+  truthy(#copy2.name <= 64 and copy2.name ~= copy.name)
+  truthy(Store.updateScene(scene.id, { name = string.rep("b", 90) }))
+  eq(Store.scene(scene.id).name, string.rep("b", 64))
+end)

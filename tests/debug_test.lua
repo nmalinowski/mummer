@@ -332,3 +332,47 @@ test("Settings, Troubleshooting: the debug check saves and Show report prints th
   click(T.report.frame)
   truthy(has(printed(), ns.L("DEBUG_REPORT_HEADING", ns.Client.addonVersion())))
 end)
+
+test("a block in the moment after a call ended is recorded with its name but leaves nothing off", function()
+  local ns = loaded()
+  ns.Debug.run("SetBinding", function() end)
+  fire("ADDON_ACTION_FORBIDDEN", "Mummer", "SomethingElse()")
+  local r = ns.Store.diagnostics()[1]
+  eq(r.during, "SetBinding", "the record still names the call just made")
+  eq(r.lasting, nil, "but it was not in progress, so it is not blamed for good")
+  eq(ns.Debug.isBlocked("SetBinding"), false)
+  -- The same block while the call is under way is left off on this build.
+  ns.Debug.run("SetBinding", function() fire("ADDON_ACTION_FORBIDDEN", "Mummer", "SetBinding()") end)
+  eq(ns.Store.diagnostics()[1].lasting, true)
+  eq(ns.Debug.isBlocked("SetBinding"), true)
+end)
+
+test("/mum debug menu and /mum debug dialect run the checks; /mum menu and /mum dialect are no commands", function()
+  local ns = loaded()
+  printed()
+  local forced = 0
+  ns.GameMenu = { force = function() forced = forced + 1 end, report = function() return { "menu line" } end }
+  slash("debug menu")
+  eq(forced, 1)
+  truthy(has(printed(), "menu line"))
+  slash("debug dialect")
+  local out = printed()
+  eq(out[#out], ns.L("SLASH_DEBUG_DIALECT_RULES", "0", "0"), "the page is built and its rules counted")
+  eq(out[1], ns.L("SLASH_DEBUG_DIALECT_VIEW", "nil"))
+  ns.GameMenu = nil
+  slash("debug menu")
+  eq(printed()[1], ns.L("SLASH_DEBUG_MENU_MISSING"))
+  -- A scene whose name starts with either word plays.
+  local scene = ns.Store.addScene("Dialect practice")
+  ns.Store.addLine(scene.id, "Practising.")
+  local menu = ns.Store.addScene("Menu of the day")
+  ns.Store.addLine(menu.id, "Today's stew.")
+  WORLD.instance = true
+  sent()
+  slash("dialect practice")
+  slash("menu of the day")
+  local out2 = sent()
+  eq(#out2, 2)
+  eq(out2[1].text, "Practising."); eq(out2[2].text, "Today's stew.")
+  WORLD.instance = false
+end)

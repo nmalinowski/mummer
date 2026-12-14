@@ -685,3 +685,24 @@ test("in combat, Escape on a menu, picker or question opened before the fight le
   end
   eq(#printed(), 0)
 end)
+
+test("scene and voice names with a \"|\" show as typed in the sidebar, the voice menu and the scene picker", function()
+  local ns = loaded()
+  local Store = ns.Store
+  local made = scenes(ns, { "Red|cffff0000Alert" })
+  Store.renameVoice(Store.voice().key, "Bard|r")
+  local other = Store.newVoice("Plain")
+  ns.Window.open()
+  local S = ns.Sidebar
+  local row = rowFor(S.list, made[1].id)
+  truthy(row, "the scene's row")
+  eq(row.name:GetText(), "Red||cffff0000Alert", "the row shows the pipe, not a colour")
+  truthy(findText(S.voiceButton, "Bard|r"), "the voice name is drawn as typed")
+  click(S.voiceButton)
+  truthy(findText(ns.UI.Menu.popup(1).frame, "Bard|r"), "so is the voice menu")
+  ns.UI.Menu.close()
+  ns.Pickers.scene(S.voiceButton, function() end)
+  truthy(findText(ns.UI.Menu.popup(1).frame, "Red|cffff0000Alert"), "and the scene picker")
+  ns.UI.Menu.close()
+  truthy(other)
+end)

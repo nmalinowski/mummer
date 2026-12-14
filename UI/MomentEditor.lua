@@ -6,7 +6,8 @@ local _, ns = ...
 -- check; a spell name: a box that also takes a spell or an item dropped on it), the chance and
 -- cooldown (shown greyed with the pacing preset's numbers unless "Use my own timing" is checked or
 -- pacing is Custom), "Only in character", the scene it plays (choose another to move it), Test,
--- Delete and Done. Nothing is saved before Done; Escape gives up. Lua 5.1 only.
+-- Delete and Done. Nothing is saved before Done, opening another moment, or scrolling the row out
+-- of view; Escape gives up. Lua 5.1 only.
 local MomentEditor = {}
 local UI = ns.UI
 local Theme = ns.Theme
@@ -67,6 +68,18 @@ local function cursorName() return ns.Client.cursorSpellOrItem() end
 ----------------------------------------------------------------------------------------------------
 -- The draft
 ----------------------------------------------------------------------------------------------------
+
+-- Whether the draft differs from the moment as saved (what Done would write).
+local function dirty()
+  local moment = editing and findMoment(editing.id)
+  if not moment then return false end
+  local d, saved = editing.draft, moment.filters or {}
+  for k, v in pairs(d.filters) do if saved[k] ~= v then return true end end
+  for k, v in pairs(saved) do if d.filters[k] ~= v then return true end end
+  return d.chance ~= moment.chance or d.cooldown ~= moment.cooldown
+    or d.pinned ~= (moment.pinned and true or false) or d.priority ~= moment.priority
+    or d.icOnly ~= (moment.icOnly ~= false) or d.sceneId ~= moment.sceneId
+end
 
 -- The moment as it would be saved now: a copy, never the saved table.
 local function draftMoment()
@@ -302,8 +315,8 @@ function MomentEditor.place()
   f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, top)
 end
 
--- The page scrolled: close (unsaved, as Escape) when the moment's row is wholly out of the page's
--- view, else follow it.
+-- The page scrolled: once the moment's row is wholly out of the page's view the editor closes,
+-- keeping what was edited (as Done); else it follows the row.
 function MomentEditor.scrolled()
   if not editing then return end
   local row = ns.When and ns.When.rowFor(editing.id)
@@ -312,7 +325,7 @@ function MomentEditor.scrolled()
     local top, bottom = row:GetTop(), row:GetBottom()
     local vtop, vbottom = view:GetTop(), view:GetBottom()
     if top and bottom and vtop and vbottom and (bottom >= vtop or top <= vbottom) then
-      MomentEditor.close()
+      MomentEditor.commit()
       return
     end
   end
@@ -385,13 +398,20 @@ local function build()
   end)
 end
 
--- Open the editor for a moment of the active voice (closing one open for another, unsaved).
--- Returns false for a moment that is not there or whose type this client does not have.
+-- Open the editor for a moment of the active voice (one open for another moment is saved first,
+-- if it was changed). Returns false for a moment that is not there or whose type this client does
+-- not have.
 function MomentEditor.open(momentId)
   local moment = findMoment(momentId)
   local def = moment and ns.When and ns.When.available(moment.type)
   if not def or not ns.Window.frame then return false end
-  if editing then MomentEditor.close() end
+  if editing then
+    MomentEditor.commit()
+    -- Saving can draw the page again; look the moment up afresh.
+    moment = findMoment(momentId)
+    def = moment and ns.When.available(moment.type)
+    if not def then return false end
+  end
   if not E.frame then build() end
   -- Its row in view first: the editor hangs from it, and a row scrolled out of view closes it.
   local row = ns.When and ns.When.rowFor(momentId)
@@ -422,6 +442,12 @@ function MomentEditor.open(momentId)
   E.frame:Raise()
   MomentEditor.layout()
   return true
+end
+
+-- Close, saving what was edited if anything was (opening another moment, scrolling away).
+function MomentEditor.commit()
+  if not editing then return end
+  if dirty() then MomentEditor.save() else MomentEditor.close() end
 end
 
 -- Close without saving.

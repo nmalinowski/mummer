@@ -264,3 +264,19 @@ test("/mum wait is no longer a command: a scene may be called wait and /mum wait
   local list = sent()
   eq(#list, 1); eq(list[1].text, "One moment"); eq(list[1].channel, "SAY")
 end)
+
+test("an error in the starter set on first install is reported and the saved data is still kept", function()
+  local ns = fresh()
+  ns.Premades = { installStarter = function() error("starter boom") end }
+  local loaded = 0
+  ns.Bus.on("store.loaded", function() loaded = loaded + 1 end)
+  MummerDB, MummerCharDB = nil, nil
+  fire("ADDON_LOADED", "Mummer")
+  eq(type(MummerDB), "table", "the saved table is set")
+  eq(type(MummerCharDB), "table")
+  eq(MummerDB.chars["Tester-TestRealm"], "v1")
+  eq(loaded, 1, "what waited for the saved data still goes on")
+  local reported = false
+  for _, line in ipairs(printed()) do if line:find("starter boom", 1, true) then reported = true end end
+  truthy(reported, "the error is reported")
+end)

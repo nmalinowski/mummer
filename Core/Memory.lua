@@ -56,29 +56,67 @@ function Memory.entryForKey(key)
   if type(entry) == "table" and isNumber(entry.count) then return entry end
 end
 
-function Memory.countForName(name)
-  local wanted = bare(name)
-  if not wanted then return 0 end
-  local memory = entries()
-  if not memory then return 0 end
-  for _, entry in pairs(memory) do
-    if type(entry) == "table" and type(entry.name) == "string" and entry.name:lower() == wanted:lower() then
-      return math.floor(tonumber(entry.count) or 0)
-    end
-  end
-  return 0
+-- The key a name is kept under ("Name-Realm", the realm as GetNormalizedRealmName writes it), or
+-- nil when the name carries no realm.
+local function keyOf(name)
+  local bareName, realm = name:match("^([^%-]+)%-(.+)$")
+  if not bareName then return nil end
+  realm = realm:gsub("[%s%.%-]", "")
+  if realm == "" then return nil end
+  return bareName .. "-" .. realm
 end
 
-function Memory.entryForName(name)
-  local wanted = bare(name)
-  if not wanted then return nil end
+-- Whether entry (under key) was met more recently than best (under bestKey); a tie goes to the
+-- lower key, so the same data always gives the same answer.
+local function newer(entry, key, best, bestKey)
+  if not best then return true end
+  local a, b = tonumber(entry.last) or 0, tonumber(best.last) or 0
+  if a ~= b then return a > b end
+  return tostring(key) < tostring(bestKey)
+end
+
+-- The entry for a name: with its realm ("Name-Realm"), that character's entry only; a bare name
+-- ("Name") is the most recently met character of that name on any realm. Case is ignored.
+local function lookup(name)
+  name = ns.Client.readString(name)
+  if not name or name == "" then return nil end
   local memory = entries()
   if not memory then return nil end
-  for _, entry in pairs(memory) do
-    if type(entry) == "table" and type(entry.name) == "string" and entry.name:lower() == wanted:lower() then
-      return entry
+  local key = keyOf(name)
+  if key then
+    local entry = rawget(memory, key)
+    if type(entry) == "table" then return entry end
+  end
+  local wanted = (key or name):lower()
+  local best, bestKey
+  for k, entry in pairs(memory) do
+    if type(entry) == "table" then
+      local fits
+      if key then fits = type(k) == "string" and k:lower() == wanted
+      else fits = type(entry.name) == "string" and entry.name:lower() == wanted end
+      if fits and newer(entry, k, best, bestKey) then best, bestKey = entry, k end
     end
   end
+  return best
+end
+
+-- The entry for the person: the unit's own character when it is a player in view (its realm is
+-- known then), else by name as above. nil when never met.
+function Memory.find(name, unit)
+  if type(unit) == "string" and UnitExists(unit) and ns.Client.readBool(UnitIsPlayer(unit)) == true then
+    local _, key = qualified(unit)
+    if key then return lookup(key) end
+  end
+  return lookup(name)
+end
+
+function Memory.countForName(name, unit)
+  local entry = Memory.find(name, unit)
+  return entry and math.floor(tonumber(entry.count) or 0) or 0
+end
+
+function Memory.entryForName(name, unit)
+  return Memory.find(name, unit)
 end
 
 -- Record an encounter with the unit's player. Returns the entry and whether it is a first meeting,

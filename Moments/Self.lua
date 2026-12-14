@@ -185,11 +185,14 @@ Moments.define({
 
 -- self.eat --------------------------------------------------------------------------------------------
 
--- Well-known Food and Drink aura spells. Their names come from the client, so the match works in
--- every game language. Anything else falls back on the aura's icon.
-local FOOD_SPELLS = { 433, 434, 435 }
-local DRINK_SPELLS = { 430, 431, 432, 1133, 1135, 1137, 167152 }
-local FOOD_ICON, DRINK_ICON = "fork", "inv_drink"
+-- Well-known Food and Drink aura spells, matched by the aura's spell id where the client gives one
+-- and by the spells' own names (read from the client, so in every game language). "Food & Drink"
+-- is both. Aura icons are file ids, not names, so they say nothing here.
+local FOOD_SPELLS = { 433, 434, 435, 192002 }
+local DRINK_SPELLS = { 430, 431, 432, 1133, 1135, 1137, 167152, 192002 }
+local FOOD_IDS, DRINK_IDS = {}, {}
+for _, id in ipairs(FOOD_SPELLS) do FOOD_IDS[id] = true end
+for _, id in ipairs(DRINK_SPELLS) do DRINK_IDS[id] = true end
 
 local function nameSet(ids)
   local set, any = {}, false
@@ -209,28 +212,23 @@ local function auraNames()
   return names or { food = {}, drink = {} }
 end
 
-local function kindOf(name, icon)
+-- Whether an aura is food and whether it is drink (both for "Food & Drink").
+local function kindOf(name, spellId)
   local known = auraNames()
   local lowered = name:lower()
-  if known.food[lowered] then return "food" end
-  if known.drink[lowered] then return "drink" end
-  if type(icon) == "string" then
-    icon = icon:lower()
-    if icon:find(DRINK_ICON, 1, true) then return "drink" end
-    if icon:find(FOOD_ICON, 1, true) then return "food" end
-  end
+  return FOOD_IDS[spellId] or known.food[lowered] or false, DRINK_IDS[spellId] or known.drink[lowered] or false
 end
 
--- Aura i's name (false when hidden) and icon, or nil past the last aura.
+-- Aura i's name (false when hidden) and spell id, or nil past the last aura.
 local function readAura(modern, i)
   if modern then
     local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
     if not data then return nil end
-    return readString(data.name) or false, Client.readable(data.icon)
+    return readString(data.name) or false, Client.readNumber(data.spellId)
   end
-  local auraName, auraIcon = UnitAura("player", i, "HELPFUL")
+  local auraName = UnitAura("player", i, "HELPFUL")
   if not auraName then return nil end
-  return readString(auraName) or false, Client.readable(auraIcon)
+  return readString(auraName) or false, nil
 end
 
 -- Which of food and drink the player's helpful auras show, or nil when the auras cannot be read.
@@ -239,12 +237,13 @@ local function eating()
   local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
   if not modern and not UnitAura then return nil end
   for i = 1, 255 do
-    local ok, name, icon = pcall(readAura, modern, i)
+    local ok, name, spellId = pcall(readAura, modern, i)
     if not ok then return nil end
     if name == nil then break end
     if name == false then return nil end   -- restricted: skip silently
-    local kind = kindOf(name, icon)
-    if kind then state[kind] = true end
+    local food, drink = kindOf(name, spellId)
+    if food then state.food = true end
+    if drink then state.drink = true end
   end
   return state
 end
@@ -296,7 +295,8 @@ local function doingSomething()
   for _, fn in ipairs({ UnitCastingInfo, UnitChannelInfo }) do
     if type(fn) == "function" then
       local ok, name = pcall(fn, "player")
-      if ok and name then return true end
+      -- A cast the client hides is still a cast; the secret is never tested for truth.
+      if ok and (Client.isSecret(name) or name ~= nil) then return true end
     end
   end
   return false

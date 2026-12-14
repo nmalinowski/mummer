@@ -631,3 +631,25 @@ test("filter strings are capped at 255 bytes on import and on repair", function(
   local repaired = ns.Schema.repair(db)
   eq(#repaired.voices.v1.moments[1].filters.spell, 255)
 end)
+
+test("an imported pack's dialect channels, rules, names and tags are cleaned as the window's edits are", function()
+  local ns, Store, Pack = setup()
+  local many = {}
+  for i = 1, 1100 do many[i] = { from = "w" .. i, to = "x" } end
+  local plan = assert(Pack.plan(Pack.encode({ kind = "voice", name = "|cffff0000Red|r voice",
+    dialectChannels = { say = false, emote = "yes", junk = true, nested = { a = 1 } },
+    dialectWords = { { from = "|Hitem:1|hhi|h", to = "a|b" } }, dialectSounds = many,
+    dialectCustomName = string.rep("c", 50),
+    scenes = { { name = "|cff00ff00Green|r scene", tags = { "|Tx:0|ttag", "  ", 5 }, lines = { { text = "hi" } } } },
+    moments = {} })))
+  local d = plan.data
+  eq(d.name, "Red voice")
+  eq(d.dialectChannels.say, false); eq(d.dialectChannels.emote, nil); eq(d.dialectChannels.junk, nil)
+  eq(d.dialectChannels.nested, nil)
+  eq(d.dialectWords[1].from, "hi"); eq(d.dialectWords[1].to, "ab")
+  eq(#d.dialectSounds, 1000)
+  eq(#d.dialectCustomName, 32)
+  eq(d.scenes[1].name, "Green scene")
+  eq(#d.scenes[1].tags, 1); eq(d.scenes[1].tags[1], "tag")
+  truthy(Pack.apply(plan, "newVoice"))
+end)

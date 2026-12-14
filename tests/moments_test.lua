@@ -626,3 +626,129 @@ test("defining a type twice replaces the earlier definition", function()
   for _, def in ipairs(ns.Moments.types()) do if def.type == "t.dup" then n = n + 1 end end
   eq(n, 0)
 end)
+
+test("an unsaid primed line gives back only its own cost, not what was spent in between", function()
+  local ns, scene = setup()
+  outdoors(ns)
+  ns.Pacing.setChatterRate(0)   -- the budget never refills: 3 tokens, half a token a line
+  WORLD.group = true
+  local party = ns.Store.addScene("Party talk")
+  ns.Store.addLine(party.id, "Group line")
+  ns.Store.updateScene(party.id, { channel = "PARTY" })
+  add(ns, scene, "t.x")           -- a say line: held for a key press outdoors
+  add(ns, party, "t.y")           -- a party line: sent at once
+  ns.Moments.fire("t.x", {})
+  eq(lastOutcome(ns), "primed")   -- 2.5 left
+  advance(3)
+  ns.Moments.fire("t.y", {})
+  eq(#sent(), 1)                  -- 2 left
+  advance(6)                      -- the held line expires: its half token comes back, 2.5
+  eq(lastOutcome(ns), "expired")
+  local said = 0
+  for _ = 1, 8 do
+    ns.Moments.fire("t.y", {})
+    said = said + #sent()
+    advance(3)
+  end
+  eq(said, 5, "the party line's spend was kept")
+  WORLD.group = nil
+end)
+
+test("a refund after a voice switch goes nowhere: the new voice keeps its own budget", function()
+  local ns, scene = setup()
+  outdoors(ns)
+  ns.Pacing.setChatterRate(0)
+  add(ns, scene, "t.x")
+  ns.Moments.fire("t.x", {})
+  eq(lastOutcome(ns), "primed")
+  local other = ns.Store.newVoice("Other")
+  ns.Store.useVoice(other.key)    -- drops the held line and starts a full budget
+  local otherScene = ns.Store.addScene("Other scene")
+  ns.Store.addLine(otherScene.id, "Hi")
+  ns.Store.updateScene(otherScene.id, { channel = "PARTY" })
+  WORLD.group = true
+  add(ns, otherScene, "t.y")
+  local said = 0
+  for _ = 1, 8 do
+    ns.Moments.fire("t.y", {})
+    said = said + #sent()
+    advance(3)
+  end
+  eq(said, 6, "a full budget of 3, never more")
+  WORLD.group = nil
+end)
+
+-- One action, several moments: the more specific type speaks for it, whichever registered first.
+local function rivals(ns)
+  for _, kind in ipairs({ "social.gesture", "social.emoteAtMe", "self.stealth", "self.shapeshift", "spell.cast" }) do
+    ns.Moments.define({ type = kind, group = "test", family = "spell", label = "T_X",
+      available = function() return true end, start = function() end })
+  end
+end
+
+test("a less specific moment fired in the same frame as a more specific one gives way to it", function()
+  local ns, scene = setup()
+  rivals(ns)
+  local wave = ns.Store.addScene("Wave back")
+  ns.Store.addLine(wave.id, "Waving back")
+  add(ns, scene, "social.emoteAtMe")
+  add(ns, wave, "social.gesture")
+  -- The generic emote moment's listener runs first, as it is registered first.
+  ns.Moments.fire("social.emoteAtMe", {})
+  ns.Moments.fire("social.gesture", {})
+  local out = sent()
+  eq(#out, 1); eq(out[1].text, "Waving back")
+  advance(0)
+  eq(#sent(), 0, "the emote moment gives way to the gesture")
+  -- Later, an emote that is no gesture speaks.
+  advance(5)
+  ns.Moments.fire("social.emoteAtMe", {})
+  advance(0)
+  eq(#sent(), 1)
+end)
+
+test("held rivals go most specific first: stealth, then form, then the spell", function()
+  local ns, scene = setup()
+  rivals(ns)
+  local s2 = ns.Store.addScene("Form")
+  ns.Store.addLine(s2.id, "Form line")
+  local s3 = ns.Store.addScene("Spell")
+  ns.Store.addLine(s3.id, "Spell line")
+  add(ns, s3, "spell.cast")
+  add(ns, s2, "self.shapeshift")
+  ns.Moments.fire("spell.cast", {})
+  eq(#sent(), 0, "the spell waits for the end of the frame: a form moment is on")
+  ns.Moments.fire("self.shapeshift", {})
+  local out = sent()
+  eq(#out, 1); eq(out[1].text, "Form line")
+  advance(0)
+  eq(#sent(), 0, "the spell gives way to the form")
+  -- With a stealth moment on, the form and the spell both wait; held, the form goes first.
+  advance(5)
+  add(ns, scene, "self.stealth")
+  ns.Moments.fire("spell.cast", {})
+  ns.Moments.fire("self.shapeshift", {})
+  eq(#sent(), 0, "both wait for the end of the frame")
+  advance(0)
+  out = sent()
+  eq(#out, 1); eq(out[1].text, "Form line")
+  -- And the stealth moment, when it fires too, takes the action from both.
+  advance(5)
+  ns.Moments.fire("spell.cast", {})
+  ns.Moments.fire("self.shapeshift", {})
+  ns.Moments.fire("self.stealth", {})
+  out = sent()
+  eq(#out, 1); eq(ns.Log.entries()[1].type, "self.stealth")
+  advance(0)
+  eq(#sent(), 0)
+  eq(ns.Log.entries()[1].type, "self.stealth", "the moments that gave way log nothing")
+end)
+
+test("a moment with no more specific rival switched on fires at once", function()
+  local ns, scene = setup()
+  rivals(ns)
+  add(ns, scene, "social.emoteAtMe")
+  local r = ns.Moments.fire("social.emoteAtMe", {})
+  eq(r.outcome, "said")
+  eq(#sent(), 1)
+end)

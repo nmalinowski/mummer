@@ -198,7 +198,8 @@ local function stopRename()
   ScenePage.render()
 end
 
-local function tryRename(text)
+-- blur: the box lost the keyboard to a click away or a scene switch, so it is not taken back.
+local function tryRename(text, blur)
   local id = current
   if not id then return end
   local ok, err = ns.Store.updateScene(id, { name = text })
@@ -209,8 +210,18 @@ local function tryRename(text)
     H.error:setText(err or L.SCENE_NAME_EMPTY)
     H.error.frame:Show()
     ScenePage.layout()
-    H.nameEdit:focus()
+    if not blur then H.nameEdit:focus() end
   end
+end
+
+-- The name box let the keyboard go other than by Enter or Escape: keep a new name typed in it, and
+-- with nothing new typed, stop renaming as Escape would.
+local function renameBlur()
+  local H = P.header
+  if not renaming or H.nameEdit.leaving then return end
+  local s = scene()
+  local text = H.nameEdit:get()
+  if s and text:match("%S") and text ~= s.name then tryRename(text, true) else stopRename() end
 end
 
 -- Start renaming the scene shown: its name becomes a box with the keyboard.
@@ -306,6 +317,7 @@ local function buildHeader(parent)
     onEnter = function(text) tryRename(text) end,
     onEscape = function() stopRename() end,
   })
+  H.nameEdit.edit:HookScript("OnEditFocusLost", Guard.wrap(function() renameBlur() end, "ScenePage.renameBlur"))
   H.nameEdit.frame:Hide()
   H.error = UI.Label(H.frame, { color = "danger", wrap = true })
   H.error.frame:Hide()
@@ -556,6 +568,8 @@ function ScenePage.show(sceneId, opts)
   -- A cooldown being typed belongs to the scene it was typed for: let it go (and so save it there)
   -- before another scene comes in.
   if changed and P.header and P.header.cooldown.edit:HasFocus() then P.header.cooldown.edit:ClearFocus() end
+  -- So is a new name half typed: letting the box go saves it on the scene it was typed for.
+  if changed and P.header and renaming and P.header.nameEdit.edit:HasFocus() then P.header.nameEdit.edit:ClearFocus() end
   current = sceneId
   if changed then
     renaming = false

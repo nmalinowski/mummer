@@ -12,13 +12,26 @@ local function bareName(name)
   return (name:gsub("%-.*$", ""))
 end
 
+-- Whether unit is the person a name stands for: the same name and, when the name carries a realm
+-- ("Name-Realm"), the same realm (the player's own when the unit's has none).
+local function isNamed(unit, wanted)
+  local name, realm = UnitName(unit)
+  name, realm = ns.Client.readString(name), ns.Client.readString(realm)
+  if not name or not wanted or bareName(name) ~= bareName(wanted) then return false end
+  local wantedRealm = wanted:match("%-(.+)$")
+  if not wantedRealm then return true end
+  if not realm or realm == "" then realm = GetNormalizedRealmName and ns.Client.readString(GetNormalizedRealmName()) end
+  if not realm or realm == "" then return true end
+  local function norm(r) return (r:gsub("[%s%.%-]", "")):lower() end
+  return norm(realm) == norm(wantedRealm)
+end
+
 -- The unit to read target details from, or nil for none. A cast target sent by name only
 -- is read from "target" only while "target" really is that person.
 local function targetUnit(ctx)
   if ctx and ctx.targetUnit then return ctx.targetUnit end
   if ctx and ctx.targetName then
-    local name = ns.Client.readString((UnitName("target")))
-    if name and UnitExists("target") and bareName(name) == bareName(ns.Client.readString(ctx.targetName)) then
+    if UnitExists("target") and isNamed("target", ns.Client.readString(ctx.targetName)) then
       return "target"
     end
     return nil
@@ -112,19 +125,16 @@ local DEFS = {
   { "target.honorific", "TARGET", function(ctx)
       return pronoun(ctx, "honorific", ns.Store.voice().neutralHonorific)
     end },
+  -- Memory keeps the in-game name (an RP name is not one): the target's own character when it is
+  -- in view, else the name the event carried, with its realm when it has one.
   { "memory.times", "TARGET", function(ctx)
-      local a = about(ctx)
-      local name = (a and a.name) or bareName(ctx and ctx.targetName)
-        or unitText(targetUnit(ctx), UnitName)
-      local count = name and ns.Memory and ns.Memory.countForName(name) or 0
+      local entry = ns.Memory and ns.Memory.find(ctx and ctx.targetName, targetUnit(ctx))
+      local count = entry and math.floor(tonumber(entry.count) or 0) or 0
       if count <= 0 then return nil end
       return tostring(count)
     end },
   { "memory.lastSeen", "TARGET", function(ctx)
-      local a = about(ctx)
-      local name = (a and a.name) or bareName(ctx and ctx.targetName)
-        or unitText(targetUnit(ctx), UnitName)
-      local entry = name and ns.Memory and ns.Memory.entryForName(name)
+      local entry = ns.Memory and ns.Memory.find(ctx and ctx.targetName, targetUnit(ctx))
       if not entry or type(entry.last) ~= "number" then return nil end
       return date("%d %b %Y", entry.last)
     end },

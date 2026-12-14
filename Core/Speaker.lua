@@ -37,20 +37,53 @@ end
 
 local function emoteFor(scene, line) return line.emote or scene.emote end
 
+-- What goes to the chat must hold no escape code, control character or lone "|": any of them
+-- makes the send throw. Variables cleans a line, but the dialect runs after it (and a player's or
+-- an imported rule may put a "|" back), so every line is cleaned again here, last: escapes go, a
+-- lone pipe is sent as a literal one ("||"), and the cut to a chat line never splits a "||".
+local MAX_TEXT = 255
+local function chatSafe(text)
+  text = ns.Schema.stripEscapes(tostring(text or ""), "double")
+  text = ns.Schema.trim((text:gsub("%c", " ")))
+  return ns.Variables.fit(text, MAX_TEXT)
+end
+Speaker.chatSafe = chatSafe
+
 -- The active voice's dialect, applied to a resolved line just before it is shown or sent. An
 -- emote is mostly stage direction, so only the words in double quotes are translated there; the
 -- narration stays plain for everyone else to read.
 local function dialect(text, channel)
   local voice = ns.Store.voice()
-  if not voice or not ns.Dialect then return text end
+  if not voice or not ns.Dialect then return chatSafe(text) end
   local function translate(piece)
     local out = ns.Dialect.apply(piece, voice.dialect, voice.dialectCustom, voice.dialectStrength,
       voice.dialectWords, voice.dialectSounds)
     if voice.dialectAccept then out = ns.Dialect.external(out) end
     return out
   end
-  if channel == "EMOTE" then return ns.Dialect.quoted(text, translate) end
-  return translate(text)
+  if channel == "EMOTE" then return chatSafe(ns.Dialect.quoted(text, translate)) end
+  return chatSafe(translate(text))
+end
+
+-- Send a line and its emote token: "said", or "blocked" when the game stopped the send (it raises
+-- no error then, only ADDON_ACTION_BLOCKED or FORBIDDEN during the call, which Debug counts) or the
+-- send threw. An error never escapes: the caller still logs the line and keeps its timers right.
+local function sendLine(text, emote, channel)
+  local blocks = ns.Debug.blocks()
+  local ok, err = pcall(function()
+    if text ~= "" then ns.Client.chat(text, channel) end
+    if emote then ns.Client.emote(emote) end
+  end)
+  if not ok then
+    -- Reported as any error is (once in a while), but the send counts as blocked.
+    ns.Guard.wrap(function() error(err, 0) end, "Speaker.send")()
+    return "blocked"
+  end
+  if ns.Debug.blocks() ~= blocks then
+    ns.Debug.trace(ns.L("DEBUG_SEND_BLOCKED", channel))
+    return "blocked"
+  end
+  return "said"
 end
 
 -- Fragment-composing lines. A line may carry fragments instead of (or as well as) its text: three
@@ -107,12 +140,6 @@ end
 
 -- Line conditions: when a line may be said. A condition the client cannot read (a hidden level,
 -- say) fails closed: the line is simply not eligible this time.
-local function bareName(name)
-  name = ns.Client.readString(name)
-  if not name then return nil end
-  return (name:gsub("%-.*$", ""))
-end
-
 local function conditionsFit(line, ctx)
   local c = line and line.conditions
   if type(c) ~= "table" then return true end
@@ -133,8 +160,12 @@ local function conditionsFit(line, ctx)
     if c.target == "enemy" and ns.Client.readable(UnitCanAttack("player", unit)) ~= true then return false end
   end
   if c.metBefore ~= nil then
-    local name = bareName(ctx and ctx.targetName) or bareName(unit and UnitName(unit))
-    local count = (name and ns.Memory and ns.Memory.countForName(name)) or 0
+    -- A name the event carried is about that person; the default unit only when there is none.
+    local count = 0
+    if ns.Memory then
+      if ctx and ctx.targetName then count = ns.Memory.countForName(ctx.targetName, ctx.targetUnit)
+      else count = ns.Memory.countForName(nil, unit) end
+    end
     if (count > 0) ~= c.metBefore then return false end
   end
   if c.moodMin ~= nil or c.moodMax ~= nil then
@@ -239,54 +270,76 @@ end
 -- is sent or expires; the first step of a wheel or /mum play may go straight out on that press.
 -- Returns "primed" at once (the scene's cooldown and the caller's timers start then); opts.onResult
 -- is called once, when the last step is sent ("said") or the script is given up ("expired" when a
--- primed step timed out or the scene went away, "locked"/"blocked" as in a single line).
+-- primed step timed out or the scene went away, "muted" when the player muted Mummer during a
+-- script a moment started (the wheel and /mum still speak while muted), "paused" or "ooc" when,
+-- for a moment kept to in-character play (opts.icOnly), the player paused moments or went out of
+-- character, "locked"/"blocked" as in a single line). Once any step has been sent the script
+-- counts as said, however it ends: its opening must not be repeated as if it had never been heard.
 local function playScript(scene, ctx, opts)
   local steps = scene.script
   local channel = Speaker.channelFor(scene)
   local first = steps[1]
   local firstText = dialect(ns.Variables.resolve(first.text or "", ctx), channel)
-  lastPlayed[scene.id] = GetTime()
+  local previousPlayed = lastPlayed[scene.id]
+  local startedAt = GetTime()
+  lastPlayed[scene.id] = startedAt
   local finished, returned, queued = false, false, nil
-  local firstDispatch = true
+  local firstDispatch, anySent = true, false
   local function finish(result, text)
     if finished then return end
     finished = true
+    if anySent then
+      result, text = "said", firstText
+    elseif result ~= "said" and lastPlayed[scene.id] == startedAt then
+      lastPlayed[scene.id] = previousPlayed   -- nothing was heard: no scene cooldown either
+    end
     if not opts.onResult then return end
     if returned then opts.onResult(result, text)
     else queued = { result, text } end
+  end
+  -- Why the script may not go on now, or nil.
+  local function stopped()
+    if ns.Store.scene(scene.id) ~= scene or not scene.enabled then return "expired" end
+    if opts.fromMoment and ns.Store.settings().muted then return "muted" end
+    if opts.icOnly then
+      if ns.Moments and ns.Moments.paused() then return "paused" end
+      if ns.Persona and not ns.Persona.isIC() then return "ooc" end
+    end
   end
   local run
   local function sendStep(step, text, done)
     if ns.Client.chatLocked() then finish("locked", text) return end
     local function now()
-      local blocks = ns.Debug.blocks()
-      if text ~= "" then ns.Client.chat(text, channel) end
-      if step.emote then ns.Client.emote(step.emote) end
-      if ns.Debug.blocks() ~= blocks then
-        ns.Debug.trace(ns.L("DEBUG_SEND_BLOCKED", channel))
-        return "blocked"
-      end
+      local why = stopped()
+      if why then finish(why, text) return end
+      local result = sendLine(text, step.emote, channel)
+      if result == "blocked" then finish("blocked", text) return end
+      anySent = true
       ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L("DEBUG_NO_HARDWARE"), ns.L("DEBUG_ALOUD")))
-      return "said"
+      done()
     end
     local hardware = opts.hardware and firstDispatch
     firstDispatch = false
     if RESTRICTED[channel] and not hardware and ns.Client.chatNeedsHardware() then
       ns.Prime.hold(function()
         if ns.Client.chatLocked() then finish("locked", text) return end
-        if now() == "blocked" then finish("blocked", text) else done() end
+        now()
       end, function() finish("expired", text) end)
     else
-      if now() == "blocked" then finish("blocked", text) else done() end
+      now()
     end
   end
   run = function(index)
     if finished then return end
     if index > #steps then finish("said", firstText) return end
-    if ns.Store.scene(scene.id) ~= scene or not scene.enabled then finish("expired", firstText) return end
+    local why = stopped()
+    if why then finish(why, firstText) return end
     local step = steps[index]
     local text = dialect(ns.Variables.resolve(step.text or "", ctx), channel)
-    local function dispatch() sendStep(step, text, function() run(index + 1) end) end
+    local function dispatch()
+      if finished then return end
+      sendStep(step, text, function() run(index + 1) end)
+    end
     if step.wait and step.wait > 0 then ns.Client.after(step.wait, dispatch) else dispatch() end
   end
   run(1)
@@ -329,16 +382,9 @@ function Speaker.play(scene, ctx, opts)
 
   local text, emote = chosenText, emoteFor(scene, chosen)
   local how = "aloud"
-  -- "said", or "blocked" when the game stopped the send: it raises no error then, only
-  -- ADDON_ACTION_BLOCKED (or FORBIDDEN) during the call, which Debug counts.
+  -- "said", or "blocked" when the game stopped the send or it failed (sendLine).
   local function send()
-    local blocks = ns.Debug.blocks()
-    if text ~= "" then ns.Client.chat(text, channel) end
-    if emote then ns.Client.emote(emote) end
-    if ns.Debug.blocks() ~= blocks then
-      ns.Debug.trace(ns.L("DEBUG_SEND_BLOCKED", channel))
-      return "blocked"
-    end
+    if sendLine(text, emote, channel) == "blocked" then return "blocked" end
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through
     ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L((opts.hardware or how == "primed") and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
     return "said"

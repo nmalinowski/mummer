@@ -100,8 +100,11 @@ end
 local function inCombat() return InCombatLockdown and InCombatLockdown() and true or false end
 
 -- Whether a record names something to leave off on this build: an event registration or a
--- feature, forbidden, or blocked while not in combat (a block in combat is the lockdown's, not the build's).
-local function lasting(record)
+-- feature, forbidden, or blocked while not in combat (a block in combat is the lockdown's, not the
+-- build's), and only one the game stopped while it was being called. A block in the moment after
+-- a call ended is still recorded with its name, but may be something else, so it leaves nothing off.
+local function lasting(record, inProgress)
+  if not inProgress then return false end
   local name = record.during
   if not name then return false end
   if not (FEATURES[name] or name:sub(1, 14) == "RegisterEvent ") then return false end
@@ -134,7 +137,7 @@ local function blocked(event, addon, func)
     at = time and time() or nil, date = date and date("%Y-%m-%d %H:%M:%S") or nil,
     build = Debug.build(), flavor = ns.Client and ns.Client.flavor or nil, combat = inCombat() or nil,
   }
-  record.lasting = lasting(record) or nil
+  record.lasting = lasting(record, current ~= nil) or nil
   if ns.Store and ns.Store.ready() then keep(record) else waiting[#waiting + 1] = record end
 end
 

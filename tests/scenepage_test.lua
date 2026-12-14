@@ -579,3 +579,114 @@ test("the emote picker closes when its scene or line goes away, or another voice
   eq(ns.Pickers.isOpen(), false, "another voice")
   eq(#printed(), 0)
 end)
+
+----------------------------------------------------------------------------------------------------
+-- Escape and click-away in the header's boxes
+----------------------------------------------------------------------------------------------------
+
+test("Escape in the cooldown box puts the old value back and saves nothing", function()
+  local ns, scene, P = page({ "Hi" })
+  local H = P.header
+  ns.Store.updateScene(scene.id, { cooldown = 30 })
+  typeInto(H.cooldown.edit, "45")
+  press("ESCAPE")
+  eq(ns.Store.scene(scene.id).cooldown, 30, "the typed value was not saved")
+  eq(H.cooldown:get(), "30", "the box shows the saved value again")
+  eq(focused(), nil)
+end)
+
+test("a new name typed and then clicked away from is kept", function()
+  local ns, scene, P = page({ "Hi" })
+  local H = P.header
+  click(H.name)
+  typeInto(H.nameEdit.edit, "Welcome")
+  H.nameEdit.edit:ClearFocus()   -- the keyboard goes elsewhere
+  eq(ns.Store.scene(scene.id).name, "Welcome")
+  eq(visible(H.nameEdit.frame), false)
+end)
+
+test("a new name half typed is kept when another scene is opened", function()
+  local ns, scene, P = page({ "Hi" })
+  local other = assert(ns.Store.addScene("Farewell"))
+  local H = P.header
+  click(H.name)
+  typeInto(H.nameEdit.edit, "Welcome")
+  ns.Window.showScene(other.id)
+  eq(ns.Store.scene(scene.id).name, "Welcome", "saved on the scene it was typed for")
+  eq(ns.Store.scene(other.id).name, "Farewell", "the other scene is untouched")
+  eq(P.sceneId(), other.id)
+  eq(visible(H.nameEdit.frame), false)
+end)
+
+test("clicking away from an empty or unchanged name saves nothing; Escape still reverts", function()
+  local ns, scene, P = page({ "Hi" })
+  local H = P.header
+  click(H.name)
+  typeInto(H.nameEdit.edit, "")
+  H.nameEdit.edit:ClearFocus()
+  eq(ns.Store.scene(scene.id).name, "Greeting")
+  eq(visible(H.error.frame), false, "no error for a box let go empty")
+  click(H.name)
+  typeInto(H.nameEdit.edit, "Something else")
+  press("ESCAPE")
+  eq(ns.Store.scene(scene.id).name, "Greeting", "Escape renames nothing")
+  eq(visible(H.nameEdit.frame), false)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- The line editor: Shift+Enter rows, and a draft kept when another line is opened
+----------------------------------------------------------------------------------------------------
+
+test("Shift+Enter starts a new row in the line editor, so a composed line can be typed; Enter saves", function()
+  local ns, scene, _, Lines = page({ "One" })
+  click(Lines.addButton.frame)
+  local E = Lines.editor
+  typeInto(E.area.edit, "@lead")
+  WORLD.shift = true
+  press("ENTER")
+  WORLD.shift = false
+  truthy(visible(E.frame), "still editing")
+  eq(E.area:get(), "@lead\n", "a new row")
+  typeKeys(E.area.edit, "Hail")
+  WORLD.shift = true
+  press("ENTER")
+  WORLD.shift = false
+  typeKeys(E.area.edit, "@speech")
+  WORLD.shift = true
+  press("ENTER")
+  WORLD.shift = false
+  typeKeys(E.area.edit, "well met")
+  press("ENTER")
+  eq(visible(E.frame), false, "Enter saved")
+  local line = ns.Store.scene(scene.id).lines[2]
+  truthy(line and line.fragments, "saved as a composed line")
+  truthy(ns.L.LINE_COMPOSE_TIP:find("Shift+Enter", 1, true), "the tip tells how")
+end)
+
+test("opening another line while one is being edited saves the changed draft first", function()
+  local ns, scene, _, Lines = page({ "One", "Two" })
+  local s = ns.Store.scene(scene.id)
+  local one, two = s.lines[1], s.lines[2]
+  local E = Lines.editor
+  click(Lines.rowFor(one.id).text)
+  typeInto(E.area.edit, "One, changed")
+  click(Lines.rowFor(two.id).text)
+  eq(lineTexts(ns, scene.id), "One, changed|Two", "the first draft was saved")
+  truthy(visible(E.frame)); eq(E.area:get(), "Two", "the other line is open")
+  -- + Add while a line is changed: saved too.
+  typeInto(E.area.edit, "Two, changed")
+  click(Lines.addButton.frame)
+  eq(lineTexts(ns, scene.id), "One, changed|Two, changed")
+  eq(E.area:get(), "", "the new line's editor is open")
+  -- A draft that cannot be saved stays open rather than being thrown away.
+  press("ESCAPE")
+  click(Lines.rowFor(one.id).text)
+  typeInto(E.area.edit, string.rep("a", 300))
+  click(Lines.rowFor(two.id).text)
+  eq(E.area:get(), string.rep("a", 300), "the long draft is still there")
+  eq(lineTexts(ns, scene.id), "One, changed|Two, changed")
+  -- Escape still throws a draft away.
+  press("ESCAPE")
+  eq(visible(E.frame), false)
+  eq(lineTexts(ns, scene.id), "One, changed|Two, changed")
+end)

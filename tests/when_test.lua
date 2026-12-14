@@ -409,7 +409,7 @@ test("a pacing change while the page is open redraws the rows' timing and tag", 
   truthy(findText(ns.ScenePage.part("justnow").frame, ns.L.JUST_NOW_NONE), "a cleared log clears the strip")
 end)
 
-test("the moment editor closes unsaved when its row scrolls out of the page's view", function()
+test("the moment editor closes, keeping its draft, when its row scrolls out of the page's view", function()
   local ns, scene, W, E = page({ settings = { window = { w = 720, h = 460, scale = 1 } } })
   local first = moment(ns, scene, "spell.cast", { spell = "Old", on = "any", kind = "any" })
   for _ = 1, 14 do moment(ns, scene, "combat.enter", {}) end
@@ -423,7 +423,29 @@ test("the moment editor closes unsaved when its row scrolls out of the page's vi
   truthy(E.isOpen(), "a little scroll keeps it, the row still in view")
   ns.ScenePage.scrollTo(100000)
   eq(E.isOpen(), false, "closed once the row left the view")
-  eq(ns.Store.voice().moments[1].filters.spell, "Old", "nothing saved")
+  eq(ns.Store.voice().moments[1].filters.spell, "Draft", "what was typed is kept")
+end)
+
+test("opening another moment while one is being edited saves the changed draft first", function()
+  local ns, scene, W, E = page()
+  local a = moment(ns, scene, "spell.cast", { spell = "Old", on = "any", kind = "any" })
+  local b = moment(ns, scene, "spell.cast", { spell = "Other", on = "any", kind = "any" })
+  click(W.rowFor(a.id).sentence)
+  typeInto(E.controls.spell.widget.edit, "Draft")
+  click(W.rowFor(b.id).sentence)
+  truthy(E.isOpen()); eq(E.momentId(), b.id, "the other moment is open")
+  eq(ns.Store.voice().moments[1].filters.spell, "Draft", "the first moment's draft was saved")
+  eq(ns.Store.voice().moments[2].filters.spell, "Other")
+  -- An unchanged draft writes nothing; Escape still gives up.
+  local writes = 0
+  local update = ns.Store.updateMoment
+  ns.Store.updateMoment = function(...) writes = writes + 1 return update(...) end
+  click(W.rowFor(a.id).sentence)
+  eq(writes, 0, "nothing changed, nothing written")
+  ns.Store.updateMoment = update
+  typeInto(E.controls.spell.widget.edit, "Gone")
+  press("ESCAPE")
+  eq(ns.Store.voice().moments[1].filters.spell, "Draft", "Escape saved nothing")
 end)
 
 test("a moment added low on a long page is scrolled into view, so its editor stays open", function()

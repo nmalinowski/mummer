@@ -378,6 +378,60 @@ test("a quest accepted and then turned in keeps its title once the log forgets i
   eq(calls[2].ctx.questName, "Gold Dust")
 end)
 
+test("Retail world quests and bonus objectives are not quest moments", function()
+  MOCK.globals = { C_QuestLog = {
+    GetTitleForQuestID = function(id) return WORLD.quests and WORLD.quests[id] end,
+    IsWorldQuest = function(id) return id == 50 end,
+    IsQuestTask = function(id) return id == 50 or id == 60 end,
+  } }
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.questAccept")
+  add(ns, scene, "progress.questDone")
+  enter()
+  WORLD.quests = { [50] = "Rare Hunt", [60] = "Bonus Objective", [70] = "A Real Quest" }
+  fire("QUEST_ACCEPTED", 50); fire("QUEST_ACCEPTED", 60)
+  fire("QUEST_TURNED_IN", 50, 0, 0); fire("QUEST_TURNED_IN", 60, 0, 0)
+  eq(#calls, 0, "world quests and task quests are skipped")
+  fire("QUEST_ACCEPTED", 70)
+  fire("QUEST_TURNED_IN", 70, 0, 0)
+  eq(#calls, 2)
+  eq(calls[2].ctx.questName, "A Real Quest")
+  eq(#printed(), 0)
+end)
+
+test("a quest turned in takes its title from the turn-in window when nothing else names it", function()
+  for _, flavor in ipairs({ "retail", "era" }) do
+    MOCK.flavor = flavor
+    local ns, scene, calls = setup()
+    add(ns, scene, "progress.questDone")
+    enter()
+    -- Retail says which quest the window shows; without GetQuestID the title is for the next turn-in.
+    local shown = 88
+    if flavor == "retail" then GetQuestID = function() return shown end end
+    GetTitleText = function() return "Lost in the Woods" end
+    fire("QUEST_COMPLETE")
+    fire("QUEST_TURNED_IN", 88, 0, 0)
+    eq(#calls, 1, flavor)
+    eq(calls[1].ctx.questName, "Lost in the Woods", flavor)
+    fire("QUEST_TURNED_IN", 90, 0, 0)
+    eq(calls[2].ctx.questName, nil, flavor .. ": the title is not reused for another quest")
+    shown = 89
+    GetTitleText = function() return MOCK.secret() end
+    fire("QUEST_COMPLETE")
+    fire("QUEST_TURNED_IN", 89, 0, 0)
+    eq(calls[3].ctx.questName, nil, flavor .. ": a hidden title reads as none")
+    if flavor == "retail" then
+      GetTitleText = function() return "Window Quest" end
+      shown = 91
+      fire("QUEST_COMPLETE")
+      fire("QUEST_TURNED_IN", 92, 0, 0)
+      eq(calls[4].ctx.questName, nil, "the window showed another quest")
+    end
+    GetTitleText, GetQuestID = nil, nil
+    eq(#printed(), 0)
+  end
+end)
+
 test("quest events with odd arguments never error", function()
   local ns, scene, calls = setup()
   add(ns, scene, "progress.questAccept")
@@ -400,6 +454,19 @@ test("achievement fires on ACHIEVEMENT_EARNED", function()
   enter()
   fire("ACHIEVEMENT_EARNED", 6)
   eq(#calls, 1); eq(calls[1].type, "progress.achievement")
+end)
+
+test("an achievement the account had already earned does not fire", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.achievement")
+  enter()
+  fire("ACHIEVEMENT_EARNED", 6, true)
+  eq(#calls, 0, "already earned on another character")
+  fire("ACHIEVEMENT_EARNED", 7, false)
+  eq(#calls, 1)
+  fire("ACHIEVEMENT_EARNED", 8, MOCK.secret())
+  eq(#calls, 2, "a hidden flag reads as a new achievement")
+  eq(#printed(), 0)
 end)
 
 -- progress.loot ---------------------------------------------------------------------------------------
@@ -560,14 +627,28 @@ test("a skill-up system message fires with the skill name, rank and a name filte
   enter()
   fire("CHAT_MSG_SKILL", "Your skill in Herbalism has increased to 125.")
   eq(#calls, 1); eq(calls[1].type, "progress.skill")
-  eq(calls[1].ctx.skillName, "herbalism"); eq(calls[1].ctx.skillRank, 125)
+  eq(calls[1].ctx.skillName, "Herbalism", "the skill keeps its own case"); eq(calls[1].ctx.skillRank, 125)
   truthy(calls[1].match({ name = "herbal" })); eq(calls[1].match({ name = "mining" }), false)
-  eq(ns.Variables.resolve("I trained {skill}.", calls[1].ctx), "I trained herbalism.")
+  eq(ns.Variables.resolve("I trained {skill}.", calls[1].ctx), "I trained Herbalism.")
   fire("CHAT_MSG_SKILL", "Your skill in Mining has increased to 40.")
   eq(#calls, 2, "the detector fires; the moment filter turns it away")
   fire("CHAT_MSG_SKILL", "Nothing interesting happened.")
   eq(#calls, 2, "an unrecognised message does not fire")
   fire("CHAT_MSG_SKILL", MOCK.secret())
   eq(#calls, 2, "a hidden message does not fire")
+  eq(#printed(), 0)
+end)
+
+test("a skill-up is read with the client's own format string, in any language", function()
+  MOCK.globals = { ERR_SKILL_UP_SI = "Eure Fertigkeit '%s' hat sich auf %d erhöht." }
+  local ns, scene, calls = setup("progress.skill")
+  add(ns, scene, "progress.skill")
+  enter()
+  fire("CHAT_MSG_SKILL", "Eure Fertigkeit 'Kräuterkunde' hat sich auf 75 erhöht.")
+  eq(#calls, 1)
+  eq(calls[1].ctx.skillName, "Kräuterkunde"); eq(calls[1].ctx.skillRank, 75)
+  fire("CHAT_MSG_SKILL", "Your skill in Mining has increased to 40.")
+  eq(#calls, 2, "the English wording is the last resort")
+  eq(calls[2].ctx.skillName, "Mining")
   eq(#printed(), 0)
 end)
