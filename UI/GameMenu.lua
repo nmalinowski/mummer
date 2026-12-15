@@ -1,9 +1,11 @@
 local _, ns = ...
 
 -- A Mummer button in the game's Escape menu, alongside the AddOns and Options buttons: a second
--- way into Settings. The button is anchored below the menu's own buttons by a post-hook on
--- GameMenuFrame.Layout, and again from the frame's own OnShow in case another addon replaces or
--- re-registers Layout; it hides in combat. On the Classic clients (no button pool, no Layout) the
+-- way into Settings. Every current client (Retail, the Classic clients and Forever) builds the menu
+-- from a button pool laid out by GameMenuFrame.Layout: the button goes under Shop (or Options, or
+-- under another addon's buttons there, such as EllesmereUI's), and a post-hook on Layout moves the
+-- game's buttons after it down to make room; the frame is then sized to fit its buttons. The
+-- frame's own OnShow places it again in case another addon replaces Layout; it hides in combat. On an older menu with no button pool the
 -- named buttons are used and GameMenuFrame_UpdateVisibleButtons is hooked instead. Lua 5.1 only.
 local GameMenu = {}
 
@@ -13,6 +15,8 @@ local lastAnchor          -- the button we last chained below, for /mum debug me
 local lastExternal = false -- whether that anchor was another addon's button (EllesmereUI's)
 local layoutHooked = false
 local showHooked = false
+local hideHooked = false
+local layoutSeen = false   -- our Layout hook made room since the menu was last shown
 local watch
 local lastError
 local styledFrom          -- the menu button whose look ours was last given
@@ -117,44 +121,53 @@ local function shownNamed(name)
   if ok and shown then return frame end
 end
 
--- Put our button under whatever the menu has: another addon's extra buttons when they are showing
--- (EllesmereUI adds its own under Shop/Options, and anchoring there too would put ours on top of
--- theirs), else the game's Shop or Options button (from the button pool, or by name on Classic).
-local function findAnchor()
-  lastExternal = false
-  for _, name in ipairs({ "EllesmereUI_GameMenuButton", "EllesmereUI_UnlockMenuButton", "EllesmereUI_ReloadMenuButton" }) do
-    local extra = _G[name]
-    if extra and extra.IsShown and extra:IsShown() then lastAnchor = extra; lastExternal = true end
-  end
-  if lastExternal then return lastAnchor end
-  -- The game's own buttons are looked for afresh every time: the pool deals its buttons out again
-  -- on each opening, in no fixed order, so the one that was Shop may now be another.
-  lastAnchor = nil
-  lastExternal = false
+-- The extra buttons other addons chain under the game's Shop or Options button, in their chain
+-- order (EllesmereUI's: its own, Unlock Mode, Reload UI). Ours goes under the last one showing.
+local EXTERNAL_BUTTONS = { "EllesmereUI_GameMenuButton", "EllesmereUI_UnlockMenuButton", "EllesmereUI_ReloadMenuButton" }
+
+-- The game's own button the menu's extra buttons hang under: Shop, else Options (from the button
+-- pool, or by name on a menu without one). Looked for afresh every time: the pool deals its buttons
+-- out again on each opening, in no fixed order, so the one that was Shop may now be another.
+local function findGameAnchor()
   if hasPool() then
+    local found
     for menuButton in GameMenuFrame.buttonPool:EnumerateActive() do
       local ok, text = pcall(function() return menuButton:GetText() end)
-      if ok and (text == BLIZZARD_STORE or text == GAMEMENU_OPTIONS) then lastAnchor = menuButton end
+      if ok and (text == BLIZZARD_STORE or text == GAMEMENU_OPTIONS) then found = menuButton end
       if ok and text == BLIZZARD_STORE then break end
     end
-  else
-    lastAnchor = shownNamed("GameMenuButtonStore") or shownNamed("GameMenuButtonSettings")
-      or shownNamed("GameMenuButtonOptions")
+    return found
+  end
+  return shownNamed("GameMenuButtonStore") or shownNamed("GameMenuButtonSettings")
+    or shownNamed("GameMenuButtonOptions")
+end
+
+-- The button ours is chained below: the last of another addon's extra buttons when any is showing
+-- (EllesmereUI puts its own under Shop, and anchoring under Shop too would put ours on top of
+-- theirs), else the game's Shop or Options button itself.
+local function findAnchor(gameAnchor)
+  lastAnchor, lastExternal = gameAnchor, false
+  for _, name in ipairs(EXTERNAL_BUTTONS) do
+    local extra = rawget(_G, name)
+    if extra and extra ~= button and extra.IsShown and extra:IsShown() then lastAnchor = extra; lastExternal = true end
   end
   return lastAnchor
 end
 
--- Each Blizzard menu button we move down: the y the game's own layout gave it, and the y we set.
--- A y that is not the one we set means the game laid the menu out again, so it is the new base;
--- the button is always put at base minus our room, however many times the layout runs.
+-- Each game menu button we move down: the y it had before we moved it, and the y we set.
 local baseY = setmetatable({}, { __mode = "k" })
 local setY = setmetatable({}, { __mode = "k" })
 
-local function shiftDown(menuButton, extra)
+-- Move a game menu button down by our room. Right after the game's Layout (fresh) the y it has is
+-- the base, whatever another addon's Layout hook (EllesmereUI's) already took off it for its own
+-- buttons; a hook that runs after ours takes its room off what we set, so both rooms are made.
+-- Otherwise a y that is not the one we set means the game laid the menu out again without our
+-- hook seeing it, so it is the new base; either way the button ends one room lower, never more.
+local function shiftDown(menuButton, extra, fresh)
   local point, relativeTo, relativePoint, x, y = menuButton:GetPoint(1)
   if not point then return end
   y = y or 0
-  if baseY[menuButton] == nil or setY[menuButton] ~= y then baseY[menuButton] = y end
+  if fresh or baseY[menuButton] == nil or setY[menuButton] ~= y then baseY[menuButton] = y end
   local target = baseY[menuButton] - extra
   setY[menuButton] = target
   if y == target then return end
@@ -162,30 +175,24 @@ local function shiftDown(menuButton, extra)
   menuButton:SetPoint(point, relativeTo, relativePoint, x, target)
 end
 
--- The menu's buttons that must move down to make room for ours, chained directly under a game
--- button: in the pool, every button laid out after the anchor; on Classic, the named buttons
--- anchored to it (the rest hang from those and follow).
-local function followers(anchor)
+-- The game's buttons that must move down to make room for ours, whether ours hangs from the game's
+-- Shop or Options button or from another addon's buttons under it: in the pool, every button laid
+-- out after that game button; on a menu without a pool, the named buttons anchored to it (the
+-- rest hang from those and follow).
+local function followers(gameAnchor)
   local list = {}
   if hasPool() then
-    local shiftFrom = anchor.layoutIndex
-    if not shiftFrom then
-      for menuButton in GameMenuFrame.buttonPool:EnumerateActive() do
-        local text = menuButton:GetText()
-        if text == BLIZZARD_STORE or text == GAMEMENU_OPTIONS then shiftFrom = menuButton.layoutIndex end
-        if text == BLIZZARD_STORE then break end
-      end
-    end
+    local shiftFrom = gameAnchor.layoutIndex
     if shiftFrom then
       for menuButton in GameMenuFrame.buttonPool:EnumerateActive() do
         local index = menuButton.layoutIndex
-        if index and index > shiftFrom then list[#list + 1] = menuButton end
+        if menuButton ~= button and index and index > shiftFrom then list[#list + 1] = menuButton end
       end
     end
   else
     for _, name in ipairs(CLASSIC_BUTTONS) do
       local menuButton = shownNamed(name)
-      if menuButton and menuButton ~= anchor and select(2, menuButton:GetPoint(1)) == anchor then
+      if menuButton and menuButton ~= gameAnchor and select(2, menuButton:GetPoint(1)) == gameAnchor then
         list[#list + 1] = menuButton
       end
     end
@@ -193,17 +200,60 @@ local function followers(anchor)
   return list
 end
 
-local function layout()
+-- The height the pooled menu needs for where its buttons sit now: the bottom of its lowest button,
+-- read from that button's anchor below the frame's top, plus the frame's own bottom margin. This is
+-- set outright rather than added to whatever height the frame has, so passes that run more than
+-- once (OnShow, the next frame), a height read back a hair off what was set, or another addon's
+-- stale height can never leave an empty strip below the last button. nil when it cannot be read
+-- (a button anchored some other way, or no margin key), and the height is then grown by our room.
+local function fittedHeight()
+  if not hasPool() then return nil end
+  local margin = GameMenuFrame.bottomPadding
+  if type(margin) ~= "number" then return nil end
+  local deepest
+  for menuButton in GameMenuFrame.buttonPool:EnumerateActive() do
+    if menuButton ~= button and menuButton:IsShown() then
+      local point, relativeTo, relativePoint, _, y = menuButton:GetPoint(1)
+      if type(point) ~= "string" or relativeTo ~= GameMenuFrame or type(relativePoint) ~= "string"
+        or not point:find("^TOP") or not relativePoint:find("^TOP") or type(y) ~= "number" then
+        return nil
+      end
+      local height = menuButton:GetHeight()
+      if type(height) ~= "number" then return nil end
+      local bottom = height - y
+      if not deepest or bottom > deepest then deepest = bottom end
+    end
+  end
+  if not deepest then return nil end
+  return deepest + margin
+end
+
+-- Whether two heights differ by more than the rounding the game applies to a frame's size.
+local function differs(a, b)
+  return a == nil or b == nil or math.abs(a - b) > 0.5
+end
+
+-- Lay the menu out around our button. mode is how the game's buttons below ours are treated:
+--   "fresh"  straight after the game's own Layout (our hook on it): move each one room down from
+--            where it is now; the frame is grown later, once every Layout hook has run, so an addon
+--            that remembers the menu's height on its first Layout (EllesmereUI) never takes ours in.
+--   "settle" after a Layout our hook saw (the frame's OnShow, the next frame): move nothing, only
+--            place our button and grow the frame.
+--   "track"  when no hook of ours saw the game lay the menu out (a menu without a pool, or Layout
+--            replaced by another addon): move each one room down from the game's own spot.
+local settle
+local function layout(mode)
   if not button then return end
   if InCombatLockdown() then button:Hide() return end
-  local anchor = findAnchor()
-  if not anchor then button:Hide(); grownHeight = nil return end
+  local gameAnchor = findGameAnchor()
+  if not gameAnchor then lastAnchor = nil; lastExternal = false; button:Hide(); grownHeight = nil return end
+  local anchor = findAnchor(gameAnchor)
   local ok, err = pcall(function()
-    local width, height = anchor:GetWidth(), anchor:GetHeight()
-    local below = {}
-    if not lastExternal then below = followers(anchor) end
-    -- The gap between the game's buttons: 12 in the pooled menu; on Classic, what the button below
-    -- the anchor had before we moved it (small, as the buttons there sit almost touching).
+    local width, height = gameAnchor:GetWidth(), gameAnchor:GetHeight()
+    local below = followers(gameAnchor)
+    -- The gap above our button: 12 in the pooled menu, as EllesmereUI leaves above its own; on a
+    -- menu without a pool, what the button below the anchor had before we moved it (small, as the
+    -- buttons there sit almost touching).
     local gap = 12
     if not hasPool() and not lastExternal then
       gap = 1
@@ -221,37 +271,65 @@ local function layout()
     button:ClearAllPoints()
     button:SetPoint("TOP", anchor, "BOTTOM", 0, -gap)
     button:Show()
-    -- Another addon's buttons (EllesmereUI's) already sit in the menu's middle space and the menu's
-    -- own buttons after them are in a group of their own: move nothing under them, and only grow the
-    -- frame if our button would hang below it. Chain directly under a Blizzard button and the next
-    -- buttons must move down to make room, as EllesmereUI does for its own.
-    for _, menuButton in ipairs(below) do shiftDown(menuButton, extra) end
-    -- The menu's height is worked out from its own buttons (and EllesmereUI's), so ours below them
-    -- would fall outside the frame and be clipped away. Grow the frame by our button once per
-    -- Layout: the other hooks reset the height each Layout, which is how the growth is detected.
-    local needsGrow = true
-    if lastExternal then
-      local okFrame, frameBottom = pcall(function() return GameMenuFrame:GetBottom() end)
-      local okButton, buttonBottom = pcall(function() return button:GetBottom() end)
-      if okFrame and okButton and frameBottom and buttonBottom then needsGrow = buttonBottom < frameBottom end
+    -- Our button takes the room under the anchor that the game's next button had, so that button
+    -- and every one after it move down by our button and its gap, as EllesmereUI moves them for
+    -- its own. Under EllesmereUI's buttons too: they already moved the game's buttons down by
+    -- their room, not ours, and with nothing moved ours sat on the AddOns button.
+    if mode ~= "settle" then
+      for _, menuButton in ipairs(below) do shiftDown(menuButton, extra, mode == "fresh") end
     end
+    if mode == "fresh" then
+      layoutSeen = true
+      -- The game set the menu's height from its own buttons just now: grow it once the other
+      -- Layout hooks are done.
+      grownHeight = nil
+      ns.Client.after(0, settle)
+      return
+    end
+    -- The menu's height is worked out from its own buttons (and EllesmereUI's), so ours would push
+    -- the last ones out of the frame. In the pooled menu, size it to fit where its buttons now sit,
+    -- the same height however many passes run.
+    local function fit()
+      local want = fittedHeight()
+      if not want then return false end
+      if differs(GameMenuFrame:GetHeight(), want) then GameMenuFrame:SetHeight(want) end
+      grownHeight = GameMenuFrame:GetHeight()
+      return true
+    end
+    if fit() then
+      -- When no hook of ours saw the layout, another addon's hook may still set the height back.
+      if mode == "track" then
+        ns.Client.after(0, function()
+          if not button or not button:IsShown() or InCombatLockdown() then return end
+          pcall(fit)
+        end)
+      end
+      return
+    end
+    -- Otherwise grow the frame by our button once per Layout: a Layout sets the height again,
+    -- which is how a new one is detected.
     local frameHeight = GameMenuFrame:GetHeight()
-    if needsGrow and frameHeight and frameHeight ~= grownHeight then
+    if frameHeight and differs(frameHeight, grownHeight) then
       grownHeight = frameHeight + extra
       GameMenuFrame:SetHeight(grownHeight)
-      -- Layout hooks run in registration order, and another addon's (EllesmereUI's) may run after
-      -- ours and set the height back to its own value, clipping ours away. Re-apply once the whole
-      -- Layout has finished, adding to whatever height the later hooks settled on.
+      -- On a menu laid out without our hook seeing it, another addon's hook may still set the
+      -- height back after us. Re-apply next frame, adding to whatever height it settled on.
       ns.Client.after(0, function()
         if not button or not button:IsShown() or InCombatLockdown() then return end
         local now = GameMenuFrame:GetHeight()
-        if not now or now == grownHeight then return end
+        if not now or not differs(now, grownHeight) then return end
         grownHeight = now + extra
         GameMenuFrame:SetHeight(grownHeight)
       end)
     end
   end)
   if not ok then lastError = tostring(err) end
+end
+
+-- A pass that only settles the menu if our Layout hook has seen the game lay it out since it was
+-- shown, else one that also makes room (the hook was lost, or the menu has no Layout).
+settle = function()
+  if hasPool() and layoutSeen then layout("settle") else layout("track") end
 end
 
 local function addButton()
@@ -281,13 +359,15 @@ local function addButton()
   end, "GameMenu"))
   if not layoutHooked then
     if type(GameMenuFrame.Layout) == "function" then
-      local hooked, why = pcall(hooksecurefunc, GameMenuFrame, "Layout", ns.Guard.wrap(layout, "GameMenuLayout"))
+      local hooked, why = pcall(hooksecurefunc, GameMenuFrame, "Layout", ns.Guard.wrap(function()
+        layout(hasPool() and "fresh" or "track")
+      end, "GameMenuLayout"))
       layoutHooked = hooked and true or false
       if not hooked then lastError = "hook Layout: " .. tostring(why) end
     elseif type(rawget(_G, "GameMenuFrame_UpdateVisibleButtons")) == "function" then
       -- The Classic menu has no Layout: it places its buttons and sets its height here instead.
       local hooked, why = pcall(hooksecurefunc, "GameMenuFrame_UpdateVisibleButtons",
-        ns.Guard.wrap(function() layout() end, "GameMenuLayout"))
+        ns.Guard.wrap(function() layout("track") end, "GameMenuLayout"))
       layoutHooked = hooked and true or false
       if not hooked then lastError = "hook UpdateVisibleButtons: " .. tostring(why) end
     end
@@ -296,12 +376,19 @@ local function addButton()
   -- menu still places the button.
   if not showHooked and type(GameMenuFrame.HookScript) == "function" then
     local hooked = pcall(GameMenuFrame.HookScript, GameMenuFrame, "OnShow", ns.Guard.wrap(function()
-      layout()
-      ns.Client.after(0, layout)
+      settle()
+      ns.Client.after(0, settle)
     end, "GameMenuShow"))
     showHooked = hooked and true or false
   end
-  if GameMenuFrame:IsShown() then layout() end
+  -- The next opening is laid out afresh by the game: until our hook sees that, make room ourselves.
+  if not hideHooked and type(GameMenuFrame.HookScript) == "function" then
+    local hooked = pcall(GameMenuFrame.HookScript, GameMenuFrame, "OnHide", ns.Guard.wrap(function()
+      layoutSeen = false
+    end, "GameMenuHide"))
+    hideHooked = hooked and true or false
+  end
+  if GameMenuFrame:IsShown() then settle() end
   return true
 end
 
@@ -362,6 +449,8 @@ function GameMenu.report()
   end
   add("  Layout hook: " .. (layoutHooked and "installed" or "not installed"))
   add("  OnShow hook: " .. (showHooked and "installed" or "not installed"))
+  add("  room made by the Layout hook this opening: " .. tostring(layoutSeen))
+  add("  height its buttons need: " .. tostring(select(2, pcall(fittedHeight))))
   add("  last anchor: " .. describe(lastAnchor) .. (lastExternal and " (another addon's)" or ""))
   add("  look taken from: " .. describe(styledFrom) .. (styledMode and (" (" .. styledMode .. ")") or ""))
   add("  EllesmereUI present: " .. tostring(type(rawget(_G, "EllesmereUI")) == "table")
@@ -375,7 +464,7 @@ end
 -- Make the button now if it can be made, and lay it out; for /mum debug menu after opening the pause menu.
 function GameMenu.force()
   start()
-  if button then layout() end
+  if button then settle() end
   return button ~= nil
 end
 
