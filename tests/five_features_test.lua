@@ -214,6 +214,24 @@ test("first meetings and meetings again fire their own moments", function()
   eq(calls[#calls].ctx.memoryCount, 2)
 end)
 
+test("targeting myself is no meeting: no moment fires and nobody is remembered", function()
+  local ns, scene = setup()
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(t, ctx, m) calls[#calls + 1] = { type = t, ctx = ctx } return real(t, ctx, m) end
+  WORLD.target = WORLD.player
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0, "my own portrait clicked is not someone met")
+  eq(ns.Memory.countForName("Tester"), 0)
+  WORLD.target = nil
+  fire("PLAYER_TARGET_CHANGED")
+  WORLD.target = WORLD.player
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0, "nor a meeting again")
+  playerTarget("Vex")
+  fire("PLAYER_TARGET_CHANGED")
+  eq(calls[#calls].type, "social.firstMeet", "someone else still is")
+end)
+
 test("a met-before condition distinguishes strangers from old friends", function()
   local ns, scene = setup()
   local fresh = ns.Store.addLine(scene.id, "We have not met.", nil, { metBefore = false })

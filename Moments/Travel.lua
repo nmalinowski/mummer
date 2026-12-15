@@ -236,7 +236,8 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_travel.dismount"),
   available = function() return Client.has("IsMounted") end,
   start = function(fire)
-    watch(mounted, function(now) if not now then fire({}) end end)
+    -- Leaving my mount for a flight path is the flight's to speak for, not a dismount.
+    watch(mounted, function(now) if not now and not api("UnitOnTaxi", "player") then fire({}) end end)
   end,
 })
 

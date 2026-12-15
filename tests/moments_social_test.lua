@@ -624,6 +624,25 @@ test("eat skips the aura scan in combat and never hears another unit's auras", f
   truthy(scans > 0); eq(#calls, 1)
 end)
 
+test("eating broken off by a fight fires again when the player sits to eat after it", function()
+  local ns, scene, calls = eatSetup()
+  add(ns, scene, "self.eat")
+  enter()
+  WORLD.auras = { { name = "Food", icon = "x" } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1)
+  WORLD.combat = true
+  fire("PLAYER_REGEN_DISABLED")
+  WORLD.auras = {}                -- attacked: the player stands up and the Food aura goes, in combat
+  fire("UNIT_AURA", "player")
+  WORLD.combat = false
+  fire("PLAYER_REGEN_ENABLED")
+  advance(3)
+  WORLD.auras = { { name = "Food", icon = "x" } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 2, "sitting down to eat after the fight")
+end)
+
 test("eat seeds silently from the first readable look when the entry look was unreadable", function()
   local ns, scene, calls = eatSetup()
   add(ns, scene, "self.eat")
@@ -889,6 +908,26 @@ test("buffed fires for a passing player's buff though the client gives no unit f
   fire("UNIT_AURA", "player")
   eq(#calls, 1, "an aura no player cast is still not a gift")
   eq(#printed(), 0)
+end)
+
+test("a buff cast on me after a fight fires, while one picked up in the fight stays silent", function()
+  local ns, scene, calls = setup("social.buffed")
+  add(ns, scene, "social.buffed")
+  WORLD.auras = {}
+  enter()
+  WORLD.combat = true
+  fire("PLAYER_REGEN_DISABLED")
+  WORLD.auras = { { name = "Battle Shout", spellId = 6673, isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  WORLD.combat = false
+  fire("PLAYER_REGEN_ENABLED")
+  advance(3)
+  eq(#calls, 0, "a buff from the fight is part of the baseline")
+  WORLD.auras = { { name = "Battle Shout", spellId = 6673, isFromPlayerOrPlayerPet = true },
+    { name = "Power Word: Fortitude", spellId = 21562, isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1, "the first buff after the fight is someone's gift")
+  eq(calls[1].ctx.buffName, "Power Word: Fortitude")
 end)
 
 test("buffed on a client with only UnitAura skips an aura no player cast", function()

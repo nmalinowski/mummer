@@ -262,7 +262,13 @@ Moments.define({
     local previous   -- the state at the last good look; nil until one is read
     local entered = false
     Client.listen("PLAYER_ENTERING_WORLD", function() entered, previous = true, eating() end)
-    -- Nobody eats in combat, where auras change most: the scan waits until combat ends.
+    -- Nobody eats in combat, where auras change most: the scan waits until combat ends, and is
+    -- taken again then, so food the fight broke off is gone from the state before the next meal.
+    Client.listen("PLAYER_REGEN_ENABLED", function()
+      if not entered then return end
+      local now = eating()
+      if now then previous = now end
+    end)
     Client.listenUnit("UNIT_AURA", "player", function(unit)
       if unit ~= "player" or not entered or Client.readable(UnitAffectingCombat("player")) then return end
       local now = eating()

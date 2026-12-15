@@ -375,6 +375,22 @@ test("a flight path is a flight, not a mount, though the client calls the player
   eq(#calls, 1, "landing is not a dismount")
 end)
 
+test("taking a flight from my own mount is the flight speaking, not a dismount", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "travel.dismount"); add(ns, scene, "travel.flight")
+  enter()
+  WORLD.mounted = true
+  advance(3)
+  local before = #calls
+  WORLD.taxi = true             -- the flight master puts me on the gryphon from my own mount
+  advance(0.5)
+  eq(#calls, before + 1); eq(calls[#calls].type, "travel.flight")
+  eq(#sent(), 1, "the flight's line is said")
+  WORLD.taxi, WORLD.mounted = false, false
+  advance(0.5)
+  eq(#calls, before + 1, "landing is not a dismount either")
+end)
+
 test("travel.swim fires when swimming starts, at most once per 30 seconds", function()
   local ns, scene, calls = setup()
   add(ns, scene, "travel.swim")

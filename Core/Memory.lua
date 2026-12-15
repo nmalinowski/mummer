@@ -159,8 +159,10 @@ meetMoment("social.firstMeet")
 meetMoment("social.meetAgain")
 
 ns.Client.listen("PLAYER_TARGET_CHANGED", function()
-  if not (UnitExists("target") and ns.Client.readBool(UnitIsPlayer("target")) == true) then
-    lastKey, lastAt = nil, nil   -- no player targeted: the encounter is over
+  -- Myself (my own portrait, a self-cast) is nobody met; a hidden answer counts as myself.
+  if not (UnitExists("target") and ns.Client.readBool(UnitIsPlayer("target")) == true)
+      or ns.Client.readBool(UnitIsUnit("target", "player")) ~= false then
+    lastKey, lastAt = nil, nil   -- no other player targeted: the encounter is over
     return
   end
   local entry, isNew = Memory.recordUnit("target")

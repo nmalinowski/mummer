@@ -265,6 +265,13 @@ Moments.define({
       if now then for _, aura in ipairs(now) do previous[aura.key] = true end end
     end
     Client.listen("PLAYER_ENTERING_WORLD", baseline)
+    -- The fight's buffs become the baseline the moment combat ends, so the first buff after it is heard.
+    Client.listen("PLAYER_REGEN_ENABLED", function()
+      local now = readAuras()
+      if not now then return end
+      previous = {}
+      for _, aura in ipairs(now) do previous[aura.key] = true end
+    end)
     Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId)
       if readString(unit) ~= "player" then return end
       local id = Client.readNumber(spellId)
