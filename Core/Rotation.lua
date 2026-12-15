@@ -51,14 +51,24 @@ function Rotation.next(scene, accept)
   for _, line in ipairs(scene.lines) do
     if line.enabled then enabled = enabled + 1 end
   end
-  local refused, refusedCount = {}, 0
+  local refused, refusedCount, deferred = {}, 0, {}
   -- Draws can straddle a refill, so allow up to two bags' worth before giving up.
   for _ = 1, enabled * 2 do
     local line = head(bag, scene)
     if not line then return nil end
+    -- The line said last can head a fresh bag when a refused line ended the old one: it moves
+    -- further down this bag, once, so another line that fits is said first.
+    if line.id == lasts[scene.id] and not deferred[line.id] and bag.pos < #bag.queue then
+      deferred[line.id] = true
+      local j = bag.pos + ns.random(#bag.queue - bag.pos)
+      bag.queue[bag.pos], bag.queue[j] = bag.queue[j], bag.queue[bag.pos]
+      line = bag.queue[bag.pos]
+    end
     bag.pos = bag.pos + 1
-    lasts[scene.id] = line.id
-    if not accept or accept(line) then return line end
+    if not accept or accept(line) then
+      lasts[scene.id] = line.id   -- the line said, not one refused on the way to it
+      return line
+    end
     if not refused[line.id] then
       refused[line.id] = true
       refusedCount = refusedCount + 1

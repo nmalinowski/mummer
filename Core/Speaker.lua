@@ -118,7 +118,7 @@ end
 -- alternative in the open group. Fragments before the first marker belong to no group and are
 -- ignored, so a plain line (no markers) parses as nil and stays a plain line.
 function Speaker.parseFragments(text)
-  if type(text) ~= "string" or not text:find("@lead") then return nil end
+  if type(text) ~= "string" or not text:find("@%a") then return nil end
   local frags, group = {}, nil
   local function clean(s) return ns.Schema.trim((s:gsub("[\r\n]+", " "))) end
   for row in (text .. "\n"):gmatch("(.-)\r?\n") do
@@ -145,7 +145,8 @@ local function conditionsFit(line, ctx)
   local c = line and line.conditions
   if type(c) ~= "table" then return true end
   if c.minLevel ~= nil then
-    local level = ns.Client.readNumber(UnitLevel("player"))
+    -- A level-up carries the new level: UnitLevel can lag behind PLAYER_LEVEL_UP.
+    local level = (ctx and ns.Client.readNumber(ctx.level)) or ns.Client.readNumber(UnitLevel("player"))
     if not level or level < c.minLevel then return false end
   end
   if c.combat ~= nil then

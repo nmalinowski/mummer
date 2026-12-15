@@ -539,3 +539,28 @@ test("a played script's key press sends only a first step that goes at once, not
   eq(ns.Speaker.play(scene, {}, { hardware = true, ignoreCooldown = true }), "primed")
   eq(sent()[1].text, "Now.")
 end)
+
+test("a composed line with no @lead group still composes from its other groups", function()
+  local ns, scene = setup()
+  local frags = ns.Speaker.parseFragments("@speech\n\"Well met.\"\n@close\nnods.")
+  truthy(frags, "speech and close without a lead are a composed line")
+  eq(frags.lead, nil); eq(#frags.speech, 1); eq(#frags.close, 1)
+  local closeOnly = ns.Speaker.parseFragments("@close\nnods.")
+  truthy(closeOnly and #closeOnly.close == 1)
+  -- A saved composed line without a lead, opened in the editor again, reads back as composed.
+  local line = ns.Store.addLine(scene.id, "sample", { speech = { "\"Well met.\"" }, close = { "nods." } })
+  local again = ns.Speaker.parseFragments("@speech\n" .. line.fragments.speech[1] .. "\n@close\n" .. line.fragments.close[1])
+  truthy(again and again.speech and again.close)
+  eq(ns.Speaker.preview(scene, {}, { fragments = frags, text = "" }), "\"Well met.\" nods.")
+end)
+
+test("a level condition on a level-up line reads the new level the moment carries", function()
+  local ns, scene = setup()
+  local line = ns.Store.addLine(scene.id, "Twenty at last!", nil, { minLevel = 20 })
+  WORLD.player.level = 19   -- UnitLevel can still say the old level at PLAYER_LEVEL_UP
+  eq(ns.Speaker.conditionsFit(line, { level = 20 }), true)
+  eq(ns.Speaker.conditionsFit(line, { level = 19 }), false)
+  eq(ns.Speaker.conditionsFit(line, {}), false)
+  WORLD.player.level = 20
+  eq(ns.Speaker.conditionsFit(line, {}), true)
+end)

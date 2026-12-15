@@ -195,3 +195,23 @@ test("switching the active voice still starts every rotation afresh", function()
   Rotation.next(Store.scene(scene.id))
   truthy(ns.randomCalls > before, "the bag was refilled after the switch")
 end)
+
+test("a line refused at a refill does not let the line just said come straight round again", function()
+  -- Three lines, one of them never fits (a condition): the two that fit must still alternate,
+  -- even when the refused one is drawn last in a bag and the refill puts the last said line first.
+  for seed = 1, 40 do
+    local ns, _, Rotation, scene = setup({ "a", "b", "never" })
+    local s = seed
+    ns.random = function(n)
+      s = (s * 1103515245 + 12345) % 2147483648
+      return (math.floor(s / 65536) % n) + 1
+    end
+    local previous
+    for i = 1, 60 do
+      local line = Rotation.next(scene, function(l) return l.text ~= "never" end)
+      truthy(line and line.text ~= "never")
+      if previous then truthy(line.id ~= previous, "seed " .. seed .. ": the same line twice running on draw " .. i) end
+      previous = line.id
+    end
+  end
+end)
