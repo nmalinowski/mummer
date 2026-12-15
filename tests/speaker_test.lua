@@ -378,12 +378,33 @@ test("describe builds a sentence for every outcome", function()
   eq(d({ outcome = "said", text = "Hi" }), "Said a line from Greeting: Hi")
   eq(d({ outcome = "chance", roll = 80, chance = 25 }), "Greeting did not fire (rolled 80, needed 25 or less).")
   eq(d({ outcome = "cooldown", wait = 12.2 }), "Greeting is cooling down (13 s left).")
-  eq(d({ outcome = "global", wait = 4 }), "Held back to avoid chatter (4 s left).")
-  eq(d({ outcome = "chatter", wait = 12.2 }), "Held back to avoid chatter (13 s left).")
+  eq(d({ outcome = "global", wait = 4 }), "Held back: another line was just said (4 s left).")
+  eq(d({ outcome = "chatter", wait = 12.2 }), "Held back: the chatter budget refills in 13 s.")
   for _, o in ipairs({ "primed", "expired", "blocked", "muted", "ooc", "paused", "disabled", "nolines", "noscene", "settling", "chatter" }) do
     local text = d({ outcome = o })
     truthy(not text:find("^LOG_"), o .. " has a sentence")
   end
+end)
+
+test("a moment with no scene is named in the log, and a run of them is one entry", function()
+  local ns = setup()
+  local label = ns.L["MOMENT_combat.enter"]
+  eq(ns.Log.describe({ outcome = "noscene", type = "combat.enter", momentId = 5 }), ns.L("LOG_NOSCENE", label))
+  truthy(ns.Log.describe({ outcome = "noscene", type = "combat.enter" }):find(label, 1, true), "says which moment")
+  eq(ns.Log.describe({ outcome = "noscene" }), ns.L.LOG_NOSCENE_ANY, "no type: a moment, unnamed")
+  eq(ns.Log.describe({ outcome = "noscene", type = "no.such" }), ns.L.LOG_NOSCENE_ANY, "a type with no name")
+  for _ = 1, 3 do ns.Log.add({ outcome = "noscene", type = "combat.enter", momentId = 5 }) end
+  ns.Log.add({ outcome = "noscene", type = "combat.leave", momentId = 6 })
+  local entries = ns.Log.entries()
+  eq(#entries, 2, "the same moment's run collapses; another moment's is its own")
+  eq(entries[2].count, 3)
+  eq(ns.Log.describe(entries[2]), ns.L("LOG_NOSCENE", label) .. ns.L("LOG_COUNT", 3))
+end)
+
+test("a chatter hold with no wait says the budget does not refill", function()
+  local ns, scene = setup()
+  eq(ns.Log.describe({ outcome = "chatter", sceneId = scene.id }), ns.L.LOG_CHATTER_NEVER)
+  eq(ns.Log.describe({ outcome = "chatter", sceneId = scene.id, wait = 3 }), ns.L("LOG_CHATTER", 3))
 end)
 
 test("a primed line that expires leaves no cooldown behind", function()
@@ -421,9 +442,9 @@ test("describe copes with no scene, an unknown scene, an unknown outcome and fra
 end)
 
 -- A held line from a play whose onResult records the outcome; returns the list it fills.
-local function holdOne(ns, scene)
+local function holdOne(ns, scene, fromMoment)
   local results = {}
-  eq(ns.Speaker.play(scene, {}, { onResult = function(r) results[#results + 1] = r end }), "primed")
+  eq(ns.Speaker.play(scene, {}, { fromMoment = fromMoment, onResult = function(r) results[#results + 1] = r end }), "primed")
   truthy(ns.Prime.pending())
   return results
 end
@@ -439,7 +460,7 @@ end)
 
 test("muting drops a held line; unmuting does not", function()
   local ns, scene = setup()
-  local results = holdOne(ns, scene)
+  local results = holdOne(ns, scene, true)   -- a moment's: mute silences moments only
   SlashCmdList.MUMMER("mute")
   eq(ns.Prime.pending(), false); eq(results[1], "expired")
   SlashCmdList.MUMMER("mute")
@@ -605,4 +626,46 @@ test("a party, raid or instance scene played outside that group says nothing and
   eq(printed()[1], ns.L("LOG_NOGROUP", "Greeting"))
   local auto = setup({ channel = "AUTO" })
   eq(auto.Speaker.play(auto.Store.scene("Greeting"), {}, { hardware = true }), "said", "AUTO falls back to say")
+end)
+
+test("muting leaves a scripted scene played from the wheel or /mum to go on, waiting for its key press", function()
+  local ns = fresh()
+  ns.Store.load({}, {}, "Aria-Realm")
+  local story = ns.Store.addScene("Story")
+  ns.Store.updateScene(story.id, { script = { { wait = 0, text = "One" }, { wait = 2, text = "Two" } } })
+  story = ns.Store.scene(story.id)
+  local result
+  eq(ns.Speaker.play(story, {}, { hardware = true, onResult = function(r) result = r end }), "primed")
+  eq(#sent(), 1)
+  advance(2)
+  truthy(ns.Prime.pending(), "step two waits for a key")
+  ns.Store.setMuted(true)
+  truthy(ns.Prime.pending(), "mute did not drop the played script's step")
+  keyboardFrame().scripts.OnKeyUp(keyboardFrame(), "A")
+  local after = sent()
+  eq(#after, 1, "the wheel's script step was dropped by mute")
+  eq(after[1].text, "Two")
+  advance(0)
+  eq(result, "said")
+  ns.Store.setMuted(false)
+end)
+
+test("muting still drops a held line a moment chose, and its script step", function()
+  local ns, scene = setup()
+  local results = {}
+  eq(ns.Speaker.play(scene, {}, { fromMoment = true, onResult = function(r) results[#results + 1] = r end }), "primed")
+  ns.Store.setMuted(true)
+  eq(ns.Prime.pending(), false, "a moment's held line is dropped")
+  eq(results[1], "expired")
+  ns.Store.setMuted(false)
+  local story = ns.Store.addScene("Story")
+  ns.Store.updateScene(story.id, { script = { { wait = 0, text = "One" }, { wait = 2, text = "Two" } } })
+  eq(ns.Speaker.play(ns.Store.scene(story.id), {}, { fromMoment = true }), "primed")
+  advance(0)
+  truthy(ns.Prime.pending(), "the first step waits for a key")
+  ns.Store.setMuted(true)
+  eq(ns.Prime.pending(), false, "a moment's script step is dropped")
+  keyboardFrame().scripts.OnKeyUp(keyboardFrame(), "A")
+  eq(#sent(), 0)
+  ns.Store.setMuted(false)
 end)

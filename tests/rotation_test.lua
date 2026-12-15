@@ -157,3 +157,61 @@ test("reset starts a fresh bag", function()
   Rotation.peek(scene)
   truthy(ns.randomCalls > before, "refilled after reset")
 end)
+
+test("editing a voice setting keeps the rotation: the line just said is not said again at once", function()
+  local ns, Store, Rotation, scene = setup({ "one", "two", "three" })
+  ns.random = function() return 1 end   -- every shuffle comes out the same: a fresh bag would repeat
+  local seen = {}
+  local first = Rotation.next(scene)
+  seen[first.id] = true
+  Store.updateVoice(Store.voice().key, { dialectStrength = 50 })
+  for _ = 1, 2 do
+    local line = Rotation.next(scene)
+    truthy(not seen[line.id], "a line came round again before the others: " .. line.text)
+    seen[line.id] = true
+    Store.updateVoice(Store.voice().key, { fallbackTarget = "friend" })
+  end
+end)
+
+test("a line said through the Speaker is not said again straight after the dialect slider moves", function()
+  local ns, Store, _, scene = setup({ "one", "two" })
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  local first = sent()[1].text
+  Store.updateVoice(Store.voice().key, { dialectStrength = 50 })
+  eq(ns.Speaker.play(Store.scene(scene.id), {}, { hardware = true }), "said")
+  local second = sent()[1].text
+  truthy(first ~= second, "the same line twice in a row: " .. first)
+end)
+
+test("switching the active voice still starts every rotation afresh", function()
+  local ns, Store, Rotation, scene = setup({ "one", "two", "three" })
+  Rotation.next(scene)
+  local other = Store.newVoice("Other")
+  local key = Store.voice().key
+  Store.useVoice(other.key)
+  Store.useVoice(key)
+  -- A fresh bag: the next draw is a refill, which spends shuffle rolls.
+  local before = ns.randomCalls
+  Rotation.next(Store.scene(scene.id))
+  truthy(ns.randomCalls > before, "the bag was refilled after the switch")
+end)
+
+test("a line refused at a refill does not let the line just said come straight round again", function()
+  -- Three lines, one of them never fits (a condition): the two that fit must still alternate,
+  -- even when the refused one is drawn last in a bag and the refill puts the last said line first.
+  for seed = 1, 40 do
+    local ns, _, Rotation, scene = setup({ "a", "b", "never" })
+    local s = seed
+    ns.random = function(n)
+      s = (s * 1103515245 + 12345) % 2147483648
+      return (math.floor(s / 65536) % n) + 1
+    end
+    local previous
+    for i = 1, 60 do
+      local line = Rotation.next(scene, function(l) return l.text ~= "never" end)
+      truthy(line and line.text ~= "never")
+      if previous then truthy(line.id ~= previous, "seed " .. seed .. ": the same line twice running on draw " .. i) end
+      previous = line.id
+    end
+  end
+end)

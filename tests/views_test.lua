@@ -127,6 +127,23 @@ test("the filter shows all, only what was said, or only what was not", function(
   eq(#A.list.items, 3)
 end)
 
+test("a filter that hides every entry says so, and All says nothing has happened yet", function()
+  local ns = loaded()
+  local a = ns.Store.addScene("Greeting")
+  ns.Log.add({ outcome = "cooldown", sceneId = a.id, wait = 20, momentId = 1 })
+  local A = activity(ns)
+  choose(ns, A.filter, ns.L.ACTIVITY_FILTER_SAID)
+  eq(#A.list.items, 0)
+  truthy(visible(A.list.emptyLabel.frame))
+  truthy(findText(A.frame, ns.L.ACTIVITY_EMPTY_FILTER))
+  eq(findText(A.frame, ns.L.ACTIVITY_EMPTY), nil, "not that nothing has happened")
+  choose(ns, A.filter, ns.L.ACTIVITY_FILTER_ALL)
+  eq(#A.list.items, 1); eq(visible(A.list.emptyLabel.frame), false)
+  click(A.clear.frame)
+  truthy(findText(A.frame, ns.L.ACTIVITY_EMPTY), "with All, an empty log has not happened yet")
+  eq(findText(A.frame, ns.L.ACTIVITY_EMPTY_FILTER), nil)
+end)
+
 test("a scene name or line with a \"|\" is drawn as typed in the activity's description", function()
   local ns = loaded()
   local a = ns.Store.addScene("Red|cffff0000Alert")
@@ -227,7 +244,7 @@ test("the chatter rate shows under a preset and custom has a slider for its own"
   local ns = loaded()
   local S = settings(ns)
   ns.Pacing.set("quiet")
-  eq(S.pacing.cells.global.value:GetText(), "0.6/min")
+  eq(S.pacing.cells.global.value:GetText(), "1.2 lines/min")
   truthy(findText(S.groups.pacing.frame, ns.L.FAMILY_global))
   eq(S.pacing.globalSlider.frame:IsShown(), false, "no slider under a preset: the rate is the preset's")
   click(S.pacing.options.custom)
@@ -244,7 +261,33 @@ test("the chatter rate shows under a preset and custom has a slider for its own"
   eq(S.pacing.globalSlider:get(), 30, "a value set from elsewhere shows")
   ns.Pacing.set("chatty")
   eq(S.pacing.globalSlider.frame:IsShown(), false)
-  eq(S.pacing.cells.global.value:GetText(), "3.0/min")
+  eq(S.pacing.cells.global.value:GetText(), "6.0 lines/min")
+end)
+
+test("the chatter budget is explained under every preset; the slider's sentence only under Custom", function()
+  local ns = loaded()
+  local S = settings(ns)
+  local P = S.pacing
+  for _, name in ipairs({ "quiet", "moderate", "chatty" }) do
+    ns.Pacing.set(name)
+    truthy(visible(P.globalWhy.frame), name .. " explains the budget")
+    truthy(findText(S.groups.pacing.frame, ns.L.PACING_GLOBAL_WHY), name)
+    eq(visible(P.globalCustom.frame), false, name .. " has no slider to explain")
+    truthy(P.globalWhy.frame:GetTop() <= P.cells.global.value:GetBottom(), name .. ": the explanation is under the table")
+    for _, family in ipairs({ "spell", "milestone", "global" }) do
+      eq(overlap(P.globalWhy.frame, P.cells[family].name), false, name .. ": clear of " .. family)
+    end
+    eq(overlap(P.globalWhy.frame, P.mute.frame), false, name .. ": clear of Mute all")
+  end
+  ns.Pacing.set("quiet");    eq(P.cells.global.value:GetText(), ns.L("PACING_RATE", 1.2))
+  ns.Pacing.set("moderate"); eq(P.cells.global.value:GetText(), ns.L("PACING_RATE", 3.0))
+  ns.Pacing.set("chatty");   eq(P.cells.global.value:GetText(), ns.L("PACING_RATE", 6.0))
+  click(P.options.custom)
+  truthy(visible(P.globalWhy.frame)); truthy(visible(P.globalCustom.frame))
+  truthy(findText(S.groups.pacing.frame, ns.L.PACING_GLOBAL_CUSTOM))
+  eq(overlap(P.globalWhy.frame, P.globalCustom.frame), false)
+  eq(overlap(P.globalWhy.frame, P.globalSlider.frame), false)
+  eq(overlap(P.globalCustom.frame, P.mute.frame), false)
 end)
 
 test("Mute all switches the saved muted setting", function()
@@ -418,7 +461,7 @@ test("the chatter rate is shown through the locale", function()
   local ns = loaded()
   local S = settings(ns)
   ns.Pacing.set("quiet")
-  eq(S.pacing.cells.global.value:GetText(), ns.L("PACING_RATE", ns.Pacing.earnRate() * 60))
+  eq(S.pacing.cells.global.value:GetText(), ns.L("PACING_RATE", ns.Pacing.earnRate() * 60 / ns.Pacing.cost("normal")))
 end)
 
 test("the mute wording says moments are silenced and the wheel and /mum still speak", function()
@@ -450,6 +493,7 @@ test("the voice's own words are saved from their boxes", function()
   typeInto(S.voices.fallback.edit, "stranger")
   press("ENTER")
   eq(ns.Store.voice().fallbackTarget, "stranger")
+  reveal(S, S.voices.honorific.frame)
   typeInto(S.voices.honorific.edit, "traveller")
   press("ENTER")
   eq(ns.Store.voice().neutralHonorific, "traveller")
@@ -509,7 +553,37 @@ test("the Dialect tab builds a dictionary with words, sounds and copy, and previ
 
   click(V.wordsTab.frame)
   typeInto(V.filter.edit, "hello")
-  eq(#V.list.items, 1, "the search narrows the list")
+  -- The player's own "hello" and the one copied from Troll (a copy brings the words too).
+  eq(#V.list.items, 2, "the search narrows the list")
+end)
+
+test("copying a built-in dialect copies its words and its letter sounds, and speaks as it does", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  eq(V.tab, "words")
+  V.copyFrom("troll")
+  local voice = ns.Store.voice()
+  truthy(#voice.dialectWords > 200, "the words are copied")
+  truthy(#voice.dialectSounds > 0, "and the letter sounds with them, from the words tab too")
+  ns.random = function() return 1 end
+  for _, line in ipairs({ "Hand me every candle and the sand, brother.", "Somewhere over the river, never." }) do
+    eq(ns.Dialect.apply(line, "custom", "", 100, voice.dialectWords, voice.dialectSounds),
+      ns.Dialect.apply(line, "troll"), "the copy speaks as the built-in: " .. line)
+  end
+end)
+
+test("the Speech dialect list still names the player's own dialect when its name is cleared", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  V.copyFrom("dwarf")
+  eq(ns.Store.voice().dialect, "custom")
+  typeInto(V.name.edit, "")
+  eq(ns.Store.voice().dialectCustomName, "")
+  eq(ns.Store.voice().dialect, "custom", "the dialect is still spoken")
+  local S = settings(ns)
+  eq(S.voices.dialect.label:GetText(), ns.L.DIALECT_custom, "the list shows it, not a blank")
 end)
 
 ----------------------------------------------------------------------------------------------------

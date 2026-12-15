@@ -454,7 +454,12 @@ local function play(slot)
   end
   local scene = slot.kind == "scene" and ns.Store.scene(slot.id)
   if not scene then return end
-  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true })
+  -- A scripted scene answers "primed" while its steps play (its first is said on this key press):
+  -- Activity hears how it ended, not that a key press is awaited.
+  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true, onResult = function(result, sentText)
+    ns.Log.add({ outcome = result, sceneId = scene.id, text = sentText })
+  end })
+  if outcome == "primed" then return end
   local wait = outcome == "cooldown" and ns.Speaker.cooldownLeft(scene) or nil
   ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text, wait = wait })
 end

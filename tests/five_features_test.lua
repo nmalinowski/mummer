@@ -214,6 +214,24 @@ test("first meetings and meetings again fire their own moments", function()
   eq(calls[#calls].ctx.memoryCount, 2)
 end)
 
+test("targeting myself is no meeting: no moment fires and nobody is remembered", function()
+  local ns, scene = setup()
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(t, ctx, m) calls[#calls + 1] = { type = t, ctx = ctx } return real(t, ctx, m) end
+  WORLD.target = WORLD.player
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0, "my own portrait clicked is not someone met")
+  eq(ns.Memory.countForName("Tester"), 0)
+  WORLD.target = nil
+  fire("PLAYER_TARGET_CHANGED")
+  WORLD.target = WORLD.player
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0, "nor a meeting again")
+  playerTarget("Vex")
+  fire("PLAYER_TARGET_CHANGED")
+  eq(calls[#calls].type, "social.firstMeet", "someone else still is")
+end)
+
 test("a met-before condition distinguishes strangers from old friends", function()
   local ns, scene = setup()
   local fresh = ns.Store.addLine(scene.id, "We have not met.", nil, { metBefore = false })
@@ -254,6 +272,29 @@ test("moments that speak move the mood", function()
   ns.Moments.fire("combat.death", {})
   eq(#sent(), 1)
   truthy(ns.Mood.value() < -20, "a death line darkens the mood: " .. ns.Mood.value())
+end)
+
+test("a held moment line moves the mood only once it is said, not when it expires unsaid", function()
+  local ns, scene = setup()
+  outdoors(ns)
+  ns.Moments.define({ type = "combat.death", group = "test", family = "alarm", label = "T_D",
+    available = function() return true end, start = function() end })
+  ns.Store.addLine(scene.id, "Ugh.")
+  addMoment(ns, scene, "combat.death")
+  ns.Moments.fire("combat.death", {})
+  truthy(ns.Prime.pending(), "held for a key press")
+  eq(ns.Mood.value(), 0, "not said yet")
+  advance(ns.Store.settings().primeExpiry + 1)   -- no key press: it expires
+  eq(#sent(), 0)
+  eq(lastOutcome(ns), "expired")
+  eq(ns.Mood.value(), 0, "a line nobody heard moved the mood")
+  ns.Moments.fire("combat.death", {})
+  truthy(ns.Prime.pending(), "held again")
+  for _, f in ipairs(MOCK.frames) do
+    if f.scripts.OnKeyUp then f.scripts.OnKeyUp(f, "A") break end
+  end
+  eq(#sent(), 1)
+  truthy(ns.Mood.value() < -20, "said on the key press, it darkens the mood: " .. ns.Mood.value())
 end)
 
 ----------------------------------------------------------------------------------------------------
@@ -497,4 +538,29 @@ test("a played script's key press sends only a first step that goes at once, not
   scene = scripted(ns, scene, { { wait = 0, text = "Now." } })
   eq(ns.Speaker.play(scene, {}, { hardware = true, ignoreCooldown = true }), "primed")
   eq(sent()[1].text, "Now.")
+end)
+
+test("a composed line with no @lead group still composes from its other groups", function()
+  local ns, scene = setup()
+  local frags = ns.Speaker.parseFragments("@speech\n\"Well met.\"\n@close\nnods.")
+  truthy(frags, "speech and close without a lead are a composed line")
+  eq(frags.lead, nil); eq(#frags.speech, 1); eq(#frags.close, 1)
+  local closeOnly = ns.Speaker.parseFragments("@close\nnods.")
+  truthy(closeOnly and #closeOnly.close == 1)
+  -- A saved composed line without a lead, opened in the editor again, reads back as composed.
+  local line = ns.Store.addLine(scene.id, "sample", { speech = { "\"Well met.\"" }, close = { "nods." } })
+  local again = ns.Speaker.parseFragments("@speech\n" .. line.fragments.speech[1] .. "\n@close\n" .. line.fragments.close[1])
+  truthy(again and again.speech and again.close)
+  eq(ns.Speaker.preview(scene, {}, { fragments = frags, text = "" }), "\"Well met.\" nods.")
+end)
+
+test("a level condition on a level-up line reads the new level the moment carries", function()
+  local ns, scene = setup()
+  local line = ns.Store.addLine(scene.id, "Twenty at last!", nil, { minLevel = 20 })
+  WORLD.player.level = 19   -- UnitLevel can still say the old level at PLAYER_LEVEL_UP
+  eq(ns.Speaker.conditionsFit(line, { level = 20 }), true)
+  eq(ns.Speaker.conditionsFit(line, { level = 19 }), false)
+  eq(ns.Speaker.conditionsFit(line, {}), false)
+  WORLD.player.level = 20
+  eq(ns.Speaker.conditionsFit(line, {}), true)
 end)

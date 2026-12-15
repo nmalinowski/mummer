@@ -8,7 +8,14 @@ local ring, head, size = {}, 0, 0   -- ring[head] is the newest entry; size entr
 
 -- Outcomes that can repeat on every event (a cooldown in a raid); a run of the same one for the
 -- same moment is kept as one entry with a count.
-local COLLAPSE = { muted = true, ooc = true, paused = true, cooldown = true, global = true, chatter = true, locked = true }
+local COLLAPSE = { muted = true, ooc = true, paused = true, cooldown = true, global = true, chatter = true, locked = true,
+                   noscene = true }
+
+-- The name of the moment an entry is about, or nil when its type has none.
+local function momentName(e)
+  if e.type == nil then return nil end
+  return rawget(ns.L, "MOMENT_" .. tostring(e.type))
+end
 
 local ARGS = {
   said = function(e, scene) return scene, tostring(e.text or "") end,
@@ -19,7 +26,7 @@ local ARGS = {
   primed = function(_, scene) return scene end, expired = function(_, scene) return scene end,
   disabled = function(_, scene) return scene end, nolines = function(_, scene) return scene end,
   muted = function() end, ooc = function() end, paused = function() end,
-  noscene = function() end, settling = function() end, nogroup = function(_, scene) return scene end,
+  noscene = function(e) return momentName(e) end, settling = function() end, nogroup = function(_, scene) return scene end,
   locked = function(_, scene) return scene end, blocked = function(_, scene) return scene end,
 }
 
@@ -78,7 +85,14 @@ function Log.describe(entry, count)
   local name = scene and scene.name or ns.L("LOG_SCENE_UNKNOWN")
   local args = ARGS[outcome]
   if not args then return ns.L("LOG_UNKNOWN", outcome) end
-  local text = ns.L("LOG_" .. outcome:upper(), args(entry, name))
+  local text
+  if outcome == "noscene" and not momentName(entry) then
+    text = ns.L("LOG_NOSCENE_ANY")   -- no moment to name: an older entry, or a type this version lacks
+  elseif outcome == "chatter" and tonumber(entry.wait) == nil then
+    text = ns.L("LOG_CHATTER_NEVER")   -- no wait: the budget earns nothing (Custom at 0)
+  else
+    text = ns.L("LOG_" .. outcome:upper(), args(entry, name))
+  end
   count = tonumber(count == nil and entry.count or count)
   if count and count > 1 then text = text .. ns.L("LOG_COUNT", count) end
   return text

@@ -88,6 +88,35 @@ local function helpfulOrHarmful(spellID, name)
   return Client.readBool(helpful), Client.readBool(harmful)   -- a hidden answer is nil, unknown
 end
 
+-- Auto-repeat attacks: melee Auto Attack, the hunter's Auto Shot, wand Shoot, the Classic bow, gun
+-- and crossbow Shoot and Throw. They go off by themselves every swing or shot, so a moment raised by
+-- one is marked (ctx.autoAttack) and costs more of the chatter budget (Pacing.cost).
+local AUTO_IDS = { 6603, 75, 5019, 3018, 2480, 7918, 7919, 2764 }
+local AUTO_ID_SET = {}
+for _, id in ipairs(AUTO_IDS) do AUTO_ID_SET[id] = true end
+local autoNames   -- the client's own names for them, read once they can all be read
+
+local function isAutoAttack(spellID, name)
+  if spellID and AUTO_ID_SET[spellID] then return true end
+  if type(name) ~= "string" then return false end
+  if not autoNames then
+    local names, complete = {}, true
+    for _, id in ipairs(AUTO_IDS) do
+      local known = Client.spellName(id)
+      if known then names[known] = true else complete = false end
+    end
+    if complete then autoNames = names end
+    if names[name] then return true end
+  elseif autoNames[name] then
+    return true
+  end
+  if Client.has("IsAutoRepeatSpell") then
+    local ok, auto = pcall(IsAutoRepeatSpell, name)
+    return ok and Client.readBool(auto) == true
+  end
+  return false
+end
+
 local function fits(filters, cast)
   filters = filters or {}
   if type(filters.spell) == "string" and filters.spell ~= "" and plainFilter(filters.spell) ~= cast.plain then return false end
@@ -165,7 +194,9 @@ Moments.define({
       local unit2 = cast.unit
       local still = unit2 and UnitExists(unit2) and bare((UnitName(unit2)))
       if unit2 and not (still and still == bare(cast.target)) then unit2 = nil end
-      fire({ spellName = name, targetName = cast.target, targetUnit = unit2 }, function(filters) return fits(filters, cast) end)
+      local auto = isAutoAttack(spellID or cast.spellID, name) or nil
+      fire({ spellName = name, targetName = cast.target, targetUnit = unit2, autoAttack = auto },
+        function(filters) return fits(filters, cast) end)
     end)
   end,
 })

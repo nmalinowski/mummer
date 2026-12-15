@@ -141,8 +141,9 @@ function DialectChat.translateBox(box)
   local state = liveState[box]
   if live and state and state.text == text then keep = pastWord(text, math.min(state.len, #text)) end
   local head, tail = text:sub(1, keep), text:sub(keep + 1)
+  -- The tail goes on the sentence the settled head began (an emote's quote starts its own).
   local function translate(piece)
-    local out = ns.Dialect.apply(piece, name, custom, strength, words, sounds)
+    local out = ns.Dialect.apply(piece, name, custom, strength, words, sounds, kind ~= "EMOTE" and head or nil)
     if acceptsExternal() then out = ns.Dialect.external(out) end
     return out
   end
@@ -211,7 +212,7 @@ function DialectChat.translateLive(box)
   if not lastSpace or lastSpace <= start then return end
   local segment = text:sub(start + 1, lastSpace)
   if #segment > 250 then return end   -- a pasted wall of text: leave it for the send
-  local transformed = ns.Dialect.apply(segment, name, custom, strength, words, sounds)
+  local transformed = ns.Dialect.apply(segment, name, custom, strength, words, sounds, text:sub(1, start))
   local rest = text:sub(lastSpace + 1)
   if transformed == segment then
     state.len = lastSpace

@@ -188,6 +188,11 @@ local function layout()
   A.list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad)
 end
 
+-- What an empty list says: nothing yet, or under a filter that hides everything, how to see it all.
+local function emptyText()
+  return filter == "all" and L.ACTIVITY_EMPTY or L.ACTIVITY_EMPTY_FILTER
+end
+
 function Activity.build(parent)
   local f = CreateFrame("Frame", nil, parent)
   A.frame = f
@@ -204,10 +209,12 @@ function Activity.build(parent)
     { value = "notsaid", text = L.ACTIVITY_FILTER_NOT_SAID },
   }, onChange = function(value)
     filter = value
+    A.list.emptyText = emptyText()
+    A.list.emptyLabel:setText(A.list.emptyText)
     A.list.top = 1
     reload()
   end })
-  A.list = UI.List(f, { rowHeight = rowHeight, create = createRow, render = renderRow, empty = L.ACTIVITY_EMPTY })
+  A.list = UI.List(f, { rowHeight = rowHeight, create = createRow, render = renderRow, empty = emptyText() })
   UI.restyle(layout)
   return f
 end

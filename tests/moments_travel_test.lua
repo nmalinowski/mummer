@@ -375,6 +375,22 @@ test("a flight path is a flight, not a mount, though the client calls the player
   eq(#calls, 1, "landing is not a dismount")
 end)
 
+test("taking a flight from my own mount is the flight speaking, not a dismount", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "travel.dismount"); add(ns, scene, "travel.flight")
+  enter()
+  WORLD.mounted = true
+  advance(3)
+  local before = #calls
+  WORLD.taxi = true             -- the flight master puts me on the gryphon from my own mount
+  advance(0.5)
+  eq(#calls, before + 1); eq(calls[#calls].type, "travel.flight")
+  eq(#sent(), 1, "the flight's line is said")
+  WORLD.taxi, WORLD.mounted = false, false
+  advance(0.5)
+  eq(#calls, before + 1, "landing is not a dismount either")
+end)
+
 test("travel.swim fires when swimming starts, at most once per 30 seconds", function()
   local ns, scene, calls = setup()
   add(ns, scene, "travel.swim")
@@ -408,6 +424,28 @@ test("travel.instance fires six seconds after entering an instance", function()
   eq(#calls, 1, "already inside")
 end)
 
+test("travel.instance stays quiet on a run back into the same instance, as after a wipe", function()
+  local ns, scene, calls = setup("travel.instance")
+  add(ns, scene, "travel.instance")
+  enter(true)
+  local function zone(inside, id)
+    WORLD.instance, WORLD.instanceID = inside, id
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    advance(7)
+  end
+  zone(true, 36)
+  eq(#calls, 1, "the first entry speaks")
+  zone(false); advance(120)   -- died, released, ran back
+  zone(true, 36)
+  eq(#calls, 1, "the run back after a wipe does not")
+  zone(false); advance(60)
+  zone(true, 43)
+  eq(#calls, 2, "a different instance does")
+  zone(false); advance(1900)
+  zone(true, 43)
+  eq(#calls, 3, "the same instance after half an hour away does")
+end)
+
 test("travel.instance ignores an instance the world was first entered in and one left before six seconds", function()
   local ns, scene, calls = setup("travel.instance")
   add(ns, scene, "travel.instance")
@@ -432,7 +470,7 @@ test("the kind filter picks party, raid, pvp and scenario instances", function()
   for i, kind in ipairs(kinds) do
     WORLD.instance, WORLD.instanceType = false, nil
     fire("PLAYER_ENTERING_WORLD", false, false)
-    WORLD.instance, WORLD.instanceType = true, kind
+    WORLD.instance, WORLD.instanceType, WORLD.instanceID = true, kind, 100 + i   -- a different instance each time
     fire("PLAYER_ENTERING_WORLD", false, false)
     advance(7)
     eq(#calls, i, kind)
@@ -986,4 +1024,27 @@ test("the sleeping bag's Well-Rested is known by the client's own name for it wh
   advance(1)
   eq(#calls, 1)
   eq(#printed(), 0)
+end)
+
+test("a zone moment with a delay stays quiet for a dungeon arrival the instance moment already spoke for", function()
+  local ns = setup()
+  local a = ns.Store.addScene("Inst"); ns.Store.addLine(a.id, "A dungeon!")
+  local b = ns.Store.addScene("Zone"); ns.Store.addLine(b.id, "A new place!")
+  add(ns, a, "travel.instance")
+  add(ns, b, "travel.zone", { delay = 10 })
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(20)
+  WORLD.instance = true; WORLD.instanceID = 36; WORLD.zone = "The Deadmines"
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(30)
+  local texts = {}
+  for _, s in ipairs(sent()) do texts[#texts + 1] = s.text end
+  eq(table.concat(texts, " / "), "A dungeon!")
+  -- Out again and on to a new zone: that arrival is the zone moment's own.
+  WORLD.instance = false; WORLD.instanceID = nil; WORLD.zone = "Westfall"
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(30)
+  texts = {}
+  for _, s in ipairs(sent()) do texts[#texts + 1] = s.text end
+  eq(table.concat(texts, " / "), "A new place!")
 end)

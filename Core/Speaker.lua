@@ -7,6 +7,7 @@ local _, ns = ...
 local Speaker = {}
 
 local lastPlayed = {}   -- [sceneId] = GetTime() of the last said or primed line
+local momentScripts = {}   -- [token] = true for each script a moment started that is still playing
 
 -- The channels that need a key press outdoors; a group channel goes at once.
 local RESTRICTED = { SAY = true, YELL = true, EMOTE = true }
@@ -117,7 +118,7 @@ end
 -- alternative in the open group. Fragments before the first marker belong to no group and are
 -- ignored, so a plain line (no markers) parses as nil and stays a plain line.
 function Speaker.parseFragments(text)
-  if type(text) ~= "string" or not text:find("@lead") then return nil end
+  if type(text) ~= "string" or not text:find("@%a") then return nil end
   local frags, group = {}, nil
   local function clean(s) return ns.Schema.trim((s:gsub("[\r\n]+", " "))) end
   for row in (text .. "\n"):gmatch("(.-)\r?\n") do
@@ -144,7 +145,8 @@ local function conditionsFit(line, ctx)
   local c = line and line.conditions
   if type(c) ~= "table" then return true end
   if c.minLevel ~= nil then
-    local level = ns.Client.readNumber(UnitLevel("player"))
+    -- A level-up carries the new level: UnitLevel can lag behind PLAYER_LEVEL_UP.
+    local level = (ctx and ns.Client.readNumber(ctx.level)) or ns.Client.readNumber(UnitLevel("player"))
     if not level or level < c.minLevel then return false end
   end
   if c.combat ~= nil then
@@ -160,13 +162,21 @@ local function conditionsFit(line, ctx)
     if c.target == "enemy" and ns.Client.readable(UnitCanAttack("player", unit)) ~= true then return false end
   end
   if c.metBefore ~= nil then
-    -- A name the event carried is about that person; the default unit only when there is none.
-    local count = 0
-    if ns.Memory then
-      if ctx and ctx.targetName then count = ns.Memory.countForName(ctx.targetName, ctx.targetUnit)
-      else count = ns.Memory.countForName(nil, unit) end
+    -- A meeting moment carries whether they had met before this meeting (ctx.metBefore): the
+    -- meeting is counted before its line is chosen, so a fresh count would say they had. Otherwise
+    -- a name the event carried is about that person; the default unit only when there is none.
+    local met
+    if ctx and ctx.metBefore ~= nil then
+      met = ctx.metBefore and true or false
+    else
+      local count = 0
+      if ns.Memory then
+        if ctx and ctx.targetName then count = ns.Memory.countForName(ctx.targetName, ctx.targetUnit)
+        else count = ns.Memory.countForName(nil, unit) end
+      end
+      met = count > 0
     end
-    if (count > 0) ~= c.metBefore then return false end
+    if met ~= c.metBefore then return false end
   end
   if c.moodMin ~= nil or c.moodMax ~= nil then
     local mood = ns.Mood and ns.Mood.value() or 0
@@ -258,6 +268,19 @@ function Speaker.preview(scene, ctx, line)
   return dialect(ns.Variables.resolve(text, ctx), channel), emoteFor(scene, line), channel
 end
 
+-- Whether a scripted scene a moment started is still playing (a step still to come or held for a
+-- key press). Moments do not talk over it; the wheel and /mum are not held back by it.
+function Speaker.momentScriptPlaying() return next(momentScripts) ~= nil end
+
+-- Whether the scene and whatever chose it still want a held or later line said: the scene is still
+-- the active voice's and switched on, and opts.live (a moment's: it is still in the active voice
+-- and switched on) still agrees.
+local function stillWanted(scene, opts)
+  if ns.Store.scene(scene.id) ~= scene or not scene.enabled then return false end
+  if opts.live and not opts.live() then return false end
+  return true
+end
+
 -- Seconds until the scene may speak again; 0 when it may.
 function Speaker.cooldownLeft(scene)
   local last = lastPlayed[scene.id]
@@ -275,6 +298,8 @@ end
 -- for a moment kept to in-character play (opts.icOnly), the player paused moments or went out of
 -- character, "locked"/"blocked" as in a single line). Once any step has been sent the script
 -- counts as said, however it ends: its opening must not be repeated as if it had never been heard.
+-- A script a moment started (opts.fromMoment) counts as playing (Speaker.momentScriptPlaying)
+-- until it ends.
 local function playScript(scene, ctx, opts)
   local steps = scene.script
   local channel = Speaker.channelFor(scene)
@@ -285,9 +310,12 @@ local function playScript(scene, ctx, opts)
   lastPlayed[scene.id] = startedAt
   local finished, returned, queued = false, false, nil
   local anySent = false
+  local token = {}
+  if opts.fromMoment then momentScripts[token] = true end
   local function finish(result, text)
     if finished then return end
     finished = true
+    momentScripts[token] = nil
     if anySent then
       result, text = "said", firstText
     elseif result ~= "said" and lastPlayed[scene.id] == startedAt then
@@ -299,7 +327,7 @@ local function playScript(scene, ctx, opts)
   end
   -- Why the script may not go on now, or nil.
   local function stopped()
-    if ns.Store.scene(scene.id) ~= scene or not scene.enabled then return "expired" end
+    if not stillWanted(scene, opts) then return "expired" end
     if opts.fromMoment and ns.Store.settings().muted then return "muted" end
     if opts.icOnly then
       if ns.Moments and ns.Moments.paused() then return "paused" end
@@ -323,7 +351,7 @@ local function playScript(scene, ctx, opts)
       ns.Prime.hold(function()
         if ns.Client.chatLocked() then finish("locked", text) return end
         now()
-      end, function() finish("expired", text) end)
+      end, function() finish("expired", text) end, { fromMoment = opts.fromMoment })
     else
       now()
     end
@@ -395,10 +423,15 @@ function Speaker.play(scene, ctx, opts)
 
   if RESTRICTED[channel] and not opts.hardware and ns.Client.chatNeedsHardware() then
     -- Held, with its emote token (or as that token alone), for the next key press or click, and
-    -- sent from that handler (Prime), while the game counts it as the player's own action.
+    -- sent from that handler (Prime), while the game counts it as the player's own action. Not
+    -- sent if, by then, its scene was deleted or switched off, or its moment switched off.
     local onResult = opts.onResult
     how = "primed"
     ns.Prime.hold(function()
+      if not stillWanted(scene, opts) then
+        if onResult then onResult("expired", text) end
+        return
+      end
       if ns.Client.chatLocked() then
         if onResult then onResult("locked", text) end
         return
@@ -407,7 +440,7 @@ function Speaker.play(scene, ctx, opts)
       if onResult then onResult(result, text) end
     end, function()
       if onResult then onResult("expired", text) end
-    end)
+    end, { fromMoment = opts.fromMoment })
     return "primed", text, emote, channel
   end
   return send(), text, emote, channel

@@ -135,6 +135,10 @@ test("priority follows the family unless the moment chooses its own, and costs f
   eq(ns.Pacing.priorityOf({ priority = "sometimes" }, { family = "routine" }), "ambient", "an unknown choice follows the family")
   eq(ns.Pacing.cost("urgent"), 0); eq(ns.Pacing.cost("normal"), 0.5); eq(ns.Pacing.cost("ambient"), 1)
   eq(ns.Pacing.cost("sometimes"), 0.5, "an unknown priority costs like Normal")
+  eq(ns.Pacing.cost("normal", { autoAttack = true }), 2, "an auto attack costs four ordinary lines")
+  eq(ns.Pacing.cost("ambient", { autoAttack = true }), 2)
+  eq(ns.Pacing.cost("urgent", { autoAttack = true }), 0, "an urgent moment stays free")
+  eq(ns.Pacing.cost("normal", {}), 0.5)
   eq(ns.Pacing.BUCKET_CAP, 3)
 end)
 

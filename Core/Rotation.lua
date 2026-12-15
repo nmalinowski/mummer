@@ -7,7 +7,7 @@ local Rotation = {}
 ns.random = ns.random or function(n) return math.random(n) end
 
 local bags = {}   -- [sceneId] = { queue = { Line, ... }, pos = 1 }
-local lasts = {}  -- [sceneId] = id of the line played last; survives edits, not voice changes
+local lasts = {}  -- [sceneId] = id of the line played last; survives edits, not voice switches
 
 local function bagFor(sceneId)
   local bag = bags[sceneId]
@@ -51,14 +51,24 @@ function Rotation.next(scene, accept)
   for _, line in ipairs(scene.lines) do
     if line.enabled then enabled = enabled + 1 end
   end
-  local refused, refusedCount = {}, 0
+  local refused, refusedCount, deferred = {}, 0, {}
   -- Draws can straddle a refill, so allow up to two bags' worth before giving up.
   for _ = 1, enabled * 2 do
     local line = head(bag, scene)
     if not line then return nil end
+    -- The line said last can head a fresh bag when a refused line ended the old one: it moves
+    -- further down this bag, once, so another line that fits is said first.
+    if line.id == lasts[scene.id] and not deferred[line.id] and bag.pos < #bag.queue then
+      deferred[line.id] = true
+      local j = bag.pos + ns.random(#bag.queue - bag.pos)
+      bag.queue[bag.pos], bag.queue[j] = bag.queue[j], bag.queue[bag.pos]
+      line = bag.queue[bag.pos]
+    end
     bag.pos = bag.pos + 1
-    lasts[scene.id] = line.id
-    if not accept or accept(line) then return line end
+    if not accept or accept(line) then
+      lasts[scene.id] = line.id   -- the line said, not one refused on the way to it
+      return line
+    end
     if not refused[line.id] then
       refused[line.id] = true
       refusedCount = refusedCount + 1
@@ -73,10 +83,14 @@ function Rotation.reset(sceneId)
   bags[sceneId] = nil
 end
 
+-- A scene's bag goes when its lines or the scene change. Every bag starts afresh when another voice
+-- becomes active. A voice edit (its dialect, its words, a rename, a pack imported into it) keeps
+-- them: an imported scene has a new id and so a bag of its own, and forgetting the line just said
+-- would let it come straight round again.
 ns.Bus.on("store.changed", function(what, _, id)
   if what == "lines" or what == "scene" then
     bags[id] = nil
-  elseif what == "active" or what == "voice" then
+  elseif what == "active" then
     bags, lasts = {}, {}
   end
 end)

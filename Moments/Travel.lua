@@ -146,6 +146,7 @@ zoneDef = {
       if not before or after.zone == "" then return end
       if before.zone == after.zone and before.district == after.district then return end
       here = after
+      local arrivedAt = GetTime()
 
       for id in pairs(waiting) do
         local moment = momentById(id)
@@ -165,7 +166,9 @@ zoneDef = {
               local later = momentById(id)
               local current = readPlace()
               if not (later and later.enabled and placeFits(later.filters, current)) then return end
-              fire({ zone = current.zone, district = current.district }, function(filters) return filters == later.filters end)
+              -- The arrival's time, not now: a dungeon arrival the instance moment spoke for stays its.
+              fire({ zone = current.zone, district = current.district, arrivedAt = arrivedAt },
+                function(filters) return filters == later.filters end)
             end)
           else
             now[moment.filters] = true
@@ -233,7 +236,8 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_travel.dismount"),
   available = function() return Client.has("IsMounted") end,
   start = function(fire)
-    watch(mounted, function(now) if not now then fire({}) end end)
+    -- Leaving my mount for a flight path is the flight's to speak for, not a dismount.
+    watch(mounted, function(now) if not now and not api("UnitOnTaxi", "player") then fire({}) end end)
   end,
 })
 
@@ -270,6 +274,20 @@ local INSTANCE_DELAY = 6   -- after the 5 second settling rule, which would swal
 
 local function instanceKind(kind) return kind == "arena" and "pvp" or kind end
 
+-- Coming back into the instance just left, within half an hour, is the same visit: the run back
+-- after a wipe, or a step outside to repair. It does not speak again.
+local REENTRY_SECONDS = 1800
+
+-- The instance being entered: its id where the client gives one, else its name; nil if unknown.
+local function instanceKey()
+  if not GetInstanceInfo then return nil end
+  local ok, name, _, _, _, _, _, _, id = pcall(GetInstanceInfo)
+  if not ok then return nil end
+  id = Client.readNumber(id)
+  if id and id ~= 0 then return id end
+  return Client.readString(name)
+end
+
 Moments.define({
   type = "travel.instance", group = "travel", family = "milestone", label = "MOMENT_travel.instance",
   sentence = function(filters)
@@ -283,11 +301,15 @@ Moments.define({
   start = function(fire)
     local inside            -- whether the previous world entry was inside an instance
     local token
+    local here              -- the instance the player is in, as instanceKey gives it
+    local left              -- { key, at } of the instance last left
     Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
       local now, kind = IsInInstance()
       now = now and true or false
       local was = inside
       inside = now
+      if was and not now and here ~= nil then left = { key = here, at = GetTime() } end
+      here = now and instanceKey() or nil
       local mine = {}
       token = mine
       if isInitialLogin or isReloadingUi or was ~= false or not now then return end
@@ -295,6 +317,9 @@ Moments.define({
         if token ~= mine then return end
         local still, current = IsInInstance()
         if not still then return end
+        local key = instanceKey() or here
+        here = key
+        if key ~= nil and left and left.key == key and GetTime() - left.at < REENTRY_SECONDS then return end
         current = instanceKind(current or kind)
         fire({ instanceType = current }, function(filters)
           local wanted = filters and filters.kind

@@ -515,3 +515,21 @@ test("opening the wheel puts away an open menu, emote picker or question, and si
     up()
   end
 end)
+
+test("a scripted scene played from the wheel is logged as said, not as waiting for a key press", function()
+  local ns = loaded()
+  speakAtOnce(ns)   -- inside an instance: nothing waits for a key
+  local story = ns.Store.addScene("Story")
+  ns.Store.updateScene(story.id, { script = { { wait = 0, text = "One" }, { wait = 2, text = "Two" } } })
+  pin(ns, 1, 1, story)
+  down(); point(0); up()
+  eq(#sent(), 1)
+  local newest = ns.Log.entries()[1]
+  truthy(not newest or newest.outcome ~= "primed", "the Activity view says a key press is awaited when none is")
+  advance(2)
+  eq(sent()[1].text, "Two")
+  advance(0)
+  newest = ns.Log.entries()[1]
+  eq(newest and newest.outcome, "said")
+  eq(newest.sceneId, story.id)
+end)

@@ -57,7 +57,7 @@ local FAMILY = {
   ["self.idle"] = "routine", ["social.gesture"] = "social",
   ["social.firstMeet"] = "social", ["social.meetAgain"] = "social", ["social.buffed"] = "social",
   ["social.whisper"] = "social",
-  ["progress.skill"] = "milestone", ["world.bank"] = "routine", ["world.auction"] = "routine",
+  ["progress.skill"] = "gather", ["world.bank"] = "routine", ["world.auction"] = "routine",
   ["combat.killCount"] = "milestone",
 }
 
@@ -123,7 +123,7 @@ test("sentences are in the player's words and reflect the filters that are set",
   eq(sentenceOf(ns, "travel.zone", { zone = "Stormwind", delay = 5 }), "I enter Stormwind, after 5s")
   has(sentenceOf(ns, "gather", { skill = "mining" }), "mine")
   has(sentenceOf(ns, "progress.loot", { quality = "epic" }), "epic")
-  has(sentenceOf(ns, "travel.steps", { count = 500, ["repeat"] = false }), "500", "once")
+  has(sentenceOf(ns, "travel.steps", { count = 500, ["repeat"] = false }), "500", "Once")
   eq(ns.L("MOMENT_world.timeOfDay"), "I notice the time of day change")
   eq(ns.L("MOMENT_world.holiday"), "I find a holiday is on")
 end)
@@ -456,6 +456,19 @@ test("achievement fires on ACHIEVEMENT_EARNED", function()
   eq(#calls, 1); eq(calls[1].type, "progress.achievement")
 end)
 
+test("several achievements earned together speak once", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.achievement")
+  enter()
+  fire("ACHIEVEMENT_EARNED", 6)
+  advance(1); fire("ACHIEVEMENT_EARNED", 7)
+  advance(3); fire("ACHIEVEMENT_EARNED", 8)
+  eq(#calls, 1, "a burst of three is one moment")
+  advance(30)
+  fire("ACHIEVEMENT_EARNED", 9)
+  eq(#calls, 2, "a later one speaks again")
+end)
+
 test("an achievement the account had already earned does not fire", function()
   local ns, scene, calls = setup()
   add(ns, scene, "progress.achievement")
@@ -464,6 +477,7 @@ test("an achievement the account had already earned does not fire", function()
   eq(#calls, 0, "already earned on another character")
   fire("ACHIEVEMENT_EARNED", 7, false)
   eq(#calls, 1)
+  advance(30)
   fire("ACHIEVEMENT_EARNED", 8, MOCK.secret())
   eq(#calls, 2, "a hidden flag reads as a new achievement")
   eq(#printed(), 0)
@@ -637,6 +651,23 @@ test("a skill-up system message fires with the skill name, rank and a name filte
   fire("CHAT_MSG_SKILL", MOCK.secret())
   eq(#calls, 2, "a hidden message does not fire")
   eq(#printed(), 0)
+end)
+
+test("skill-ups pay like ordinary lines, so a point every few seconds is not a line every few seconds", function()
+  local ns, scene, calls = setup("progress.skill")
+  ns.Pacing.set("quiet")
+  ns.Store.addMoment("progress.skill", scene.id)   -- left to the pacing, as a player adds it
+  enter()
+  sent()
+  local lines = 0
+  for i = 1, 60 do
+    advance(5)
+    fire("CHAT_MSG_SKILL", "Your skill in Swords has increased to " .. i .. ".")
+    lines = lines + #sent()
+  end
+  eq(#calls, 60)
+  eq(ns.Pacing.priorityOf({}, ns.Moments.def("progress.skill")), "normal")
+  truthy(lines >= 1 and lines <= 3, "five minutes of weapon skill-ups at Quiet say a line or two, got " .. lines)
 end)
 
 test("a skill-up is read with the client's own format string, in any language", function()

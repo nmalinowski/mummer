@@ -1164,8 +1164,13 @@ local function patternBoundary(text, a, b)
   return not isLetter((charBefore(text, a))) and not isLetter((charAt(text, b + 1)))
 end
 
+-- What comes before the text being dialected, when it is the rest of a line typed so far (see
+-- Dialect.apply's before): whether the text starts mid-sentence, and the word just before it.
+local contextMid, contextTail = false, ""
+
 -- Whether position at starts a sentence: nothing but spaces and opening quotes or brackets before
--- it, back to the start of the text or to a full stop, question or exclamation mark.
+-- it, back to the start of the text (unless the text goes on a sentence begun before it) or to a
+-- full stop, question or exclamation mark.
 local function sentenceStart(text, at)
   local i = at - 1
   while i > 0 do
@@ -1178,7 +1183,7 @@ local function sentenceStart(text, at)
       return c:find("[%.!%?]") ~= nil
     end
   end
-  return true
+  return not contextMid
 end
 
 -- Where the word holding position at begins.
@@ -1213,6 +1218,23 @@ local function soundAllowed(text, a)
   return sentenceStart(text, start)
 end
 
+-- A replacement that opens with the very word just before it ("the village" in Troll: "da" then
+-- "da village") drops its own copy of that word, so the line never says "da da village".
+local WORD_RUN = "[%w'\128-\255]+"
+
+local function unrepeated(before, value)
+  local first = value:match("^(" .. WORD_RUN .. ")%s")
+  if not first then return value end
+  local previous = (contextTail .. before):match("(" .. WORD_RUN .. ")%s+$")
+  if not previous or previous:lower() ~= first:lower() then return value end
+  local rest = value:sub(#first + 1):gsub("^%s+", "")
+  if rest == "" then return value end
+  if first:sub(1, 1):lower() ~= first:sub(1, 1) and rest:sub(1, 1):upper() ~= rest:sub(1, 1) then
+    rest = capitalise(rest)
+  end
+  return rest
+end
+
 -- Replace whole words and phrases longest-first, then patterns longest-first, on a lowercase copy
 -- of text. Both text and pattern are cut to the same lowercase form so case never matters.
 -- strength (0..100, nil for full) makes each replacement a coin the dialect wins that often:
@@ -1238,7 +1260,8 @@ local function apply(text, words, patterns, strength, sounds)
         if allowed(current, a, b) and rolled() then
           local source = current:sub(a, b)
           local atStart = source == "I" and sentenceStart(current, a)
-          matches[#matches + 1] = { a = a, b = b, value = likeCase(source, replacement, atStart, short) }
+          matches[#matches + 1] = { a = a, b = b, value = likeCase(source, replacement, atStart, short),
+            word = allowed ~= soundAllowed }
         end
         pos = b + 1
       end
@@ -1255,7 +1278,7 @@ local function apply(text, words, patterns, strength, sounds)
     for _, match in ipairs(matches) do
       if match.a >= pos then
         out[#out + 1] = current:sub(pos, match.a - 1)
-        out[#out + 1] = match.value
+        out[#out + 1] = match.word and unrepeated(table.concat(out), match.value) or match.value
         pos = match.b + 1
       end
     end
@@ -1301,12 +1324,16 @@ function Dialect.list(customName)
 end
 
 -- The word and sound dictionaries of a built-in dialect as builder rules, for copying into a
--- custom one. Patterns are folded into the sounds (they are plain substring replacements too).
+-- custom one. Patterns are folded into the words: they match only where no letter touches them, as
+-- a word does ("and" but not the "and" in "candle"), and a word rule for the same text wins.
 function Dialect.rules(name)
   local def = dictionary(name)
   local words, sounds = {}, {}
   for word, to in pairs(def.words) do words[#words + 1] = { from = word, to = to } end
-  for from, to in pairs(def.patterns) do sounds[#sounds + 1] = { from = from, to = to } end
+  for from, to in pairs(def.patterns) do
+    local key = trim(from):lower()
+    if key ~= "" and not def.words[key] then words[#words + 1] = { from = trim(from), to = trim(to) } end
+  end
   for _, pair in ipairs(def.sounds or {}) do sounds[#sounds + 1] = { from = pair[1], to = pair[2] } end
   table.sort(words, function(a, b) return a.from < b.from end)
   table.sort(sounds, function(a, b) return a.from < b.from end)
@@ -1605,8 +1632,10 @@ end
 -- 0..100 accent strength (nil for full strength). words and sounds are the player's own rules from
 -- the dialect builder (word/phrase rules and letter-sound rules); they are the "custom" dialect, so
 -- they apply only when that dialect is chosen. A line that is a client or bot command (".gm on",
--- "!roll") is left as typed.
-function Dialect.apply(text, name, custom, strength, words, sounds)
+-- "!roll") is left as typed. before, when given, is what the line already holds ahead of text (the
+-- words typed and rewritten so far): it is not changed, only read, so text goes on the sentence it
+-- continues (a capitalised name there is a name, a lone "I" is not a sentence start).
+function Dialect.apply(text, name, custom, strength, words, sounds, before)
   if type(text) ~= "string" or text == "" then return text end
   if type(strength) == "number" and strength <= 0 then return text end
   if text:find("^[%.!]%a") or text:find("[\1\2]") then return text end
@@ -1615,7 +1644,15 @@ function Dialect.apply(text, name, custom, strength, words, sounds)
   local own = name == "custom"
   local list, patterns, soundList = entries(name, custom, own and words or nil, own and sounds or nil)
   local shielded, kept = shield(text)
-  local result = restore(apply(shielded, list, patterns, strength, soundList), kept)
+  contextMid, contextTail = false, ""
+  if type(before) == "string" and before ~= "" then
+    contextMid = not sentenceStart(before, #before + 1)
+    contextTail = before:match("[^%s]*%s*$")
+  end
+  local ok, done = pcall(apply, shielded, list, patterns, strength, soundList)
+  contextMid, contextTail = false, ""
+  if not ok then error(done, 0) end
+  local result = restore(done, kept)
   -- A line the dialect left as it was goes back whole: it is cut only when the dialect made it.
   if result == text then return text end
   return Dialect.fit(result)
