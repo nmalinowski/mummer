@@ -153,14 +153,22 @@ Moments.define({
 
 -- progress.achievement --------------------------------------------------------------------------------
 
+local ACHIEVEMENT_BURST_SECONDS = 10
+
 Moments.define({
   type = "progress.achievement", group = "progress", family = "milestone", label = "MOMENT_progress.achievement",
   sentence = Moments.plain("MOMENT_SENTENCE_progress.achievement"),
   available = function() return Client.supports("ACHIEVEMENT_EARNED") end,
   start = function(fire)
     -- alreadyEarned: an account-wide achievement another character of the account already had.
+    -- Achievements often come several at once (a dungeon run, a chain such as levels 10 and 20 on a
+    -- boosted character): the first of a burst speaks for all of it.
+    local lastAt
     Client.listen("ACHIEVEMENT_EARNED", function(_, alreadyEarned)
       if Client.readable(alreadyEarned) == true then return end
+      local now = GetTime()
+      if lastAt and now - lastAt < ACHIEVEMENT_BURST_SECONDS then return end
+      lastAt = now
       fire({})
     end)
   end,

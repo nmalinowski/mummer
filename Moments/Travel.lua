@@ -270,6 +270,20 @@ local INSTANCE_DELAY = 6   -- after the 5 second settling rule, which would swal
 
 local function instanceKind(kind) return kind == "arena" and "pvp" or kind end
 
+-- Coming back into the instance just left, within half an hour, is the same visit: the run back
+-- after a wipe, or a step outside to repair. It does not speak again.
+local REENTRY_SECONDS = 1800
+
+-- The instance being entered: its id where the client gives one, else its name; nil if unknown.
+local function instanceKey()
+  if not GetInstanceInfo then return nil end
+  local ok, name, _, _, _, _, _, _, id = pcall(GetInstanceInfo)
+  if not ok then return nil end
+  id = Client.readNumber(id)
+  if id and id ~= 0 then return id end
+  return Client.readString(name)
+end
+
 Moments.define({
   type = "travel.instance", group = "travel", family = "milestone", label = "MOMENT_travel.instance",
   sentence = function(filters)
@@ -283,11 +297,15 @@ Moments.define({
   start = function(fire)
     local inside            -- whether the previous world entry was inside an instance
     local token
+    local here              -- the instance the player is in, as instanceKey gives it
+    local left              -- { key, at } of the instance last left
     Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
       local now, kind = IsInInstance()
       now = now and true or false
       local was = inside
       inside = now
+      if was and not now and here ~= nil then left = { key = here, at = GetTime() } end
+      here = now and instanceKey() or nil
       local mine = {}
       token = mine
       if isInitialLogin or isReloadingUi or was ~= false or not now then return end
@@ -295,6 +313,9 @@ Moments.define({
         if token ~= mine then return end
         local still, current = IsInInstance()
         if not still then return end
+        local key = instanceKey() or here
+        here = key
+        if key ~= nil and left and left.key == key and GetTime() - left.at < REENTRY_SECONDS then return end
         current = instanceKind(current or kind)
         fire({ instanceType = current }, function(filters)
           local wanted = filters and filters.kind

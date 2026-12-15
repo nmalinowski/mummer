@@ -408,6 +408,28 @@ test("travel.instance fires six seconds after entering an instance", function()
   eq(#calls, 1, "already inside")
 end)
 
+test("travel.instance stays quiet on a run back into the same instance, as after a wipe", function()
+  local ns, scene, calls = setup("travel.instance")
+  add(ns, scene, "travel.instance")
+  enter(true)
+  local function zone(inside, id)
+    WORLD.instance, WORLD.instanceID = inside, id
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    advance(7)
+  end
+  zone(true, 36)
+  eq(#calls, 1, "the first entry speaks")
+  zone(false); advance(120)   -- died, released, ran back
+  zone(true, 36)
+  eq(#calls, 1, "the run back after a wipe does not")
+  zone(false); advance(60)
+  zone(true, 43)
+  eq(#calls, 2, "a different instance does")
+  zone(false); advance(1900)
+  zone(true, 43)
+  eq(#calls, 3, "the same instance after half an hour away does")
+end)
+
 test("travel.instance ignores an instance the world was first entered in and one left before six seconds", function()
   local ns, scene, calls = setup("travel.instance")
   add(ns, scene, "travel.instance")
@@ -432,7 +454,7 @@ test("the kind filter picks party, raid, pvp and scenario instances", function()
   for i, kind in ipairs(kinds) do
     WORLD.instance, WORLD.instanceType = false, nil
     fire("PLAYER_ENTERING_WORLD", false, false)
-    WORLD.instance, WORLD.instanceType = true, kind
+    WORLD.instance, WORLD.instanceType, WORLD.instanceID = true, kind, 100 + i   -- a different instance each time
     fire("PLAYER_ENTERING_WORLD", false, false)
     advance(7)
     eq(#calls, i, kind)

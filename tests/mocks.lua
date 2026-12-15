@@ -385,6 +385,11 @@ function MOCK.install()
   set("ClearCursor", function() WORLD.cursor = nil end)
   set("IsInRaid", function() return WORLD.raid end)
   set("IsInInstance", function() return WORLD.instance, WORLD.instance and (WORLD.instanceType or "party") or "none" end)
+  -- name, kind, difficulty, difficulty name, max players, dynamic difficulty, dynamic, instance id
+  set("GetInstanceInfo", function()
+    if WORLD.instance then return WORLD.instanceName or "The Deadmines", WORLD.instanceType or "party", 1, "Normal", 5, 0, false, WORLD.instanceID or 36 end
+    return "Eastern Kingdoms", "none", 0, "", 0, 0, false, 0
+  end)
   set("IsMounted", function() return WORLD.mounted end)
   -- Movement and place state a test sets on WORLD: taxi, swimming, flying, vehicle, speed, bind.
   set("UnitOnTaxi", function() return WORLD.taxi == true end)
