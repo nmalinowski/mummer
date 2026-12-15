@@ -4,8 +4,8 @@ local _, ns = ...
 -- way into Settings. Every current client (Retail, the Classic clients and Forever) builds the menu
 -- from a button pool laid out by GameMenuFrame.Layout: the button goes under Shop (or Options, or
 -- under another addon's buttons there, such as EllesmereUI's), and a post-hook on Layout moves the
--- game's buttons after it down to make room. The frame's own OnShow places it again in case
--- another addon replaces Layout; it hides in combat. On an older menu with no button pool the
+-- game's buttons after it down to make room; the frame is then sized to fit its buttons. The
+-- frame's own OnShow places it again in case another addon replaces Layout; it hides in combat. On an older menu with no button pool the
 -- named buttons are used and GameMenuFrame_UpdateVisibleButtons is hooked instead. Lua 5.1 only.
 local GameMenu = {}
 
@@ -200,6 +200,39 @@ local function followers(gameAnchor)
   return list
 end
 
+-- The height the pooled menu needs for where its buttons sit now: the bottom of its lowest button,
+-- read from that button's anchor below the frame's top, plus the frame's own bottom margin. This is
+-- set outright rather than added to whatever height the frame has, so passes that run more than
+-- once (OnShow, the next frame), a height read back a hair off what was set, or another addon's
+-- stale height can never leave an empty strip below the last button. nil when it cannot be read
+-- (a button anchored some other way, or no margin key), and the height is then grown by our room.
+local function fittedHeight()
+  if not hasPool() then return nil end
+  local margin = GameMenuFrame.bottomPadding
+  if type(margin) ~= "number" then return nil end
+  local deepest
+  for menuButton in GameMenuFrame.buttonPool:EnumerateActive() do
+    if menuButton ~= button and menuButton:IsShown() then
+      local point, relativeTo, relativePoint, _, y = menuButton:GetPoint(1)
+      if type(point) ~= "string" or relativeTo ~= GameMenuFrame or type(relativePoint) ~= "string"
+        or not point:find("^TOP") or not relativePoint:find("^TOP") or type(y) ~= "number" then
+        return nil
+      end
+      local height = menuButton:GetHeight()
+      if type(height) ~= "number" then return nil end
+      local bottom = height - y
+      if not deepest or bottom > deepest then deepest = bottom end
+    end
+  end
+  if not deepest then return nil end
+  return deepest + margin
+end
+
+-- Whether two heights differ by more than the rounding the game applies to a frame's size.
+local function differs(a, b)
+  return a == nil or b == nil or math.abs(a - b) > 0.5
+end
+
 -- Lay the menu out around our button. mode is how the game's buttons below ours are treated:
 --   "fresh"  straight after the game's own Layout (our hook on it): move each one room down from
 --            where it is now; the frame is grown later, once every Layout hook has run, so an addon
@@ -254,10 +287,29 @@ local function layout(mode)
       return
     end
     -- The menu's height is worked out from its own buttons (and EllesmereUI's), so ours would push
-    -- the last ones out of the frame. Grow the frame by our button once per Layout: a Layout sets
-    -- the height again, which is how a new one is detected.
+    -- the last ones out of the frame. In the pooled menu, size it to fit where its buttons now sit,
+    -- the same height however many passes run.
+    local function fit()
+      local want = fittedHeight()
+      if not want then return false end
+      if differs(GameMenuFrame:GetHeight(), want) then GameMenuFrame:SetHeight(want) end
+      grownHeight = GameMenuFrame:GetHeight()
+      return true
+    end
+    if fit() then
+      -- When no hook of ours saw the layout, another addon's hook may still set the height back.
+      if mode == "track" then
+        ns.Client.after(0, function()
+          if not button or not button:IsShown() or InCombatLockdown() then return end
+          pcall(fit)
+        end)
+      end
+      return
+    end
+    -- Otherwise grow the frame by our button once per Layout: a Layout sets the height again,
+    -- which is how a new one is detected.
     local frameHeight = GameMenuFrame:GetHeight()
-    if frameHeight and frameHeight ~= grownHeight then
+    if frameHeight and differs(frameHeight, grownHeight) then
       grownHeight = frameHeight + extra
       GameMenuFrame:SetHeight(grownHeight)
       -- On a menu laid out without our hook seeing it, another addon's hook may still set the
@@ -265,7 +317,7 @@ local function layout(mode)
       ns.Client.after(0, function()
         if not button or not button:IsShown() or InCombatLockdown() then return end
         local now = GameMenuFrame:GetHeight()
-        if not now or now == grownHeight then return end
+        if not now or not differs(now, grownHeight) then return end
         grownHeight = now + extra
         GameMenuFrame:SetHeight(grownHeight)
       end)
@@ -398,6 +450,7 @@ function GameMenu.report()
   add("  Layout hook: " .. (layoutHooked and "installed" or "not installed"))
   add("  OnShow hook: " .. (showHooked and "installed" or "not installed"))
   add("  room made by the Layout hook this opening: " .. tostring(layoutSeen))
+  add("  height its buttons need: " .. tostring(select(2, pcall(fittedHeight))))
   add("  last anchor: " .. describe(lastAnchor) .. (lastExternal and " (another addon's)" or ""))
   add("  look taken from: " .. describe(styledFrom) .. (styledMode and (" (" .. styledMode .. ")") or ""))
   add("  EllesmereUI present: " .. tostring(type(rawget(_G, "EllesmereUI")) == "table")

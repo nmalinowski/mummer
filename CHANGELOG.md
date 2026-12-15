@@ -5,6 +5,7 @@
 A bug fix for the Escape menu.
 
 - **The Escape menu:** with EllesmereUI's buttons in the menu, the Mummer button no longer sits on top of the AddOns button. The game's buttons after Shop now move down to make room for Mummer's button as well as EllesmereUI's, and the menu grows to fit both. This works whichever order the two addons set up the menu in, on every client.
+- **The Escape menu's height:** the menu no longer runs far too tall, with an empty strip below Return to Game. It is now sized to fit where its buttons sit, rather than grown by Mummer's button each time it was laid out.
 
 ## 2.1.0
 

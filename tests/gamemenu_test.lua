@@ -269,7 +269,10 @@ end)
 -- The menu as every current client builds it (Retail, the Classic clients, Forever): pooled
 -- buttons that the game's Layout stacks from the frame's top (48 down, no spacing, 20 more before a
 -- new section, 34 below the last), setting the frame's height from them; Layout runs from OnShow.
-local function pooledMenu(withEllesmere, ellesmereFirst, buttonHeight)
+-- opts.offBy: the frame reads its height back this far off what was set, as a game frame's size can
+-- be rounded. opts.whatsNew: a What's New button shows on the first opening only.
+local function pooledMenu(withEllesmere, ellesmereFirst, buttonHeight, opts)
+  opts = opts or {}
   local h = buttonHeight or 36
   MOCK.allowTemplates = true
   _G.GAMEMENU_OPTIONS = "Options"
@@ -278,6 +281,11 @@ local function pooledMenu(withEllesmere, ellesmereFirst, buttonHeight)
   local menu = CreateFrame("Frame", "GameMenuFrame")
   menu:SetPoint("TOP", nil, "TOP", 0, -100)
   menu:SetWidth(260)
+  menu.bottomPadding = 34
+  if opts.offBy then
+    local setHeight = menu.SetHeight
+    menu.SetHeight = function(self, height) setHeight(self, height + opts.offBy) end
+  end
   menu:Hide()
   local pooled = {}
   local function add(label, section)
@@ -288,7 +296,9 @@ local function pooledMenu(withEllesmere, ellesmereFirst, buttonHeight)
     pooled[#pooled + 1] = b
     return b
   end
-  add("Options"); add("Shop"); add("AddOns", true); add("Edit Mode"); add("Macros"); add("Log Out", true)
+  add("Options"); add("Shop"); add("AddOns", true)
+  local whatsNew = opts.whatsNew and add("What's New")
+  add("Edit Mode"); add("Macros"); add("Log Out", true)
   menu.buttonPool = { EnumerateActive = function()
     local i = 0
     return function() i = i + 1 return pooled[i] end
@@ -330,7 +340,14 @@ local function pooledMenu(withEllesmere, ellesmereFirst, buttonHeight)
   ns.Bus.emit("addon.loaded")
   -- EllesmereUI makes its buttons at login, after Mummer has hooked the menu as it loaded.
   if withEllesmere and not ellesmereFirst then hookEllesmere() end
-  local function open() menu:Hide(); menu:Show(); tick(0) end
+  local function open()
+    menu:Hide(); menu:Show(); tick(0)
+    -- What's New is dealt out on the first opening only.
+    if whatsNew and whatsNew:IsShown() then
+      whatsNew:Hide()
+      for i, b in ipairs(pooled) do if b == whatsNew then table.remove(pooled, i) break end end
+    end
+  end
   return ns, menu, _G.MummerGameMenuButton, pooled, eui, open
 end
 
@@ -408,4 +425,32 @@ test("a relayout while the menu is open (a store or trial event) makes room once
   checkClear(button, pooled, eui, "after the relayout")
   eq(button:GetBottom() - pooled[3]:GetTop(), 12)
   eq(pooled[6]:GetBottom() - menu:GetBottom(), 34)
+end)
+
+-- Whether two heights are the same to within the game's rounding.
+local function near(a, b) return math.abs(a - b) < 0.05 end
+
+test("the menu fits its buttons even when its height reads back a hair off what was set", function()
+  for _, first in ipairs({ false, true }) do
+    local ns, menu, button, pooled, eui, open = pooledMenu(true, first, 36, { offBy = 0.001 })
+    for pass = 1, 3 do
+      open()
+      tick(0); tick(0)
+      local label = "opening " .. pass .. (first and ", EllesmereUI hooked first" or "")
+      checkClear(button, pooled, eui, label)
+      local margin = pooled[#pooled]:GetBottom() - menu:GetBottom()
+      eq(near(margin, 34), true, label .. ": no empty strip below Log Out (margin " .. margin .. ")")
+    end
+  end
+end)
+
+test("the menu fits its buttons when EllesmereUI kept the height of a busier first opening", function()
+  local ns, menu, button, pooled, eui, open = pooledMenu(true, false, 36, { whatsNew = true })
+  for pass = 1, 3 do
+    open()
+    local label = "opening " .. pass
+    checkClear(button, pooled, eui, label)
+    local margin = pooled[#pooled]:GetBottom() - menu:GetBottom()
+    eq(near(margin, 34), true, label .. ": no empty strip below Log Out (margin " .. margin .. ")")
+  end
 end)
