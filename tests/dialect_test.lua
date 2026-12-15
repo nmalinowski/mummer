@@ -834,3 +834,34 @@ test("no dialect says the same farewell twice when goodbye and see you later mee
     end
   end
 end)
+
+test("live rewriting keeps names and a mid-sentence I as Enter does", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll", dialectLive = true })
+  local box, sends = chatBox()
+  typeKeys(box, "Yesterday I met Thrall there. I met Thrall")
+  eq(box:GetText(), "Yestaday me met Thrall dere. Me met Thrall", "each word is dialected as it would be on Enter")
+  press("ENTER")
+  eq(sends[1].text, "Yestaday me met Thrall dere. Me met Thrall", "and so is the last word, on Enter")
+  unhookChat()
+end)
+
+test("a dialect never says an article twice where it adds one", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("Walking to the village.", "troll"), "Walkin' to da village.")
+  eq(ns.Dialect.apply("THE VILLAGE!", "troll"), "DA VILLAGE!")
+  eq(ns.Dialect.apply("Hail the king.", "human"), "Hail the king.")
+  eq(ns.Dialect.apply("The village.", "troll"), "Da village.")
+  eq(ns.Dialect.apply("Village time.", "troll"), "Da village da time.", "an article at the start is kept")
+  for _, d in ipairs(ns.Dialect.list()) do
+    local out = ns.Dialect.apply("the time, the world and the price here in the jungle", d.name):lower()
+    for w in out:gmatch("(%S+) %1 ") do error(d.name .. " repeats " .. w .. ": " .. out) end
+  end
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "troll", dialectLive = true })
+  local box, sends = chatBox()
+  typeKeys(box, "to the village ")
+  eq(box:GetText(), "to da village ", "nor as you type")
+  unhookChat()
+end)

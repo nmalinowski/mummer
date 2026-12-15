@@ -525,7 +525,10 @@ local function buildVoices()
   V.dialect = UI.Dropdown(g.frame, { width = WIDGET_W, options = function()
     local out = {}
     local voice = ns.Store.voice()
-    for _, d in ipairs(ns.Dialect.list(voice and voice.dialectCustomName)) do out[#out + 1] = { value = d.name, text = d.label } end
+    -- The player's own dialect is listed once named, and always while the voice speaks it.
+    local own = voice and voice.dialectCustomName
+    if voice and voice.dialect == "custom" and (own == nil or own == "") then own = L.DIALECT_custom end
+    for _, d in ipairs(ns.Dialect.list(own)) do out[#out + 1] = { value = d.name, text = d.label } end
     return out
   end, onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialect = value }) end })
   UI.Tooltip.attach(V.dialect.frame, L.SETTINGS_DIALECT_TIP)

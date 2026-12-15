@@ -163,14 +163,20 @@ function D.switch(tab)
   D.rebuild()
 end
 
+-- A built-in is copied whole, its words and its letter sounds, whichever list is showing.
 function D.copyFrom(name)
   if type(name) ~= "string" or name == "" then return end
+  local v = voice()
+  if not v then return end
   local words, sounds = ns.Dialect.rules(name)
-  local source = D.tab == "words" and words or sounds
-  local rules = storedRules()
-  for _, rule in ipairs(source) do rules[#rules + 1] = { from = rule.from, to = rule.to } end
-  saveRules(rules)
-  ensureNamed(rules)
+  local fields = {}
+  for key, source in pairs({ dialectWords = words, dialectSounds = sounds }) do
+    local rules = copyRules(v[key])
+    for _, rule in ipairs(source) do rules[#rules + 1] = { from = rule.from, to = rule.to } end
+    fields[key] = rules
+  end
+  ns.Store.updateVoice(v.key, fields)
+  ensureNamed(fields.dialectWords)
   D.rebuild()
 end
 

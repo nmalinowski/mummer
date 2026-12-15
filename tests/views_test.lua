@@ -553,7 +553,37 @@ test("the Dialect tab builds a dictionary with words, sounds and copy, and previ
 
   click(V.wordsTab.frame)
   typeInto(V.filter.edit, "hello")
-  eq(#V.list.items, 1, "the search narrows the list")
+  -- The player's own "hello" and the one copied from Troll (a copy brings the words too).
+  eq(#V.list.items, 2, "the search narrows the list")
+end)
+
+test("copying a built-in dialect copies its words and its letter sounds, and speaks as it does", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  eq(V.tab, "words")
+  V.copyFrom("troll")
+  local voice = ns.Store.voice()
+  truthy(#voice.dialectWords > 200, "the words are copied")
+  truthy(#voice.dialectSounds > 0, "and the letter sounds with them, from the words tab too")
+  ns.random = function() return 1 end
+  for _, line in ipairs({ "Hand me every candle and the sand, brother.", "Somewhere over the river, never." }) do
+    eq(ns.Dialect.apply(line, "custom", "", 100, voice.dialectWords, voice.dialectSounds),
+      ns.Dialect.apply(line, "troll"), "the copy speaks as the built-in: " .. line)
+  end
+end)
+
+test("the Speech dialect list still names the player's own dialect when its name is cleared", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  V.copyFrom("dwarf")
+  eq(ns.Store.voice().dialect, "custom")
+  typeInto(V.name.edit, "")
+  eq(ns.Store.voice().dialectCustomName, "")
+  eq(ns.Store.voice().dialect, "custom", "the dialect is still spoken")
+  local S = settings(ns)
+  eq(S.voices.dialect.label:GetText(), ns.L.DIALECT_custom, "the list shows it, not a blank")
 end)
 
 ----------------------------------------------------------------------------------------------------
