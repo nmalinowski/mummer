@@ -682,14 +682,14 @@ test("a long line is cut between words and never inside a link or colour", funct
   truthy(out:sub(-4) == "good" or out:sub(-5) == "good,", "the cut falls between words: " .. out:sub(-12))
 end)
 
-test("every dialect holds only its words, patterns and sounds", function()
+test("every dialect holds only its words, patterns, sounds, word starts and sayings", function()
   local src = READ_FILE("Core/Dialect.lua")
   local a = src:find("local DIALECTS = {", 1, true)
   local b = src:find("\n-- A rule list the player builds", 1, true)
   truthy(a and b, "the dialect table is found")
   local body = src:sub(a + #"local DIALECTS = ", b):gsub("%s*$", "")
   local defs = assert(loadstring("return " .. body))()
-  local allowed = { key = true, words = true, patterns = true, sounds = true }
+  local allowed = { key = true, words = true, patterns = true, sounds = true, starts = true, interject = true }
   local count = 0
   for name, def in pairs(defs) do
     count = count + 1
@@ -864,4 +864,118 @@ test("a dialect never says an article twice where it adds one", function()
   typeKeys(box, "to the village ")
   eq(box:GetText(), "to da village ", "nor as you type")
   unhookChat()
+end)
+
+-- Tauren (Moo): cow puns and herd talk, drawn-out "mo" and "oo" sounds, and a "Moo." now and then.
+-- setup() makes every roll win (ns.random returns 1), so the saying is added wherever it can go.
+
+test("the moo dialect is listed and holds a full dictionary of its own", function()
+  local ns = setup()
+  local found
+  for _, d in ipairs(ns.Dialect.list()) do if d.name == "moo" then found = d end end
+  truthy(found, "Tauren (Moo) is in the Speech dialect list")
+  eq(found.label, "Tauren (Moo)")
+  local words, sounds = ns.Dialect.rules("moo")
+  truthy(#words >= 250, "a long word list: " .. #words)
+  for _, rule in ipairs(words) do
+    truthy(not rule.from:find("[|\1-\31]") and not rule.to:find("[|\1-\31]"), "no escape codes: " .. rule.from)
+  end
+  eq(#sounds, 1, "copying it brings its sound (oo), not the word-start rule, which has no builder row")
+  eq(sounds[1].from, "oo")
+end)
+
+test("the moo dialect swaps words for puns and herd talk, keeping case", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("Hello there, my friend.", "moo"), "Moo-llo there, my herdmate. Moo.")
+  eq(ns.Dialect.apply("That was amazing", "moo"), "That was a-moo-zing, moo")
+  eq(ns.Dialect.apply("lol brb", "moo"), "moo-ha-ha back after a quick graze, moo", "chat shorthand moos too")
+  eq(ns.Dialect.apply("I need money for Mulgore", "moo"), "I need moolah for Moolgore, moo")
+  eq(ns.Dialect.apply("HELLO EVERYONE", "moo"), "MOO-LLO EVERY-MOO-NE, MOO", "a shouted line moos in capitals")
+end)
+
+test("the moo dialect draws out words that start with mo, and any oo", function()
+  local ns = setup()
+  ns.random = function(n) return n end   -- the saying's roll loses (100 > 40): only the words change
+  eq(ns.Dialect.apply("Most of the mountain", "moo"), "Mooost of the mooountain")
+  eq(ns.Dialect.apply("Look, good food", "moo"), "Loook, goood good grazing", "a dictionary word keeps its own wording")
+  eq(ns.Dialect.apply("A mob is almost here", "moo"), "A mob is almost here",
+     "short words and a mo inside a word are left alone")
+  eq(ns.Dialect.apply("I met Moira and Mograine", "moo"), "I met Moira and Mograine", "names keep their sounds")
+end)
+
+test("a moo goes after a sentence, echoing its mark, or closes a line that ends on a word", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("Shall we?", "moo"), "Shall we? Moo?")
+  eq(ns.Dialect.apply("Charge!", "moo"), "Stampede! Moo!")
+  eq(ns.Dialect.apply("Hold the line", "moo"), "Hold the line, moo")
+  local picks = { 1, 2, 3 }
+  ns.random = function(n) return table.remove(picks, 1) or 1 end
+  eq(ns.Dialect.apply("Well met. Shall we? Onward", "moo"), "Well met. Shall we? Moooo? Onward",
+     "the second roll picks the second of three places, the third picks the third saying")
+  ns.random = function() return 1 end
+  eq(ns.Dialect.apply("Yes, sir", "moo"), "Moo, yes, sir", "a line that already moos gets no second moo")
+  eq(ns.Dialect.apply("Hold the line ", "moo"), "Hold the line ",
+     "a piece ending in a space is still being typed: nothing to close")
+  eq(ns.Dialect.apply("...", "moo"), "...", "a mark with no word before it is no sentence")
+end)
+
+test("the moo is rolled at the accent strength and never added to another dialect", function()
+  local ns = setup()
+  ns.random = function(n) return n == 100 and 21 or 1 end
+  eq(ns.Dialect.apply("Hold the line", "moo", nil, 100), "Hold the line, moo", "21 wins the 40% roll")
+  eq(ns.Dialect.apply("Hold the line", "moo", nil, 50), "Hold the line", "at 50% strength the chance is 20%")
+  ns.random = function(n) return n == 100 and 20 or 1 end
+  eq(ns.Dialect.apply("Hold the line", "moo", nil, 50), "Hold the line, moo")
+  eq(ns.Dialect.apply("Hold the line", "moo", nil, 0), "Hold the line", "strength 0 says nothing extra")
+  ns.random = function() return 1 end
+  eq(ns.Dialect.apply("Hold the line", "tauren"), "Hold the line", "Tauren plains speech has no moo")
+  for _, d in ipairs(ns.Dialect.list()) do
+    if d.name ~= "moo" then
+      local out = ns.Dialect.apply("Hold the line. Well met", d.name)
+      truthy(not out:lower():find("moo"), d.name .. " does not moo: " .. out)
+    end
+  end
+end)
+
+test("the moo never lands inside a link, a marker or a command", function()
+  local ns = setup()
+  local link = "|cffa335ee|Hitem:19019|h[Moonglow. Good?]|h|r"
+  eq(ns.Dialect.apply("Look " .. link, "moo"), "Loook " .. link .. ", moo", "the link stays whole, the moo after it")
+  eq(ns.Dialect.apply("Mark {moon} now", "moo"), "Mark {moon} now, moo", "a raid marker is left as typed")
+  eq(ns.Dialect.apply("!roll more", "moo"), "!roll more", "a bot command is left alone")
+end)
+
+test("typed chat in the moo dialect moos once per line, as you type or on Enter", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "moo" })
+  local box, sends = chatBox()
+  typeKeys(box, "Hello. Ready to go?")
+  press("ENTER")
+  eq(sends[1].text, "Moo-llo. Moo. Ready to go?", "one moo, after the first sentence")
+  typeKeys(box, "/moo")
+  press("ENTER")
+  eq(sends[2].text, "/moo", "a slash command (the game's own moo emote) is left alone")
+  ns.Store.updateVoice(voice.key, { dialectLive = true })
+  typeKeys(box, "Hello. Ready to go? Onward")
+  eq(box:GetText(), "Moo-llo. Moo. Ready to go? Onward", "as you type, the first finished sentence moos")
+  press("ENTER")
+  eq(sends[3].text, "Moo-llo. Moo. Ready to go? Onward", "and Enter adds no second moo")
+  unhookChat()
+end)
+
+test("a moo emote keeps its action plain and moos only in the quoted speech", function()
+  local ns = setup()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "moo" })
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.addLine(scene.id, "Hello, my friend!")
+  eq(ns.Speaker.preview(scene, {}), "Moo-llo, my herdmate! Moo!", "Mummer's own lines moo too")
+  local box = { text = 'Aria swishes her tail. "Hello, my friend"', chatType = "EMOTE", focused = false }
+  function box:GetText() return self.text end
+  function box:SetText(t) self.text = t end
+  function box:GetCursorPosition() return #self.text end
+  function box:HasFocus() return self.focused end
+  ns.DialectChat.translateBox(box)
+  eq(box.text, 'Aria swishes her tail. "Moo-llo, my herdmate, moo"')
 end)

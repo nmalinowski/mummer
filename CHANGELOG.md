@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0
+
+A new dialect for Tauren who moo.
+
+- **Tauren (Moo):** a new Speech dialect, listed after Highmountain Tauren, for Tauren who moo. Its own word list of about 300 words and phrases turns everyday chat into cow puns and herd talk: `hello` becomes `moo-llo`, `amazing` becomes `a-moo-zing`, `seriously` becomes `moo-riously`, `money` becomes `moolah`, friends are herdmates, eating is grazing, `lol` is `moo-ha-ha` and `grats` is `con-graz-ulations`. Words that start with "mo" are drawn out (`more` becomes `mooore`, `mountain` becomes `mooountain`) and so is any "oo" (`good` becomes `goood`), while short words, a "mo" inside a word and names are left alone. Now and then it adds a "Moo." of its own: after a sentence, echoing its mark ("Ready? Moo?"), or closing a line that ends on a word ("let's go, moo"). That happens on about two lines in five at full accent strength, less at lower strength, at most once a line, never inside a link or raid marker, and not on a line that already moos. It works like every other dialect: on Mummer's own lines, on typed chat in the channels you choose, in emotes (only the quoted speech), with "Rewrite as I type", and slash commands such as `/moo` are left alone. The plain Tauren dialect is unchanged.
+
 ## 2.0.2
 
 A pacing and polish release.
