@@ -256,6 +256,29 @@ test("moments that speak move the mood", function()
   truthy(ns.Mood.value() < -20, "a death line darkens the mood: " .. ns.Mood.value())
 end)
 
+test("a held moment line moves the mood only once it is said, not when it expires unsaid", function()
+  local ns, scene = setup()
+  outdoors(ns)
+  ns.Moments.define({ type = "combat.death", group = "test", family = "alarm", label = "T_D",
+    available = function() return true end, start = function() end })
+  ns.Store.addLine(scene.id, "Ugh.")
+  addMoment(ns, scene, "combat.death")
+  ns.Moments.fire("combat.death", {})
+  truthy(ns.Prime.pending(), "held for a key press")
+  eq(ns.Mood.value(), 0, "not said yet")
+  advance(ns.Store.settings().primeExpiry + 1)   -- no key press: it expires
+  eq(#sent(), 0)
+  eq(lastOutcome(ns), "expired")
+  eq(ns.Mood.value(), 0, "a line nobody heard moved the mood")
+  ns.Moments.fire("combat.death", {})
+  truthy(ns.Prime.pending(), "held again")
+  for _, f in ipairs(MOCK.frames) do
+    if f.scripts.OnKeyUp then f.scripts.OnKeyUp(f, "A") break end
+  end
+  eq(#sent(), 1)
+  truthy(ns.Mood.value() < -20, "said on the key press, it darkens the mood: " .. ns.Mood.value())
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- Buffs received
 

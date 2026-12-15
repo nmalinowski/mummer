@@ -6,7 +6,7 @@ local _, ns = ...
 -- event, so the send stays inside the key press or click the game allows it from. Lua 5.1 only.
 local Prime = {}
 
-local pending   -- { send = fn, onExpire = fn|nil }
+local pending   -- { send = fn, onExpire = fn|nil, fromMoment = true|nil }
 
 local function expire()
   local held = pending
@@ -14,9 +14,11 @@ local function expire()
   if held and held.onExpire then held.onExpire() end
 end
 
-function Prime.hold(sendFn, onExpire)
+-- opts.fromMoment marks a line a moment chose (not one the player played from the wheel or /mum),
+-- which Prime.clear(true) drops.
+function Prime.hold(sendFn, onExpire, opts)
   local previous = pending
-  local held = { send = sendFn, onExpire = onExpire }
+  local held = { send = sendFn, onExpire = onExpire, fromMoment = opts and opts.fromMoment and true or nil }
   pending = held
   if previous and previous.onExpire then previous.onExpire() end
   ns.Client.after(ns.Store.settings().primeExpiry, function()
@@ -33,9 +35,12 @@ end
 
 function Prime.pending() return pending ~= nil end
 
--- Drops the held line without sending it; its onExpire runs as if it had timed out.
-function Prime.clear()
-  if pending then expire() end
+-- Drops the held line without sending it; its onExpire runs as if it had timed out. With
+-- onlyMoments, only a line a moment chose: one the player played from the wheel or /mum stays.
+function Prime.clear(onlyMoments)
+  if not pending then return end
+  if onlyMoments and not pending.fromMoment then return end
+  expire()
 end
 
 -- A held line must not outlive the state that chose it: going out of character or a voice switch.

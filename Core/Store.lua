@@ -141,11 +141,12 @@ function Store.setSeenWelcome(seen)
   db.settings.seenWelcome = seen and true or false
 end
 
--- Mute or unmute (saved). Muting drops a line held for the speak key, so it is not sent later.
--- Says nothing in chat; announces settings.changed ("muted").
+-- Mute or unmute (saved). Muting drops a line a moment held for the speak key, so it is not sent
+-- later; a line or script step the player played from the wheel or /mum is kept, as mute only
+-- silences moments. Says nothing in chat; announces settings.changed ("muted").
 function Store.setMuted(muted)
   db.settings.muted = muted and true or false
-  if db.settings.muted and ns.Prime then ns.Prime.clear() end
+  if db.settings.muted and ns.Prime then ns.Prime.clear(true) end
   ns.Bus.emit("settings.changed", "muted")
 end
 
@@ -838,7 +839,7 @@ function Store.importPack(data, mode)
     voice.wheel = { pages = pages }
   end
 
-  emit("voice", voice.key)   -- resets every shuffle bag
+  emit("voice", voice.key)
   return voice
 end
 

@@ -7,7 +7,7 @@ local Rotation = {}
 ns.random = ns.random or function(n) return math.random(n) end
 
 local bags = {}   -- [sceneId] = { queue = { Line, ... }, pos = 1 }
-local lasts = {}  -- [sceneId] = id of the line played last; survives edits, not voice changes
+local lasts = {}  -- [sceneId] = id of the line played last; survives edits, not voice switches
 
 local function bagFor(sceneId)
   local bag = bags[sceneId]
@@ -73,10 +73,14 @@ function Rotation.reset(sceneId)
   bags[sceneId] = nil
 end
 
+-- A scene's bag goes when its lines or the scene change. Every bag starts afresh when another voice
+-- becomes active. A voice edit (its dialect, its words, a rename, a pack imported into it) keeps
+-- them: an imported scene has a new id and so a bag of its own, and forgetting the line just said
+-- would let it come straight round again.
 ns.Bus.on("store.changed", function(what, _, id)
   if what == "lines" or what == "scene" then
     bags[id] = nil
-  elseif what == "active" or what == "voice" then
+  elseif what == "active" then
     bags, lasts = {}, {}
   end
 end)

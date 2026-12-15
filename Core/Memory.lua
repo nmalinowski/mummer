@@ -144,7 +144,8 @@ function Memory.recordUnit(unit)
 end
 
 -- First meetings and meetings again are moments in their own right. One listener records the
--- encounter (both detectors recording would count it twice), then fires the matching moment.
+-- encounter (both detectors recording would count it twice), then fires the matching moment. The
+-- line is chosen after the meeting is counted, so ctx.metBefore says whether they had met before it.
 local meetFires = {}
 local function meetMoment(momentType)
   ns.Moments.define({
@@ -165,7 +166,9 @@ ns.Client.listen("PLAYER_TARGET_CHANGED", function()
   local entry, isNew = Memory.recordUnit("target")
   if not entry then return end
   local fire = meetFires[isNew and "social.firstMeet" or "social.meetAgain"]
-  if fire then fire({ targetName = entry.name, targetUnit = "target", memoryCount = entry.count }) end
+  if fire then
+    fire({ targetName = entry.name, targetUnit = "target", memoryCount = entry.count, metBefore = not isNew })
+  end
 end)
 
 ns.Memory = Memory

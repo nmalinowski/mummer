@@ -10,7 +10,7 @@ local FLOOR_SECONDS = 2   -- after any line, even an urgent one waits this long 
 local defs, order = {}, {}      -- every defined type; the ones available on this client
 local paused = false
 local enteredAt                 -- GetTime() of the latest PLAYER_ENTERING_WORLD
-local lastSpoke                 -- GetTime() when any moment last said or primed a line
+local lastSpoke                 -- GetTime() when any moment last primed a line or had one said
 local startedAt = {}            -- [momentId] = GetTime() when its cooldown began
 local timersVoice               -- the key of the voice the timers were started under
 local tokens = nil              -- the chatter budget now held; nil until the first look
@@ -124,6 +124,12 @@ function Moments.evaluate(moment, ctx, opts)
     log(moment, "global", { wait = wait })
     return { outcome = "global", wait = wait }
   end
+  -- A scripted scene a moment started holds the floor until its last step: no moment, this one
+  -- included, talks over it. The wait is the least it will be: the floor after that last step.
+  if ns.Speaker.momentScriptPlaying() then
+    log(moment, "global", { wait = FLOOR_SECONDS })
+    return { outcome = "global", wait = FLOOR_SECONDS }
+  end
   -- The chatter budget, checked before the moment's own roll: an empty bucket holds this moment
   -- back without spending its roll, and the next moment (an urgent one, say) still gets its turn.
   -- Failing it starts no cooldown and spends nothing.
@@ -147,13 +153,28 @@ function Moments.evaluate(moment, ctx, opts)
   -- A primed line starts the cooldown and the global window at once, so a storm of events cannot
   -- queue lines; if it then goes unsaid (it expires, chat closes first, the game blocks it, or a
   -- script is stopped before its first step), both go back to what they were and its cost is
-  -- given back. Only the cost: whatever was spent or earned in between stays as it is.
+  -- given back. Only the cost: whatever was spent or earned in between stays as it is. Once it is
+  -- said (a held line on its key press, a script at its end), the global window counts from then,
+  -- and the line moves the mood: one nobody heard does not.
   local stamp, previousSpoke, previousStart, spent, spentEpoch
+  local sceneId = moment.sceneId
   local outcome, text, emote, channel = ns.Speaker.play(scene, ctx, {
     icOnly = moment.icOnly,
     fromMoment = true,
+    -- Checked again before a held line or a script's later step is said: the moment is still in
+    -- the active voice, switched on and pointed at this scene.
+    live = function()
+      for _, m in ipairs(ns.Store.voice().moments) do
+        if m == moment then return m.enabled and m.sceneId == sceneId end
+      end
+      return false
+    end,
     onResult = function(result, sentText)
-      if result ~= "said" and stamp then
+      if result == "said" then
+        local at = GetTime()
+        if not lastSpoke or lastSpoke < at then lastSpoke = at end
+        if ns.Mood then ns.Mood.onMoment(moment.type) end
+      elseif stamp then
         if lastSpoke == stamp then lastSpoke = previousSpoke end
         if startedAt[moment.id] == stamp then startedAt[moment.id] = previousStart end
         if spent and spentEpoch == epoch and tokens ~= nil then
@@ -163,8 +184,8 @@ function Moments.evaluate(moment, ctx, opts)
       log(moment, result, { text = sentText })
     end,
   })
+  if outcome == "said" and ns.Mood then ns.Mood.onMoment(moment.type) end
   if outcome == "said" or outcome == "primed" then
-    if ns.Mood then ns.Mood.onMoment(moment.type) end
     previousSpoke, previousStart = lastSpoke, startedAt[moment.id]
     timersVoice = ns.Store.voice().key
     lastSpoke = GetTime()
@@ -258,11 +279,14 @@ end
 
 -- A moment with no rival speaks at once. One with a more specific rival switched on waits to the
 -- end of the frame (Client.after(0)), so a rival raised by the same action has its turn first.
+-- A fire that comes late for its action (a zone moment's delay) gives the action's time as
+-- ctx.arrivedAt, so a rival that took the action before the delay ran out still has it.
 Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
   local mine = RIVALS[momentType]
   if not mine then return fireNow(momentType, ctx, match) end
-  if not rivalled(momentType) then return fireRanked(momentType, ctx, match, GetTime()) end
-  pending[#pending + 1] = { type = momentType, ctx = ctx, match = match, rank = mine.rank, at = GetTime(), seq = #pending + 1 }
+  local since = (ctx and type(ctx.arrivedAt) == "number") and ctx.arrivedAt or GetTime()
+  if not rivalled(momentType) then return fireRanked(momentType, ctx, match, since) end
+  pending[#pending + 1] = { type = momentType, ctx = ctx, match = match, rank = mine.rank, at = since, seq = #pending + 1 }
   if not flushing then
     flushing = true
     ns.Client.after(0, flush)   -- Client.after guards it

@@ -146,6 +146,7 @@ zoneDef = {
       if not before or after.zone == "" then return end
       if before.zone == after.zone and before.district == after.district then return end
       here = after
+      local arrivedAt = GetTime()
 
       for id in pairs(waiting) do
         local moment = momentById(id)
@@ -165,7 +166,9 @@ zoneDef = {
               local later = momentById(id)
               local current = readPlace()
               if not (later and later.enabled and placeFits(later.filters, current)) then return end
-              fire({ zone = current.zone, district = current.district }, function(filters) return filters == later.filters end)
+              -- The arrival's time, not now: a dungeon arrival the instance moment spoke for stays its.
+              fire({ zone = current.zone, district = current.district, arrivedAt = arrivedAt },
+                function(filters) return filters == later.filters end)
             end)
           else
             now[moment.filters] = true

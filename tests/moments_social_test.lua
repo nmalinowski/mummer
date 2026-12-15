@@ -924,3 +924,29 @@ test("duelStart arms for /duel typed with no name, which challenges the target",
   StartDuel = nil
   eq(#printed(), 0)
 end)
+
+test("a first meeting picks a line for people not met before, though the meeting is counted before the line is chosen", function()
+  local ns = setup()
+  local scene = ns.Store.addScene("Meeting")
+  ns.Store.addLine(scene.id, "We have not met.", nil, { metBefore = false })
+  ns.Store.addLine(scene.id, "Good to see you again.", nil, { metBefore = true })
+  add(ns, scene, "social.firstMeet")
+  add(ns, scene, "social.meetAgain")
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(10)
+  local vex = { name = "Vex", sex = 3, class = "WARRIOR", classLocal = "Warrior",
+    race = "Orc", raceLocal = "Orc", level = 60, guid = "Player-1-0009" }
+  WORLD.target = vex
+  fire("PLAYER_TARGET_CHANGED")
+  local list = sent()
+  eq(#list, 1, "firstMeet spoke")
+  eq(list[1].text, "We have not met.")
+  WORLD.target = nil
+  fire("PLAYER_TARGET_CHANGED")
+  advance(400)
+  WORLD.target = vex
+  fire("PLAYER_TARGET_CHANGED")
+  list = sent()
+  eq(#list, 1, "meetAgain spoke")
+  eq(list[1].text, "Good to see you again.")
+end)

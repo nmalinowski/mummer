@@ -157,3 +157,41 @@ test("reset starts a fresh bag", function()
   Rotation.peek(scene)
   truthy(ns.randomCalls > before, "refilled after reset")
 end)
+
+test("editing a voice setting keeps the rotation: the line just said is not said again at once", function()
+  local ns, Store, Rotation, scene = setup({ "one", "two", "three" })
+  ns.random = function() return 1 end   -- every shuffle comes out the same: a fresh bag would repeat
+  local seen = {}
+  local first = Rotation.next(scene)
+  seen[first.id] = true
+  Store.updateVoice(Store.voice().key, { dialectStrength = 50 })
+  for _ = 1, 2 do
+    local line = Rotation.next(scene)
+    truthy(not seen[line.id], "a line came round again before the others: " .. line.text)
+    seen[line.id] = true
+    Store.updateVoice(Store.voice().key, { fallbackTarget = "friend" })
+  end
+end)
+
+test("a line said through the Speaker is not said again straight after the dialect slider moves", function()
+  local ns, Store, _, scene = setup({ "one", "two" })
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  local first = sent()[1].text
+  Store.updateVoice(Store.voice().key, { dialectStrength = 50 })
+  eq(ns.Speaker.play(Store.scene(scene.id), {}, { hardware = true }), "said")
+  local second = sent()[1].text
+  truthy(first ~= second, "the same line twice in a row: " .. first)
+end)
+
+test("switching the active voice still starts every rotation afresh", function()
+  local ns, Store, Rotation, scene = setup({ "one", "two", "three" })
+  Rotation.next(scene)
+  local other = Store.newVoice("Other")
+  local key = Store.voice().key
+  Store.useVoice(other.key)
+  Store.useVoice(key)
+  -- A fresh bag: the next draw is a refill, which spends shuffle rolls.
+  local before = ns.randomCalls
+  Rotation.next(Store.scene(scene.id))
+  truthy(ns.randomCalls > before, "the bag was refilled after the switch")
+end)

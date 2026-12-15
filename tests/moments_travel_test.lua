@@ -1009,3 +1009,26 @@ test("the sleeping bag's Well-Rested is known by the client's own name for it wh
   eq(#calls, 1)
   eq(#printed(), 0)
 end)
+
+test("a zone moment with a delay stays quiet for a dungeon arrival the instance moment already spoke for", function()
+  local ns = setup()
+  local a = ns.Store.addScene("Inst"); ns.Store.addLine(a.id, "A dungeon!")
+  local b = ns.Store.addScene("Zone"); ns.Store.addLine(b.id, "A new place!")
+  add(ns, a, "travel.instance")
+  add(ns, b, "travel.zone", { delay = 10 })
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(20)
+  WORLD.instance = true; WORLD.instanceID = 36; WORLD.zone = "The Deadmines"
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(30)
+  local texts = {}
+  for _, s in ipairs(sent()) do texts[#texts + 1] = s.text end
+  eq(table.concat(texts, " / "), "A dungeon!")
+  -- Out again and on to a new zone: that arrival is the zone moment's own.
+  WORLD.instance = false; WORLD.instanceID = nil; WORLD.zone = "Westfall"
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(30)
+  texts = {}
+  for _, s in ipairs(sent()) do texts[#texts + 1] = s.text end
+  eq(table.concat(texts, " / "), "A new place!")
+end)
