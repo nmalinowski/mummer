@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1
+
+A bug fix for the Escape menu.
+
+- **The Escape menu:** with EllesmereUI's buttons in the menu, the Mummer button no longer sits on top of the AddOns button. The game's buttons after Shop now move down to make room for Mummer's button as well as EllesmereUI's, and the menu grows to fit both. This works whichever order the two addons set up the menu in, on every client.
+
 ## 2.1.0
 
 A new dialect for Tauren who moo.
