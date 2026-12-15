@@ -167,6 +167,7 @@ local function buildPacing()
   P.globalSlider = UI.Slider(g.frame, { min = 0, max = 100, step = 1, format = "%d%%", width = WIDGET_W,
     value = ns.Store.settings().globalChance, onChange = function(value) ns.Pacing.setGlobalChance(value) end })
   P.globalWhy = UI.Label(g.frame, { text = L.PACING_GLOBAL_WHY, color = "muted", wrap = true })
+  P.globalCustom = UI.Label(g.frame, { text = L.PACING_GLOBAL_CUSTOM, color = "muted", wrap = true })
   local function cell()
     local c = {}
     c.name = g.frame:CreateFontString(nil, "OVERLAY")
@@ -195,12 +196,13 @@ local function buildPacing()
       c.name:SetShown(row ~= nil); c.value:SetShown(row ~= nil)
     end
     P.cells.global.name:SetText(L.FAMILY_global)
-    P.cells.global.value:SetText(L("PACING_RATE", ns.Pacing.earnRate() * 60))
+    -- In ordinary lines a minute, so the figure means something without the budget's own units.
+    P.cells.global.value:SetText(L("PACING_RATE", ns.Pacing.earnRate() * 60 / ns.Pacing.cost("normal")))
     P.cells.global.name:SetShown(row ~= nil); P.cells.global.value:SetShown(row ~= nil)
     P.note:setText(row and L("PACING_TABLE", L["PACING_NAME_" .. current]) or L.PACING_TABLE_CUSTOM)
     local custom = current == "custom"
     if not P.globalSlider.dragging then P.globalSlider:set(ns.Store.settings().globalChance) end
-    P.globalCaption.frame:SetShown(custom); P.globalSlider.frame:SetShown(custom); P.globalWhy.frame:SetShown(custom)
+    P.globalCaption.frame:SetShown(custom); P.globalSlider.frame:SetShown(custom); P.globalCustom.frame:SetShown(custom)
     P.mute:set(ns.Store.settings().muted)
   end
 
@@ -243,10 +245,12 @@ local function buildPacing()
         put(g, c.value, x + nameW + gap, cy)
       end
       y = y + math.ceil(total / ccols) * lineH + gap
+      y = para(g, P.globalWhy, width, y)
     else
       P.globalSlider.width = math.min(WIDGET_W, width); P.globalSlider:paint()
       y = pair(g, P.globalCaption, P.globalSlider.frame, width, y)
       y = para(g, P.globalWhy, width, y)
+      y = para(g, P.globalCustom, width, y)
     end
     y = line(g, P.mute.frame, y)
     return y

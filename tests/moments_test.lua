@@ -226,6 +226,7 @@ test("a missing scene logs noscene", function()
   ns.Store.deleteScene(scene.id)
   ns.Moments.fire("t.x", {})
   eq(lastOutcome(ns), "noscene")
+  eq(ns.Log.entries()[1].type, "t.x", "the entry carries the moment's type, for the log to name it")
 end)
 
 test("a scene that cannot speak logs its own outcome", function()

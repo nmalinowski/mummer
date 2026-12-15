@@ -352,6 +352,30 @@ test("the filter narrows the list ignoring case and keeps the selection", functi
   eq(S.selected(), made[3].id)
 end)
 
+test("a scene filter that matches nothing says so; an empty filter on a voice with no scenes says nothing", function()
+  local ns = loaded()
+  scenes(ns, { "Greeting", "Farewell" })
+  ns.Window.open()
+  local S = ns.Sidebar
+  eq(visible(S.list.emptyLabel.frame), false)
+  typeInto(S.filter.edit, "zzz")
+  eq(#S.list.items, 0)
+  truthy(visible(S.list.emptyLabel.frame))
+  truthy(findText(S.list.frame, ns.L.FILTER_SCENES_NONE))
+  typeInto(S.filter.edit, "far")
+  eq(names(S.list), "Farewell")
+  eq(visible(S.list.emptyLabel.frame), false)
+  typeInto(S.filter.edit, "")
+  eq(names(S.list), "Greeting,Farewell")
+  local ids = {}
+  for i, scene in ipairs(ns.Store.voice().scenes) do ids[i] = scene.id end
+  for _, id in ipairs(ids) do ns.Store.deleteScene(id) end
+  ns.Sidebar.refresh()
+  eq(#S.list.items, 0)
+  eq(findText(S.list.frame, ns.L.FILTER_SCENES_NONE), nil, "no filter: nothing to say it matched")
+  eq(#printed(), 0)
+end)
+
 test("+ New scene twice gives New scene and New scene 2, each selected and ready to rename", function()
   local ns = loaded()
   local page = fakeView(ns, "scene")
@@ -456,7 +480,8 @@ test("a click on Paused does what its line says: unmute when muted, the In chara
     return text
   end
   ns.Store.setMuted(true)
-  truthy(findText(S.status, ns.L.STATUS_PAUSED))
+  truthy(findText(S.status, ns.L.STATUS_MUTED))
+  eq(findText(S.status, ns.L.STATUS_PAUSED), nil, "muted says Muted, not Paused")
   eq(tipText(), ns.L.STATUS_TIP_MUTED)
   click(S.status)
   eq(db.settings.muted, false, "unmuted"); eq(P.isIC(), true, "still in character"); eq(P.manual() and true or false, false)
@@ -564,7 +589,7 @@ test("the minimap button: left click toggles the window, right click toggles mut
   b:GetScript("OnLeave")(b)
   click(b, "RightButton")
   ns.Window.open()
-  truthy(findText(ns.Sidebar.status, ns.L.STATUS_PAUSED), "the sidebar shows it")
+  truthy(findText(ns.Sidebar.status, ns.L.STATUS_MUTED), "the sidebar shows it")
   eq(#printed(), 0)
 end)
 

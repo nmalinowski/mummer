@@ -237,6 +237,16 @@ local function scenesShown(voice)
   return items
 end
 
+-- Fill the list with the scenes the filter lets through; a filter that matches none says so.
+local function showScenes(voice)
+  local empty = filterText ~= "" and L.FILTER_SCENES_NONE or ""
+  if Sidebar.list.emptyText ~= empty then
+    Sidebar.list.emptyText = empty
+    Sidebar.list.emptyLabel:setText(empty)
+  end
+  Sidebar.list:setItems(scenesShown(voice))
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Public
 ----------------------------------------------------------------------------------------------------
@@ -276,7 +286,8 @@ function Sidebar.refresh()
   end
   S.voiceName:SetText(inert(voice.name))
   local what, why = state()
-  S.statusText:SetText(what == "in" and L.STATUS_IC or what == "ooc" and L.STATUS_OOC or L.STATUS_PAUSED)
+  S.statusText:SetText(what == "in" and L.STATUS_IC or what == "ooc" and L.STATUS_OOC
+    or why == "muted" and L.STATUS_MUTED or L.STATUS_PAUSED)
   UI.fillColor(S.dot, what == "in" and "ok" or what == "ooc" and "muted" or "danger")
   S.statusWhy = why
   local linked = #(voice.rpProfiles or {}) > 0
@@ -284,7 +295,7 @@ function Sidebar.refresh()
     S.mrp.frame:SetShown(linked)
     layout()
   end
-  S.list:setItems(scenesShown(voice))
+  showScenes(voice)
   return selectedId ~= before
 end
 
@@ -346,7 +357,7 @@ function Sidebar.build(parent)
 
   S.filter = UI.Edit(frame, { placeholder = L.FILTER_SCENES, width = 174, onChange = function(text)
     filterText = text or ""
-    S.list:setItems(scenesShown(ns.Store.voice()))
+    showScenes(ns.Store.voice())
   end })
 
   S.list = UI.List(frame, {

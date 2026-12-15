@@ -378,12 +378,33 @@ test("describe builds a sentence for every outcome", function()
   eq(d({ outcome = "said", text = "Hi" }), "Said a line from Greeting: Hi")
   eq(d({ outcome = "chance", roll = 80, chance = 25 }), "Greeting did not fire (rolled 80, needed 25 or less).")
   eq(d({ outcome = "cooldown", wait = 12.2 }), "Greeting is cooling down (13 s left).")
-  eq(d({ outcome = "global", wait = 4 }), "Held back to avoid chatter (4 s left).")
-  eq(d({ outcome = "chatter", wait = 12.2 }), "Held back to avoid chatter (13 s left).")
+  eq(d({ outcome = "global", wait = 4 }), "Held back: another line was just said (4 s left).")
+  eq(d({ outcome = "chatter", wait = 12.2 }), "Held back: the chatter budget refills in 13 s.")
   for _, o in ipairs({ "primed", "expired", "blocked", "muted", "ooc", "paused", "disabled", "nolines", "noscene", "settling", "chatter" }) do
     local text = d({ outcome = o })
     truthy(not text:find("^LOG_"), o .. " has a sentence")
   end
+end)
+
+test("a moment with no scene is named in the log, and a run of them is one entry", function()
+  local ns = setup()
+  local label = ns.L["MOMENT_combat.enter"]
+  eq(ns.Log.describe({ outcome = "noscene", type = "combat.enter", momentId = 5 }), ns.L("LOG_NOSCENE", label))
+  truthy(ns.Log.describe({ outcome = "noscene", type = "combat.enter" }):find(label, 1, true), "says which moment")
+  eq(ns.Log.describe({ outcome = "noscene" }), ns.L.LOG_NOSCENE_ANY, "no type: a moment, unnamed")
+  eq(ns.Log.describe({ outcome = "noscene", type = "no.such" }), ns.L.LOG_NOSCENE_ANY, "a type with no name")
+  for _ = 1, 3 do ns.Log.add({ outcome = "noscene", type = "combat.enter", momentId = 5 }) end
+  ns.Log.add({ outcome = "noscene", type = "combat.leave", momentId = 6 })
+  local entries = ns.Log.entries()
+  eq(#entries, 2, "the same moment's run collapses; another moment's is its own")
+  eq(entries[2].count, 3)
+  eq(ns.Log.describe(entries[2]), ns.L("LOG_NOSCENE", label) .. ns.L("LOG_COUNT", 3))
+end)
+
+test("a chatter hold with no wait says the budget does not refill", function()
+  local ns, scene = setup()
+  eq(ns.Log.describe({ outcome = "chatter", sceneId = scene.id }), ns.L.LOG_CHATTER_NEVER)
+  eq(ns.Log.describe({ outcome = "chatter", sceneId = scene.id, wait = 3 }), ns.L("LOG_CHATTER", 3))
 end)
 
 test("a primed line that expires leaves no cooldown behind", function()

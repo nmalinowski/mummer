@@ -336,6 +336,24 @@ end
 -- Open, close, save
 ----------------------------------------------------------------------------------------------------
 
+-- The pinned check's tooltip names the pacing row the moment follows when it is off.
+local function pinnedTip()
+  local family = editing and editing.def and editing.def.family
+  local name = family and rawget(L, "FAMILY_" .. family)
+  if not name then return L.MOMENT_PINNED_TIP end
+  return L("MOMENT_PINNED_TIP_FAMILY", name)
+end
+
+-- The priority choices; Automatic says what it comes to for the moment being edited.
+local function priorityOptions()
+  local out = {}
+  for i, v in ipairs({ "auto", "urgent", "normal", "ambient" }) do out[i] = { value = v, text = L["PRIORITY_" .. v] } end
+  if editing then
+    out[1].text = L("PRIORITY_AUTO_IS", L["PRIORITY_" .. ns.Pacing.priorityOf({}, editing.def)])
+  end
+  return out
+end
+
 local function build()
   local f = CreateFrame("Frame", NAME, ns.Window.frame)
   E.frame = f
@@ -352,15 +370,15 @@ local function build()
   E.chance = UI.Slider(p, { min = 0, max = 100, step = 1, format = L.MOMENT_CHANCE_FORMAT, width = controlWidth(),
     onChange = function(v) if editing then editing.draft.chance = v end end })
   E.cooldownLabel = UI.Label(p, { text = L.MOMENT_COOLDOWN, font = "small", color = "muted", wrap = true, width = LABEL_W })
-  E.cooldown = UI.Edit(p, { numeric = true, maxBytes = 5, width = COOLDOWN_W, onChange = function(text)
+  E.cooldown = UI.Edit(p, { numeric = true, maxBytes = 4, width = COOLDOWN_W, onChange = function(text)
     if editing then editing.draft.cooldown = tonumber(text) or 0 end
   end })
-  UI.Tooltip.attach(E.cooldown.frame, L.COOLDOWN_TIP)
+  UI.Tooltip.attach(E.cooldown.frame, L.MOMENT_COOLDOWN_TIP)
   E.cooldownUnit = p:CreateFontString(nil, "OVERLAY")
   E.cooldownUnit:SetWordWrap(false)
   UI.font(E.cooldownUnit, "body")
   E.cooldownUnit:SetText(L.COOLDOWN_UNIT)
-  E.pinned = UI.Check(p, { label = L.MOMENT_PINNED, tooltip = L.MOMENT_PINNED_TIP, onChange = function(v)
+  E.pinned = UI.Check(p, { label = L.MOMENT_PINNED, tooltip = pinnedTip, onChange = function(v)
     if not editing then return end
     editing.draft.pinned = v
     paintTiming()
@@ -369,11 +387,8 @@ local function build()
     if editing then editing.draft.icOnly = v end
   end })
   E.priorityLabel = UI.Label(p, { text = L.MOMENT_PRIORITY, font = "small", color = "muted", wrap = true, width = LABEL_W })
-  E.priority = UI.Dropdown(p, { width = controlWidth(), tooltip = L.MOMENT_PRIORITY_TIP, options = (function()
-    local out = {}
-    for i, v in ipairs({ "auto", "urgent", "normal", "ambient" }) do out[i] = { value = v, text = L["PRIORITY_" .. v] } end
-    return out
-  end)(), onChange = function(v)
+  E.priority = UI.Dropdown(p, { width = controlWidth(), tooltip = L.MOMENT_PRIORITY_TIP, options = priorityOptions,
+    onChange = function(v)
     if editing then editing.draft.priority = v == "auto" and nil or v end
   end })
   E.sceneLabel = UI.Label(p, { text = L.MOMENT_SCENE, font = "small", color = "muted", wrap = true, width = LABEL_W })

@@ -123,7 +123,7 @@ test("sentences are in the player's words and reflect the filters that are set",
   eq(sentenceOf(ns, "travel.zone", { zone = "Stormwind", delay = 5 }), "I enter Stormwind, after 5s")
   has(sentenceOf(ns, "gather", { skill = "mining" }), "mine")
   has(sentenceOf(ns, "progress.loot", { quality = "epic" }), "epic")
-  has(sentenceOf(ns, "travel.steps", { count = 500, ["repeat"] = false }), "500", "once")
+  has(sentenceOf(ns, "travel.steps", { count = 500, ["repeat"] = false }), "500", "Once")
   eq(ns.L("MOMENT_world.timeOfDay"), "I notice the time of day change")
   eq(ns.L("MOMENT_world.holiday"), "I find a holiday is on")
 end)
