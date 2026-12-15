@@ -1,5 +1,12 @@
+# Runs on pull requests and on pushes to any branch. Release tags (v*) are left out on purpose:
+# release.yml runs the same tests before it packages, and cancels any tests run still going for
+# the tagged commit, so a release does not run the tests twice.
 name: tests
-on: [push, pull_request]
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
 jobs:
   test:
     runs-on: ubuntu-latest

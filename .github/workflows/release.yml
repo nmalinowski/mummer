@@ -2,6 +2,8 @@
 # The packager makes a GitHub release with the zip, and uploads to CurseForge only once the TOC has
 # its "## X-Curse-Project-ID:" line (and to Wago with "## X-Wago-ID:"), with the CF_API_KEY and
 # WAGO_API_TOKEN repository secrets set. The TOC's Version is filled in from the tag.
+# Alongside it, the cancel-tests job stops any tests.yml run still going for the tagged commit (such as
+# the one from the merge to main), since the release runs the same tests. tests.yml does not run on tags.
 name: release
 on:
   push:
@@ -10,6 +12,23 @@ on:
 permissions:
   contents: write
 jobs:
+  cancel-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # only this job can cancel runs; the release job keeps contents: write
+    continue-on-error: true # a failed cancel must never hold up a release
+    steps:
+      - name: Cancel the tests still running for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.head_sha')
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?head_sha=$sha&per_page=100" \
+            --jq '.workflow_runs[] | select(.status != "completed") | .id')
+          for id in $ids; do
+            echo "Cancelling tests run $id for $sha"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" || echo "Could not cancel run $id"
+          done
   release:
     runs-on: ubuntu-latest
     env:
