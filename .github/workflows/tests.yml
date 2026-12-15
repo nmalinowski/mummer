@@ -1,11 +1,12 @@
-# Runs on pull requests and on pushes to any branch. Release tags (v*) are left out on purpose:
-# release.yml runs the same tests before it packages, and cancels any tests run still going for
-# the tagged commit, so a release does not run the tests twice.
+# Runs once per change: on pull requests, and on pushes to main (such as a merge). A push to a PR's
+# branch is covered by its pull_request run, so branch pushes don't start a second copy. Release
+# tags (v*) are left out on purpose: release.yml runs the same tests before it packages, and cancels
+# any tests run still going for the tagged commit, so a release does not run the tests twice.
 name: tests
 on:
   push:
     branches:
-      - "**"
+      - main
   pull_request:
 jobs:
   test:
