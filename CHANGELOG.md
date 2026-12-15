@@ -2,13 +2,21 @@
 
 ## 2.0.2
 
-A small pacing release.
+A pacing and polish release.
 
 - **Auto attacks are quieter:** a moment raised by an auto attack (melee Auto Attack, the hunter's Auto Shot, wand Shoot, bow, gun and crossbow Shoot, and Throw) now costs four times an ordinary line from the chatter budget, since these go off by themselves every swing or shot. At Quiet a moment that speaks on any harmful spell now says about 4 lines in ten minutes of shooting instead of about 18. Other spells cost what they did, and a moment you set to Urgent still speaks every time.
-- **Skill-ups are quieter:** "I train a skill" is now paced like gathering and costs an ordinary line from the chatter budget, instead of speaking on almost every weapon, defense or profession point as a free milestone.
+- **Skill-ups are quieter:** "My skill goes up" (formerly "I train a skill") is now paced like gathering and costs an ordinary line from the chatter budget, instead of speaking on almost every weapon, defense or profession point as a free milestone.
 - **Dungeon and raid entries:** "I enter an instance" no longer speaks again when you run back into the same instance within half an hour, as after a wipe or a trip out to repair.
 - **Achievements:** several achievements earned together (a dungeon run, a chain of levels) now speak once instead of once each.
 - **Kill counts:** `{kills}` and `{killsTotal}` in an "I kill an enemy" line now count the kill being spoken of, instead of reading one too low.
+- **Held lines:** a line waiting for your key press is dropped if its scene or moment is deleted or switched off meanwhile, a moment's scripted scene stops when its moment is switched off, and a held line that is never said no longer moves the mood.
+- **Scripted scenes:** while a moment's script plays, no other moment talks over it (the wheel and `/mum` still can), and muting no longer drops the next step of a script you played from the wheel or `/mum`. A script played from the wheel is logged with how it ended.
+- **Meetings:** a first meeting picks a line meant for strangers, and targeting yourself is no longer a meeting.
+- **Lines:** editing a voice setting no longer lets the line just said come straight round again, nor does a line whose condition does not fit at a refill. A composed line with only `@speech` or `@close` groups now composes, and a `!level` line on "I gain a level" counts the level just reached.
+- **Dungeon arrivals:** a zone moment with a delay no longer speaks a second time for a dungeon the instance moment already spoke for.
+- **Moments after a fight:** "I eat or drink" and "Someone buffs me" are heard again after combat, and boarding a flight path while mounted is a flight rather than a dismount.
+- **Dialects:** "Rewrite as I type" keeps names and a mid-sentence "I" as Enter does; no dialect says an article twice ("da da village"); copying a built-in brings both its words and its letter sounds; and the Speech dialect list still names your own dialect when its name box is cleared.
+- **Wording and screens:** clearer moment sentences ("I loot an item of rare quality or better", "Every 100 kills I make", "My skill goes up"); the pacing page shows lines per minute and explains the chatter budget on every preset; the moment editor shows what Automatic priority means and which pacing row applies; the sidebar says Muted when muted; the two kinds of hold read differently in Activity; empty filters say so; repeated "no scene" rows collapse and name the moment; the moment cooldown box takes four digits with its own tip; and the dialect "Use" tip says what it does.
 
 ## 2.0.1
 
