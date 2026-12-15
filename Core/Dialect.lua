@@ -936,6 +936,125 @@ local DIALECTS = {
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er", ["over"] = "o'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
   },
+  -- Tauren who moo: cow puns, herd talk and stretched "moo" sounds, plus a "Moo." now and then (see
+  -- interject). Words that start with "mo" are drawn out ("more" -> "mooore"), and so is any "oo".
+  moo = { key = "DIALECT_moo",
+    words = {
+      -- Greetings and farewells
+      ["hello"] = "moo-llo", ["hi"] = "moo, hi", ["hey"] = "hey, moo", ["greetings"] = "moo-ny greetings",
+      ["good morning"] = "a fine sunrise to you", ["good evening"] = "a fine moonrise to you",
+      ["good night"] = "rest well in the tall grass", ["goodnight"] = "rest well in the tall grass",
+      ["goodbye"] = "moo-bye", ["bye"] = "moo-bye", ["farewell"] = "graze well", ["cya"] = "moo-bye",
+      ["see you later"] = "see you at the watering hole", ["see ya"] = "see you at the watering hole",
+      ["welcome"] = "moo-st welcome",
+      ["welcome back"] = "welcome back to the herd", ["wb"] = "welcome back to the herd",
+      ["how are you"] = "how's the grazing", ["how are you doing"] = "how's the grazing",
+      ["how's it going"] = "how's the grazing", ["what's up"] = "what's mooing", ["sup"] = "what's mooing",
+      -- Yes, no and politeness
+      ["yes"] = "moo, yes", ["yeah"] = "moo-yeah", ["yep"] = "yep, moo", ["no"] = "nooo", ["nope"] = "moo-pe",
+      ["ok"] = "moo-kay", ["okay"] = "moo-kay", ["maybe"] = "moo-be", ["please"] = "pleeease",
+      ["thank you"] = "thank moo", ["thanks"] = "moo-ch thanks", ["thank you so much"] = "thank moo so moo-ch",
+      ["you're welcome"] = "you are moo-st welcome", ["sorry"] = "so sorry, moo", ["excuse me"] = "pardon my horns",
+      ["no problem"] = "moo problem", ["no worries"] = "moo worries", ["of course"] = "of moo-rse",
+      ["me too"] = "moo too", ["i don't know"] = "moo idea", ["no idea"] = "moo idea",
+      ["never mind"] = "let it go to pasture", ["no way"] = "moo way", ["cheers"] = "horns up",
+      -- Praise and feelings
+      ["amazing"] = "a-moo-zing", ["amazed"] = "a-moo-zed", ["amazingly"] = "a-moo-zingly",
+      ["marvelous"] = "moo-velous", ["marvellous"] = "moo-velous", ["wonderful"] = "wonder-moo",
+      ["excellent"] = "udderly excellent", ["awesome"] = "udderly awesome", ["fantastic"] = "udderly fantastic",
+      ["perfect"] = "udderly perfect", ["terrible"] = "udderly terrible", ["awful"] = "udderly awful",
+      ["horrible"] = "udderly horrible", ["utterly"] = "udderly", ["totally"] = "udderly",
+      ["absolutely"] = "udderly", ["completely"] = "udderly", ["very"] = "udderly", ["legendary"] = "legen-dairy",
+      ["great"] = "grand", ["good job"] = "moo-velous work", ["well done"] = "well done, calf",
+
+      ["beautiful"] = "lovely as a spring calf", ["cute"] = "cute as a calf", ["ugly"] = "ugly as a mud wallow",
+      ["happy"] = "content as a cow", ["happy birthday"] = "happy calving day", ["glad"] = "glad as a calf in clover", ["sad"] = "low",
+      ["lonely"] = "far from the herd", ["alone"] = "far from the herd",
+      ["angry"] = "ready to stampede", ["mad"] = "fit to stampede", ["furious"] = "snorting mad",
+      ["scared"] = "skittish", ["afraid"] = "skittish", ["nervous"] = "skittish", ["calm"] = "calm as a cud-chewer",
+      ["tired"] = "ready to lie down in the grass", ["sleepy"] = "ready to lie down in the grass",
+      ["bored"] = "bored as a grazing cow", ["boring"] = "dull as chewed cud", ["funny"] = "a-moo-sing",
+      ["amusing"] = "a-moo-sing", ["amused"] = "a-moo-sed", ["hilarious"] = "a-moo-sing", ["weird"] = "odd as a two-headed calf",
+      ["strange"] = "odd as a two-headed calf", ["crazy"] = "mad as a stampede", ["stupid"] = "moo-ronic",
+      ["dumb"] = "dumb as a fence post", ["idiot"] = "moo-ron", ["moron"] = "moo-ron", ["fool"] = "moo-ron",
+      ["silly"] = "daft as a calf", ["smart"] = "sharp as a horn tip", ["clever"] = "sharp as a horn tip",
+      ["lucky"] = "clover-blessed", ["seriously"] = "moo-riously", ["serious"] = "moo-rious",
+      ["humorous"] = "hu-moo-rous",
+      -- Talk and thought
+      ["think"] = "ruminate", ["thinking"] = "ruminating", ["wonder"] = "ruminate",
+      ["message"] = "moo-ssage", ["messages"] = "moo-ssages", ["news"] = "moos", ["chat"] = "moo-chat",
+      ["remember"] = "re-moo-mber", ["community"] = "com-moo-nity",
+      ["hmm"] = "hmmooo", ["hmmm"] = "hmmooo", ["mmm"] = "mmmooo", ["moo"] = "moooo", ["oops"] = "moops",
+      ["whoops"] = "moops", ["haha"] = "moo-ha-ha", ["hahaha"] = "moo-ha-ha", ["lol"] = "moo-ha-ha",
+      ["lmao"] = "moo-ha-ha", ["rofl"] = "rolling in the grass", ["omg"] = "holy cow", ["oh my"] = "holy cow",
+      ["oh my god"] = "holy cow", ["what the hell"] = "what in the Earthmother's name",
+      ["wtf"] = "what in the Earthmother's name", ["hell yeah"] = "moo, yeah",
+      -- Chat shorthand, the herd's way
+      ["brb"] = "back after a quick graze", ["afk"] = "off grazing", ["gtg"] = "must mooove",
+      ["g2g"] = "must mooove", ["omw"] = "trotting over", ["idk"] = "moo idea", ["np"] = "moo problem",
+      ["ty"] = "thank moo", ["thx"] = "moo-ch thanks", ["gg"] = "well grazed, herd", ["gl"] = "may the herd run with you",
+      ["good luck"] = "may the herd run with you", ["lfg"] = "looking for a herd", ["grats"] = "con-graz-ulations",
+      ["gratz"] = "con-graz-ulations", ["gz"] = "con-graz-ulations", ["congrats"] = "con-graz-ulations",
+      ["congratulations"] = "con-graz-ulations",
+      -- The herd: people and kin
+      ["friend"] = "herdmate", ["friends"] = "herdmates", ["buddy"] = "herdmate", ["pal"] = "herdmate",
+      ["guys"] = "herd", ["y'all"] = "herd", ["folks"] = "herdfolk", ["people"] = "herdfolk",
+      ["everyone"] = "every-moo-ne", ["everybody"] = "every-moo-dy", ["anyone"] = "any-moo-ne",
+      ["someone"] = "some-moo-ne", ["nobody"] = "no-moo-dy", ["party"] = "herd", ["group"] = "herd",
+      ["raid"] = "great herd", ["guild"] = "tribe", ["team"] = "herd", ["brother"] = "herd-brother",
+      ["sister"] = "herd-sister", ["bro"] = "herd-brother", ["sis"] = "herd-sister", ["dude"] = "bull",
+      ["dad"] = "the old bull", ["father"] = "the old bull", ["mom"] = "moo-ma", ["mum"] = "moo-ma",
+      ["mama"] = "moo-ma", ["kid"] = "calf", ["kids"] = "calves", ["child"] = "calf", ["children"] = "calves",
+      ["baby"] = "wee calf", ["boss"] = "lead bull", ["leader"] = "lead bull", ["chief"] = "chieftain",
+      ["king"] = "great bull", ["queen"] = "herd mother", ["enemy"] = "predator", ["enemies"] = "predators",
+      ["stranger"] = "stray", ["strangers"] = "strays", ["newbie"] = "new calf", ["noob"] = "new calf",
+      -- Body and hooves
+      ["foot"] = "hoof", ["feet"] = "hooves", ["hand"] = "hoof", ["hands"] = "hooves", ["boots"] = "hoof-wraps",
+      ["shoes"] = "hoof-wraps", ["hair"] = "mane", ["nose"] = "snout", ["tummy"] = "four stomachs",
+      ["stomach"] = "four stomachs", ["belly"] = "four stomachs",
+      -- Moving about
+      ["walk"] = "trot", ["walking"] = "trotting", ["walked"] = "trotted", ["run"] = "stampede",
+      ["running"] = "stampeding", ["ran"] = "stampeded", ["charge"] = "stampede", ["jump"] = "buck",
+      ["jumping"] = "bucking", ["dance"] = "hoof-dance", ["dancing"] = "hoof-dancing", ["hurry"] = "stampede along",
+      ["let's go"] = "let's mooove", ["lets go"] = "let's mooove", ["come on"] = "come along, herd",
+      ["wait"] = "hold your hooves", ["hold on"] = "hold your hooves", ["stop"] = "whoa there",
+      ["watch out"] = "mind your hooves", ["look out"] = "mind your hooves", ["careful"] = "sure-hoofed",
+      ["fight"] = "lock horns", ["fighting"] = "locking horns", ["argue"] = "lock horns", ["arguing"] = "locking horns",
+      ["fast"] = "quick as a kodo",
+      ["slow"] = "slow as a grazing kodo", ["sleep"] = "rest in the tall grass", ["sleeping"] = "resting in the tall grass",
+      ["bed"] = "grass bed", ["die"] = "go to the great pasture", ["died"] = "went to the great pasture",
+      ["dead"] = "gone to the great pasture",
+      -- Size and strength
+      ["big"] = "big as a kodo", ["huge"] = "kodo-sized", ["small"] = "calf-sized", ["tiny"] = "calf-sized",
+      ["strong"] = "strong as a bull", ["weak"] = "wobbly as a newborn calf", ["hot"] = "hot as a summer pasture",
+      ["cold"] = "cold as a winter pasture",
+      -- Grazing
+      ["eat"] = "graze", ["eating"] = "grazing", ["ate"] = "grazed", ["food"] = "good grazing",
+      ["hungry"] = "ready to graze", ["snack"] = "cud", ["breakfast"] = "sunrise graze", ["lunch"] = "midday graze",
+      ["dinner"] = "evening graze", ["meal"] = "good graze", ["delicious"] = "tasty as fresh clover",
+      ["yummy"] = "tasty as fresh clover", ["tasty"] = "clover-sweet", ["grass"] = "sweet grass",
+      ["salad"] = "a fine pile of greens", ["milk"] = "moo-juice", ["cheese"] = "aged moo-juice",
+      ["beef"] = "*nervous moo*", ["steak"] = "*nervous moo*", ["burger"] = "*nervous moo*",
+      ["hamburger"] = "*nervous moo*", ["water"] = "creek water", ["ale"] = "grass ale", ["beer"] = "grass ale",
+      -- Coin and trade
+      ["money"] = "moolah", ["cash"] = "moolah", ["price"] = "moolah",
+      ["expensive"] = "a lot of moolah", ["cheap"] = "cheap as hay", ["rich"] = "full of moolah",
+      ["vendor"] = "trader", ["shop"] = "trading post",
+      -- Words with a moo inside
+      ["moment"] = "moo-ment", ["mood"] = "moood", ["moon"] = "mooon", ["music"] = "moosic", ["museum"] = "mooseum",
+      ["must"] = "moost", ["much"] = "moo-ch", ["magic"] = "moogic", ["mana"] = "moo-na", ["mulgore"] = "moolgore",
+      ["remove"] = "re-mooove", ["smooth"] = "smoooth", ["immune"] = "im-moo-ne",
+      -- Home and the Earthmother
+      ["house"] = "longhouse", ["town"] = "camp", ["city"] = "great camp",
+      ["field"] = "pasture", ["earth"] = "the Earthmother", ["nature"] = "the Earthmother's green",
+      ["today"] = "this sunrise", ["tomorrow"] = "next sunrise", ["yesterday"] = "last sunrise",
+      ["tonight"] = "under the moon", ["morning"] = "sunrise",
+    },
+    patterns = {},
+    sounds = { { "oo", "ooo" } },
+    starts = { { "mo", "mooo" } },
+    interject = { chance = 40, sayings = { "moo", "mooo", "moooo", "moo moo" } },
+  },
   lightforged = { key = "DIALECT_lightforged",
     words = {
       ["hello"] = "the Light's blessing upon you", ["hi"] = "walk in the Light, friend",
@@ -1239,7 +1358,23 @@ end
 -- of text. Both text and pattern are cut to the same lowercase form so case never matters.
 -- strength (0..100, nil for full) makes each replacement a coin the dialect wins that often:
 -- at 50 a word is dialected about half the time, which is how the probabilistic accent addons feel.
-local function apply(text, words, patterns, strength, sounds)
+-- A word-start sound (a dialect's starts) changes only the opening letters of a word at least four
+-- letters long, and like any sound it leaves names alone: "more" becomes "mooore", but "mob",
+-- "almost" and Moira do not change.
+local START_MIN = 4
+
+local function startAllowed(text, a)
+  if wordCharBefore(text, a) or not soundAllowed(text, a) then return false end
+  local letters, at = 0, a
+  while letters < START_MIN do
+    local c, j = charAt(text, at)
+    if not isLetter(c) then return false end
+    letters, at = letters + 1, j + 1
+  end
+  return true
+end
+
+local function apply(text, words, patterns, strength, sounds, starts)
   local function rolled()
     if not strength or strength >= 100 then return true end
     if strength <= 0 then return false end
@@ -1248,7 +1383,7 @@ local function apply(text, words, patterns, strength, sounds)
   -- One pass over an entry list: matches are chosen on the text as it was, longest first where
   -- they start together, and never overlap — so a replacement is never re-transformed by a later
   -- entry ("thank you" -> "thou hast my thanks" keeps its "my").
-  local function collect(current, entries, allowed)
+  local function collect(current, entries, allowed, isWord)
     local lower = current:lower()
     local matches = {}
     for _, entry in ipairs(entries) do
@@ -1261,7 +1396,7 @@ local function apply(text, words, patterns, strength, sounds)
           local source = current:sub(a, b)
           local atStart = source == "I" and sentenceStart(current, a)
           matches[#matches + 1] = { a = a, b = b, value = likeCase(source, replacement, atStart, short),
-            word = allowed ~= soundAllowed }
+            word = isWord }
         end
         pos = b + 1
       end
@@ -1288,20 +1423,27 @@ local function apply(text, words, patterns, strength, sounds)
   -- Dictionary matches first; phonetic sounds then fill in the gaps of the original text, never
   -- inside a word the dictionary already replaced.
   local original = text
-  local wordMatches = collect(original, words, wordBoundary)
+  local wordMatches = collect(original, words, wordBoundary, true)
   local all = {}
   for _, m in ipairs(wordMatches) do all[#all + 1] = m end
+  -- Where sounds overlap, the one that starts first wins, so a word-start sound beats a sound inside
+  -- the same letters ("mooth" with starts mo = mooo and sound oo = ooo: "mooo" + "oth").
+  local soundMatches = {}
+  if starts then
+    for _, m in ipairs(collect(original, starts, startAllowed, false)) do soundMatches[#soundMatches + 1] = m end
+  end
   if sounds then
-    for _, m in ipairs(collect(original, sounds, soundAllowed)) do
-      local overlaps = false
-      for _, w in ipairs(wordMatches) do
-        if m.a <= w.b and w.a <= m.b then overlaps = true break end
-      end
-      if not overlaps then all[#all + 1] = m end
+    for _, m in ipairs(collect(original, sounds, soundAllowed, false)) do soundMatches[#soundMatches + 1] = m end
+  end
+  for _, m in ipairs(soundMatches) do
+    local overlaps = false
+    for _, w in ipairs(wordMatches) do
+      if m.a <= w.b and w.a <= m.b then overlaps = true break end
     end
+    if not overlaps then all[#all + 1] = m end
   end
   text = rebuild(original, all)
-  text = rebuild(text, collect(text, patterns, patternBoundary))
+  text = rebuild(text, collect(text, patterns, patternBoundary, true))
   return text
 end
 
@@ -1311,7 +1453,7 @@ end
 
 function Dialect.list(customName)
   local order = { "none", "troll", "stranglethorn", "zandalari", "dwarf", "orc", "maghar", "human", "elf", "nightelf",
-    "bloodelf", "nightborne", "voidelf", "skyborne", "draenei", "lightforged", "tauren", "highmountain", "forsaken",
+    "bloodelf", "nightborne", "voidelf", "skyborne", "draenei", "lightforged", "tauren", "highmountain", "moo", "forsaken",
     "gnome", "mechagnome", "gilnean", "goblin", "pandaren", "kultiran", "dracthyr", "earthen", "pirate" }
   local out = {}
   for i, name in ipairs(order) do
@@ -1324,7 +1466,8 @@ function Dialect.list(customName)
 end
 
 -- The word and sound dictionaries of a built-in dialect as builder rules, for copying into a
--- custom one. Patterns are folded into the words: they match only where no letter touches them, as
+-- custom one. A dialect's word-start sounds and sayings (the moo dialect's) have no builder row, so
+-- they stay with the built-in: as plain sounds they would reach the middle of words. Patterns are folded into the words: they match only where no letter touches them, as
 -- a word does ("and" but not the "and" in "candle"), and a word rule for the same text wins.
 function Dialect.rules(name)
   local def = dictionary(name)
@@ -1406,16 +1549,17 @@ end
 -- one-box dictionary is still read, so packs made before the builder keep their words). The
 -- player's rules replace a built-in entry for the same word or sound. Builder rules belong to the
 -- player's own dialect ("custom"): the caller passes them only when that dialect is chosen.
-local cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds
+local cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds, cacheStarts
 
 local function entries(name, custom, extraWords, extraSounds)
   local hasExtras = (type(extraWords) == "table" and #extraWords > 0) or (type(extraSounds) == "table" and #extraSounds > 0)
-  if not hasExtras and name == cacheName and custom == cacheCustom and cacheWords then return cacheWords, cachePatterns, cacheSounds end
+  if not hasExtras and name == cacheName and custom == cacheCustom and cacheWords then return cacheWords, cachePatterns, cacheSounds, cacheStarts end
   local def = dictionary(name)
-  local words, patterns, sounds = keyed(), keyed(), keyed()
+  local words, patterns, sounds, starts = keyed(), keyed(), keyed(), keyed()
   for word, replacement in pairs(def.words) do words.set(word:lower(), replacement) end
   for from, to in pairs(def.patterns) do patterns.set(from:lower(), to) end
   for _, pair in ipairs(def.sounds or {}) do sounds.set(pair[1]:lower(), pair[2]) end
+  for _, pair in ipairs(def.starts or {}) do starts.set(pair[1]:lower(), pair[2]) end
   for _, rule in ipairs(Dialect.parseRules(custom)) do
     if usable(rule.from, rule.to) then words.set(rule.from:lower(), rule.to) end
   end
@@ -1433,11 +1577,11 @@ local function entries(name, custom, extraWords, extraSounds)
       if not words.get(short) then words.set(short, words.get(plain:lower()) or plain, true) end
     end
   end
-  local wordList, patternList, soundList = words.list(), patterns.list(), sounds.list()
+  local wordList, patternList, soundList, startList = words.list(), patterns.list(), sounds.list(), starts.list()
   if not hasExtras then
-    cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds = name, custom, wordList, patternList, soundList
+    cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds, cacheStarts = name, custom, wordList, patternList, soundList, startList
   end
-  return wordList, patternList, soundList
+  return wordList, patternList, soundList, startList
 end
 
 -- Text a dialect must never touch is set aside before any pass and put back exactly as it was.
@@ -1620,6 +1764,69 @@ function Dialect.quoted(text, transform)
   return Dialect.fit(result)
 end
 
+-- A dialect's interject is a short saying it sometimes adds to a line as a sound of its own (the
+-- moo dialect's "Moo."): { chance = percent at full strength, sayings = { ... } }. At most one goes
+-- into a line, and none where the line already holds one of the sayings, in its text or in the part
+-- typed before it (before, as in Dialect.apply), so "Rewrite as I type" adds no more than Enter.
+-- The accent strength scales the chance. It follows a full stop, question or exclamation mark that
+-- ends a sentence ("Well met. Mooo. Shall we?"), echoing that mark, or closes a line that ends on a
+-- word ("let's go, moo"); a piece that ends in a space is still being typed, so it gets none there.
+-- It runs on the shielded text, so it never lands inside a link, and a shouted line moos in capitals.
+local SHIELD_TOKEN = "\1[\16-\31]+\2"
+
+local function holdsSaying(text, sayings)
+  if type(text) ~= "string" or text == "" then return false end
+  local lower = text:lower()
+  for _, saying in ipairs(sayings) do
+    local pos = 1
+    while true do
+      local a, b = lower:find(saying, pos, true)
+      if not a then break end
+      -- A pun built on the saying ("moo-llo", "a-moo-zing") is a word of its own, not the saying.
+      if wordBoundary(lower, a, b) and lower:sub(a - 1, a - 1) ~= "-" and lower:sub(b + 1, b + 1) ~= "-" then
+        return true
+      end
+      pos = b + 1
+    end
+  end
+  return false
+end
+
+local function interject(text, rule, strength, before)
+  if type(rule) ~= "table" or type(rule.sayings) ~= "table" or #rule.sayings == 0 then return text end
+  local chance = tonumber(rule.chance) or 0
+  if type(strength) == "number" and strength < 100 then chance = chance * strength / 100 end
+  if chance <= 0 then return text end
+  if holdsSaying(text, rule.sayings) or holdsSaying(before, rule.sayings) then return text end
+  local spots = {}
+  local pos = 1
+  while true do
+    local a, b = text:find("[%.!%?]+", pos)
+    if not a then break end
+    local after = text:sub(b + 1, b + 1)
+    if (after == "" or after:find("^%s")) and isLetter((charBefore(text, a))) then
+      spots[#spots + 1] = { at = b, mark = text:sub(b, b) }
+    end
+    pos = b + 1
+  end
+  local last = text:sub(-1)
+  if last:find("^[%w\2]$") or (last:byte() or 0) >= 128 and isLetter((charBefore(text, #text + 1))) then
+    spots[#spots + 1] = { at = #text }
+  end
+  if #spots == 0 or ns.random(100) > chance then return text end
+  local spot = spots[ns.random(#spots)]
+  local saying = rule.sayings[ns.random(#rule.sayings)]
+  local letters = text:gsub(SHIELD_TOKEN, ""):gsub("%A", "")
+  local shouted = #letters >= 2 and letters:upper() == letters
+  if spot.mark then
+    saying = capitalise(saying) .. spot.mark
+    if shouted then saying = saying:upper() end
+    return text:sub(1, spot.at) .. " " .. saying .. text:sub(spot.at + 1)
+  end
+  if shouted then saying = saying:upper() end
+  return text .. ", " .. saying
+end
+
 -- Whether a dialect is applied to a voice at all: a chosen built-in or the player's own dialect, or
 -- (for voices made before the builder) words in the old one-box dictionary.
 function Dialect.active(name, custom)
@@ -1642,16 +1849,17 @@ function Dialect.apply(text, name, custom, strength, words, sounds, before)
   if not DIALECTS[name] then name = "none" end
   if not Dialect.active(name, custom) then return text end
   local own = name == "custom"
-  local list, patterns, soundList = entries(name, custom, own and words or nil, own and sounds or nil)
+  local list, patterns, soundList, startList = entries(name, custom, own and words or nil, own and sounds or nil)
   local shielded, kept = shield(text)
   contextMid, contextTail = false, ""
   if type(before) == "string" and before ~= "" then
     contextMid = not sentenceStart(before, #before + 1)
     contextTail = before:match("[^%s]*%s*$")
   end
-  local ok, done = pcall(apply, shielded, list, patterns, strength, soundList)
+  local ok, done = pcall(apply, shielded, list, patterns, strength, soundList, startList)
   contextMid, contextTail = false, ""
   if not ok then error(done, 0) end
+  done = interject(done, DIALECTS[name].interject, strength, before)
   local result = restore(done, kept)
   -- A line the dialect left as it was goes back whole: it is cut only when the dialect made it.
   if result == text then return text end
