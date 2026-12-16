@@ -34,6 +34,7 @@ Core/Pacing.lua
 Core/Moments.lua
 Core/Memory.lua
 Core/Mood.lua
+Core/Condition.lua
 Moments/Combat.lua
 Moments/Spells.lua
 Moments/Gather.lua

@@ -27,6 +27,7 @@ local ARGS = {
   disabled = function(_, scene) return scene end, nolines = function(_, scene) return scene end,
   muted = function() end, ooc = function() end, paused = function() end,
   noscene = function(e) return momentName(e) end, settling = function() end, nogroup = function(_, scene) return scene end,
+  nopet = function(_, scene) return scene end,
   locked = function(_, scene) return scene end, blocked = function(_, scene) return scene end,
 }
 

@@ -724,6 +724,18 @@ local DIALECTS = {
       ["by the way"] = "by the way, mortal", ["never mind"] = "never mind it, mortal",
       ["well done"] = "well done, mortal", ["good luck"] = "the Nightwell provides, mortal",
       ["see you later"] = "until the next soiree, mortal",
+      ["hey"] = "you there", ["yeah"] = "indeed", ["ok"] = "very well", ["okay"] = "very well",
+      ["sorry"] = "do forgive me", ["drink"] = "a glass of arcwine", ["wine"] = "arcwine",
+      ["hungry"] = "positively famished", ["tired"] = "utterly drained", ["money"] = "coin, mortal",
+      ["city"] = "the city of Suramar", ["party"] = "soiree", ["dance"] = "waltz", ["clothes"] = "finery",
+      ["dress"] = "gown", ["ugly"] = "gauche", ["stupid"] = "uncultured", ["idiot"] = "simpleton",
+      ["boring"] = "tedious", ["fun"] = "diverting", ["weird"] = "peculiar", ["great"] = "sublime",
+      ["awesome"] = "divine", ["cool"] = "refined", ["nice"] = "charming", ["mana"] = "sweet mana",
+      ["elf"] = "Shal'dorei", ["elves"] = "the Shal'dorei", ["night elf"] = "our rustic cousin",
+      ["night elves"] = "our rustic cousins", ["spell"] = "incantation", ["book"] = "tome",
+      ["library"] = "the archive", ["garden"] = "the terrace",
+      ["good night"] = "rest well in the Nightwell's glow", ["guys"] = "darlings", ["dude"] = "darling",
+      ["cheap"] = "common", ["expensive"] = "suitably costly",
     },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "er", "a" }, { "our", "oor" } },
@@ -755,6 +767,17 @@ local DIALECTS = {
       ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
       ["well done"] = "well done, friend", ["good luck"] = "may the shadows be kind, friend",
       ["see you later"] = "until the shadows meet again, friend",
+      ["hey"] = "hush", ["yeah"] = "the whispers agree", ["ok"] = "it is done", ["okay"] = "it is done",
+      ["sorry"] = "forgive the shadows", ["idea"] = "whisper", ["darkness"] = "the beautiful dark",
+      ["scary"] = "unsettling", ["weird"] = "void-touched", ["crazy"] = "whisper-mad",
+      ["sleep"] = "drift into the dark", ["dream"] = "a vision from the Void", ["quiet"] = "hushed",
+      ["voice"] = "whisper", ["voices"] = "whispers", ["secret"] = "something the Void showed me",
+      ["fear"] = "dread", ["afraid"] = "unsettled", ["alone"] = "alone with the whispers",
+      ["lost"] = "adrift in the Void", ["power"] = "shadow power", ["mage"] = "voidcaller",
+      ["priest"] = "shadow-binder", ["blood elf"] = "sin'dorei", ["blood elves"] = "the sin'dorei",
+      ["elf"] = "Ren'dorei", ["elves"] = "the Ren'dorei", ["great"] = "exquisite",
+      ["nice"] = "pleasant enough", ["cool"] = "cold as the Rift", ["tired"] = "drained by the whispers",
+      ["hungry"] = "hollow", ["talk"] = "whisper", ["strange"] = "void-strange",
     },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "er", "a" } },
@@ -783,6 +806,16 @@ local DIALECTS = {
       ["by the way"] = "by the way, mate", ["never mind"] = "never mind it, mate",
       ["well done"] = "well done, mate", ["good luck"] = "good luck, mate",
       ["see you later"] = "see ya later, mate",
+      ["hey"] = "I say", ["yeah"] = "quite", ["ok"] = "right-o", ["okay"] = "right-o",
+      ["sorry"] = "beg pardon", ["very"] = "frightfully", ["really"] = "truly", ["great"] = "splendid",
+      ["awesome"] = "smashing", ["cool"] = "capital", ["nice"] = "lovely", ["crazy"] = "barmy",
+      ["stupid"] = "daft", ["idiot"] = "buffoon", ["tired"] = "knackered", ["hungry"] = "peckish",
+      ["drink"] = "a spot of tea", ["tea"] = "a proper cuppa", ["coffee"] = "tea, surely",
+      ["rain"] = "the Gilnean drizzle", ["fog"] = "proper Gilnean fog", ["wall"] = "the Greymane Wall",
+      ["wolf"] = "worgen", ["werewolf"] = "worgen", ["trash"] = "rubbish", ["garbage"] = "rubbish",
+      ["mom"] = "mum", ["guy"] = "chap", ["guys"] = "chaps", ["dinner"] = "supper", ["pants"] = "trousers",
+      ["cookie"] = "biscuit", ["cookies"] = "biscuits", ["gun"] = "blunderbuss", ["rifle"] = "blunderbuss",
+      ["hat"] = "top hat", ["curse"] = "the affliction",
     },
     patterns = { ["and"] = "an'", ["ing "] = "in' ", ["ever"] = "e'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" }, { "th", "t" }, { "er", "a" } },
@@ -818,6 +851,17 @@ local DIALECTS = {
       ["by the way"] = "additional transmission", ["never mind"] = "disregard that packet",
       ["well done"] = "performance rated optimal", ["good luck"] = "success probability maximized",
       ["see you later"] = "reunion scheduled. until then",
+      ["hey"] = "greetings, unit", ["yeah"] = "affirmative", ["ok"] = "acknowledged",
+      ["okay"] = "acknowledged", ["sorry"] = "error logged", ["think"] = "compute",
+      ["thinking"] = "computing", ["remember"] = "retrieve from memory banks",
+      ["forget"] = "purge from memory", ["tired"] = "low on charge", ["sleep"] = "enter standby mode",
+      ["hungry"] = "low on oil", ["eat"] = "refuel", ["drink"] = "lubricate", ["heart"] = "core processor",
+      ["brain"] = "cognitive module", ["hand"] = "manipulator", ["hands"] = "manipulators",
+      ["leg"] = "locomotion unit", ["legs"] = "locomotion units", ["body"] = "chassis",
+      ["sick"] = "malfunctioning", ["broken"] = "non-functional", ["fix"] = "repair", ["dead"] = "offline",
+      ["die"] = "go offline", ["love"] = "hold in high regard", ["feel"] = "detect", ["idea"] = "schematic",
+      ["plan"] = "schematic", ["flesh"] = "frail organics", ["great"] = "optimal", ["nice"] = "satisfactory",
+      ["cool"] = "efficient", ["weird"] = "anomalous", ["problem"] = "malfunction",
     },
     patterns = { ["ing "] = "in' " },
     sounds = { { "ing", "in'" }, { "and", "an'" }, { "th", "t" } },
@@ -848,6 +892,15 @@ local DIALECTS = {
       ["by the way"] = "by the way, shipmate", ["never mind"] = "never mind it, shipmate",
       ["well done"] = "well done, shipmate", ["good luck"] = "may the tides favor ye, shipmate",
       ["see you later"] = "till the next tide, shipmate",
+      ["hey"] = "ahoy", ["yeah"] = "aye", ["ok"] = "aye aye", ["okay"] = "aye aye",
+      ["sorry"] = "my apologies, mate", ["boat"] = "vessel", ["ocean"] = "the Great Sea",
+      ["rain"] = "a squall", ["kitchen"] = "galley", ["floor"] = "deck", ["bed"] = "bunk", ["map"] = "chart",
+      ["drink"] = "a mug of grog", ["rum"] = "good Kul Tiran rum", ["fish"] = "the catch",
+      ["money"] = "doubloons", ["coins"] = "doubloons", ["great"] = "shipshape", ["nice"] = "fair",
+      ["crazy"] = "mad as a gull", ["lazy"] = "a bilge rat", ["coward"] = "landlubber",
+      ["stranger"] = "landlubber", ["captain"] = "cap'n", ["admiral"] = "the Lord Admiral",
+      ["witch"] = "Drust hag", ["witches"] = "Drust hags", ["tired"] = "dead on me feet",
+      ["hungry"] = "empty as a sunk barrel", ["bathroom"] = "the head", ["toilet"] = "the head",
     },
     patterns = { ["over"] = "o'er", ["around"] = "a'round" },
     sounds = { { "ing", "in'" }, { "our", "oor" }, { "er", "ar" }, { "and", "an'" } },
@@ -876,6 +929,15 @@ local DIALECTS = {
       ["i don't know"] = "me no know, mon", ["let me know"] = "tell me, mon", ["by the way"] = "by da way, mon",
       ["never mind"] = "neva mind, mon", ["well done"] = "well done, mon",
       ["good luck"] = "de loa smile upon you, mon", ["see you later"] = "until next time, mon",
+      ["hey"] = "hail, mon", ["yeah"] = "ya, mon", ["ok"] = "it be good, mon", ["okay"] = "it be good, mon",
+      ["sorry"] = "forgive me, mon", ["think"] = "t'ink", ["thing"] = "t'ing", ["things"] = "t'ings",
+      ["nothing"] = "nuttin'", ["something"] = "somet'in'", ["everything"] = "everyt'ing",
+      ["dinosaur"] = "devilsaur", ["dino"] = "raptor", ["pyramid"] = "de Great Seal",
+      ["temple"] = "de temple of de loa", ["priest"] = "loa-speaker", ["prophet"] = "de prophet",
+      ["blood"] = "de blood of kings", ["money"] = "de king's gold", ["magic"] = "voodoo", ["spell"] = "hex",
+      ["great"] = "mighty", ["nice"] = "fine, mon", ["cool"] = "irie", ["crazy"] = "loa-touched",
+      ["stupid"] = "foolish, mon", ["tired"] = "wearied", ["hungry"] = "ready for de feast",
+      ["drink"] = "royal ale", ["throne"] = "de Golden Throne", ["boat"] = "de royal fleet",
     },
     patterns = { ["ing "] = "in' ", ["and"] = "an'" },
     sounds = { { "th", "d" }, { "ing", "in'" }, { "er", "a" }, { "ou", "u" } },
@@ -903,6 +965,14 @@ local DIALECTS = {
       ["by the way"] = "by the way, brother", ["never mind"] = "never mind it, brother",
       ["well done"] = "well done, brother", ["good luck"] = "the ancestors watch over you, brother",
       ["see you later"] = "until we meet again, brother",
+      ["hey"] = "lok'tar", ["yeah"] = "it is so", ["ok"] = "it is done", ["okay"] = "it is done",
+      ["sorry"] = "I bear the shame", ["clan"] = "the Mag'har", ["spirit"] = "the ancestors",
+      ["spirits"] = "the ancestors", ["elements"] = "the furies", ["wolf"] = "frostwolf", ["kill"] = "slay",
+      ["fight"] = "battle", ["great"] = "mighty", ["nice"] = "strong", ["cool"] = "worthy",
+      ["weak"] = "a weakling", ["coward"] = "an honorless dog", ["orc"] = "Mag'har", ["orcs"] = "the Mag'har",
+      ["demon"] = "the Legion's filth", ["demons"] = "Legion filth", ["fel"] = "the cursed blood",
+      ["drink"] = "grog", ["tired"] = "worn from battle", ["hungry"] = "hungry for meat",
+      ["chief"] = "the warchief",
     },
     patterns = { ["and"] = "an'", ["ing "] = "in' " },
     sounds = { { "th", "da" }, { "ing", "in'" }, { "and", "an'" } },
@@ -932,6 +1002,14 @@ local DIALECTS = {
       ["by the way"] = "by the way, friend", ["never mind"] = "never mind it, friend",
       ["well done"] = "well done, friend", ["good luck"] = "may the mountain sky watch over thee, friend",
       ["see you later"] = "until the peaks see us again, friend",
+      ["hey"] = "greetings, traveler", ["yeah"] = "it is so", ["ok"] = "it is well", ["okay"] = "it is well",
+      ["sorry"] = "I beg the mountain's pardon", ["mountains"] = "the high peaks",
+      ["eagle"] = "the eagle spirit", ["spirit"] = "the spirits", ["spirits"] = "the ancestors",
+      ["great"] = "mighty as the peak", ["nice"] = "good, friend", ["tired"] = "weary from the climb",
+      ["hungry"] = "ready for the hunt", ["drink"] = "spring water", ["tribe"] = "the tribe",
+      ["totem"] = "totem pole", ["tauren"] = "kin of Highmountain", ["rock"] = "mountain stone",
+      ["river"] = "the mountain river", ["travel"] = "journey", ["path"] = "the trail",
+      ["climb"] = "climb the cliffs",
     },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er", ["over"] = "o'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
@@ -1081,6 +1159,15 @@ local DIALECTS = {
       ["by the way"] = "by the way, brother", ["never mind"] = "never mind it, brother",
       ["well done"] = "well done, brother", ["good luck"] = "the Light is with you, brother",
       ["see you later"] = "for the Light, brother",
+      ["hey"] = "Light keep you", ["yeah"] = "by the Light, yes", ["ok"] = "so the Light wills",
+      ["okay"] = "so the Light wills", ["sorry"] = "the Light forgive me", ["great"] = "radiant",
+      ["nice"] = "blessed", ["cool"] = "sanctified", ["fight"] = "crusade", ["war"] = "the Eternal War",
+      ["demon"] = "the Legion's spawn", ["demons"] = "Legion spawn", ["army"] = "the Army of the Light",
+      ["ship"] = "the Vindicaar", ["prayer"] = "litany", ["pray"] = "seek the Light", ["hope"] = "faith",
+      ["believe"] = "have faith", ["dark"] = "unlit", ["evil"] = "tainted",
+      ["tired"] = "weary from the long war", ["hungry"] = "in need of sustenance",
+      ["drink"] = "blessed water", ["soldier"] = "crusader", ["holy"] = "Light-blessed",
+      ["heal"] = "mend in the Light",
     },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
@@ -1111,6 +1198,13 @@ local DIALECTS = {
       ["by the way"] = "by the way, traveler", ["never mind"] = "never mind it, traveler",
       ["well done"] = "well done, traveler", ["good luck"] = "may the flights watch over you, traveler",
       ["see you later"] = "until our wings cross again, traveler",
+      ["hey"] = "hail", ["yeah"] = "it is so", ["ok"] = "acknowledged", ["okay"] = "acknowledged",
+      ["sorry"] = "I regret it", ["fly"] = "take wing", ["flying"] = "on the wing", ["wings"] = "my wings",
+      ["egg"] = "clutch egg", ["eggs"] = "the clutch", ["dragons"] = "the flights",
+      ["sleep"] = "the long slumber", ["wake"] = "awaken", ["awake"] = "awakened", ["great"] = "mighty",
+      ["nice"] = "agreeable", ["cool"] = "worthy", ["weird"] = "unknown to me",
+      ["tired"] = "weary after slumber", ["hungry"] = "ravenous", ["remember"] = "recall from the old days",
+      ["scales"] = "my scales", ["isles"] = "the Dragon Isles",
     },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er", ["over"] = "o'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
@@ -1180,9 +1274,74 @@ local DIALECTS = {
       ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
       ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
       ["you're"] = "you are", ["we're"] = "we are", ["they're"] = "they are", ["let's"] = "let us",
+      ["hey"] = "greetings, living one", ["yeah"] = "affirmed", ["ok"] = "acknowledged",
+      ["okay"] = "acknowledged", ["sorry"] = "error noted in stone", ["think"] = "process",
+      ["remember"] = "recall from the stone", ["forget"] = "erode", ["tired"] = "weathered thin",
+      ["hungry"] = "in need of fuel", ["drink"] = "fuel", ["heart"] = "core", ["body"] = "stone form",
+      ["broken"] = "fractured", ["crack"] = "fracture", ["titan"] = "the Makers", ["titans"] = "the Makers",
+      ["work"] = "duty", ["job"] = "duty", ["great"] = "well-forged", ["nice"] = "sound", ["cool"] = "steady",
+      ["weird"] = "irregular", ["crazy"] = "unstable", ["dwarf"] = "flesh-born kin",
+      ["dwarves"] = "flesh-born kin", ["machine"] = "titan device", ["cave"] = "deep hall",
     },
     patterns = { ["ever"] = "e'er", ["never"] = "ne'er" },
     sounds = { { "ing", "in'" }, { "and", "an'" } },
+  },
+  darkiron = { key = "DIALECT_darkiron",
+    words = {
+      ["hello"] = "the Shadowforge greets ye", ["hi"] = "aye, well met", ["friend"] = "lad", ["friends"] = "lads",
+      ["yes"] = "aye", ["no"] = "nae", ["please"] = "if ye'd be so kind", ["thank"] = "much obliged",
+      ["thanks"] = "ta", ["thank you"] = "the forge thanks ye", ["good morning"] = "mornin', the forges are hot",
+      ["goodbye"] = "may yer forge stay hot", ["of course"] = "o' course", ["let's go"] = "let's be off",
+      ["come on"] = "come on, lad", ["wait"] = "hold yer fire", ["stop"] = "cool it", ["look"] = "have a look",
+      ["listen"] = "lend an ear", ["good"] = "good an' hot", ["bad"] = "slag", ["happy"] = "glowin'",
+      ["sad"] = "cold as ash", ["angry"] = "fumin'", ["old"] = "old as the mountain", ["young"] = "wee",
+      ["big"] = "mighty", ["small"] = "wee", ["fast"] = "quick as a spark", ["slow"] = "slow as coolin' slag",
+      ["hard"] = "hard as black iron", ["easy"] = "easy as pourin' ore", ["gold"] = "dark gold",
+      ["price"] = "the price in iron", ["home"] = "the Shadowforge", ["house"] = "me hold", ["food"] = "grub",
+      ["bread"] = "black bread", ["meat"] = "seared meat", ["ale"] = "Dark Iron ale", ["beer"] = "Dark Iron ale",
+      ["drink"] = "a pint o' Dark Iron", ["brother"] = "brother o' the forge", ["sister"] = "sister o' the forge",
+      ["mother"] = "mum", ["father"] = "da", ["family"] = "the clan", ["king"] = "the emperor",
+      ["queen"] = "Queen Moira", ["warrior"] = "ironclad", ["enemy"] = "the foe", ["sword"] = "black iron blade",
+      ["shield"] = "black iron shield", ["hammer"] = "me hammer", ["forge"] = "the Black Forge",
+      ["lava"] = "molten rock", ["hot"] = "forge-hot", ["cold"] = "cold as a dead forge",
+      ["today"] = "this day", ["tomorrow"] = "the morrow", ["now"] = "right now", ["later"] = "later on",
+      ["here"] = "here in the Shadowforge", ["there"] = "over yonder", ["you"] = "ye", ["your"] = "yer",
+      ["my"] = "me", ["don't"] = "dinnae", ["can't"] = "cannae", ["won't"] = "willnae",
+      ["great"] = "grand", ["nice"] = "braw", ["cool"] = "well tempered", ["tired"] = "burnt out",
+      ["hungry"] = "starvin'", ["i don't know"] = "I dinnae ken", ["let me know"] = "let me ken",
+      ["by the way"] = "by the by", ["never mind"] = "ne'er mind", ["well done"] = "well forged",
+      ["good luck"] = "may yer anvil ring true", ["see you later"] = "see ye at the forge",
+    },
+    patterns = { ["and"] = "an'", ["ever"] = "e'er", ["never"] = "ne'er" },
+    sounds = { { "ing", "in'" }, { "our", "oor" } },
+  },
+  vulpera = { key = "DIALECT_vulpera",
+    words = {
+      ["hello"] = "hey there, friend", ["hi"] = "howdy, friend", ["friend"] = "pal", ["friends"] = "pals",
+      ["yes"] = "yip", ["no"] = "nope, nope", ["please"] = "pretty please", ["thank"] = "thanks a bunch",
+      ["thanks"] = "much obliged, pal", ["thank you"] = "you're a real pal",
+      ["good morning"] = "sun's up, the caravan's moving", ["goodbye"] = "safe travels on the sands",
+      ["of course"] = "sure thing", ["let's go"] = "the caravan moves out", ["come on"] = "c'mon",
+      ["wait"] = "hold your tail", ["stop"] = "whoa there", ["look"] = "take a peek", ["listen"] = "ears up",
+      ["good"] = "shiny", ["bad"] = "busted", ["happy"] = "tail-waggin' happy", ["sad"] = "droopy-eared",
+      ["angry"] = "fur-bristlin' mad", ["old"] = "old as the dunes", ["young"] = "a little kit",
+      ["big"] = "huge", ["small"] = "pocket-sized", ["fast"] = "quick as a fox",
+      ["slow"] = "slow as a caravan in a sandstorm", ["hard"] = "tough", ["easy"] = "easy as nabbin' shinies",
+      ["gold"] = "shinies", ["money"] = "shinies", ["treasure"] = "shinies", ["price"] = "the asking trade",
+      ["home"] = "the caravan", ["house"] = "the wagon", ["food"] = "snacks", ["bread"] = "trail bread",
+      ["meat"] = "jerky", ["ale"] = "cactus juice", ["beer"] = "cactus juice", ["drink"] = "cactus juice",
+      ["water"] = "precious water", ["brother"] = "den-mate", ["sister"] = "den-mate", ["mother"] = "mama",
+      ["father"] = "papa", ["family"] = "the caravan", ["king"] = "the big boss", ["queen"] = "the big boss",
+      ["warrior"] = "scrapper", ["enemy"] = "the sethrak", ["sword"] = "sharp stick", ["shield"] = "pot lid",
+      ["trade"] = "a deal", ["desert"] = "Vol'dun", ["now"] = "right now", ["later"] = "later, pal",
+      ["here"] = "right here", ["there"] = "over yonder", ["great"] = "super shiny", ["nice"] = "neat",
+      ["cool"] = "slick", ["tired"] = "dog-tired", ["hungry"] = "starvin'", ["junk"] = "perfectly good scrap",
+      ["trash"] = "perfectly good scrap", ["i don't know"] = "beats me", ["let me know"] = "give a yip",
+      ["by the way"] = "oh, and", ["never mind"] = "forget it, pal", ["well done"] = "nice work, pal",
+      ["good luck"] = "may your tail stay bushy", ["see you later"] = "see ya down the trail",
+    },
+    patterns = {},
+    sounds = { { "ing", "in'" } },
   },
 }
 
@@ -1452,9 +1611,9 @@ local function dictionary(name)
 end
 
 function Dialect.list(customName)
-  local order = { "none", "troll", "stranglethorn", "zandalari", "dwarf", "orc", "maghar", "human", "elf", "nightelf",
+  local order = { "none", "troll", "stranglethorn", "zandalari", "dwarf", "darkiron", "orc", "maghar", "human", "elf", "nightelf",
     "bloodelf", "nightborne", "voidelf", "skyborne", "draenei", "lightforged", "tauren", "highmountain", "moo", "forsaken",
-    "gnome", "mechagnome", "gilnean", "goblin", "pandaren", "kultiran", "dracthyr", "earthen", "pirate" }
+    "gnome", "mechagnome", "gilnean", "goblin", "vulpera", "pandaren", "kultiran", "dracthyr", "earthen", "pirate" }
   local out = {}
   for i, name in ipairs(order) do
     out[i] = { name = name, label = ns.L(DIALECTS[name].key) }
@@ -1883,6 +2042,174 @@ function Dialect.apply(text, name, custom, strength, words, sounds, before)
   done = interject(done, DIALECTS[name].interject, strength, before)
   local result = restore(done, kept)
   -- A line the dialect left as it was goes back whole: it is cut only when the dialect made it.
+  if result == text then return text end
+  return Dialect.fit(result)
+end
+
+-- Speech effects -----------------------------------------------------------------------------------
+-- What the body does to a voice, laid over the line after its dialect: drink slurs the words and a
+-- bad wound breaks them up. Both run on the shielded text, so a link, colour code, raid marker or
+-- web address is never touched, and like letter sounds they leave names alone (Thrall stays Thrall).
+-- Each change is rolled on its own; ns.random makes the rolls, so a line slurs a little differently
+-- each time it is said.
+
+-- Per drunk stage: the chance in a hundred that each "s" slurs to "sh", that a hiccup goes in, that
+-- one word drags out its last vowel, and whether the line trails off.
+local SLUR = {
+  tipsy = { sh = 40, hic = 20 },
+  drunk = { sh = 75, hic = 40, stretch = 25 },
+  smashed = { sh = 100, hic = 60, stretch = 50, trail = true },
+}
+-- Per wound: the chance of a pause between two words (and how many at most), of a stammered word,
+-- and whether the line trails off.
+local FALTER = {
+  hurt = { pause = 50, pauses = 1, stammer = 30 },
+  badly = { pause = 100, pauses = 2, stammer = 60, trail = true },
+}
+
+local function rolls(chance)
+  if type(chance) ~= "number" or chance <= 0 then return false end
+  return chance >= 100 or ns.random(100) <= chance
+end
+
+-- The spaces that stand between two words ("a b", not "a, b" or "a *b"), as positions.
+local function wordGaps(text)
+  local out, pos = {}, 1
+  while true do
+    local at = text:find(" ", pos, true)
+    if not at then break end
+    if isLetter((charBefore(text, at))) and isLetter((charAt(text, at + 1))) then out[#out + 1] = at end
+    pos = at + 1
+  end
+  return out
+end
+
+-- The plain words of the text that are not names: { a = first byte, b = last byte }. Only ASCII
+-- letters count here, so a word in another script is never cut into.
+local function plainWords(text)
+  local out = {}
+  for a, word in text:gmatch("()(%a+)") do
+    local b = a + #word - 1
+    if not wordCharBefore(text, a) and not wordCharAt(text, b + 1) and soundAllowed(text, a) then
+      out[#out + 1] = { a = a, b = b }
+    end
+  end
+  return out
+end
+
+-- Whether the letters around a run are capitals: a shouted word slurs in capitals.
+local function shouted(text, a, b)
+  local before, after = text:sub(a - 1, a - 1), text:sub(b + 1, b + 1)
+  return (before:find("%u") or after:find("%u") or (b > a and text:sub(a + 1, a + 1):find("%u"))) and true or false
+end
+
+local function slurSibilants(text, chance)
+  local out, pos = {}, 1
+  while true do
+    local a, b = text:find("[sS]+", pos)
+    if not a then break end
+    out[#out + 1] = text:sub(pos, a - 1)
+    local run = text:sub(a, b)
+    local after = text:sub(b + 1, b + 1)
+    if after ~= "h" and after ~= "H" and soundAllowed(text, a) and rolls(chance) then
+      if run:sub(1, 1) == "S" then
+        out[#out + 1] = shouted(text, a, b) and "SH" or "Sh"
+      else
+        out[#out + 1] = "sh"
+      end
+    else
+      out[#out + 1] = run
+    end
+    pos = b + 1
+  end
+  out[#out + 1] = text:sub(pos)
+  return table.concat(out)
+end
+
+-- One word drags out its last vowel: "so" becomes "sooo".
+local function stretch(text)
+  local spots = {}
+  for _, word in ipairs(plainWords(text)) do
+    local last
+    for i = word.a, word.b do
+      if text:sub(i, i):find("[aeiouAEIOU]") then last = i end
+    end
+    -- A shouted word drags in capitals ("STOOOP"), any other in small letters ("Ooooh").
+    if last then spots[#spots + 1] = { at = last, loud = not text:sub(word.a, word.b):find("%l") } end
+  end
+  if #spots == 0 then return text end
+  local spot = spots[ns.random(#spots)]
+  local at = spot.at
+  local vowel = text:sub(at, at)
+  if not spot.loud then vowel = vowel:lower() end
+  return text:sub(1, at) .. vowel .. vowel .. text:sub(at + 1)
+end
+
+-- A word starts twice: "need" becomes "n-need", a lone "I" becomes "I-I".
+local function stammer(text)
+  local words = plainWords(text)
+  if #words == 0 then return text end
+  local word = words[ns.random(#words)]
+  local first = text:sub(word.a, word.a)
+  return text:sub(1, word.a - 1) .. first .. "-" .. text:sub(word.a)
+end
+
+-- Something said between two words, or after the line's last word when it has only one.
+local function between(text, saying)
+  local gaps = wordGaps(text)
+  if #gaps == 0 then
+    if isLetter((charBefore(text, #text + 1))) then return text .. " " .. saying end
+    return text
+  end
+  local at = gaps[ns.random(#gaps)]
+  return text:sub(1, at) .. saying .. " " .. text:sub(at + 1)
+end
+
+-- The line trails off: a closing full stop or exclamation mark becomes an ellipsis, and a line that
+-- ends on a word gets one.
+local function trailOff(text)
+  if text:find("%.%.%.$") or text:find("%?$") then return text end
+  if text:find("[%.!]$") then return (text:gsub("[%.!]+$", "...")) end
+  if isLetter((charBefore(text, #text + 1))) then return text .. "..." end
+  return text
+end
+
+local function slurred(text, stage)
+  local rule = SLUR[stage]
+  if not rule then return text end
+  text = slurSibilants(text, rule.sh)
+  if rolls(rule.stretch) then text = stretch(text) end
+  if rolls(rule.hic) then text = between(text, "*hic*") end
+  if rule.trail then text = trailOff(text) end
+  return text
+end
+
+local function faltered(text, wound)
+  local rule = FALTER[wound]
+  if not rule then return text end
+  for _ = 1, rule.pauses do
+    if rolls(rule.pause) then
+      local gaps = wordGaps(text)
+      if #gaps == 0 then break end
+      local at = gaps[ns.random(#gaps)]
+      text = text:sub(1, at - 1) .. "... " .. text:sub(at + 1)
+    end
+  end
+  if rolls(rule.stammer) then text = stammer(text) end
+  if rule.trail then text = trailOff(text) end
+  return text
+end
+
+-- Lay the speech effects over a line that has had its dialect: drunk is nil or "tipsy", "drunk" or
+-- "smashed", wound is nil or "hurt" or "badly". A client or bot command (".gm on") is left as typed,
+-- and the result is cut to a chat line again.
+function Dialect.affect(text, drunk, wound)
+  if type(text) ~= "string" or text == "" then return text end
+  if not SLUR[drunk] and not FALTER[wound] then return text end
+  if text:find("^[%.!]%a") then return text end
+  local shielded, kept = shield(text)
+  contextMid, contextTail = false, ""
+  local result = restore(faltered(slurred(shielded, drunk), wound), kept)
   if result == text then return text end
   return Dialect.fit(result)
 end

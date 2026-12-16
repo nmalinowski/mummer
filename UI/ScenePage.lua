@@ -16,10 +16,10 @@ local WHEEL_ROWS = 3             -- rows of page one turn of the mouse wheel scr
 local CHANNEL_W, EMOTE_W, COOLDOWN_W = 100, 110, 48
 local THUMB_MIN = 16
 
-local CHANNELS = { "SAY", "YELL", "EMOTE", "PARTY", "RAID", "INSTANCE", "AUTO" }
+local CHANNELS = { "SAY", "YELL", "EMOTE", "PARTY", "RAID", "INSTANCE", "AUTO", "PET" }
 local CHANNEL_TEXT = { SAY = "CHANNEL_SAY", YELL = "CHANNEL_YELL", EMOTE = "CHANNEL_EMOTE", PARTY = "CHANNEL_PARTY",
                        RAID = "CHANNEL_RAID", INSTANCE = "CHANNEL_INSTANCE", INSTANCE_CHAT = "CHANNEL_INSTANCE",
-                       AUTO = "CHANNEL_AUTO" }
+                       AUTO = "CHANNEL_AUTO", PET = "CHANNEL_PET" }
 
 local sections = {}   -- { name, build, part } in the order added
 local current         -- the id of the scene shown, or nil

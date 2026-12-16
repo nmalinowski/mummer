@@ -8,7 +8,7 @@ local MAX_TEXT = 255
 local MAX_COOLDOWN = 3600
 local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
-local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
+local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true, PET = true }
 
 local db, charDb, charKey
 
@@ -72,7 +72,7 @@ local function createVoice(name)
   local voice = {
     key = key, name = name, fallbackTarget = "friend", neutralHonorific = "friend",
     dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
-    dialectWords = {}, dialectSounds = {},
+    dialectWords = {}, dialectSounds = {}, speechDrunk = false, speechHurt = false,
     dialectChannels = { say = true, emote = true, group = true, guild = true },
     rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() } },
   }
@@ -249,6 +249,7 @@ function Store.duplicateVoice(key, name)
   voice.dialect, voice.dialectCustom, voice.dialectCustomName, voice.dialectAccept, voice.dialectLive = source.dialect, source.dialectCustom, source.dialectCustomName, source.dialectAccept, source.dialectLive
   voice.dialectWords, voice.dialectSounds = copyTable(source.dialectWords or {}), copyTable(source.dialectSounds or {})
   voice.dialectStrength, voice.dialectChannels = source.dialectStrength, copyTable(source.dialectChannels or {})
+  voice.speechDrunk, voice.speechHurt = source.speechDrunk == true, source.speechHurt == true
   local sceneMap = {}
   for _, scene in ipairs(source.scenes) do
     local copy = copyTable(scene)
@@ -345,6 +346,9 @@ function Store.updateVoice(key, fields)
   end
   if type(fields.dialectAccept) == "boolean" then voice.dialectAccept = fields.dialectAccept end
   if type(fields.dialectLive) == "boolean" then voice.dialectLive = fields.dialectLive end
+  -- Whether drink slurs the voice's lines and a bad wound breaks them up (Condition.affect).
+  if type(fields.speechDrunk) == "boolean" then voice.speechDrunk = fields.speechDrunk end
+  if type(fields.speechHurt) == "boolean" then voice.speechHurt = fields.speechHurt end
   if isNumber(fields.dialectStrength) then
     voice.dialectStrength = clampNumber(math.floor(fields.dialectStrength), 0, 100)
   end
@@ -761,6 +765,7 @@ function Store.importPack(data, mode)
     voice.dialectSounds = copyTable(data.dialectSounds or {})
     voice.dialectStrength = data.dialectStrength or voice.dialectStrength
     voice.dialectChannels = data.dialectChannels or voice.dialectChannels
+    voice.speechDrunk, voice.speechHurt = data.speechDrunk == true, data.speechHurt == true
   elseif mode == "merge" or mode == "replace" then
     voice = Store.voice()
   else

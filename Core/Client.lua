@@ -204,6 +204,26 @@ function Client.supports(...)
   return true
 end
 
+-- The name of the player's pet, or nil when none is out: the combat pet (a hunter's beast, a
+-- warlock's demon) first, else the companion following the player where the client's pet journal
+-- says which (its own name if the player gave it one, else its kind's).
+function Client.petName()
+  if Client.readable(UnitExists("pet")) then
+    local name = Client.readString((UnitName("pet")))
+    if name and name ~= "" and name ~= rawget(_G, "UNKNOWNOBJECT") then return name end
+  end
+  if not (Client.has("C_PetJournal.GetSummonedPetGUID") and Client.has("C_PetJournal.GetPetInfoByPetID")) then return nil end
+  local ok, guid = pcall(C_PetJournal.GetSummonedPetGUID)
+  guid = ok and Client.readString(guid) or nil
+  if not guid or guid == "" then return nil end
+  local found, _, custom, _, _, _, _, _, kind = pcall(C_PetJournal.GetPetInfoByPetID, guid)
+  if not found then return nil end
+  custom, kind = Client.readString(custom), Client.readString(kind)
+  if custom and custom ~= "" then return custom end
+  if kind and kind ~= "" then return kind end
+  return nil
+end
+
 -- The game's own low-health warning (the red screen edge), for where health values are hidden.
 function Client.lowHealthWarning()
   local frame = _G.LowHealthFrame
