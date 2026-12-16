@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.2
+
+A lighter Mummer: less work in the background for moments you haven't switched on.
+
+- **Target moments:** the twice-a-second check of your target no longer reads the NPC you target, or asks your roleplay addon about a player you target, unless an "I target a character" or "I meet a roleplayer" moment is switched on in the voice you're using.
+- **Eating and buffs:** your auras are no longer scanned on every aura change unless an "I eat or drink" or "Someone buffs me" moment is switched on. A moment switched on later starts from what you have then, so food you were already eating or a buff you already had doesn't speak.
+- **Kills:** on the Classic clients, where addons can read the combat log, every combat-log event is now read once instead of once for each kill moment. In a raid that is hundreds of reads a second saved. Kill counts are unchanged.
+- **Dialects:** a voice with its own dialect rules no longer rebuilds and re-sorts its whole word list for every line, every accent layer and, with "Rewrite as I type", every word typed. The list is built once and kept until the dialect or its rules change, and an edited rule still applies straight away.
+- **Moments:** an event for a kind of moment you have none of switched on now does no work at all.
+
 ## 2.1.1
 
 A bug fix for the Escape menu.

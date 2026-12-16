@@ -1549,11 +1549,33 @@ end
 -- one-box dictionary is still read, so packs made before the builder keep their words). The
 -- player's rules replace a built-in entry for the same word or sound. Builder rules belong to the
 -- player's own dialect ("custom"): the caller passes them only when that dialect is chosen.
-local cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds, cacheStarts
+--
+-- Building the lists is the costly part (a few hundred entries set, cleaned and sorted), and it is
+-- asked for on every line, every layer and, with "Rewrite as I type", every word typed. So the last
+-- lists built are kept and used again while the dialect, the old one-box text and the builder rules
+-- read the same. The rules are compared by what they say, so an edit is used at once.
+local cacheName, cacheCustom, cacheRules, cacheWords, cachePatterns, cacheSounds, cacheStarts
+
+-- What a list of builder rules says, as one string: equal strings, equal rules. Only text rules count,
+-- as only they are used (Dialect.cleanRules).
+local function rulesKey(list)
+  if type(list) ~= "table" or #list == 0 then return "" end
+  local parts = {}
+  for _, rule in ipairs(list) do
+    if type(rule) == "table" then
+      parts[#parts + 1] = (type(rule.from) == "string" and rule.from or "") .. "\0" .. (type(rule.to) == "string" and rule.to or "")
+    else
+      parts[#parts + 1] = ""
+    end
+  end
+  return table.concat(parts, "\1")
+end
 
 local function entries(name, custom, extraWords, extraSounds)
-  local hasExtras = (type(extraWords) == "table" and #extraWords > 0) or (type(extraSounds) == "table" and #extraSounds > 0)
-  if not hasExtras and name == cacheName and custom == cacheCustom and cacheWords then return cacheWords, cachePatterns, cacheSounds, cacheStarts end
+  local rules = rulesKey(extraWords) .. "\2" .. rulesKey(extraSounds)
+  if cacheWords and name == cacheName and custom == cacheCustom and rules == cacheRules then
+    return cacheWords, cachePatterns, cacheSounds, cacheStarts
+  end
   local def = dictionary(name)
   local words, patterns, sounds, starts = keyed(), keyed(), keyed(), keyed()
   for word, replacement in pairs(def.words) do words.set(word:lower(), replacement) end
@@ -1578,9 +1600,8 @@ local function entries(name, custom, extraWords, extraSounds)
     end
   end
   local wordList, patternList, soundList, startList = words.list(), patterns.list(), sounds.list(), starts.list()
-  if not hasExtras then
-    cacheName, cacheCustom, cacheWords, cachePatterns, cacheSounds, cacheStarts = name, custom, wordList, patternList, soundList, startList
-  end
+  cacheName, cacheCustom, cacheRules = name, custom, rules
+  cacheWords, cachePatterns, cacheSounds, cacheStarts = wordList, patternList, soundList, startList
   return wordList, patternList, soundList, startList
 end
 

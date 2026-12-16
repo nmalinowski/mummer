@@ -259,7 +259,15 @@ Moments.define({
   start = function(fire)
     local previous   -- [key] = true at the last good look; nil until one is read
     local selfCasts = {}   -- [key] = GetTime() of a spell the player just cast successfully
+    -- Every aura scan is skipped while no buffed moment is switched on, and the state is forgotten
+    -- then: the first look after one is switched on only seeds it, so no old buff fires.
+    local function wanted()
+      if Moments.wanted("social.buffed") then return true end
+      previous = nil
+      return false
+    end
     local function baseline()
+      if not wanted() then return end
       local now = readAuras()
       previous = {}
       if now then for _, aura in ipairs(now) do previous[aura.key] = true end end
@@ -267,6 +275,7 @@ Moments.define({
     Client.listen("PLAYER_ENTERING_WORLD", baseline)
     -- The fight's buffs become the baseline the moment combat ends, so the first buff after it is heard.
     Client.listen("PLAYER_REGEN_ENABLED", function()
+      if not wanted() then return end
       local now = readAuras()
       if not now then return end
       previous = {}
@@ -281,7 +290,7 @@ Moments.define({
       if name then selfCasts[name] = at end
     end)
     Client.listenUnit("UNIT_AURA", "player", function(unit)
-      if unit ~= "player" then return end
+      if unit ~= "player" or not wanted() then return end
       -- Like self.eat, the scan waits until combat ends: auras change most there, and a buff picked
       -- up mid-fight simply becomes part of the next baseline instead of firing late.
       if Client.readable(UnitAffectingCombat("player")) then previous = nil return end

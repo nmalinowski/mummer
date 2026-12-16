@@ -320,6 +320,26 @@ test("combat.kill is unavailable where the combat log is closed, and the log is 
   eq(present(setup(), "combat.kill"), true)
 end)
 
+test("one read of the combat log serves both kill moments", function()
+  MOCK.flavor = "mop"
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.kill")
+  add(ns, scene, "combat.killCount", { count = 2 })
+  local reads, real = 0, CombatLogGetCurrentEventInfo
+  CombatLogGetCurrentEventInfo = function(...) reads = reads + 1 return real(...) end
+  WORLD.cleu = { 1, "SWING_DAMAGE", false, "Player-1-0001", "Tester", 0, 0, "Creature-0-3", "Wolf" }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(reads, 1, "an ordinary combat-log event is read once, not once per kill moment")
+  kill("Player-1-0001", "Creature-0-1", "Wolf")
+  advance(3)
+  kill("Player-1-0001", "Creature-0-2", "Wolf")
+  eq(ns.Store.char().sessionKills, 2, "each kill is counted once")
+  local kinds = {}
+  for _, c in ipairs(calls) do kinds[c.type] = (kinds[c.type] or 0) + 1 end
+  eq(kinds["combat.kill"], 2); eq(kinds["combat.killCount"], 1)
+  CombatLogGetCurrentEventInfo = real
+end)
+
 test("combat.killCount counts the player's kills and fires every Nth of the session", function()
   MOCK.flavor = "mop"
   local ns, scene, calls = setup("combat.killCount")

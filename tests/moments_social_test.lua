@@ -989,3 +989,48 @@ test("a first meeting picks a line for people not met before, though the meeting
   eq(#list, 1, "meetAgain spoke")
   eq(list[1].text, "Good to see you again.")
 end)
+
+-- Idle detectors: no aura scan for a moment nobody has switched on ----------------------------------
+
+test("no aura is scanned while no eat moment is switched on, and one switched on later seeds first", function()
+  local ns, scene, calls = eatSetup()
+  WORLD.auras = {}
+  enter()
+  local scans, real = 0, C_UnitAuras.GetAuraDataByIndex
+  C_UnitAuras.GetAuraDataByIndex = function(...) scans = scans + 1 return real(...) end
+  WORLD.auras = { { name = "Food", icon = "x" } }
+  fire("UNIT_AURA", "player"); fire("PLAYER_REGEN_ENABLED")
+  advance(3)
+  eq(scans, 0, "nothing switched on: no scan")
+  add(ns, scene, "self.eat")
+  fire("UNIT_AURA", "player")
+  truthy(scans > 0, "scanned once the moment is on")
+  eq(#calls, 0, "food being eaten before it was switched on does not fire")
+  WORLD.auras = {}
+  fire("UNIT_AURA", "player")
+  WORLD.auras = { { name = "Food", icon = "x" } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1, "the next meal does")
+  C_UnitAuras.GetAuraDataByIndex = real
+end)
+
+test("no aura is scanned while no buffed moment is switched on, and one switched on later seeds first", function()
+  local ns, scene, calls = setup("social.buffed")
+  WORLD.auras = {}
+  enter()
+  local scans, real = 0, C_UnitAuras.GetAuraDataByIndex
+  C_UnitAuras.GetAuraDataByIndex = function(...) scans = scans + 1 return real(...) end
+  WORLD.auras = { { name = "Power Word: Fortitude", spellId = 21562, isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player"); fire("PLAYER_REGEN_ENABLED")
+  advance(3)
+  eq(scans, 0, "nothing switched on: no scan")
+  add(ns, scene, "social.buffed")
+  fire("UNIT_AURA", "player")
+  truthy(scans > 0, "scanned once the moment is on")
+  eq(#calls, 0, "a buff held before it was switched on is not news")
+  WORLD.auras = { { name = "Power Word: Fortitude", spellId = 21562, isFromPlayerOrPlayerPet = true },
+    { name = "Mark of the Wild", spellId = 1126, isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1); eq(calls[1].ctx.buffName, "Mark of the Wild")
+  C_UnitAuras.GetAuraDataByIndex = real
+end)

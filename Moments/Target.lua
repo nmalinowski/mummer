@@ -158,7 +158,8 @@ Moments.define({
       approach = npc and { guid = npc.guid, fired = {}, silent = true } or nil
     end)
     Client.listen("PLAYER_TARGET_CHANGED", function() look(true) end)
-    poll(function() look(false) end)
+    -- The poll reads the target twice a second; with no NPC moment switched on it does nothing.
+    poll(function() if Moments.wanted("target.npc") then look(false) end end)
   end,
 })
 
@@ -193,6 +194,8 @@ Moments.define({
       look(true)
     end)
     Client.listen("PLAYER_TARGET_CHANGED", function() look(false) end)
-    poll(function() look(false) end)   -- a profile can arrive after the target is picked
+    -- A profile can arrive after the target is picked. The poll asks the roleplay addon about the
+    -- target twice a second, so it runs only while this moment is switched on.
+    poll(function() if Moments.wanted("target.rpFirst") then look(false) end end)
   end,
 })

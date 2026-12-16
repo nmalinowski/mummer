@@ -208,19 +208,24 @@ end
 -- at or after the roll (result.roll is set), such as the scene's own cooldown.
 local MOMENT_ONLY = { ooc = true, paused = true, noscene = true, cooldown = true, chatter = true }
 
+-- The more specific moment first, then the older one. One function for every fire, not a new one each time.
+local function bySpecific(a, b)
+  if a.specific ~= b.specific then return a.specific > b.specific end
+  return a.moment.id < b.moment.id
+end
+
 local function fireNow(momentType, ctx, match)
   local voice = ns.Store.voice()
   local def = defs[momentType]
-  local candidates = {}
+  local candidates
   for _, moment in ipairs(voice.moments) do
     if moment.type == momentType and moment.enabled and (not match or match(moment.filters)) then
+      candidates = candidates or {}
       candidates[#candidates + 1] = { moment = moment, specific = nonDefaultCount(def, moment.filters) }
     end
   end
-  table.sort(candidates, function(a, b)
-    if a.specific ~= b.specific then return a.specific > b.specific end
-    return a.moment.id < b.moment.id
-  end)
+  if not candidates then return nil end   -- nothing switched on for this type: no work at all
+  if #candidates > 1 then table.sort(candidates, bySpecific) end
   for _, candidate in ipairs(candidates) do
     local result = Moments.evaluate(candidate.moment, ctx)
     if result.roll ~= nil or not MOMENT_ONLY[result.outcome] then return result end
@@ -292,6 +297,20 @@ Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
     ns.Client.after(0, flush)   -- Client.after guards it
   end
 end, "Moments.fire")
+
+-- Whether the active voice has a moment of this type switched on. Detectors ask before work that
+-- costs something on every event or poll (an aura scan, a target read, a profile lookup), so a type
+-- nobody uses costs next to nothing. A plain look through the voice's moments, never cached, so it
+-- can never be out of date.
+function Moments.wanted(momentType)
+  if not ns.Store.ready() or not ns.Store.char() then return false end
+  local voice = ns.Store.voice()
+  if not voice then return false end
+  for _, moment in ipairs(voice.moments) do
+    if moment.type == momentType and moment.enabled then return true end
+  end
+  return false
+end
 
 -- Helpers for the detectors' sentence builders. A filter that is not set reads as nil.
 function Moments.plain(key) return function() return ns.L(key) end end

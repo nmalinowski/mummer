@@ -1048,3 +1048,28 @@ test("a zone moment with a delay stays quiet for a dungeon arrival the instance 
   for _, s in ipairs(sent()) do texts[#texts + 1] = s.text end
   eq(table.concat(texts, " / "), "A new place!")
 end)
+
+-- Idle detectors: the target polls do nothing for a moment nobody has switched on --------------------
+
+test("the target polls read nothing while no target moment is switched on", function()
+  local ns, scene = setup()
+  local asked = 0
+  ns.Persona.setProvider({ about = function() asked = asked + 1 end })
+  enter()
+  local classified, real = 0, UnitClassification
+  UnitClassification = function(...) classified = classified + 1 return real(...) end
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  advance(3)
+  eq(asked, 0, "no profile lookup twice a second")
+  target()
+  advance(3)
+  eq(classified, 0, "no NPC read twice a second")
+  add(ns, scene, "target.npc")
+  advance(1)
+  truthy(classified > 0, "the NPC is read once an NPC moment is on")
+  add(ns, scene, "target.rpFirst")
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  advance(1)
+  truthy(asked > 0, "the profile is asked about once the moment is on")
+  UnitClassification = real
+end)
