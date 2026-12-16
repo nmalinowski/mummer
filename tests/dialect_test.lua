@@ -979,3 +979,24 @@ test("a moo emote keeps its action plain and moos only in the quoted speech", fu
   ns.DialectChat.translateBox(box)
   eq(box.text, 'Aria swishes her tail. "Moo-llo, my herdmate, moo"')
 end)
+
+test("the dialect's word lists are built once and used again while the rules read the same", function()
+  local ns = setup()
+  local builds, real = 0, ns.Dialect.parseRules
+  ns.Dialect.parseRules = function(...) builds = builds + 1 return real(...) end
+  local words = { { from = "hello", to = "howdy" } }
+  local sounds = { { from = "th", to = "d" } }
+  eq(ns.Dialect.apply("hello there", "custom", "", 100, words, sounds), "howdy dere")
+  local first = builds
+  truthy(first >= 1, "built for the first line")
+  for _ = 1, 5 do ns.Dialect.apply("hello there", "custom", "", 100, words, sounds) end
+  eq(builds, first, "the same rules: nothing is built again")
+  words[1].to = "hiya"
+  eq(ns.Dialect.apply("hello there", "custom", "", 100, words, sounds), "hiya dere", "an edited rule is used at once")
+  eq(ns.Dialect.apply("hello there", "custom", "", 100, { { from = "hello", to = "howdy" } }, sounds), "howdy dere",
+    "rules are compared by what they say")
+  eq(ns.Dialect.apply("hello there", "custom", "", 100, words, {}), "hiya there", "a sound rule taken away")
+  eq(ns.Dialect.apply("hello there", "custom", "", 100, words), "hiya there", "no sound rules at all")
+  eq(ns.Dialect.apply("You are my friend.", "troll"), "Ya be me bruddah.", "another dialect is built for itself")
+  ns.Dialect.parseRules = real
+end)

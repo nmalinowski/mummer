@@ -148,6 +148,23 @@ local function countKill(destGuid)
   return char
 end
 
+-- One combat-log listener serves both kill moments. The log runs for every swing, cast and tick in
+-- a raid, so the subevent is read once per event (not once per moment), anything but a kill returns
+-- at once, and a kill is read and counted once before each moment hears it.
+local killHearers = {}
+local function onKill(fn)
+  killHearers[#killHearers + 1] = ns.Guard.wrap(fn, "Combat.kill")
+  if #killHearers > 1 then return end
+  Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function()
+    local ok, _, subevent = pcall(CombatLogGetCurrentEventInfo)   -- a restricted log reads as nothing
+    if not ok or Client.readable(subevent) ~= KILL then return end
+    local guid, name = partyKill()
+    if not guid then return end
+    local char = countKill(guid)
+    for i = 1, #killHearers do killHearers[i](guid, name, char) end
+  end)
+end
+
 Moments.define({
   type = "combat.kill", group = "combat", family = "routine", label = "MOMENT_combat.kill",
   sentence = function(filters)
@@ -164,16 +181,9 @@ Moments.define({
   -- moment does not exist.
   available = function() return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo") end,
   start = function(fire)
-    -- Runs for every combat-log event in a raid: the subevent alone is read (a hidden one is never
-    -- compared), and anything but a kill returns at once.
-    Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function()
-      local ok, _, subevent = pcall(CombatLogGetCurrentEventInfo)   -- a restricted log reads as nothing
-      if not ok or Client.readable(subevent) ~= KILL then return end
-      local guid, name = partyKill()
-      if not guid then return end
+    onKill(function(guid, name, char)
       local classification, unit = classificationOf(guid)
       local rare = classification == "rare" or classification == "rareelite"
-      local char = countKill(guid)
       fire({ targetName = name, targetUnit = unit,
              kills = char and math.floor(char.sessionKills or 0) or 0,
              killsTotal = char and math.floor(char.kills or 0) or 0 }, function(filters)
@@ -246,12 +256,7 @@ Moments.define({
       local char = ns.Store.char()
       if char and (what == "moment" or what == "voice" or what == "active") then baselineKills(char.sessionKills or 0) end
     end)
-    Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function()
-      local ok, _, subevent = pcall(CombatLogGetCurrentEventInfo)
-      if not ok or Client.readable(subevent) ~= KILL then return end
-      local guid, name = partyKill()
-      if not guid then return end
-      local char = countKill(guid)
+    onKill(function(guid, name, char)
       if not char then return end
       local _, unit = classificationOf(guid)
       local passed
