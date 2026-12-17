@@ -60,7 +60,7 @@ test("the TOC carries the packaging fields", function()
   eq(field("X-Website"), "https://github.com/nmalinowski/mummer")
   eq(field("Category-enUS"), "Roleplay")
   truthy(field("Notes"))
-  truthy(toc:find("\n# ## X-Curse-Project-ID:", 1, true), "a commented CurseForge id placeholder")
+  eq(field("X-Curse-Project-ID"), "1857565")
   truthy(toc:find("\n# ## X-Wago-ID:", 1, true), "a commented Wago id placeholder")
 end)
 

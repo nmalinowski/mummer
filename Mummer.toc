@@ -10,8 +10,8 @@
 ## SavedVariables: MummerDB
 ## SavedVariablesPerCharacter: MummerCharDB
 ## OptionalDeps: MyRolePlay, totalRP3, KinshipRP, EllesmereUI
-# The project ids go here once the projects exist:
-# ## X-Curse-Project-ID:
+## X-Curse-Project-ID: 1857565
+# The Wago id goes here once the project exists:
 # ## X-Wago-ID:
 
 Locale/enUS.lua

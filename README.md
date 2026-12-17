@@ -49,9 +49,12 @@ Screenshots to take for this page and the CurseForge page:
 - **Escape menu button.** A "Mummer" button in the game menu opens straight into Settings, chained below other addons' menu buttons (such as EllesmereUI's) and given room by the menu.
 - **MyRolePlay, Total RP 3 and Kinship.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. Setting IC or OOC in Mummer (or `/mum ic` / `/mum ooc`) sets it in the followed addon as well. When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay.
 - **EllesmereUI.** With EllesmereUI installed, Mummer draws in its look and follows its accent colour.
-- **Starter and class scenes.** Four starter scenes (Greeting, Farewell, Combat, Tavern), a home-ground and racial scene for every race, a fused race-and-class scene (for example "Darkspear Priest") played on login, and scenes for your class's signature spells - all yours to change. Class scenes come installed with a new voice; `/mum classes off` removes the untouched ones.
+- **Starter and class scenes.** Six starter scenes (Greeting, Farewell, Combat, Tavern, Critter and Corpse; `/mum starters` adds any a voice lacks), a home-ground and racial scene for every race, a fused race-and-class scene (for example "Darkspear Priest") played on login, and scenes for your class's signature spells - all yours to change. Class scenes come installed with a new voice; `/mum classes off` removes the untouched ones.
 
 ## Getting started
+
+Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) or from the zip on the GitHub releases page.
+
 
 1. Type `/mum` (or `/mummer`), press Escape and choose Mummer, or click the minimap button, to open the window.
 2. Pick a scene in the list, or add one, and write the lines your character says, one per row. "Paste many" takes a block of text and makes one line of each row.
@@ -75,6 +78,7 @@ Screenshots to take for this page and the CurseForge page:
 | `/mum import` | Paste a voice or scene someone shared. |
 | `/mum link` | Link your current roleplay profile (MyRolePlay, Total RP 3 or Kinship) to the active voice; `/mum link dismiss` carries on without linking. |
 | `/mum classes on` | Add the premade scenes for your class (`/mum classes off` removes them). |
+| `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Critter and Corpse scenes new in 2.3.0. |
 | `/mum theme <name>` | Choose a theme: `storybook`, `modern`, `blizzard`, `ellesmere` or `auto`. |
 | `/mum gallery` | Show every widget in one window, for checking a theme. |
 | `/mum debug` | Turn debug messages on or off (`/mum debug on`, `/mum debug off`): a chat line for each moment that fires or is skipped and why, and each line sent. `/mum debug report` prints the client, the moments it cannot have and anything the game blocked; `/mum debug reset` forgets what was blocked. |
