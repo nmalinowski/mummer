@@ -390,6 +390,7 @@ end)
 
 test("the mouse wheel flips pages and wraps, and the page is remembered", function()
   local ns = loaded()
+  ns.Store.setSetting("wheelPageRing", false)   -- the page dots, not the ring of tabs
   ns.Store.addPage(); ns.Store.addPage()
   for p = 1, 3 do pin(ns, p, 1, scene(ns, "Page " .. p)) end
   down()
@@ -532,4 +533,90 @@ test("a scripted scene played from the wheel is logged as said, not as waiting f
   newest = ns.Log.entries()[1]
   eq(newest and newest.outcome, "said")
   eq(newest.sceneId, story.id)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- 2.4.0: icons, the ring of pages, a tap that keeps the wheel open
+----------------------------------------------------------------------------------------------------
+
+test("a slot shows its own icon, else its scene's, and no icon leaves the label the whole slot", function()
+  local ns = loaded()
+  local a, b = scene(ns, "Greeting"), scene(ns, "Tavern")
+  pin(ns, 1, 1, a); pin(ns, 1, 2, b)
+  truthy(ns.Store.updateScene(a.id, { icon = "Interface\\Icons\\Spell_Holy_Heal" }))
+  truthy(ns.Store.setSlot(1, 3, { kind = "emote", token = "WAVE", icon = 132485 }))
+  down()
+  local W = ns.Wheel
+  truthy(visible(W.slots[1].icon)); eq(W.slots[1].icon:GetTexture(), "Interface\\Icons\\Spell_Holy_Heal")
+  eq(visible(W.slots[2].icon), false, "no icon: none drawn")
+  truthy(visible(W.slots[3].icon)); eq(W.slots[3].icon:GetTexture(), 132485)
+  up()
+  truthy(ns.Store.setSlotIcon(1, 1, "Interface\\Icons\\INV_Misc_Bag_08"))
+  down()
+  eq(W.slots[1].icon:GetTexture(), "Interface\\Icons\\INV_Misc_Bag_08", "the slot's own icon wins")
+  up()
+  truthy(ns.Store.setSlotIcon(1, 1, false))
+  down(); eq(W.slots[1].icon:GetTexture(), "Interface\\Icons\\Spell_Holy_Heal", "back to the scene's"); up()
+  eq(ns.Store.setSlotIcon(1, 5, "Interface\\Icons\\X"), false, "an empty slot takes no icon")
+end)
+
+test("with several pages a ring of named tabs turns the page when pointed at for a moment", function()
+  local ns = loaded()
+  ns.Store.addPage(); ns.Store.addPage()
+  for p = 1, 3 do pin(ns, p, 1, scene(ns, "Page " .. p)) end
+  truthy(ns.Store.setPageName(3, "Battle"))
+  down()
+  local W = ns.Wheel
+  eq(#W.dots, 0, "the tabs show the pages: no dots")
+  truthy(visible(W.tabs[1])); truthy(visible(W.tabs[3])); eq(visible(W.tabs[4]), false)
+  truthy(hasText(W.tabs[3], "Battle")); truthy(hasText(W.tabs[2], "2"))
+  local x, y = W.tabs[3]:GetCenter()
+  local s = W.tabs[3]:GetEffectiveScale()
+  mouseTo(x * s, y * s); tick(0.01)
+  eq(W.selected(), -3)
+  truthy(hasText(W.hub, "Battle"))
+  eq(W.page, 1, "not yet")
+  tick(0.35)
+  eq(W.page, 3, "turned after a moment")
+  up()
+  eq(#sent(), 0, "letting go on a tab plays nothing")
+  eq(W.isOpen(), false)
+  -- Off: the dots again, and the slots at their old radius.
+  ns.Store.setSetting("wheelPageRing", false)
+  down()
+  eq(visible(W.tabs[1]), false); eq(#W.dots, 3)
+  up()
+end)
+
+test("a tap leaves the wheel open when chosen: a click plays, right-click or Escape closes", function()
+  local ns = loaded()
+  local a, b = scene(ns, "Greeting"), scene(ns, "Tavern")
+  pin(ns, 1, 1, a); pin(ns, 1, 3, b)
+  local W = ns.Wheel
+  down(); up()
+  eq(W.isOpen(), false, "by default a tap plays the suggestion and closes")
+  ns.Store.setSetting("wheelTap", "stay")
+  down(); up()
+  truthy(W.isOpen()); truthy(W.staying())
+  truthy(hasText(W.hub, ns.L.WHEEL_CLICK))
+  point(90); tick(0.01)
+  click(W.slots[3].frame)
+  eq(sent()[1].text, "Tavern line", "the click plays the slot")
+  eq(W.isOpen(), false)
+  down(); up()
+  click(W.body, "RightButton")
+  eq(W.isOpen(), false); eq(#sent(), 0)
+  down(); up()
+  W.frame:Hide()   -- Escape, through UISpecialFrames
+  eq(W.isOpen(), false)
+  -- The key again chooses what the pointer is on; its release does nothing more.
+  down(); up(); point(0); tick(0.01)
+  Mummer_Wheel("down"); eq(sent()[1].text, "Greeting line"); up()
+  eq(#sent(), 0); eq(W.isOpen(), false)
+  -- A held key is no tap: it chooses as before.
+  down(); tick(0.5); point(90); up()
+  eq(sent()[1].text, "Tavern line"); eq(W.isOpen(), false)
+  -- Pointed off the hub and back: no tap either.
+  down(); point(90); tick(0.01); mouseTo(CX, CY); tick(0.01); up()
+  eq(W.isOpen(), false)
 end)

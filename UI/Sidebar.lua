@@ -12,8 +12,8 @@ local Guard = ns.Guard
 local L = ns.L
 
 local DOT = 8
-local NAV = { "wheel", "activity", "dialect", "settings" }
-local NAV_TEXT = { wheel = "NAV_WHEEL", activity = "NAV_ACTIVITY", dialect = "NAV_DIALECT", settings = "NAV_SETTINGS" }
+local NAV = { "wheel", "activity", "journal", "dialect", "settings" }
+local NAV_TEXT = { wheel = "NAV_WHEEL", activity = "NAV_ACTIVITY", dialect = "NAV_DIALECT", journal = "NAV_JOURNAL", settings = "NAV_SETTINGS" }
 
 local selectedId      -- the scene selected (it may be filtered out of view)
 local filterText = ""

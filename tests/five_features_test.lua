@@ -564,3 +564,62 @@ test("a level condition on a level-up line reads the new level the moment carrie
   WORLD.player.level = 20
   eq(ns.Speaker.conditionsFit(line, {}), true)
 end)
+
+----------------------------------------------------------------------------------------------------
+-- Command steps (2.4.0)
+
+-- An addon command (not secure), a game command (secure) and Mummer's own.
+local function commands(ns)
+  local ran = {}
+  SlashCmdList.DICEBAG = function(args) ran[#ran + 1] = "dice:" .. args end
+  SLASH_DICEBAG1, SLASH_DICEBAG2 = "/dicebag", "/db"
+  SlashCmdList.SCRIPT = function(args) ran[#ran + 1] = "script:" .. args end
+  SLASH_SCRIPT1 = "/run"
+  SLASH_MUMMER1 = SLASH_MUMMER1 or "/mum"
+  local secure = { SCRIPT = true }
+  _G.issecurevariable = function(t, key) return t == SlashCmdList and secure[key] == true end
+  return ran
+end
+
+test("a script step can run another addon's slash command, never the game's own or /mum", function()
+  local ns, scene = setup()
+  local ran = commands(ns)
+  local steps = ns.Speaker.parseScript("0 /db 2d6\n1 /dicebag\n2 /wave\n3 /run print(1)")
+  eq(steps[1].command, "/db 2d6")
+  eq(steps[2].command, "/dicebag")
+  eq(steps[3].emote, "wave")
+  eq(steps[4].command, "/run print(1)")
+  eq(ns.Speaker.scriptText(steps), "/db 2d6\n1 /dicebag\n2 /wave\n3 /run print(1)")
+  ns.Store.updateScene(scene.id, { channel = "SAY", script = steps })
+  local results = {}
+  ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true, onResult = function(o) results[#results + 1] = o end })
+  advance(1); advance(2); advance(3)
+  eq(ran[1], "dice:2d6")
+  eq(ran[2], "dice:")
+  eq(#ran, 2, "the game's own /run is never run")
+  local said = false
+  for _, text in ipairs(printed()) do if text:find("/run", 1, true) then said = true end end
+  truthy(said, "the skipped step is named")
+  eq(ns.Speaker.findCommand("/mum hello"), nil)
+  _G.issecurevariable = nil
+  eq(ns.Speaker.findCommand("/db"), nil, "a client that cannot tell secure from not runs nothing")
+  SlashCmdList.DICEBAG, SlashCmdList.SCRIPT = nil, nil
+end)
+
+test("a pack never brings command steps in", function()
+  local ns, scene = setup()
+  ns.Store.updateScene(scene.id, { channel = "SAY", script = {
+    { wait = 0, text = "Let's roll." }, { wait = 1, command = "/db 2d6" },
+  } })
+  eq(#ns.Store.scene(scene.id).script, 2)
+  local text = ns.Pack.exportScene(scene.id)
+  local plan = ns.Pack.plan(text)
+  truthy(ns.Pack.apply(plan, "newVoice"))
+  local made
+  for _, voice in ipairs(ns.Store.voices()) do
+    if voice.key ~= ns.Store.voice().key then made = voice end
+  end
+  local script = made.scenes[1].script
+  eq(#script, 1)
+  eq(script[1].text, "Let's roll.")
+end)

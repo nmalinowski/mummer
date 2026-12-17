@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.4.0
+
+A friendlier wheel, scenes one key or button away, new moments, a lore journal and RP Currently.
+
+- **Wheel icons:** every scene has an icon, shown on the wheel. Choose it from the icon picker on the scene page or in the Wheel view; filter by name, or type an icon's full name to use one that isn't listed.
+- **Tap to keep the wheel open:** a new setting chooses what a quick tap of the wheel key does. "Plays the suggestion" is how it worked before and stays the default. "Keeps the wheel open to click" leaves the wheel up so you can click a slot, and right-click closes it. Holding, pointing and letting go works either way.
+- **Named pages:** give each wheel page a short name in the Wheel view. With more than one page, a ring of page tabs shows inside the wheel; point at a tab for a moment to turn to it. Settings can hide the ring.
+- **Action bar buttons:** drag a scene's icon to an action bar, or choose "Put on an action bar", for a button that plays the scene. The button is a character macro named for the scene, with its icon, and it can't be made in combat.
+- **Favourite scene keys:** choose up to ten favourite scenes in Settings and give each a key under Mummer in the game's Key Bindings. A new "Search emotes" key opens the emote search.
+- **The waiting line card:** outdoors, when a line waits for your next key press, a small card shows it. Click the card to say the line, drag it where you like, or drop the line. Settings can turn the card off.
+- **Minimap quick menu:** right-click the minimap button for a menu of your favourite scenes and the scenes on your wheel, with mute and open. Mute has moved to shift-right-click.
+- **New moments:** "My gold reaches an amount", "My class power fills up" (combo points, soul shards, holy power, chi, arcane charges and essence, where the client has them), "I gain a buff" and "A buff on me ends", each buff moment with an optional name filter.
+- **Where:** every moment has a new Where filter: anywhere, out in the world, in a dungeon, in a raid, or in a battleground or arena.
+- **Lore journal:** every zone tale you hear is kept in a new Journal view, region by region and zone by zone, with tales you haven't heard yet shown as ???. Open it from the sidebar or with `/mum journal`.
+- **RP Currently:** a scene's new RP Currently box sets the Currently text on your Total RP 3 or MyRolePlay profile each time the scene is said. Leave it empty to keep your Currently as it is.
+- **Commands in scripts:** a scripted scene's step can run a slash command that another addon added, such as one that summons a mount or changes an outfit. The game's own commands and `/mum` are never run, and these steps are dropped from scenes and voices you import.
+- **Most used:** the Activity view's new Most used button lists the scenes and emotes you play most with this voice. Play one from the list, put them all on a new wheel page, or start counting again.
+- **First-run setup:** the first time a new account opens Mummer, a short setup asks for a personality, a dialect and the wheel key. Skip it if you like; `/mum setup` brings it back.
+- **What's new:** after an update, a short note says what changed, once. `/mum news` shows it again.
+- **Translations:** each release now sends every English phrase to the CurseForge localisation page, so translators there always have the newest ones.
+- **Wago:** the addon file now carries Mummer's Wago project ID, so tagged releases upload to Wago as well as CurseForge.
+
 ## 2.3.0
 
 Personalities, local lore, eleven new moments and a better emote picker.

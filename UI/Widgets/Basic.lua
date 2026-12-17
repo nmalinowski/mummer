@@ -384,9 +384,9 @@ function IconButton:setGlyph(glyph)
   self:paint()
 end
 
--- Show a texture file instead of a glyph; nil goes back to the glyph.
+-- Show a texture file (a path or a file id) instead of a glyph; nil goes back to the glyph.
 function IconButton:setTexture(path)
-  self.texture = type(path) == "string" and path ~= "" and path or nil
+  self.texture = ((type(path) == "string" and path ~= "") or (type(path) == "number" and path > 0)) and path or nil
   self:paint()
 end
 
@@ -401,7 +401,8 @@ function UI.IconButton(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, IconButton)
   self.glyph = opts.glyph == nil and "" or tostring(opts.glyph)
-  self.texture = type(opts.texture) == "string" and opts.texture ~= "" and opts.texture or nil
+  local t = opts.texture
+  self.texture = ((type(t) == "string" and t ~= "") or (type(t) == "number" and t > 0)) and t or nil
   self.onClick, self.color, self.tint = opts.onClick, opts.color or "ink", opts.tint
   local frame = CreateFrame("Button", nil, parent)
   self.frame = frame

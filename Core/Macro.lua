@@ -1,0 +1,68 @@
+local _, ns = ...
+
+-- Action bar buttons for scenes. A scene's button is a per-character macro named for the scene
+-- that runs "/mum <scene name>", with the scene's icon; Macro.pickUp makes it (or brings an
+-- existing one up to date) and puts it on the cursor, to be dropped on any action bar.
+-- Only a macro Mummer made is ever changed: one whose text is a single "/mum" line. The game
+-- refuses to make or change macros in combat, so this waits for it to end. Lua 5.1 only.
+local Macro = {}
+local L = ns.L
+
+local NAME_MAX = 16        -- the game's longest macro name
+local DEFAULT_ICON = "INV_Misc_QuestionMark"
+local PREFIX = "/mum "
+
+local function api(name)
+  local fn = _G[name]
+  return type(fn) == "function" and fn or nil
+end
+
+local function inCombat() return InCombatLockdown ~= nil and InCombatLockdown() and true or false end
+
+-- The macro's name and text for a scene.
+function Macro.nameFor(scene) return ns.Schema.cut(scene.name, NAME_MAX) end
+function Macro.bodyFor(scene) return PREFIX .. scene.name end
+
+-- Whether a macro's text is one Mummer wrote: a single "/mum" line and nothing else.
+local function ours(body)
+  return type(body) == "string" and body:sub(1, #PREFIX) == PREFIX and not body:find("\n", 1, true)
+end
+
+-- How many per-character macros there are room for, and how many there are.
+local function characterRoom()
+  local most = tonumber(_G.MAX_CHARACTER_MACROS) or 18
+  local _, numChar = 0, 0
+  local count = api("GetNumMacros")
+  if count then _, numChar = count() end
+  return most, numChar or 0
+end
+
+-- Make or update the scene's macro and put it on the cursor. Returns true, or nil and a message
+-- for the player.
+function Macro.pickUp(sceneId)
+  local scene = ns.Store.scene(sceneId)
+  if not scene then return nil, L.MACRO_NO_SCENE end
+  local create, edit, pickup, find = api("CreateMacro"), api("EditMacro"), api("PickupMacro"), api("GetMacroIndexByName")
+  if not (create and edit and pickup and find) then return nil, L.MACRO_UNSUPPORTED end
+  if inCombat() then return nil, L.MACRO_COMBAT end
+  local name, body = Macro.nameFor(scene), Macro.bodyFor(scene)
+  if #body > 255 then return nil, L.MACRO_TOO_LONG end
+  local icon = scene.icon or DEFAULT_ICON
+  local index = find(name)
+  if index and index > 0 then
+    local info = api("GetMacroInfo")
+    local oldBody
+    if info then oldBody = select(3, info(index)) end
+    if not ours(oldBody) then return nil, L("MACRO_NAME_TAKEN", ns.ScenePage and ns.ScenePage.inert(name) or name) end
+    index = edit(index, name, icon, body) or index
+  else
+    local most, have = characterRoom()
+    if have >= most then return nil, L.MACRO_FULL end
+    index = create(name, icon, body, true)
+    if not index or index == 0 then return nil, L.MACRO_FULL end
+  end
+  pickup(index)
+  return true
+end
+
+ns.Macro = Macro

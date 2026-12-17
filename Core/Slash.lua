@@ -219,6 +219,21 @@ function commands.lore(arg)
   end
 end
 
+-- Opens the first-run setup again: personality, dialect and the wheel key.
+function commands.setup()
+  ns.Setup.open()
+end
+
+-- Shows what's new in this release again.
+function commands.news()
+  ns.News.open()
+end
+
+-- Opens the lore journal: the zone tales heard so far.
+function commands.journal()
+  ns.Window.open("journal")
+end
+
 function commands.random(arg)
   if arg:lower() == "emote" then
     if not ns.Keys.randomEmote() then say(ns.L("KEYS_NO_EMOTE")) end
@@ -283,7 +298,10 @@ local function playScene(name)
     return
   end
   local outcome = ns.Speaker.play(scene, {}, { hardware = true })
-  if outcome == "said" or outcome == "primed" then return end
+  if outcome == "said" or outcome == "primed" then
+    ns.Store.countUse("scene", scene.id)   -- Most used (an action bar button runs this too)
+    return
+  end
   local now = GetTime()
   if lastNotSaid and now - lastNotSaid < NO_SCENE_INTERVAL then return end
   lastNotSaid = now

@@ -222,7 +222,7 @@ function MomentEditor.parts()
   end
   for _, part in ipairs({ E.chanceLabel.frame, E.chance.frame, E.cooldownLabel.frame, E.cooldown.frame,
                           E.pinned.frame, E.priorityLabel.frame, E.priority.frame,
-                          E.icOnly.frame, E.sceneLabel.frame, E.scene.frame, E.result.frame,
+                          E.icOnly.frame, E.whereLabel.frame, E.where.frame, E.sceneLabel.frame, E.scene.frame, E.result.frame,
                           E.test.frame, E.delete.frame, E.done.frame }) do
     out[#out + 1] = part
   end
@@ -270,6 +270,7 @@ function MomentEditor.layout()
   y = y + row(nil, E.pinned.frame, y) + gap
   y = y + row(E.priorityLabel, E.priority.frame, y) + gap
   y = y + row(nil, E.icOnly.frame, y) + gap
+  y = y + row(E.whereLabel, E.where.frame, y) + gap
   y = y + row(E.sceneLabel, E.scene.frame, y) + gap
   if E.result.frame:IsShown() then
     E.result:setWidth(inner)
@@ -386,6 +387,16 @@ local function build()
   E.icOnly = UI.Check(p, { label = L.MOMENT_IC_ONLY, tooltip = L.MOMENT_IC_ONLY_TIP, onChange = function(v)
     if editing then editing.draft.icOnly = v end
   end })
+  E.whereLabel = UI.Label(p, { text = L.MOMENT_WHERE, font = "small", color = "muted", wrap = true, width = LABEL_W })
+  E.where = UI.Dropdown(p, { width = controlWidth(), tooltip = L.MOMENT_WHERE_TIP, options = function()
+    local out = {}
+    for i, value in ipairs(ns.Moments.WHERE) do out[i] = { value = value, text = L["MOMENT_WHERE_" .. value:upper()] } end
+    return out
+  end, onChange = function(v)
+    if not editing then return end
+    editing.draft.filters.where = v ~= "any" and v or nil
+    paintSentence()
+  end })
   E.priorityLabel = UI.Label(p, { text = L.MOMENT_PRIORITY, font = "small", color = "muted", wrap = true, width = LABEL_W })
   E.priority = UI.Dropdown(p, { width = controlWidth(), tooltip = L.MOMENT_PRIORITY_TIP, options = priorityOptions,
     onChange = function(v)
@@ -449,6 +460,7 @@ function MomentEditor.open(momentId)
   E.pinned:set(editing.draft.pinned)
   E.priority:set(editing.draft.priority or "auto")
   E.icOnly:set(editing.draft.icOnly)
+  E.where:set(editing.draft.filters.where or "any")
   E.scene:set(editing.draft.sceneId)
   E.result.frame:Hide()
   paintSentence()

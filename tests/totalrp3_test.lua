@@ -495,3 +495,25 @@ test("/mum ooc and ic set the status in Total RP 3 itself", function()
   eq(seen, 1, "and back in character")
   _G.AddOn_TotalRP3 = nil
 end)
+
+test("a scene's Currently text goes to Total RP 3 once one of its lines is said", function()
+  local ns, w = setup()
+  local seen
+  _G.AddOn_TotalRP3 = {
+    Player = { GetCurrentUser = function()
+      return { SetCurrentlyText = function(_, text) seen = text end }
+    end },
+  }
+  local scene = ns.Store.addScene("Tending the bar")
+  ns.Store.addLine(scene.id, "What'll it be?")
+  ns.Store.updateScene(scene.id, { currently = "Pouring drinks behind the counter" })
+  ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true })
+  eq(seen, "Pouring drinks behind the counter")
+  -- a scene without one leaves it alone
+  seen = nil
+  local plain = ns.Store.addScene("Plain")
+  ns.Store.addLine(plain.id, "Hm.")
+  ns.Speaker.play(ns.Store.scene(plain.id), {}, { hardware = true })
+  eq(seen, nil)
+  _G.AddOn_TotalRP3 = nil
+end)

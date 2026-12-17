@@ -1,7 +1,9 @@
 local _, ns = ...
 
--- Keys for saying something on a whim: a line from any scene, a quirk, or an emote. Each is a key
--- press (hardware), so a line goes out at once, cooldowns aside. Lua 5.1 only.
+-- Keys for saying something on a whim: a line from any scene, a quirk, or an emote; ten keys for
+-- the favourite scenes; and a key that opens the emote search. Each is a key press (hardware), so
+-- a line goes out at once (the whim keys ignore cooldowns; a favourite keeps its scene's).
+-- Lua 5.1 only.
 local Keys = {}
 
 local CTX = {}   -- a key press has no event behind it: no context, as /mum <scene>
@@ -58,8 +60,37 @@ function Keys.randomEmote()
   return token
 end
 
+-- Play favourite scene n (1 to 10), as the wheel would. Returns the outcome, or nil when that
+-- place has no scene.
+function Keys.favourite(n)
+  if not ns.Store.ready() then return nil end
+  local id = ns.Store.sceneKeys()[n]
+  local scene = id and ns.Store.scene(id)
+  if not scene then print(ns.L("KEYS_NO_FAVOURITE", n)); return nil end
+  ns.Store.countUse("scene", scene.id)
+  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true,
+    onResult = function(result, sentText) ns.Log.add({ outcome = result, sceneId = scene.id, text = sentText }) end })
+  if outcome == "primed" then return outcome end
+  local wait = outcome == "cooldown" and ns.Speaker.cooldownLeft(scene) or nil
+  ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text, wait = wait })
+  return outcome
+end
+
+-- Open the emote search in the middle of the screen; the emote chosen is done at once.
+function Keys.emoteSearch()
+  if not ns.Store.ready() or not ns.Pickers then return false end
+  return ns.Pickers.emote(nil, nil, function(token)
+    if not token then return end
+    ns.Client.emote(token)
+    ns.Store.countUse("emote", token)
+  end)
+end
+
 Mummer_RandomLine = ns.Guard.wrap(function() Keys.randomLine() end, "Mummer_RandomLine")
 Mummer_Quirk = ns.Guard.wrap(function() Keys.quirk() end, "Mummer_Quirk")
 Mummer_RandomEmote = ns.Guard.wrap(function() Keys.randomEmote() end, "Mummer_RandomEmote")
+
+Mummer_SceneKey = ns.Guard.wrap(function(n) Keys.favourite(n) end, "Mummer_SceneKey")
+Mummer_Emotes = ns.Guard.wrap(function() Keys.emoteSearch() end, "Mummer_Emotes")
 
 ns.Keys = Keys

@@ -4,9 +4,9 @@ local _, ns = ...
 -- place is saved, and Settings can hide it) and, where the client has the addon compartment, an
 -- entry there, and a launcher for data bar addons (Titan Panel, ChocolateBar, Bazooka and the like)
 -- wherever another addon has loaded LibDataBroker. Left click opens or closes the window, right
--- click mutes or unmutes; the tooltip
--- also names the key held for the wheel. Made when the
--- saved data has loaded. Lua 5.1 only.
+-- click opens a quick menu (the favourite scenes, or the wheel's first page, and mute), shift and
+-- right click mutes or unmutes at once; the tooltip also names the key held for the wheel. Made
+-- when the saved data has loaded. Lua 5.1 only.
 local Launcher = {}
 local UI = ns.UI
 local Theme = ns.Theme
@@ -34,12 +34,59 @@ end
 
 local function tip() return L("LAUNCHER_TOOLTIP", tipLines()) end
 
--- What a click with this mouse button does. A right click mutes or unmutes quietly: the new state
--- shows in the tooltip (redrawn if it is up) and in the window's sidebar, not in chat.
+local function shift() return IsShiftKeyDown ~= nil and IsShiftKeyDown() and true or false end
+
+-- A slot's name for the menu: a scene's name or an emote's command.
+local function slotText(slot)
+  if slot.kind == "scene" then
+    local scene = ns.Store.scene(slot.id)
+    return scene and ns.ScenePage.inert(scene.name) or nil
+  end
+  return ns.ScenePage.emoteText(slot.token)
+end
+
+-- What the quick menu offers to play: the favourite scenes in their order, or, with none, what is
+-- on the wheel's first page.
+function Launcher.quickItems()
+  local out = {}
+  for _, id in ipairs(ns.Store.sceneKeys()) do
+    if id and ns.Store.scene(id) then out[#out + 1] = { kind = "scene", id = id } end
+  end
+  if #out > 0 then return out, true end
+  local page = ns.Store.voice().wheel.pages[1] or {}
+  for i = 1, 8 do
+    local slot = page[i]
+    if type(slot) == "table" and slotText(slot) then out[#out + 1] = { kind = slot.kind, id = slot.id, token = slot.token } end
+  end
+  return out, false
+end
+
+local function toggleMute(owner)
+  ns.Store.setMuted(not settings().muted)
+  if owner and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(owner) then UI.Tooltip.show(owner, tip()) end
+end
+
+local function quickMenu(owner)
+  local slots, favourites = Launcher.quickItems()
+  local items = { { text = favourites and L.LAUNCHER_FAVOURITES or L.LAUNCHER_WHEEL_PAGE, header = true } }
+  for _, slot in ipairs(slots) do
+    items[#items + 1] = { text = slotText(slot), onClick = function() ns.Wheel.playSlot(slot) end }
+  end
+  if #slots == 0 then items[#items + 1] = { text = L.LAUNCHER_NOTHING, disabled = true } end
+  items[#items + 1] = { divider = true }
+  items[#items + 1] = { text = settings().muted and L.LAUNCHER_MENU_UNMUTE or L.LAUNCHER_MENU_MUTE,
+                        onClick = function() toggleMute(owner) end }
+  items[#items + 1] = { text = L.LAUNCHER_MENU_OPEN, onClick = function() ns.Window.toggle() end }
+  local anchor = type(owner) == "table" and owner.GetObjectType and owner or nil
+  UI.Menu.open(anchor, items)
+end
+
+-- What a click with this mouse button does. A right click opens the quick menu; with shift held it
+-- mutes or unmutes quietly: the new state shows in the tooltip (redrawn if it is up) and in the
+-- window's sidebar, not in chat.
 local function act(button, owner)
   if button == "RightButton" then
-    ns.Store.setMuted(not settings().muted)
-    if owner and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(owner) then UI.Tooltip.show(owner, tip()) end
+    if shift() then toggleMute(owner) else quickMenu(owner) end
   else
     ns.Window.toggle()
   end
@@ -129,7 +176,9 @@ local function registerCompartment()
     icon = ICON,
     notCheckable = true,
     registerForAnyClick = true,
-    func = Guard.wrap(function(a, b) act(compartmentButton(a, b)) end, "Launcher.compartment"),
+    func = Guard.wrap(function(a, b)
+      act(compartmentButton(a, b), type(a) == "table" and a.GetObjectType and a or nil)
+    end, "Launcher.compartment"),
     funcOnEnter = Guard.wrap(function(button)
       if type(button) == "table" and button.GetObjectType then UI.Tooltip.show(button, tip()) end
     end, "Launcher.compartment"),
@@ -166,7 +215,9 @@ function Launcher.registerBroker()
     type = "launcher",
     label = L.WINDOW_TITLE,
     icon = ICON,
-    OnClick = Guard.wrap(function(frame, button) act(button) end, "Launcher.broker"),
+    OnClick = Guard.wrap(function(frame, button)
+      act(button, type(frame) == "table" and frame.GetObjectType and frame or nil)
+    end, "Launcher.broker"),
     OnTooltipShow = Guard.wrap(function(tooltip)
       if type(tooltip) ~= "table" or type(tooltip.AddLine) ~= "function" then return end
       for text in L("LAUNCHER_BROKER_TOOLTIP", tipLines()):gmatch("[^\n]+") do tooltip:AddLine(text) end

@@ -413,3 +413,16 @@ test("/mum ooc and ic set the FC field in MyRolePlay itself", function()
   eq(w.my.FC, "2")
   eq(w.mrp.Profiles.Default.FC, "2")
 end)
+
+test("a scene's Currently text is written to the MSP CU field and republished", function()
+  local ns, w = setup()
+  local updated = 0
+  _G.msp.Update = function() updated = updated + 1 end
+  local scene = ns.Store.addScene("On watch")
+  ns.Store.addLine(scene.id, "All quiet.")
+  ns.Store.updateScene(scene.id, { currently = "Keeping watch by the gate" })
+  ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true })
+  eq(w.my.CU, "Keeping watch by the gate")
+  eq(w.mrp.Profiles.Default.CU, "Keeping watch by the gate")
+  eq(updated, 1)
+end)

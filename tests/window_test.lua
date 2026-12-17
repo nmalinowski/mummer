@@ -3,6 +3,8 @@
 local function loaded(db, charDb)
   local ns = fresh()
   local d, c = ns.Store.load(db or {}, charDb or {}, "Aria-Realm")
+  ns.Store.setSetting("setupDone", true)   -- the first-run setup and What's new have their own tests
+  ns.Store.setSetting("newsSeen", ns.News.VERSION)
   ns.Bus.emit("addon.loaded")
   return ns, d, c
 end
@@ -562,7 +564,7 @@ end)
 -- Launcher
 ----------------------------------------------------------------------------------------------------
 
-test("the minimap button: left click toggles the window, right click toggles mute", function()
+test("the minimap button: left click toggles the window, shift and right click toggles mute", function()
   local ns, db = loaded()
   local b = ns.Launcher.button
   truthy(b); eq(b:GetParent(), Minimap); truthy(visible(b))
@@ -572,6 +574,7 @@ test("the minimap button: left click toggles the window, right click toggles mut
   eq(ns.Window.isOpen(), false)
   local changed = 0
   ns.Bus.on("settings.changed", function() changed = changed + 1 end)
+  MOCK.WORLD.shift = true
   click(b, "RightButton")
   eq(db.settings.muted, true); eq(changed, 1, "settings.changed")
   eq(#printed(), 0, "nothing in chat")
@@ -588,6 +591,7 @@ test("the minimap button: left click toggles the window, right click toggles mut
   eq(tipText(), ns.L("LAUNCHER_TOOLTIP", ns.L.LAUNCHER_MUTE, ns.L.LAUNCHER_NO_WHEEL), "the open tooltip follows the new state")
   b:GetScript("OnLeave")(b)
   click(b, "RightButton")
+  MOCK.WORLD.shift = false
   ns.Window.open()
   truthy(findText(ns.Sidebar.status, ns.L.STATUS_MUTED), "the sidebar shows it")
   eq(#printed(), 0)
@@ -641,7 +645,9 @@ test("the addon compartment entry toggles the window and mute where the client h
   truthy(entry); eq(entry.text, ns.L.WINDOW_TITLE)
   entry.func(nil, { buttonName = "LeftButton" })
   eq(ns.Window.isOpen(), true)
+  MOCK.WORLD.shift = true
   entry.func(nil, { buttonName = "RightButton" })
+  MOCK.WORLD.shift = false
   eq(db.settings.muted, true); eq(#printed(), 0, "nothing in chat")
   entry.func("Mummer", "LeftButton")   -- the older form
   eq(ns.Window.isOpen(), false)

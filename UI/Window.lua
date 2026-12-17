@@ -294,6 +294,8 @@ function Window.open(view, arg, opts)
     arg = ns.Sidebar.selected()
   end
   bring(view, arg, opts)
+  if ns.Setup then ns.Setup.maybeOpen() end   -- the first-run setup, once per account
+  if ns.News then ns.News.maybeOpen() end     -- What's new, once per release
   return true
 end
 

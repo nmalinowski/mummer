@@ -8,6 +8,8 @@ local function loaded(db, opts)
   local ns = fresh()
   speakAtOnce(ns)
   ns.Store.load(db or {}, {}, "Aria-Realm")
+  ns.Store.setSetting("setupDone", true)   -- the first-run setup and What's new have their own tests
+  ns.Store.setSetting("newsSeen", ns.News.VERSION)
   if opts.addon then ns.Bus.emit("addon.loaded") end
   return ns
 end

@@ -209,6 +209,16 @@ function provider.setIC(ic)
   pcall(setter, user, value)
 end
 
+-- A scene's Currently text goes to the profile's Currently field (character CU), through the
+-- current user's own setter so Total RP 3 sends the change to others.
+function provider.setCurrently(text)
+  local addons = rawget(_G, "AddOn_TotalRP3")
+  local Player = type(addons) == "table" and rawget(addons, "Player")
+  local user = call(Player and rawget(Player, "GetCurrentUser"))
+  if type(user) ~= "table" or type(user.SetCurrentlyText) ~= "function" then return false end
+  return pcall(user.SetCurrentlyText, user, text) and true or false
+end
+
 -- The profile's personality traits: Total RP 3 keeps them under characteristics.PS, each with a
 -- built-in pair's ID or its own LT and RT names, and V2, the left trait's points out of 20.
 function provider.myTraits()

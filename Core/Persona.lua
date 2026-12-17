@@ -26,6 +26,12 @@ local function ask(name, ...)
   return nil
 end
 
+-- Set the RP profile's Currently text (Total RP 3 or MyRolePlay); true when a provider took it.
+function Persona.setCurrently(text)
+  if type(text) ~= "string" or text == "" then return false end
+  return ask("setCurrently", text) == true
+end
+
 function Persona.myName()
   local v = ask("myName")
   if type(v) == "string" and v ~= "" then return v end

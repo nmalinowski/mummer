@@ -7,6 +7,9 @@ local MAX_TEXT = 255
 local MAX_COOLDOWN = 3600
 local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
+local MAX_PAGE_NAME = 24  -- bytes in a wheel page's name
+Schema.MAX_PAGE_NAME = MAX_PAGE_NAME
+Schema.SCENE_KEYS = 10
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true, PET = true }
 local PACINGS = { quiet = true, moderate = true, chatty = true, custom = true }
 local PREMADES = { starter = true, class = true, race = true, personality = true }
@@ -19,6 +22,7 @@ local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
   export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
   debug = true, starters = true, personality = true, lore = true, random = true, quirk = true, last = true,
+  journal = true, setup = true, news = true,
 }
 
 -- Note kinds in the order they are reported; each maps to a locale key taking a count.
@@ -272,6 +276,11 @@ local function repairLine(ctx, line)
 end
 
 -- A scene's script: timed steps, each a chat text, an emote token, or both.
+-- A scripted step's slash command: "/word" and its arguments, on one line.
+function Schema.isCommand(v)
+  return type(v) == "string" and v:match("^/[%w_]+") ~= nil and not v:find("[\r\n|]")
+end
+
 local function repairScript(ctx, script)
   if script == nil then return nil end
   if not isTable(script) then note(ctx, "type") return nil end
@@ -286,7 +295,8 @@ local function repairScript(ctx, script)
         if #step.text > MAX_TEXT then note(ctx, "cut") end
       end
       if isString(step.emote) and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
-      if clean.text or clean.emote then kept[#kept + 1] = clean else note(ctx, "dropped") end
+      if Schema.isCommand(step.command) then clean.command = Schema.cut(step.command, MAX_TEXT) end
+      if clean.text or clean.emote or clean.command then kept[#kept + 1] = clean else note(ctx, "dropped") end
     end
   end
   return #kept > 0 and kept or nil
@@ -304,6 +314,13 @@ local function repairScene(ctx, scene)
   clamp(ctx, scene, "cooldown", 0, MAX_COOLDOWN)
   field(ctx, scene, "enabled", isBoolean, true)
   field(ctx, scene, "tags", isTable, {})
+  if scene.icon ~= nil and not Schema.isIcon(scene.icon) then scene.icon = nil; note(ctx, "type") end
+  -- The roleplay profile's Currently text this scene sets when it is said (optional).
+  if scene.currently ~= nil and not isString(scene.currently) then scene.currently = nil; note(ctx, "type") end
+  if isString(scene.currently) then
+    if scene.currently == "" then scene.currently = nil
+    elseif #scene.currently > MAX_TEXT then scene.currently = Schema.cut(scene.currently, MAX_TEXT); note(ctx, "cut") end
+  end
   if scene.premade ~= nil and not PREMADES[scene.premade] then scene.premade = nil; note(ctx, "type") end
   scene.script = repairScript(ctx, scene.script)
   local lines = list(ctx, scene, "lines")
@@ -382,9 +399,17 @@ local function emptyPage()
   return page
 end
 
+-- An icon: a texture path (a string such as "Interface\\Icons\\INV_Misc_QuestionMark") or a file id.
+local MAX_ICON = 200
+function Schema.isIcon(v)
+  if type(v) == "number" then return v > 0 and v == math.floor(v) end
+  return type(v) == "string" and v ~= "" and #v <= MAX_ICON and not v:find("[|\n]")
+end
+
 local function repairSlot(ctx, slot, sceneIds)
   if slot == false then return false end
   if isTable(slot) then
+    if slot.icon ~= nil and not Schema.isIcon(slot.icon) then slot.icon = nil; note(ctx, "type") end
     if slot.kind == "scene" and isId(slot.id) and sceneIds[slot.id] then return slot end
     if slot.kind == "emote" and isString(slot.token) then return slot end
   end
@@ -427,6 +452,46 @@ local function repairWheel(ctx, voice)
   end
   if #out == 0 then out[1] = emptyPage() end
   wheel.pages = out
+  -- Page names (optional): names[p] is page p's name or false, for the pages there are.
+  local names = {}
+  if wheel.names ~= nil and not isTable(wheel.names) then note(ctx, "type") end
+  for p = 1, #out do
+    local name = isTable(wheel.names) and wheel.names[p] or false
+    if isString(name) and Schema.trim(name) ~= "" then names[p] = Schema.cut(Schema.trim(name), MAX_PAGE_NAME)
+    else names[p] = false end
+  end
+  wheel.names = names
+  for k in pairs(wheel) do
+    if k ~= "pages" and k ~= "names" then wheel[k] = nil; note(ctx, "wheel") end
+  end
+end
+
+-- The voice's favourite scenes (sceneKeys[1..10]: a scene id or false), played by the favourite
+-- scene keys and listed in the minimap button's menu; and how often each scene and emote was used.
+local function repairFavourites(ctx, voice)
+  local sceneIds = {}
+  for _, scene in ipairs(voice.scenes) do if isId(scene.id) then sceneIds[scene.id] = true end end
+  if voice.sceneKeys ~= nil and not isTable(voice.sceneKeys) then note(ctx, "type") end
+  local keys = {}
+  for n = 1, Schema.SCENE_KEYS do
+    local id = isTable(voice.sceneKeys) and voice.sceneKeys[n] or false
+    keys[n] = (isId(id) and sceneIds[id]) and id or false
+  end
+  voice.sceneKeys = keys
+  if voice.usage ~= nil and not isTable(voice.usage) then note(ctx, "type") end
+  local usage = isTable(voice.usage) and voice.usage or {}
+  local scenes, emotes = {}, {}
+  if isTable(usage.scenes) then
+    for id, n in pairs(usage.scenes) do
+      if isId(id) and sceneIds[id] and isNumber(n) and n > 0 then scenes[id] = math.floor(n) end
+    end
+  end
+  if isTable(usage.emotes) then
+    for token, n in pairs(usage.emotes) do
+      if isString(token) and token:match("^[%w_]+$") and isNumber(n) and n > 0 then emotes[token] = math.floor(n) end
+    end
+  end
+  voice.usage = { scenes = scenes, emotes = emotes }
 end
 
 local function repairVoice(ctx, key, voice)
@@ -582,6 +647,7 @@ local function repairTokens(ctx, s, key, max)
 end
 
 local function repairSettings(ctx, db)
+  local fresh = db.settings == nil   -- a first install: nothing saved yet
   field(ctx, db, "settings", isTable, {})
   local s = db.settings
   field(ctx, s, "muted", isBoolean, false)
@@ -628,6 +694,39 @@ local function repairSettings(ctx, db)
   -- The emote browser's favourites and recently used emotes (Core/EmoteBook.lua): lists of tokens.
   repairTokens(ctx, s, "emoteFavourites", 40)
   repairTokens(ctx, s, "emoteRecent", 8)
+  -- A quick tap of the wheel key: "play" plays the suggestion, "stay" keeps the wheel open for a click.
+  if s.wheelTap ~= "play" and s.wheelTap ~= "stay" then
+    if s.wheelTap ~= nil then note(ctx, "type") end
+    s.wheelTap = "play"
+  end
+  -- The ring of page names inside the wheel, where a voice's wheel has more than one page.
+  field(ctx, s, "wheelPageRing", isBoolean, true)
+  -- The card that shows a line waiting for a key press (UI/PrimeCard.lua), and where it was dragged.
+  field(ctx, s, "primeCard", isBoolean, true)
+  if s.primeCardAt ~= nil and not (isTable(s.primeCardAt) and isNumber(s.primeCardAt.x) and isNumber(s.primeCardAt.y)
+      and math.abs(s.primeCardAt.x) < FAR and math.abs(s.primeCardAt.y) < FAR) then
+    s.primeCardAt = nil; note(ctx, "type")
+  end
+  if s.primeCardAt then s.primeCardAt = { x = s.primeCardAt.x, y = s.primeCardAt.y } end
+  -- The version whose "What's new" note was last shown (UI/News.lua), and the first-run setup.
+  field(ctx, s, "newsSeen", isString, "")
+  -- Only a first install is offered the setup; data saved by an earlier version counts as set up.
+  field(ctx, s, "setupDone", isBoolean, not fresh)
+  -- The zone tales heard, for the lore journal: loreHeard[zone] = a list of tale numbers.
+  field(ctx, s, "loreHeard", isTable, {})
+  local heard = {}
+  for zone, list in pairs(s.loreHeard) do
+    if isString(zone) and isTable(list) then
+      local kept, seen = {}, {}
+      for _, n in ipairs(list) do
+        if isNumber(n) and n >= 1 and n <= 9 and n == math.floor(n) and not seen[n] then kept[#kept + 1] = n; seen[n] = true end
+      end
+      if #kept > 0 then table.sort(kept); heard[zone] = kept end
+    else
+      note(ctx, "dropped")
+    end
+  end
+  s.loreHeard = heard
 end
 
 -- What the game blocked (Core/Debug.lua): diagnostics, the newest first, at most MAX_DIAGNOSTICS,
@@ -716,6 +815,7 @@ local function repairDb(ctx, db)
   for _, key in ipairs(sortedStringKeys(voices)) do
     uniqueNames(ctx, voices[key].scenes)
     repairWheel(ctx, voices[key])
+    repairFavourites(ctx, voices[key])
   end
 
   field(ctx, db, "chars", isTable, {})

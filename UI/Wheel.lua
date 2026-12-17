@@ -4,8 +4,12 @@ local _, ns = ...
 -- in pages; the slot whose 45 degree sector holds the pointer (however far out) is chosen, the hub
 -- in the middle cancels or plays the suggestion. Suggest lights the best slot and marks a second;
 -- slots never move. The key's release is a hardware event, so a scene is said at once outdoors.
--- An ordinary frame that takes no clicks (only the mouse wheel, to turn pages) and is built on its
--- first use. Lua 5.1 only.
+-- A slot shows its icon (its own, or its scene's) beside its name. With more than one page, a ring
+-- of page tabs sits between the hub and the slots: pointing at a tab for a moment turns to that
+-- page. Where the player chose it, a quick tap of the key leaves the wheel open: a click then
+-- chooses (a click is a hardware event too), and a right-click, Escape or the key again closes it.
+-- An ordinary frame that takes no clicks until then (only the mouse wheel, to turn pages) and is
+-- built on its first use. Lua 5.1 only.
 local Wheel = {}
 local W = Wheel
 local UI = ns.UI
@@ -16,15 +20,19 @@ local L = ns.L
 local SLOTS = 8
 local STEP = 360 / SLOTS
 local RING_R = 118               -- slot centres from the wheel's centre
+local RING_R_TABS = 150          -- the same with the ring of page tabs inside the slots
+local TAB_R = 86                 -- page tab centres from the wheel's centre
+local TAB_W, TAB_H = 38, 16
+local TAB_DWELL = 0.3            -- seconds pointing at a page tab before the page turns
+local TAP = 0.25                 -- a key let go of sooner than this, never off the hub, is a tap
+local MAX_OPEN_STAYING = 30      -- seconds a wheel left open by a tap waits for a click
+local ICON = 24                  -- a slot's icon
 local HUB_R = 60                 -- inside this the pointer is "in the centre"
 local RIM_R = 112                -- the drawn rim and body
 local SLOT_W, SLOT_H = 74, 40
 local LABEL_INSET = 3
 local GLOW_PAD = 14              -- the glow round the lit slot, beyond its edges
 local DOT, DOT_GAP = 6, 6        -- the page dots under the ring
-local DOTS_Y = RING_R + SLOT_H / 2 + 10
-local BODY_W = 2 * (RING_R + SLOT_W / 2)
-local BODY_H = 2 * (DOTS_Y + DOT)
 local HUB_TEXT_W = 2 * HUB_R - 20
 local HUB_NEXT_H = 44
 local REFRESH = 0.2              -- seconds between suggestion updates
@@ -50,6 +58,12 @@ local openedAt, sinceRank = 0, 0
 local selected = 0  -- 0: the hub; 1 to 8: a slot
 local bound = false -- the 1-9 page keys are overridden
 local pressX, pressY = 0, 0   -- the pointer (GetCursorPosition) when the key went down
+local leftHub = false         -- the pointer has been off the hub since the key went down
+local staying = false         -- left open by a tap: clicks choose
+local swallowUp = false       -- the key pressed again on a wheel left open: its release does nothing
+local tabSince = 0            -- seconds pointing at the page tab now pointed at
+local ringR = RING_R          -- the slots' radius as laid out now
+local bodyW, bodyH, dotsY = 0, 0, 0
 local SLOT_LABEL_ROOM = SLOT_H - 2 * LABEL_INSET
 
 local function script(frame, name, fn, label)
@@ -70,25 +84,31 @@ local function emoteName(token)
   return L("WHEEL_EMOTE_NAME", label or tostring(token):lower())
 end
 
--- What a slot holds: { kind, scene, token, name, live } or nil for an empty slot.
+-- What a slot holds: { kind, scene, token, name, live, icon } or nil for an empty slot.
 local function describe(slot)
   if type(slot) ~= "table" then return nil end
   if slot.kind == "scene" then
     local scene = ns.Store.scene(slot.id)
-    return { kind = "scene", scene = scene, name = scene and scene.name or "", live = scene ~= nil and scene.enabled }
+    return { kind = "scene", scene = scene, name = scene and scene.name or "", live = scene ~= nil and scene.enabled,
+             icon = slot.icon or (scene and scene.icon) }
   elseif slot.kind == "emote" and type(slot.token) == "string" then
-    return { kind = "emote", token = slot.token, name = emoteName(slot.token), live = true }
+    return { kind = "emote", token = slot.token, name = emoteName(slot.token), live = true, icon = slot.icon }
   end
   return nil
+end
+
+-- Whether the ring of page tabs shows: more than one page, and the player has not turned it off.
+local function tabsShown()
+  return #pages() > 1 and ns.Store.settings().wheelPageRing ~= false
 end
 
 ----------------------------------------------------------------------------------------------------
 -- Choosing by the pointer
 ----------------------------------------------------------------------------------------------------
 
--- Whether the screen point x, y lies on slot i as drawn.
-local function onSlot(i, x, y)
-  local f = W.slots[i].frame
+-- Whether the screen point x, y lies on frame f as drawn.
+local function onFrame(f, x, y)
+  if not f:IsShown() then return false end
   local l, b, w, h = f:GetRect()
   if not l then return false end
   local s = f:GetEffectiveScale()
@@ -96,18 +116,39 @@ local function onSlot(i, x, y)
   return x >= l and x <= l + w and y >= b and y <= b + h
 end
 
+local function onSlot(i, x, y) return onFrame(W.slots[i].frame, x, y) end
+
+-- The page tab at the screen point x, y, or nil.
+local function onTab(x, y)
+  if not tabsShown() then return nil end
+  for k = 1, #pages() do
+    local tab = W.tabs[k]
+    if tab and onFrame(tab, x, y) then return k end
+  end
+  return nil
+end
+
 -- The slot the pointer is in. 0 while it is within the hub's radius of where the key went down,
 -- so a tap that never moved is always the centre, unless it has gone onto a drawn slot the press
--- was not on (a ring moved to stay on screen can put one near the press). Past that, the slot
--- whose sector holds its angle, measured from the ring's centre as drawn, so the slot the pointer
--- is over is the slot chosen.
+-- was not on (a ring moved to stay on screen can put one near the press). A page tab under the
+-- pointer is -(its page). Past that, the slot whose sector holds its angle, measured from the
+-- ring's centre as drawn, so the slot the pointer is over is the slot chosen. On a wheel left open
+-- by a tap the hub is measured from the ring's centre, where the player now points with a click.
 local function pick()
   local scale = W.body:GetEffectiveScale()
   local x, y = GetCursorPosition()
-  local px, py = (x - pressX) / scale, (y - pressY) / scale
-  if px * px + py * py <= HUB_R * HUB_R then
+  local ox, oy = pressX, pressY
+  if staying then
+    local cx, cy = W.body:GetCenter()
+    if cx then ox, oy = cx * scale, cy * scale end
+  end
+  local px, py = (x - ox) / scale, (y - oy) / scale
+  local inHub = px * px + py * py <= HUB_R * HUB_R
+  local tab = onTab(x, y)
+  if tab and not (inHub and onTab(ox, oy) == tab) then return -tab end
+  if inHub then
     for i = 1, SLOTS do
-      if onSlot(i, x, y) and not onSlot(i, pressX, pressY) then return i end
+      if onSlot(i, x, y) and not onSlot(i, ox, oy) then return i end
     end
     return 0
   end
@@ -137,15 +178,31 @@ local function paintSlot(i)
   s.border:setColors(edge, best and "sel" or "side")
   s.label:SetTextColor(Theme.color(best and "selInk" or "ink"))
   s.label:SetText(info and ns.ScenePage.inert(info.name) or "")
+  local icon = info and info.icon
+  s.icon:SetShown(icon ~= nil)
+  if icon then s.icon:SetTexture(icon) end
+  s.label:ClearAllPoints()
+  if icon then
+    s.label:SetPoint("TOPLEFT", s.icon, "TOPRIGHT", LABEL_INSET, 0)
+    s.label:SetPoint("BOTTOMRIGHT", s.frame, "BOTTOMRIGHT", -LABEL_INSET, LABEL_INSET)
+    s.label:SetPoint("TOP", s.frame, "TOP", 0, -LABEL_INSET)
+  else
+    s.label:SetPoint("TOPLEFT", s.frame, "TOPLEFT", LABEL_INSET, -LABEL_INSET)
+    s.label:SetPoint("BOTTOMRIGHT", s.frame, "BOTTOMRIGHT", -LABEL_INSET, LABEL_INSET)
+  end
   s.frame:SetAlpha(info and info.live and 1 or DIM)
 end
 
 local function paintHub()
-  local name, sub = "", L.WHEEL_CANCEL
+  local name, sub = "", staying and L.WHEEL_CLICK or L.WHEEL_CANCEL
   local page = currentPage()
   local empty = true
   for i = 1, SLOTS do if W.slots[i].info then empty = false break end end
-  if empty then
+  if selected < 0 then
+    local k = -selected
+    name = ns.Store.pageName(k) or L("WHEEL_PAGE", k)
+    sub = k == W.page and L.WHEEL_PAGE_HERE or (staying and L.WHEEL_PAGE_CLICK or L.WHEEL_PAGE_HOLD)
+  elseif empty then
     sub = L.WHEEL_EMPTY
   else
     local index = selected ~= 0 and selected or W.best
@@ -164,7 +221,7 @@ local function paintHub()
       end
     end
   end
-  W.hubName:SetText(name)
+  W.hubName:SetText(ns.ScenePage.inert(name))
   W.hubName:SetShown(name ~= "")
   W.hubText:SetText(sub)
   W.hubText:ClearAllPoints()
@@ -175,19 +232,34 @@ local function paintHub()
   end
 end
 
+local function paintTabs()
+  local n, shown = #pages(), tabsShown()
+  for k, tab in ipairs(W.tabs) do
+    local on = shown and k <= n
+    tab:SetShown(on)
+    if on then
+      local here, pointed = k == W.page, selected == -k
+      tab.border.thickness = pointed and THICK or THIN
+      tab.border:setColors((here or pointed) and "accent" or "line", here and "sel" or "side")
+      tab.label:SetTextColor(Theme.color(here and "selInk" or "ink"))
+      tab.label:SetText(ns.ScenePage.inert(ns.Store.pageName(k) or tostring(k)))
+    end
+  end
+end
+
 local function paintDots()
   local n = #pages()
   local dots = W.dots
   for k = #dots, 1, -1 do dots[k] = nil end
   for k, dot in ipairs(W.dotPool) do
-    local shown = n > 1 and k <= n
+    local shown = n > 1 and k <= n and not tabsShown()
     dot:SetShown(shown)
     if shown then
       dots[k] = dot
       local r, g, b, a = Theme.color(k == W.page and "accent" or "line")
       dot:SetVertexColor(r, g, b, a)
       dot:ClearAllPoints()
-      dot:SetPoint("CENTER", W.body, "CENTER", (k - (n + 1) / 2) * (DOT + DOT_GAP), -DOTS_Y)
+      dot:SetPoint("CENTER", W.body, "CENTER", (k - (n + 1) / 2) * (DOT + DOT_GAP), -dotsY)
     end
   end
 end
@@ -196,6 +268,29 @@ local function paintAll()
   for i = 1, SLOTS do paintSlot(i) end
   paintHub()
   paintDots()
+  paintTabs()
+end
+
+-- The slots' radius, the body's size and the page tabs' places: wider with the ring of tabs.
+local function layout()
+  ringR = tabsShown() and RING_R_TABS or RING_R
+  dotsY = ringR + SLOT_H / 2 + 10
+  bodyW, bodyH = 2 * (ringR + SLOT_W / 2), 2 * (dotsY + DOT)
+  W.body:SetSize(bodyW, bodyH)
+  for i = 1, SLOTS do
+    local a = math.rad((i - 1) * STEP)
+    local f = W.slots[i].frame
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", W.body, "CENTER", math.sin(a) * ringR, math.cos(a) * ringR)
+  end
+  local n = #pages()
+  for k, tab in ipairs(W.tabs) do
+    tab:ClearAllPoints()
+    if k <= n then
+      local a = math.rad((k - 1) * 360 / n)
+      tab:SetPoint("CENTER", W.body, "CENTER", math.sin(a) * TAB_R, math.cos(a) * TAB_R)
+    end
+  end
 end
 
 -- The page's slots read again from the saved data.
@@ -222,6 +317,7 @@ local function restyle()
   local _, size = Theme.font("body")
   local font = (tonumber(size) or 0) * 2 <= SLOT_LABEL_ROOM and "body" or "small"
   for i = 1, SLOTS do UI.font(W.slots[i].label, font) end
+  for _, tab in ipairs(W.tabs) do UI.font(tab.label, "small") end
   if open then paintAll() end
 end
 
@@ -245,6 +341,11 @@ local function buildSlot(i)
   f:SetSize(SLOT_W, SLOT_H)
   local a = math.rad((i - 1) * STEP)
   f:SetPoint("CENTER", W.body, "CENTER", math.sin(a) * RING_R, math.cos(a) * RING_R)
+  s.icon = f:CreateTexture(nil, "ARTWORK")
+  s.icon:SetSize(ICON, ICON)
+  s.icon:SetPoint("LEFT", f, "LEFT", LABEL_INSET + 1, 0)
+  s.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)   -- the icon's own border trimmed, as action buttons do
+  s.icon:Hide()
   s.glow = f:CreateTexture(nil, "BACKGROUND", nil, -8)
   s.glow:SetTexture(GLOW_TEX)
   s.glow:SetPoint("TOPLEFT", f, "TOPLEFT", -GLOW_PAD, GLOW_PAD)
@@ -262,6 +363,20 @@ local function buildSlot(i)
   W.slots[i] = s
 end
 
+local function buildTab(k)
+  local tab = CreateFrame("Frame", nil, W.body)
+  tab:SetSize(TAB_W, TAB_H)
+  tab.border = UI.border(tab, "line", "side", nil, THIN)
+  tab.label = tab:CreateFontString(nil, "OVERLAY")
+  tab.label:SetPoint("TOPLEFT", tab, "TOPLEFT", 2, -1)
+  tab.label:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -2, 1)
+  tab.label:SetWordWrap(false)
+  tab.label:SetJustifyH("CENTER")
+  UI.font(tab.label, "small")
+  tab:Hide()
+  W.tabs[k] = tab
+end
+
 local function build()
   -- A full-screen layer that takes the mouse wheel (pages turn wherever the pointer is) and no clicks.
   local f = CreateFrame("Frame", "MummerWheel", UIParent)
@@ -273,14 +388,21 @@ local function build()
   f:EnableMouse(false)
   f:EnableMouseWheel(true)
   script(f, "OnMouseWheel", function(_, delta) W.flip(delta < 0 and 1 or -1) end, "Wheel.flip")
+  -- Clicks reach the wheel only once a tap has left it open (EnableMouse then).
+  script(f, "OnMouseDown", function(_, button) W.click(button) end, "Wheel.click")
+  -- Escape hides it (UISpecialFrames): put away as a cancel.
+  script(f, "OnHide", function() if open then W.close() end end, "Wheel.hide")
+  if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "MummerWheel") end
 
   local body = CreateFrame("Frame", nil, f)
   W.body = body
-  body:SetSize(BODY_W, BODY_H)
+  body:SetSize(2 * (RING_R + SLOT_W / 2), 2 * (RING_R + SLOT_H / 2 + 10 + DOT))
   body:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   W.disc = circle(body, DISC_TEX, "BACKGROUND", -8, RIM_R, DISC_SPAN)
   W.rim = circle(body, RING_TEX, "BORDER", 0, RIM_R, RING_SPAN)
   for i = 1, SLOTS do buildSlot(i) end
+  W.tabs = {}
+  for k = 1, MAX_PAGES do buildTab(k) end
 
   local hub = CreateFrame("Frame", nil, body)
   W.hub = hub
@@ -320,7 +442,7 @@ local function build()
 
   script(f, "OnUpdate", function(_, elapsed)
     if not open then f:Hide() return end
-    if GetTime() - openedAt >= MAX_OPEN then W.close() return end
+    if GetTime() - openedAt >= (staying and MAX_OPEN_STAYING or MAX_OPEN) then W.close() return end
     sinceRank = sinceRank + (elapsed or 0)
     local changed = false
     if sinceRank >= REFRESH - 1e-6 then
@@ -330,10 +452,17 @@ local function build()
       changed = best ~= W.best or second ~= W.second
     end
     local s = pick()
-    if s ~= selected then selected = s; changed = true end
+    if s ~= 0 then leftHub = true end
+    if s ~= selected then selected = s; tabSince = 0; changed = true end
+    -- Pointing at a page tab for a moment turns to its page (a click does it at once).
+    if selected < 0 and -selected ~= W.page then
+      tabSince = tabSince + (elapsed or 0)
+      if tabSince >= TAB_DWELL - 1e-6 then W.jump(-selected) changed = false end
+    end
     if changed then
       for i = 1, SLOTS do paintSlot(i) end
       paintHub()
+      paintTabs()
     end
   end, "Wheel.update")
 
@@ -401,8 +530,8 @@ local function placeAtPointer()
   x, y = x / scale, y / scale
   local ratio = UIParent:GetEffectiveScale() / scale
   local sw, sh = UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
-  local hw = BODY_W / 2 + GLOW_PAD                                -- the lit slot's glow included
-  local hh = math.max(BODY_H / 2, RING_R + SLOT_H / 2 + GLOW_PAD)
+  local hw = bodyW / 2 + GLOW_PAD                                 -- the lit slot's glow included
+  local hh = math.max(bodyH / 2, ringR + SLOT_H / 2 + GLOW_PAD)
   if x > sw - hw then x = sw - hw end
   if x < hw then x = hw end
   if y > sh - hh then y = sh - hh end
@@ -412,6 +541,15 @@ local function placeAtPointer()
 end
 
 function Wheel.isOpen() return open end
+
+-- Whether a tap left the wheel open for a click.
+function Wheel.staying() return staying end
+
+-- Clicks on (EnableMouse) only while a tap holds the wheel open.
+local function setStaying(on)
+  staying = on
+  if W.frame then W.frame:EnableMouse(on) end
+end
 
 -- The slot the pointer is in now (0: the hub), as last drawn.
 function Wheel.selected() return selected end
@@ -428,6 +566,9 @@ function Wheel.open()
   pressX, pressY = GetCursorPosition()
   local n = #pages()
   if W.page > n or W.page < 1 then W.page = 1 end
+  setStaying(false)
+  leftHub, swallowUp, tabSince = false, false, 0
+  layout()
   placeAtPointer()
   open, openedAt, sinceRank = true, GetTime(), 0
   W.frame:Show()
@@ -442,6 +583,7 @@ end
 function Wheel.close()
   if not W.frame then return end
   open = false
+  setStaying(false)
   W.frame:Hide()
   unbindSoon()
 end
@@ -449,11 +591,15 @@ end
 local function play(slot)
   if type(slot) ~= "table" then return end
   if slot.kind == "emote" then
-    if type(slot.token) == "string" and slot.token ~= "" then ns.Client.emote(slot.token) end
+    if type(slot.token) == "string" and slot.token ~= "" then
+      ns.Client.emote(slot.token)
+      ns.Store.countUse("emote", slot.token)
+    end
     return
   end
   local scene = slot.kind == "scene" and ns.Store.scene(slot.id)
   if not scene then return end
+  ns.Store.countUse("scene", scene.id)
   -- A scripted scene answers "primed" while its steps play (its first is said on this key press):
   -- Activity hears how it ended, not that a key press is awaited.
   local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true, onResult = function(result, sentText)
@@ -464,20 +610,62 @@ local function play(slot)
   ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text, wait = wait })
 end
 
+-- Play a slot ({ kind = "scene", id } or { kind = "emote", token }) as the wheel does, from a key
+-- press or a click: the minimap's quick menu, the favourite scene keys and the emote search key.
+function Wheel.playSlot(slot) play(slot) end
+
 -- Choose what the pointer is on and close. In the hub: the suggestion, or nothing. Past the time
 -- limit (a wheel left open with no frame drawn to close it): nothing.
+-- What s (from pick) chooses on the page in front: the suggestion for the hub (as last ranked, not
+-- a fresh ranking that may have moved since the last draw), nothing for a page tab.
+local function chosen(s)
+  local page = currentPage()
+  if not page or s < 0 then return nil end
+  if s == 0 then return W.best and page[W.best] or nil end
+  return page[s]
+end
+
 function Wheel.release()
   if not open then return end
-  local page = currentPage()
-  local slot
-  if GetTime() - openedAt < MAX_OPEN and page then
-    local s = pick()
-    -- The hub plays what it shows: the suggestion as last ranked, not a fresh ranking that may
-    -- have moved since the last draw; with no suggestion shown, nothing.
-    if s == 0 then slot = W.best and page[W.best] or nil else slot = page[s] end
+  if swallowUp then swallowUp = false return end
+  if staying then return end
+  local held = GetTime() - openedAt
+  local s = pick()
+  -- A quick tap that never left the hub leaves the wheel open for a click, where chosen.
+  if ns.Store.settings().wheelTap == "stay" and held < TAP and s == 0 and not leftHub then
+    setStaying(true)
+    openedAt = GetTime()
+    selected = pick()
+    paintAll()
+    return
   end
+  local slot
+  if held < MAX_OPEN then slot = chosen(s) end
   W.close()   -- first: what is played cannot leave the wheel up
   play(slot)
+end
+
+-- A click on a wheel left open by a tap: a slot or the hub chooses, a page tab turns to its page,
+-- the right button closes. A click is a hardware event, so the scene is said at once outdoors.
+function Wheel.click(button)
+  if not open or not staying then return end
+  if button == "RightButton" then W.close() return end
+  local s = pick()
+  if s < 0 then W.jump(-s) return end
+  local slot = chosen(s)
+  W.close()
+  play(slot)
+end
+
+-- The key pressed again on a wheel a tap left open: what the pointer is on, as a click would.
+function Wheel.press()
+  if not open then return Wheel.open() end
+  if not staying then return false end
+  swallowUp = true
+  local slot = chosen(pick())
+  W.close()
+  play(slot)
+  return true
 end
 
 -- Turn the page by step (1 next, -1 back), wrapping.
@@ -492,12 +680,13 @@ end
 function Wheel.jump(n)
   if not open or not pages()[n] then return end
   W.page = n
+  tabSince = 0
   load(); rank(); paintAll()
 end
 
 -- The key binding (Bindings.xml, runOnUp): "down" opens, "up" chooses and closes.
 Mummer_Wheel = Guard.wrap(function(keystate)
-  if keystate == "up" then Wheel.release() else Wheel.open() end
+  if keystate == "up" then Wheel.release() else Wheel.press() end
 end, "Mummer_Wheel")
 
 ns.Client.listen("PLAYER_ENTERING_WORLD", function() if open then Wheel.close() end end)
@@ -510,8 +699,14 @@ ns.Client.listen("PLAYER_REGEN_ENABLED", function() if not open then unbindSoon(
 ns.Bus.on("settings.changed", function(what)
   if what == "wheelScale" and open then placeAtPointer() end
 end)
+ns.Bus.on("settings.changed", function(what)
+  if what == "wheelPageRing" and open then layout(); placeAtPointer(); paintAll() end
+end)
 ns.Bus.on("store.changed", function()
-  if open then load(); rank(); paintAll() end
+  if not open then return end
+  local n = #pages()
+  if W.page > n then W.page = n end
+  layout(); load(); rank(); paintAll()
 end)
 
 ns.Wheel = Wheel

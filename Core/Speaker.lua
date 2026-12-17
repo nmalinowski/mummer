@@ -253,8 +253,45 @@ function Speaker.parseDirectives(text)
   return conditions, table.concat(body, "\n")
 end
 
--- The script popup's format, one step per row: an optional wait in seconds, then either an emote
--- ("/wave") or the text to say. Returns the steps, or nil when there are none.
+-- Another addon's slash command that a scripted step may run: the SlashCmdList key whose SLASH_
+-- names hold the command's word, or nil. Only commands an addon registered count: Blizzard's own
+-- (/run, /script, /logout and the rest) are secure variables, and Mummer's own /mum is left out so a
+-- scene cannot start another. A client that cannot tell secure from not runs none.
+function Speaker.findCommand(text)
+  local word = type(text) == "string" and text:match("^/([%w_]+)")
+  if not word or type(SlashCmdList) ~= "table" or type(issecurevariable) ~= "function" then return nil end
+  word = "/" .. word:lower()
+  for key in pairs(SlashCmdList) do
+    if type(key) == "string" and key ~= "MUMMER" then
+      for i = 1, 20 do
+        local name = rawget(_G, "SLASH_" .. key .. i)
+        if type(name) ~= "string" then break end
+        if name:lower() == word then
+          local ok, secure = pcall(issecurevariable, SlashCmdList, key)
+          if ok and secure == false and type(SlashCmdList[key]) == "function" then return key end
+          return nil
+        end
+      end
+    end
+  end
+end
+
+-- Run a scripted step's slash command; false (with a printed reason) when it is not one to run.
+function Speaker.runCommand(text)
+  local key = Speaker.findCommand(text)
+  if not key then
+    print(ns.L("SCRIPT_COMMAND_REFUSED", (text:match("^(/[%w_]+)") or text)))
+    return false
+  end
+  local args = text:match("^/[%w_]+%s+(.-)%s*$") or ""
+  local box = rawget(_G, "DEFAULT_CHAT_FRAME") and DEFAULT_CHAT_FRAME.editBox or nil
+  local ok = pcall(SlashCmdList[key], args, box)
+  return ok
+end
+
+-- The script popup's format, one step per row: an optional wait in seconds, then an emote ("/wave"),
+-- another addon's slash command ("/dice 20"), or the text to say. Returns the steps, or nil when
+-- there are none.
 function Speaker.parseScript(text)
   if type(text) ~= "string" then return nil end
   local steps = {}
@@ -265,7 +302,10 @@ function Speaker.parseScript(text)
       wait = wait and math.min(30, tonumber(wait)) or 0
       rest = rest or trimmed
       local token = rest:match("^/(%w+)$")
-      if token then
+      local command = rest:match("^/[%w_]+%s+%S") and rest or (token and Speaker.findCommand(rest) and rest)
+      if command then
+        steps[#steps + 1] = { wait = wait, command = ns.Schema.cut(command, 255) }
+      elseif token then
         steps[#steps + 1] = { wait = wait, emote = token }
       elseif rest ~= "" then
         steps[#steps + 1] = { wait = wait, text = ns.Schema.cut(rest, 255) }
@@ -279,7 +319,7 @@ function Speaker.scriptText(script)
   if type(script) ~= "table" then return "" end
   local rows = {}
   for _, step in ipairs(script) do
-    local body = step.emote and ("/" .. step.emote) or (step.text or "")
+    local body = step.command or (step.emote and ("/" .. step.emote)) or (step.text or "")
     rows[#rows + 1] = (step.wait and step.wait > 0 and (step.wait .. " ") or "") .. body
   end
   return table.concat(rows, "\n")
@@ -327,6 +367,11 @@ end
 -- for a moment kept to in-character play (opts.icOnly), the player paused moments or went out of
 -- character, "locked"/"blocked" as in a single line). Once any step has been sent the script
 -- counts as said, however it ends: its opening must not be repeated as if it had never been heard.
+-- A scene with its own Currently text sets it in the RP profile once one of its lines is heard.
+local function noteSaid(scene)
+  if scene.currently then ns.Persona.setCurrently(scene.currently) end
+end
+
 -- A script a moment started (opts.fromMoment) counts as playing (Speaker.momentScriptPlaying)
 -- until it ends.
 local function playScript(scene, ctx, opts)
@@ -347,6 +392,7 @@ local function playScript(scene, ctx, opts)
     momentScripts[token] = nil
     if anySent then
       result, text = "said", firstText
+      noteSaid(scene)
     elseif result ~= "said" and lastPlayed[scene.id] == startedAt then
       lastPlayed[scene.id] = previousPlayed   -- nothing was heard: no scene cooldown either
     end
@@ -367,6 +413,13 @@ local function playScript(scene, ctx, opts)
   -- hardware: the step goes out inside the key press or click that played the scene.
   local function sendStep(step, text, done, hardware)
     if ns.Client.chatLocked() then finish("locked", text) return end
+    if step.command then
+      local why = stopped()
+      if why then finish(why, text) return end
+      Speaker.runCommand(step.command)
+      done()
+      return
+    end
     local function now()
       local why = stopped()
       if why then finish(why, text) return end
@@ -380,7 +433,7 @@ local function playScript(scene, ctx, opts)
       ns.Prime.hold(function()
         if ns.Client.chatLocked() then finish("locked", text) return end
         now()
-      end, function() finish("expired", text) end, { fromMoment = opts.fromMoment })
+      end, function() finish("expired", text) end, { fromMoment = opts.fromMoment, text = text, scene = scene.name })
     else
       now()
     end
@@ -449,6 +502,7 @@ function Speaker.play(scene, ctx, opts)
     if sendLine(text, emote, channel) == "blocked" then return "blocked" end
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through
     if chosen and chosen.id then lastSaid = { sceneId = scene.id, lineId = chosen.id } end
+    noteSaid(scene)
     ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L((opts.hardware or how == "primed") and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
     return "said"
   end
@@ -472,7 +526,7 @@ function Speaker.play(scene, ctx, opts)
       if onResult then onResult(result, text) end
     end, function()
       if onResult then onResult("expired", text) end
-    end, { fromMoment = opts.fromMoment })
+    end, { fromMoment = opts.fromMoment, text = text ~= "" and text or nil, scene = scene.name })
     return "primed", text, emote, channel
   end
   return send(), text, emote, channel

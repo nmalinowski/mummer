@@ -75,7 +75,9 @@ local function createVoice(name)
     dialectWords = {}, dialectSounds = {}, speechDrunk = false, speechHurt = false,
     personality = "none", personalityFromProfile = false,
     dialectChannels = { say = true, emote = true, group = true, guild = true },
-    rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() } },
+    rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() }, names = { false } },
+    sceneKeys = { false, false, false, false, false, false, false, false, false, false },
+    usage = { scenes = {}, emotes = {} },
   }
   db.voices[key] = voice
   return voice
@@ -169,6 +171,43 @@ end
 
 -- Whether the window closes when combat starts (and opens again after), saved. Announces
 -- settings.changed ("hideInCombat").
+-- A choice saved in settings and announced as settings.changed (what). Only the keys listed here.
+local SETTING_CHECKS = {
+  wheelTap = function(v) return v == "play" or v == "stay" end,
+  wheelPageRing = function(v) return type(v) == "boolean" end,
+  primeCard = function(v) return type(v) == "boolean" end,
+  setupDone = function(v) return type(v) == "boolean" end,
+  newsSeen = function(v) return type(v) == "string" end,
+}
+function Store.setSetting(what, value)
+  local check = SETTING_CHECKS[what]
+  if not check or not check(value) then return false end
+  db.settings[what] = value
+  ns.Bus.emit("settings.changed", what)
+  return true
+end
+
+-- Where the waiting line's card was dragged to (its centre, in UIParent units); nil puts it back.
+function Store.setPrimeCardAt(x, y)
+  if isNumber(x) and isNumber(y) then db.settings.primeCardAt = { x = x, y = y }
+  else db.settings.primeCardAt = nil end
+end
+
+-- A zone tale was heard (the lore journal). zone: the English zone name; n: the tale's number.
+function Store.markLoreHeard(zone, n)
+  if type(zone) ~= "string" or not isNumber(n) or n < 1 or n > 9 or n ~= math.floor(n) then return false end
+  local heard = db.settings.loreHeard
+  local list = heard[zone] or {}
+  for _, k in ipairs(list) do if k == n then return false end end
+  list[#list + 1] = n
+  table.sort(list)
+  heard[zone] = list
+  ns.Bus.emit("settings.changed", "loreHeard")
+  return true
+end
+
+function Store.loreHeard() return db.settings.loreHeard end
+
 function Store.setHideInCombat(on)
   db.settings.hideInCombat = on and true or false
   ns.Bus.emit("settings.changed", "hideInCombat")
@@ -283,7 +322,13 @@ function Store.duplicateVoice(key, name)
       end
     end
   end
-  voice.wheel = { pages = pages }
+  voice.wheel = { pages = pages, names = copyTable(source.wheel.names or {}) }
+  voice.sceneKeys = {}
+  for n = 1, ns.Schema.SCENE_KEYS do
+    local id = source.sceneKeys and source.sceneKeys[n]
+    voice.sceneKeys[n] = id and sceneMap[id] or false
+  end
+  voice.usage = { scenes = {}, emotes = {} }
   -- rpProfiles stay empty: one RP profile should not map to two voices.
   emit("voice", voice.key)
   return voice
@@ -485,6 +530,12 @@ function Store.updateScene(id, fields)
   if fields.script == false then scene.script = nil
   elseif fields.script ~= nil then scene.script = cleanScript(fields.script) end
   if type(fields.tags) == "table" then scene.tags = copyTable(fields.tags) end
+  if fields.icon == false then scene.icon = nil
+  elseif fields.icon ~= nil and ns.Schema.isIcon(fields.icon) then scene.icon = fields.icon end
+  if fields.currently ~= nil then
+    local text = type(fields.currently) == "string" and ns.Schema.cut(trim(fields.currently), MAX_TEXT) or ""
+    scene.currently = text ~= "" and text or nil
+  end
   touched(scene)
   emit("scene", voice.key, id)
   return true
@@ -532,6 +583,10 @@ function Store.deleteScene(id)
       if slot and slot.kind == "scene" and slot.id == id then page[s] = false end
     end
   end
+  for n, keyed in ipairs(voice.sceneKeys or {}) do
+    if keyed == id then voice.sceneKeys[n] = false end
+  end
+  if voice.usage then voice.usage.scenes[id] = nil end
   -- Moments that used the scene stay; they report "noscene" until pointed elsewhere.
   emit("scene", voice.key, id)
   return true
@@ -580,7 +635,8 @@ cleanScript = function(script)
       local clean = { wait = isNumber(step.wait) and clampNumber(math.floor(step.wait), 0, 30) or 0 }
       if type(step.text) == "string" and step.text ~= "" then clean.text = cutText(trim(step.text)) end
       if type(step.emote) == "string" and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
-      if clean.text or clean.emote then kept[#kept + 1] = clean end
+      if ns.Schema.isCommand(step.command) then clean.command = cutText(trim(step.command)) end
+      if clean.text or clean.emote or clean.command then kept[#kept + 1] = clean end
     end
   end
   return #kept > 0 and kept or nil
@@ -882,8 +938,125 @@ function Store.setSlot(page, index, slot)
   else
     return false
   end
+  if target[index] and ns.Schema.isIcon(slot.icon) then target[index].icon = slot.icon end
   emit("wheel", voice.key)
   return true
+end
+
+-- A slot's own icon (false or nil: none, so a scene's own icon shows). Not on an empty slot.
+function Store.setSlotIcon(page, index, icon)
+  local voice = Store.voice()
+  local target = voice.wheel.pages[page]
+  local slot = target and target[index]
+  if type(slot) ~= "table" then return false end
+  if icon == false or icon == nil then slot.icon = nil
+  elseif ns.Schema.isIcon(icon) then slot.icon = icon
+  else return false end
+  emit("wheel", voice.key)
+  return true
+end
+
+-- A page's name ("" or false: none), shown in the wheel's ring of pages.
+function Store.pageName(page)
+  local names = Store.voice().wheel.names
+  return names and type(names[page]) == "string" and names[page] or nil
+end
+
+function Store.setPageName(page, name)
+  local voice = Store.voice()
+  if not voice.wheel.pages[page] then return false end
+  voice.wheel.names = voice.wheel.names or {}
+  local clean = type(name) == "string" and ns.Schema.cut(trim(name), ns.Schema.MAX_PAGE_NAME) or ""
+  for p = 1, #voice.wheel.pages do
+    if voice.wheel.names[p] == nil then voice.wheel.names[p] = false end
+  end
+  voice.wheel.names[page] = clean ~= "" and clean or false
+  emit("wheel", voice.key)
+  return true
+end
+
+-- Favourite scenes: ten places, each a scene id or false. Key n plays place n.
+function Store.sceneKeys()
+  local voice = Store.voice()
+  if not voice.sceneKeys then voice.sceneKeys = {} end
+  for n = 1, ns.Schema.SCENE_KEYS do
+    if voice.sceneKeys[n] == nil then voice.sceneKeys[n] = false end
+  end
+  return voice.sceneKeys
+end
+
+function Store.setSceneKey(n, sceneId)
+  local keys = Store.sceneKeys()
+  if not isNumber(n) or n < 1 or n > ns.Schema.SCENE_KEYS or n ~= math.floor(n) then return false end
+  local voice = Store.voice()
+  if sceneId == false or sceneId == nil then keys[n] = false
+  elseif findScene(voice, sceneId) then keys[n] = sceneId
+  else return false end
+  emit("favourites", voice.key)
+  return true
+end
+
+-- How often each scene and emote was used with this voice (the Activity view's "Most used").
+function Store.usage()
+  local voice = Store.voice()
+  if not voice.usage then voice.usage = { scenes = {}, emotes = {} } end
+  return voice.usage
+end
+
+-- kind: "scene" (key: its id) or "emote" (key: its token). Announces nothing: counted often.
+function Store.countUse(kind, key)
+  local usage = Store.usage()
+  if kind == "scene" and isNumber(key) and findScene(Store.voice(), key) then
+    usage.scenes[key] = (usage.scenes[key] or 0) + 1
+  elseif kind == "emote" and type(key) == "string" and key:match("^[%w_]+$") then
+    usage.emotes[key] = (usage.emotes[key] or 0) + 1
+  else
+    return false
+  end
+  return true
+end
+
+-- The scenes and emotes used most on this voice, most first: { kind, id or token, count }, at
+-- most limit of them (8 when none is given). Ties go by name, so the order stays put.
+function Store.mostUsed(limit)
+  limit = isNumber(limit) and limit or WHEEL_SLOTS
+  local usage, voice, list = Store.usage(), Store.voice(), {}
+  for id, count in pairs(usage.scenes) do
+    local scene = findScene(voice, id)
+    if scene and isNumber(count) and count > 0 then
+      list[#list + 1] = { kind = "scene", id = id, count = count, name = scene.name:lower() }
+    end
+  end
+  for token, count in pairs(usage.emotes) do
+    if isNumber(count) and count > 0 then
+      list[#list + 1] = { kind = "emote", token = token, count = count, name = token:lower() }
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.count ~= b.count then return a.count > b.count end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.kind < b.kind
+  end)
+  for i = #list, limit + 1, -1 do list[i] = nil end
+  for _, item in ipairs(list) do item.name = nil end
+  return list
+end
+
+-- A new wheel page holding the scenes and emotes used most. Returns its number, or nil when the
+-- wheel has no room for another page or nothing has been used yet.
+function Store.fillPageWithMostUsed()
+  local list = Store.mostUsed(WHEEL_SLOTS)
+  if #list == 0 then return nil end
+  local page = Store.addPage()
+  if not page then return nil end
+  for i, item in ipairs(list) do Store.setSlot(page, i, item) end
+  return page
+end
+
+function Store.clearUsage()
+  local voice = Store.voice()
+  voice.usage = { scenes = {}, emotes = {} }
+  emit("usage", voice.key)
 end
 
 function Store.addPage()
@@ -891,6 +1064,8 @@ function Store.addPage()
   local pages = voice.wheel.pages
   if #pages >= WHEEL_PAGES then return nil end
   pages[#pages + 1] = emptyPage()
+  voice.wheel.names = voice.wheel.names or {}
+  voice.wheel.names[#pages] = false
   emit("wheel", voice.key)
   return #pages
 end
@@ -900,6 +1075,11 @@ function Store.removePage(page)
   local pages = voice.wheel.pages
   if #pages <= 1 or not pages[page] then return false end
   table.remove(pages, page)
+  local names = voice.wheel.names
+  if names then
+    for p = page, #pages do names[p] = names[p + 1] == nil and false or names[p + 1] end
+    names[#pages + 1] = nil
+  end
   emit("wheel", voice.key)
   return true
 end
