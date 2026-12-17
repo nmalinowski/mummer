@@ -280,6 +280,7 @@ function Pack.exportVoice(voiceKey)
     dialectWords = voice.dialectWords, dialectSounds = voice.dialectSounds,
     dialectStrength = voice.dialectStrength, dialectChannels = voice.dialectChannels,
     speechDrunk = voice.speechDrunk, speechHurt = voice.speechHurt,
+    personality = voice.personality, personalityFromProfile = voice.personalityFromProfile,
     scenes = scenes, moments = moments, wheel = { pages = pages },
   })
 end
@@ -464,6 +465,8 @@ function Pack.plan(text)
     end)(),
     dialectChannels = ns.Schema.cleanDialectChannels(raw.dialectChannels),
     speechDrunk = raw.speechDrunk == true, speechHurt = raw.speechHurt == true,
+    personality = (ns.Personality and ns.Personality.known(raw.personality)) and raw.personality or "none",
+    personalityFromProfile = raw.personalityFromProfile == true,
     scenes = {}, moments = {},
   }
   local existing = {}

@@ -41,6 +41,13 @@ function Persona.myProfile()
   if type(v) == "string" then return v end
 end
 
+-- The personality traits of the followed profile, as a list of { id, left, right, value } (value 0 to
+-- 1, the left trait's weight), or nil when the addon has none to give.
+function Persona.myTraits()
+  local v = ask("myTraits")
+  if type(v) == "table" then return v end
+end
+
 function Persona.about(unit)
   local v = ask("about", unit)
   if type(v) == "table" then return v end

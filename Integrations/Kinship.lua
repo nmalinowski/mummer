@@ -139,6 +139,29 @@ end
 -- Setting in/out of character in Mummer sets it in Kinship itself.
 function provider.setIC(ic) call("SetStatus", ic and "ic" or "ooc") end
 
+-- The profile's personality traits: Kinship keeps them on its profile as left and right names and a
+-- value, the left trait's points out of 20. Without them, the MSP PS field it publishes.
+function provider.myTraits()
+  local profile = ownProfile()
+  local list = profile and rawget(profile, "traits")
+  if type(list) == "table" then
+    local traits = {}
+    for i = 1, math.min(#list, 40) do
+      local t = list[i]
+      if type(t) == "table" then
+        local points = tonumber(rawget(t, "value")) or 10
+        traits[#traits + 1] = { left = rawget(t, "left"), right = rawget(t, "right"), value = points / 20 }
+      end
+    end
+    return traits
+  end
+  local msp = rawget(_G, "msp")
+  local my = type(msp) == "table" and rawget(msp, "my")
+  local text = type(my) == "table" and fieldOf(my, "PS")
+  if text then return ns.Personality.parseMSP(text) end
+  return nil
+end
+
 function provider.myStatus() return statusOf() end
 function provider.myProfile() return selectedProfile() end
 
@@ -249,6 +272,7 @@ local function poll()
   if profile and profile ~= lastProfile then
     lastProfile = profile
     profileChanged(profile)
+    ns.Bus.emit("persona.profileChanged", profile)
   end
 end
 

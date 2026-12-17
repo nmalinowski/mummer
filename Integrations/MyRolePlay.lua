@@ -130,6 +130,14 @@ function provider.setIC(ic)
   if type(update) == "function" then pcall(update, msp) end
 end
 
+-- The profile's personality traits, from the MSP PS field MyRolePlay keeps.
+function provider.myTraits()
+  local own = ownFields()
+  local text = own and fieldOf(own, "PS")
+  if not text then return nil end
+  return ns.Personality.parseMSP(text)
+end
+
 function provider.myStatus() return statusOf() end
 function provider.myProfile() return selectedProfile() end
 
@@ -212,6 +220,7 @@ local function poll()
   if profile and profile ~= lastProfile then
     lastProfile = profile
     profileChanged(profile)
+    ns.Bus.emit("persona.profileChanged", profile)
   end
 end
 

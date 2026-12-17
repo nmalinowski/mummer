@@ -9,7 +9,7 @@ local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true, PET = true }
 local PACINGS = { quiet = true, moderate = true, chatty = true, custom = true }
-local PREMADES = { starter = true, class = true, race = true }
+local PREMADES = { starter = true, class = true, race = true, personality = true }
 local MAX_NAME = 64       -- bytes in a scene name
 Schema.MAX_NAME = MAX_NAME
 
@@ -18,7 +18,7 @@ Schema.MAX_NAME = MAX_NAME
 local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
   export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
-  debug = true, starters = true,
+  debug = true, starters = true, personality = true,
 }
 
 -- Note kinds in the order they are reported; each maps to a locale key taking a count.
@@ -474,6 +474,8 @@ local function repairVoice(ctx, key, voice)
   field(ctx, voice, "dialectLive", isBoolean, false)
   field(ctx, voice, "speechDrunk", isBoolean, false)
   field(ctx, voice, "speechHurt", isBoolean, false)
+  field(ctx, voice, "personality", function(v) return v == "none" or (isString(v) and ns.Personality ~= nil and ns.Personality.known(v)) end, "none")
+  field(ctx, voice, "personalityFromProfile", isBoolean, false)
   field(ctx, voice, "dialectStrength", isNumber, 100)
   clamp(ctx, voice, "dialectStrength", 0, 100)
   voice.dialectStrength = math.floor(voice.dialectStrength)

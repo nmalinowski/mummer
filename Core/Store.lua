@@ -73,6 +73,7 @@ local function createVoice(name)
     key = key, name = name, fallbackTarget = "friend", neutralHonorific = "friend",
     dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
     dialectWords = {}, dialectSounds = {}, speechDrunk = false, speechHurt = false,
+    personality = "none", personalityFromProfile = false,
     dialectChannels = { say = true, emote = true, group = true, guild = true },
     rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() } },
   }
@@ -250,6 +251,7 @@ function Store.duplicateVoice(key, name)
   voice.dialectWords, voice.dialectSounds = copyTable(source.dialectWords or {}), copyTable(source.dialectSounds or {})
   voice.dialectStrength, voice.dialectChannels = source.dialectStrength, copyTable(source.dialectChannels or {})
   voice.speechDrunk, voice.speechHurt = source.speechDrunk == true, source.speechHurt == true
+  voice.personality, voice.personalityFromProfile = source.personality, source.personalityFromProfile == true
   local sceneMap = {}
   for _, scene in ipairs(source.scenes) do
     local copy = copyTable(scene)
@@ -349,6 +351,12 @@ function Store.updateVoice(key, fields)
   -- Whether drink slurs the voice's lines and a bad wound breaks them up (Condition.affect).
   if type(fields.speechDrunk) == "boolean" then voice.speechDrunk = fields.speechDrunk end
   if type(fields.speechHurt) == "boolean" then voice.speechHurt = fields.speechHurt end
+  -- The voice's personality preset (Personality.lua): a known key or "none", and whether the RP
+  -- profile's personality traits choose it first.
+  if type(fields.personality) == "string" and (fields.personality == "none" or (ns.Personality and ns.Personality.known(fields.personality))) then
+    voice.personality = fields.personality
+  end
+  if type(fields.personalityFromProfile) == "boolean" then voice.personalityFromProfile = fields.personalityFromProfile end
   if isNumber(fields.dialectStrength) then
     voice.dialectStrength = clampNumber(math.floor(fields.dialectStrength), 0, 100)
   end
@@ -766,6 +774,8 @@ function Store.importPack(data, mode)
     voice.dialectStrength = data.dialectStrength or voice.dialectStrength
     voice.dialectChannels = data.dialectChannels or voice.dialectChannels
     voice.speechDrunk, voice.speechHurt = data.speechDrunk == true, data.speechHurt == true
+    voice.personality = data.personality or "none"
+    voice.personalityFromProfile = data.personalityFromProfile == true
   elseif mode == "merge" or mode == "replace" then
     voice = Store.voice()
   else
