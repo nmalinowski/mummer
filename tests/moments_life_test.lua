@@ -179,3 +179,66 @@ test("a new moment speaks its scene", function()
   eq(#out, 1)
   eq(out[1].text, "Well, then.")
 end)
+
+test("my pet is badly hurt: fires when its health crosses below the filter's share", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.petLowHealth", { below = 30 })
+  WORLD.pet = { name = "Fang", dead = false, health = 100, healthMax = 100 }
+  enter()
+  WORLD.pet.health = 50
+  fire("UNIT_HEALTH", "pet")
+  WORLD.pet.health = 20
+  fire("UNIT_HEALTH", "pet")
+  local c = last(calls, "self.petLowHealth")
+  truthy(c); eq(c.match({ below = 30 }), true); eq(c.match({ below = 10 }), false)
+  WORLD.pet.health = 10
+  fire("UNIT_HEALTH", "pet")
+  eq(last(calls, "self.petLowHealth").match({ below = 30 }), false, "once on the way down")
+  WORLD.pet = nil
+end)
+
+test("my pet levels up: the same pet a level higher, not a new pet", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.petLevelUp")
+  WORLD.pet = { name = "Fang", guid = "Pet-1", level = 10 }
+  enter()
+  WORLD.pet.level = 11
+  fire("UNIT_LEVEL", "pet")
+  eq(count(calls, "self.petLevelUp"), 1)
+  WORLD.pet = { name = "Claw", guid = "Pet-2", level = 30 }
+  fire("UNIT_LEVEL", "pet")
+  eq(count(calls, "self.petLevelUp"), 1, "a different pet")
+  WORLD.pet = nil
+end)
+
+test("a critical hit and an interrupt of my own, read from the combat log", function()
+  MOCK.flavor = "era"
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.crit")
+  add(ns, scene, "combat.interrupt")
+  enter()
+  local me = WORLD.player.guid
+  WORLD.cleu = { 1, "SWING_DAMAGE", false, me, "Tester", 0, 0, "Creature-1", "Wolf", 0, 0, 50, 0, 1, 0, 0, 0, false }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(count(calls, "combat.crit"), 0, "not a critical")
+  WORLD.cleu = { 1, "SPELL_DAMAGE", false, me, "Tester", 0, 0, "Creature-1", "Wolf", 0, 0, 133, "Fireball", 4, 500, 0, 4, 0, 0, 0, true }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  local c = last(calls, "combat.crit")
+  truthy(c); eq(c.ctx.targetName, "Wolf"); eq(c.ctx.spellName, "Fireball")
+  WORLD.cleu = { 1, "SWING_DAMAGE", false, "Player-9", "Other", 0, 0, "Creature-1", "Wolf", 0, 0, 50, 0, 1, 0, 0, 0, true }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(count(calls, "combat.crit"), 1, "someone else's critical")
+  WORLD.cleu = { 1, "SPELL_INTERRUPT", false, me, "Tester", 0, 0, "Creature-2", "Cultist", 0, 0, 2139, "Counterspell", 64, 686, "Shadow Bolt", 32 }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  c = last(calls, "combat.interrupt")
+  truthy(c); eq(c.ctx.targetName, "Cultist"); eq(c.ctx.spellName, "Shadow Bolt")
+  WORLD.cleu = nil
+end)
+
+test("the critical hit and interrupt moments do not exist where the combat log is closed", function()
+  MOCK.flavor = "retail"
+  local ns = setup()
+  local missing = {}
+  for _, item in ipairs(ns.Moments.unavailable()) do missing[item.def.type] = true end
+  truthy(missing["combat.crit"]); truthy(missing["combat.interrupt"])
+end)

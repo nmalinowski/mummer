@@ -1,7 +1,8 @@
 local _, ns = ...
 
--- Moments added in 2.3.0: a pet dies, mana runs low, a friend comes online, a new spell is learned,
--- a reputation rises, the bags fill up and a boss falls. Each is read from an event every client
+-- Moments added in 2.3.0: a pet dies, is hurt or levels up, mana runs low, a friend comes online, a
+-- new spell is learned, a reputation rises, the bags fill up, a boss falls, and a critical hit or an
+-- interrupt of the player's own. Each is read from an event every client
 -- has, or is left out where the client lacks it, and nothing fires for what was already so when the
 -- world was entered. Lua 5.1 only.
 local Client, Moments = ns.Client, ns.Moments
@@ -224,4 +225,141 @@ Moments.define({
       end)
     end)
   end,
+})
+
+-- self.petLowHealth -----------------------------------------------------------------------------------
+
+-- The pet's health as a share of its most, or nil with no living pet or where the client hides it.
+local function petHealthShare()
+  if not Client.readable(UnitExists("pet")) or Client.readable(UnitIsDead("pet")) then return nil end
+  local most = readNumber(UnitHealthMax("pet"))
+  if not most or most <= 0 then return nil end
+  local now = readNumber(UnitHealth("pet"))
+  if not now then return nil end
+  return now / most
+end
+
+Moments.define({
+  type = "self.petLowHealth", group = "self", family = "alarm", label = "MOMENT_self.petLowHealth",
+  sentence = function(filters)
+    return ns.L("MOMENT_SENTENCE_self.petLowHealth", Moments.filterNumber(filters, "below") or 30)
+  end, tags = { "combat" },
+  filters = { { key = "below", kind = "number", min = 5, max = 90, default = 30, label = "FILTER_below" } },
+  available = function() return Client.supports("UNIT_HEALTH", "UNIT_PET") end,
+  start = function(fire)
+    local last
+    local function look()
+      local now = petHealthShare()
+      local before = last
+      last = now
+      if not now or not before or not Moments.wanted("self.petLowHealth") then return end
+      fire({}, function(filters)
+        local below = (Moments.filterNumber(filters, "below") or 30) / 100
+        return before >= below and now < below
+      end)
+    end
+    Client.listen("PLAYER_ENTERING_WORLD", function() last = petHealthShare() end)
+    Client.listenUnit("UNIT_HEALTH", "pet", look)
+    -- A new pet starts afresh: its health is not a drop from the last one's.
+    Client.listenUnit("UNIT_PET", "player", function() last = petHealthShare() end)
+  end,
+})
+
+-- self.petLevelUp -------------------------------------------------------------------------------------
+
+-- The pet's GUID and level, or nil with no pet or where the client hides them.
+local function petLevel()
+  if not Client.readable(UnitExists("pet")) then return nil, nil end
+  return readString(UnitGUID("pet")), readNumber(UnitLevel("pet"))
+end
+
+Moments.define({
+  type = "self.petLevelUp", group = "self", family = "milestone", label = "MOMENT_self.petLevelUp",
+  sentence = Moments.plain("MOMENT_SENTENCE_self.petLevelUp"),
+  available = function() return Client.supports("UNIT_LEVEL", "UNIT_PET") end,
+  start = function(fire)
+    local guid, level
+    local function remember() guid, level = petLevel() end
+    Client.listen("PLAYER_ENTERING_WORLD", remember)
+    Client.listenUnit("UNIT_PET", "player", remember)
+    -- The same pet one level or more higher: a pet called or swapped in is not a level-up.
+    Client.listenUnit("UNIT_LEVEL", "pet", function()
+      local nowGuid, nowLevel = petLevel()
+      local sameGuid, before = guid, level
+      guid, level = nowGuid, nowLevel
+      if not (nowGuid and nowLevel and sameGuid and before) or nowGuid ~= sameGuid or nowLevel <= before then return end
+      if Moments.wanted("self.petLevelUp") then fire({}) end
+    end)
+  end,
+})
+
+-- combat.crit and combat.interrupt ---------------------------------------------------------------------
+
+-- One combat-log listener serves both. The log runs for every swing and tick in a raid, so with
+-- neither moment switched on it reads nothing at all, and otherwise it reads each event once and
+-- returns at once for anything but the player's own damage or interrupt. Where the log is closed to
+-- addons (Retail 12, Forever) or unreadable, neither moment exists.
+local function logOpen()
+  return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo")
+end
+
+local DAMAGE = { SWING_DAMAGE = true, RANGE_DAMAGE = true, SPELL_DAMAGE = true }
+local INTERRUPT = "SPELL_INTERRUPT"
+
+local hearCrit, hearInterrupt        -- the fire functions, once each moment has started
+local wantCrit, wantInterrupt = false, false
+local playerGuid
+
+local function rewant()
+  wantCrit = hearCrit ~= nil and Moments.wanted("combat.crit")
+  wantInterrupt = hearInterrupt ~= nil and Moments.wanted("combat.interrupt")
+end
+
+local function onLog()
+  if not (wantCrit or wantInterrupt) then return end
+  -- One read: the prefix, then the suffix values the two subevents need (Lua 5.1 has no table-free
+  -- way to reach the 21st value otherwise). A restricted log reads as nothing.
+  local ok, _, subevent, _, sourceGuid, _, _, _, _, destName, _, _,
+        _, a13, _, _, a16, _, a18, _, _, a21 = pcall(CombatLogGetCurrentEventInfo)
+  if not ok then return end
+  subevent = Client.readable(subevent)
+  local damage = DAMAGE[subevent]
+  if not ((damage and wantCrit) or (subevent == INTERRUPT and wantInterrupt)) then return end
+  if not playerGuid then playerGuid = readString(UnitGUID("player")) end
+  if not playerGuid or readString(sourceGuid) ~= playerGuid then return end
+  if damage then
+    local critical = subevent == "SWING_DAMAGE" and a18 or a21
+    if Client.readable(critical) ~= true then return end
+    local spell = subevent ~= "SWING_DAMAGE" and readString(a13) or nil
+    hearCrit({ targetName = readString(destName), spellName = spell })
+  else
+    -- {spell} is the spell that was stopped, not the one that stopped it.
+    hearInterrupt({ targetName = readString(destName), spellName = readString(a16) })
+  end
+end
+
+local listening = false
+local function listen()
+  rewant()
+  if listening then return end
+  listening = true
+  Client.listen("PLAYER_ENTERING_WORLD", function() playerGuid = readString(UnitGUID("player")); rewant() end)
+  Client.listen("COMBAT_LOG_EVENT_UNFILTERED", onLog)
+  ns.Bus.on("store.changed", function(what)
+    if what == "moment" or what == "voice" or what == "active" then rewant() end
+  end)
+end
+
+Moments.define({
+  type = "combat.crit", group = "combat", family = "combat", label = "MOMENT_combat.crit",
+  sentence = Moments.plain("MOMENT_SENTENCE_combat.crit"), tags = { "combat" },
+  available = logOpen,
+  start = function(fire) hearCrit = fire; listen() end,
+})
+
+Moments.define({
+  type = "combat.interrupt", group = "combat", family = "combat", label = "MOMENT_combat.interrupt",
+  sentence = Moments.plain("MOMENT_SENTENCE_combat.interrupt"), tags = { "combat" },
+  available = logOpen,
+  start = function(fire) hearInterrupt = fire; listen() end,
 })
