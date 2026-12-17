@@ -4,10 +4,18 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3 or Kinship loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-## What's new in 2.0.0
+## What's new in 2.2.0
+
+- **Drunk and hurt speech**: a voice can slur its lines more at each stage the game tells you of (tipsy, drunk, smashed) and falter with pauses and stammers when badly hurt, on top of any accent. Both are off until you switch them on in Settings.
+- **Your pet speaks**: a scene sent to "My pet" speaks for your pet or companion as your emote about it, and `{pet.name}` puts its name in any line.
+- **Fuller allied-race accents**: Nightborne, Void Elf, Worgen, Mechagnome, Kul Tiran, Zandalari, Mag'har, Highmountain, Lightforged, Dracthyr and Earthen have many more words of their own, and Dark Iron Dwarf and Vulpera are new.
+- **A lighter Mummer** (2.1.2): moments you haven't switched on no longer cost work in the background, the combat log is read once a kill, and a custom dialect's word list is built once.
+- **Tauren (Moo)** (2.1.0): a dialect of cow puns, herd talk and the odd "Moo."
+
+### New in 2.0.0
 
 - **Total RP 3 and Kinship**, alongside MyRolePlay: profiles link to voices, names, titles and pronouns come from the followed profile, and setting IC or OOC in Mummer now sets it in the followed addon too. Precedence is Total RP 3, then Kinship, then MyRolePlay.
-- **A speech dialect engine**: 27 dialects covering every playable race (including Stranglethorn Troll, Zandalari, Pirate and WoW Forever's Skyborne), each with 200+ dictionary entries and phonetic letter rules; typed chat is dialected before it is sent, with strength, per-channel toggles and an optional "rewrite as I type" mode.
+- **A speech dialect engine**: dialects covering every playable race (including Stranglethorn Troll, Zandalari, Pirate and WoW Forever's Skyborne), each with 200+ dictionary entries and phonetic letter rules; typed chat is dialected before it is sent, with strength, per-channel toggles and an optional "rewrite as I type" mode.
 - **The dialect builder**: rows of words and phrases and rows of letter sounds, with a live preview. The first row names the dialect and adds it to the Speech dialect list beside the built-ins.
 - **Pacing, reworked**: a chatter budget (a token bucket that refills over time) replaces the flat overall chance roll. Ordinary lines cost from it, ambient lines cost more, urgent moments are free; each moment's priority can be set, and the 10-second gate is now a 2-second floor.
 - **Race and class starters**: home-ground and racial scenes for every race, a fused race-and-class scene (such as "Darkspear Priest") played on login, and class scenes installed with the voice.
@@ -26,7 +34,7 @@ Screenshots to take for this page and the CurseForge page:
 
 ## Features
 
-- **Scenes and lines.** A scene is a pool of lines with a channel (Say, Yell, Emote, Party, Raid, Instance or Auto), an optional emote and cooldown. Every line is said once before any repeats, and never the same line twice running. Variables such as your target's name, the zone or the time of day are picked from a menu and shown as coloured chips; a live preview shows what the next line would say right now.
+- **Scenes and lines.** A scene is a pool of lines with a channel (Say, Yell, Emote, Party, Raid, Instance, Auto or "My pet"), an optional emote and cooldown. Every line is said once before any repeats, and never the same line twice running. Variables such as your target's name, the zone or the time of day are picked from a menu and shown as coloured chips; a live preview shows what the next line would say right now.
 - **Moments.** Tie a scene to something that happens in the game, written as a sentence: "I enter combat", "I cast a spell", "I gather something", "I enter a place", "I target a character", "Someone emotes at me", "I win a duel", "I gain a level", "I turn in a quest", "The weather changes", "I sit by a campfire", "Someone buffs me", "Someone whispers to me", "I stand idle", "My skill goes up", "I visit the bank", "I visit the auction house" and many more, each with its own filters. Every moment has a Test button that shows, inside its editor, what would be said; nothing is sent (the scene's own Test prints its next line to your own chat). A moment the client cannot detect is hidden on that client.
 - **Voice book.** One window, one page per scene: its lines, its moments and its place on the wheel, all together. The Activity view tells you what was said and why something was not (lost the chance roll, on cooldown, muted, out of character).
 - **Context wheel.** Hold the wheel key, point and let go. Eight slots per page, up to ten pages, each holding a scene or an emote. The wheel lights the scene that best fits the moment, and letting go in the centre plays it.
