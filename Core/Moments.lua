@@ -57,6 +57,7 @@ local function nonDefaultCount(def, filters)
     for _, f in ipairs(def and def.filters or {}) do
       if f.key == key then default = f.default end
     end
+    if key == "where" and value == "any" then value = nil end
     if value ~= nil and value ~= "" and value ~= default then count = count + 1 end
   end
   return count
@@ -214,12 +215,34 @@ local function bySpecific(a, b)
   return a.moment.id < b.moment.id
 end
 
+-- Where a moment may speak, a filter every type has (filters.where): "any" (or none), "world"
+-- (outside instances), "dungeon" (a party instance or a scenario), "raid" or "pvp" (a battleground
+-- or an arena).
+Moments.WHERE = { "any", "world", "dungeon", "raid", "pvp" }
+local WHERE_OF = { none = "world", party = "dungeon", scenario = "dungeon", raid = "raid", pvp = "pvp", arena = "pvp" }
+
+-- Where the player is now, as a "where" filter names it.
+function Moments.whereNow()
+  if not IsInInstance then return "world" end
+  local inside, kind = IsInInstance()
+  if not inside then return "world" end
+  return WHERE_OF[kind] or "world"
+end
+
+local function whereOk(filters, here)
+  local want = filters and filters.where
+  if want == nil or want == "any" then return true end
+  return want == here
+end
+
 local function fireNow(momentType, ctx, match)
   local voice = ns.Store.voice()
   local def = defs[momentType]
   local candidates
+  local here = Moments.whereNow()
   for _, moment in ipairs(voice.moments) do
-    if moment.type == momentType and moment.enabled and (not match or match(moment.filters)) then
+    if moment.type == momentType and moment.enabled and whereOk(moment.filters, here)
+        and (not match or match(moment.filters)) then
       candidates = candidates or {}
       candidates[#candidates + 1] = { moment = moment, specific = nonDefaultCount(def, moment.filters) }
     end
@@ -390,7 +413,16 @@ end
 -- forbidding an event in are known only then (Client.closed), and nothing can fire before it.
 function Moments.define(def)
   -- Every shipped def builds its own sentence; this guard is for a def that does not (a test's).
-  def.sentence = def.sentence or function() return ns.L(def.label) end
+  local own = def.sentence or function() return ns.L(def.label) end
+  -- The sentence names where the moment may speak, when that is not everywhere.
+  def.sentence = function(filters)
+    local text = own(filters)
+    local where = filters and filters.where
+    if where and where ~= "any" and rawget(ns.L, "MOMENT_WHERE_SUFFIX_" .. where:upper()) then
+      text = text .. ns.L("MOMENT_WHERE_SUFFIX_" .. where:upper())
+    end
+    return text
+  end
   if defs[def.type] then
     for i, old in ipairs(order) do
       if old == defs[def.type] then table.remove(order, i) break end

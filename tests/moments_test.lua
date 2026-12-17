@@ -854,3 +854,28 @@ test("the global window counts from a moment's last line said, not from when its
   ns.Moments.fire("t.y", {})
   eq(lastOutcome(ns), "said")
 end)
+
+test("the where filter: a moment set to dungeons speaks only in one, and wins there over a plain one", function()
+  local ns, scene = setup()
+  local other = ns.Store.addScene("Delve")
+  ns.Store.addLine(other.id, "Into the dark")
+  add(ns, scene, "t.y")
+  add(ns, other, "t.y", { filters = { where = "dungeon" } })
+  MOCK.WORLD.instance = false
+  ns.Moments.fire("t.y", {})
+  local list = sent()
+  eq(#list, 1); truthy(list[1].text ~= "Into the dark", "outside, the plain moment")
+  advance(60)
+  MOCK.WORLD.instance, MOCK.WORLD.instanceType = true, "party"
+  ns.Moments.fire("t.y", {})
+  list = sent()
+  eq(#list, 1); eq(list[1].text, "Into the dark", "in a dungeon, the dungeon moment first")
+  advance(60)
+  MOCK.WORLD.instanceType = "raid"
+  eq(ns.Moments.whereNow(), "raid")
+  MOCK.WORLD.instanceType = "arena"
+  eq(ns.Moments.whereNow(), "pvp")
+  MOCK.WORLD.instance = false
+  eq(ns.Moments.def("t.y").sentence({ where = "raid" }), ns.L.T_Y .. ns.L.MOMENT_WHERE_SUFFIX_RAID)
+  eq(ns.Moments.def("t.y").sentence({}), ns.L.T_Y)
+end)
