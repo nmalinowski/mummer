@@ -1,0 +1,244 @@
+-- The moments added in 2.3.0: a pet dies, low mana, a friend online, a new spell, a reputation rise,
+-- full bags and a boss kill. Each test drives the mocked client events and checks what fired.
+
+local function setup(globals)
+  MOCK.globals = globals
+  local ns = fresh()
+  speakAtOnce(ns)
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  local scene = ns.Store.addScene("Reaction")
+  ns.Store.addLine(scene.id, "Well, then.")
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(momentType, ctx, match)
+    calls[#calls + 1] = { type = momentType, ctx = ctx, match = match }
+    return real(momentType, ctx, match)
+  end
+  return ns, scene, calls
+end
+
+local function add(ns, scene, kind, filters)
+  local m = ns.Store.addMoment(kind, scene.id, filters)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  return m
+end
+
+local function enter()
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(6)
+end
+
+local function count(calls, kind)
+  local n = 0
+  for _, c in ipairs(calls) do if c.type == kind then n = n + 1 end end
+  return n
+end
+
+local function last(calls, kind)
+  for i = #calls, 1, -1 do if calls[i].type == kind then return calls[i] end end
+end
+
+test("my pet dies: fires when a living pet dies, not for one already dead", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.petDies")
+  WORLD.pet = { name = "Fang", dead = false }
+  enter()
+  fire("UNIT_HEALTH", "pet")
+  eq(count(calls, "self.petDies"), 0)
+  WORLD.pet.dead = true
+  fire("UNIT_HEALTH", "pet")
+  eq(count(calls, "self.petDies"), 1)
+  fire("UNIT_HEALTH", "pet")
+  eq(count(calls, "self.petDies"), 1)
+  -- a pet that was dead when the world was entered does not count
+  local ns2, scene2, calls2 = setup()
+  add(ns2, scene2, "self.petDies")
+  WORLD.pet = { name = "Fang", dead = true }
+  enter()
+  fire("UNIT_HEALTH", "pet")
+  eq(count(calls2, "self.petDies"), 0)
+  WORLD.pet = nil
+end)
+
+test("my mana runs low: fires when mana crosses below the filter's share", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowMana", { below = 20 })
+  WORLD.player.mana, WORLD.player.manaMax = 1000, 1000
+  enter()
+  WORLD.player.mana = 500
+  fire("UNIT_POWER_UPDATE", "player", "MANA")
+  WORLD.player.mana = 150
+  fire("UNIT_POWER_UPDATE", "player", "MANA")
+  local c = last(calls, "combat.lowMana")
+  truthy(c)
+  eq(c.match({ below = 20 }), true)
+  eq(c.match({ below = 10 }), false)
+  WORLD.player.mana = 100
+  fire("UNIT_POWER_UPDATE", "player", "MANA")
+  eq(last(calls, "combat.lowMana").match({ below = 20 }), false)
+  -- rage and the like are not mana
+  fire("UNIT_POWER_UPDATE", "player", "RAGE")
+  WORLD.player.mana, WORLD.player.manaMax = nil, nil
+end)
+
+test("a friend comes online: reads the client's own line, after the login announcements", function()
+  local ns, scene, calls = setup({ ERR_FRIEND_ONLINE_SS = "|Hplayer:%s|h[%s]|h has come online." })
+  add(ns, scene, "social.friendOnline")
+  enter()
+  fire("CHAT_MSG_SYSTEM", "|Hplayer:Bors|h[Bors]|h has come online.")
+  eq(count(calls, "social.friendOnline"), 0)   -- still inside the login announcements
+  advance(10)
+  fire("CHAT_MSG_SYSTEM", "|Hplayer:Bors|h[Bors]|h has come online.")
+  local c = last(calls, "social.friendOnline")
+  truthy(c)
+  eq(c.ctx.targetName, "Bors")
+  eq(c.match({ name = "bor" }), true)
+  eq(c.match({ name = "Vex" }), false)
+  fire("CHAT_MSG_SYSTEM", "You are now AFK.")
+  eq(count(calls, "social.friendOnline"), 1)
+end)
+
+test("I learn a new spell: passes the spell's name", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.newSpell")
+  WORLD.spells[133] = { name = "Fireball" }
+  enter()
+  fire("LEARNED_SPELL_IN_SKILL_LINE", 133)
+  local c = last(calls, "progress.newSpell")
+  truthy(c)
+  eq(c.ctx.spellName, "Fireball")
+  eq(ns.Variables.resolve("{spell}", c.ctx), "Fireball")
+end)
+
+test("my reputation rises: reads the faction and the new standing", function()
+  local ns, scene, calls = setup({ FACTION_STANDING_CHANGED = "You are now %s with %s." })
+  add(ns, scene, "progress.reputation")
+  enter()
+  fire("CHAT_MSG_SYSTEM", "You are now Honored with Stormwind.")
+  local c = last(calls, "progress.reputation")
+  truthy(c)
+  eq(ns.Variables.resolve("{faction}: {standing}", c.ctx), "Stormwind: Honored")
+  eq(c.match({ name = "storm" }), true)
+  eq(c.match({ name = "Orgrimmar" }), false)
+end)
+
+test("my bags are full: fires once when the last free slot is filled", function()
+  local free = { [0] = 2, 0, 0, 0, 0 }
+  local ns, scene, calls = setup({ C_Container = { GetContainerNumFreeSlots = function(bag) return free[bag], 0 end } })
+  add(ns, scene, "world.bagsFull")
+  enter()
+  free[0] = 1
+  fire("BAG_UPDATE_DELAYED")
+  eq(count(calls, "world.bagsFull"), 0)
+  free[0] = 0
+  fire("BAG_UPDATE_DELAYED")
+  eq(count(calls, "world.bagsFull"), 1)
+  fire("BAG_UPDATE_DELAYED")
+  eq(count(calls, "world.bagsFull"), 1)
+  free[0] = 3
+  fire("BAG_UPDATE_DELAYED")
+  free[0] = 0
+  fire("BAG_UPDATE_DELAYED")
+  eq(count(calls, "world.bagsFull"), 2)
+end)
+
+test("a special bag's free slots don't keep the bags from counting as full", function()
+  local ns, scene, calls = setup({ C_Container = { GetContainerNumFreeSlots = function(bag)
+    if bag == 4 then return 10, 8 end   -- an herb bag with room
+    return 0, 0
+  end } })
+  add(ns, scene, "world.bagsFull")
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  -- entered full: nothing until there was room and it filled again
+  fire("BAG_UPDATE_DELAYED")
+  eq(count(calls, "world.bagsFull"), 0)
+end)
+
+test("we defeat a boss: only on a win, with the boss's name", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.bossKill")
+  enter()
+  fire("ENCOUNTER_END", 1, "Hogger", 1, 5, 0)
+  eq(count(calls, "combat.bossKill"), 0)
+  fire("ENCOUNTER_END", 1, "Hogger", 1, 5, 1)
+  local c = last(calls, "combat.bossKill")
+  truthy(c)
+  eq(ns.Variables.resolve("{boss}", c.ctx), "Hogger")
+  eq(c.match({ name = "hog" }), true)
+  eq(c.match({ name = "Ragnaros" }), false)
+end)
+
+test("a new moment speaks its scene", function()
+  local ns, scene = setup()
+  add(ns, scene, "combat.bossKill")
+  enter()
+  sent()
+  fire("ENCOUNTER_END", 1, "Hogger", 1, 5, 1)
+  local out = sent()
+  eq(#out, 1)
+  eq(out[1].text, "Well, then.")
+end)
+
+test("my pet is badly hurt: fires when its health crosses below the filter's share", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.petLowHealth", { below = 30 })
+  WORLD.pet = { name = "Fang", dead = false, health = 100, healthMax = 100 }
+  enter()
+  WORLD.pet.health = 50
+  fire("UNIT_HEALTH", "pet")
+  WORLD.pet.health = 20
+  fire("UNIT_HEALTH", "pet")
+  local c = last(calls, "self.petLowHealth")
+  truthy(c); eq(c.match({ below = 30 }), true); eq(c.match({ below = 10 }), false)
+  WORLD.pet.health = 10
+  fire("UNIT_HEALTH", "pet")
+  eq(last(calls, "self.petLowHealth").match({ below = 30 }), false, "once on the way down")
+  WORLD.pet = nil
+end)
+
+test("my pet levels up: the same pet a level higher, not a new pet", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.petLevelUp")
+  WORLD.pet = { name = "Fang", guid = "Pet-1", level = 10 }
+  enter()
+  WORLD.pet.level = 11
+  fire("UNIT_LEVEL", "pet")
+  eq(count(calls, "self.petLevelUp"), 1)
+  WORLD.pet = { name = "Claw", guid = "Pet-2", level = 30 }
+  fire("UNIT_LEVEL", "pet")
+  eq(count(calls, "self.petLevelUp"), 1, "a different pet")
+  WORLD.pet = nil
+end)
+
+test("a critical hit and an interrupt of my own, read from the combat log", function()
+  MOCK.flavor = "era"
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.crit")
+  add(ns, scene, "combat.interrupt")
+  enter()
+  local me = WORLD.player.guid
+  WORLD.cleu = { 1, "SWING_DAMAGE", false, me, "Tester", 0, 0, "Creature-1", "Wolf", 0, 0, 50, 0, 1, 0, 0, 0, false }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(count(calls, "combat.crit"), 0, "not a critical")
+  WORLD.cleu = { 1, "SPELL_DAMAGE", false, me, "Tester", 0, 0, "Creature-1", "Wolf", 0, 0, 133, "Fireball", 4, 500, 0, 4, 0, 0, 0, true }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  local c = last(calls, "combat.crit")
+  truthy(c); eq(c.ctx.targetName, "Wolf"); eq(c.ctx.spellName, "Fireball")
+  WORLD.cleu = { 1, "SWING_DAMAGE", false, "Player-9", "Other", 0, 0, "Creature-1", "Wolf", 0, 0, 50, 0, 1, 0, 0, 0, true }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(count(calls, "combat.crit"), 1, "someone else's critical")
+  WORLD.cleu = { 1, "SPELL_INTERRUPT", false, me, "Tester", 0, 0, "Creature-2", "Cultist", 0, 0, 2139, "Counterspell", 64, 686, "Shadow Bolt", 32 }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  c = last(calls, "combat.interrupt")
+  truthy(c); eq(c.ctx.targetName, "Cultist"); eq(c.ctx.spellName, "Shadow Bolt")
+  WORLD.cleu = nil
+end)
+
+test("the critical hit and interrupt moments do not exist where the combat log is closed", function()
+  MOCK.flavor = "retail"
+  local ns = setup()
+  local missing = {}
+  for _, item in ipairs(ns.Moments.unavailable()) do missing[item.def.type] = true end
+  truthy(missing["combat.crit"]); truthy(missing["combat.interrupt"])
+end)

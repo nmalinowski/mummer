@@ -141,6 +141,7 @@ local DEFS = {
     end },
   { "mouseover.name", "TARGET", function() return unitText("mouseover", UnitName) end },
   { "zone", "PLACE", function() return GetRealZoneText() end },
+  { "lore", "PLACE", function() return ns.Lore and ns.Lore.tale() end },
   { "subzone", "PLACE", function()
       return nonEmpty(GetSubZoneText()) or GetRealZoneText()
     end },
@@ -160,6 +161,9 @@ local DEFS = {
   { "killsTotal", "WORLD", function() local c = ns.Store.char() return tostring(math.floor(c and c.kills or 0)) end },
   { "mood", "WORLD", function() return ns.Mood and ns.Mood.word() end },
   { "buff", "WORLD", function(ctx) return ctx and ctx.buffName end },
+  { "boss", "WORLD", function(ctx) return ctx and ctx.boss end },
+  { "faction", "WORLD", function(ctx) return ctx and ctx.faction end },
+  { "standing", "WORLD", function(ctx) return ctx and ctx.standing end },
   { "whisper", "WORLD", function(ctx) return ctx and ctx.whisper end },
 }
 

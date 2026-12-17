@@ -55,7 +55,7 @@ end)
 
 test("reserved words cannot be scene names and run their command instead", function()
   local ns = setup()
-  for _, word in ipairs({ "mute", "ooc", "ic", "voice", "log", "test", "export", "import", "pace", "link", "classes", "MUTE", " Test " }) do
+  for _, word in ipairs({ "mute", "ooc", "ic", "voice", "log", "test", "export", "import", "pace", "link", "classes", "starters", "MUTE", " Test " }) do
     local scene, err = ns.Store.addScene(word)
     eq(scene, nil, word); eq(err, ns.L("SCENE_NAME_RESERVED"), word)
   end
@@ -279,4 +279,15 @@ test("an error in the starter set on first install is reported and the saved dat
   local reported = false
   for _, line in ipairs(printed()) do if line:find("starter boom", 1, true) then reported = true end end
   truthy(reported, "the error is reported")
+end)
+
+test("/mum starters adds the starter scenes the voice lacks, and says when there are none", function()
+  local ns = fresh(true)
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  local critter = ns.Store.scene("Critter")
+  for _, m in ipairs(ns.Store.momentsFor(critter.id)) do ns.Store.deleteMoment(m.id) end
+  ns.Store.deleteScene(critter.id)
+  slash("starters"); eq(printed()[1], ns.L("SLASH_STARTERS_ADDED", 1))
+  truthy(ns.Store.scene("Critter"))
+  slash("starters"); eq(printed()[1], ns.L("SLASH_STARTERS_NONE"))
 end)

@@ -160,6 +160,83 @@ function commands.classes(arg)
   end
 end
 
+-- Adds the starter scenes this voice has none of by name (new ones arrive with updates).
+function commands.starters()
+  local added = ns.Premades and ns.Premades.addMissingStarters() or 0
+  say(added > 0 and ns.L("SLASH_STARTERS_ADDED", added) or ns.L("SLASH_STARTERS_NONE"))
+end
+
+-- Shows or sets the voice's personality: a name, "profile" to follow the RP profile's traits, or "off".
+function commands.personality(arg)
+  local P = ns.Personality
+  arg = arg:lower()
+  if arg == "" then
+    local key, from = P.effective()
+    if key then
+      say(ns.L(from == "profile" and "SLASH_PERSONALITY_IS_PROFILE" or "SLASH_PERSONALITY_IS", P.label(key)))
+    else
+      say(ns.L("SLASH_PERSONALITY_IS_NONE"))
+    end
+    local names = {}
+    for _, k in ipairs(P.list()) do names[#names + 1] = P.label(k):lower() end
+    say(ns.L("SLASH_PERSONALITY_LIST", table.concat(names, ", ")))
+    return
+  end
+  if arg == "off" then
+    P.useProfile(false)
+    P.choose(nil)
+    say(ns.L("SLASH_PERSONALITY_OFF"))
+    return
+  end
+  if arg == "profile" then
+    local key = P.useProfile(true)
+    local _, from = P.effective()
+    if from == "profile" then say(ns.L("SLASH_PERSONALITY_PROFILE", P.label(key)))
+    else say(ns.L("SLASH_PERSONALITY_PROFILE_NONE")) end
+    return
+  end
+  for _, k in ipairs(P.list()) do
+    if k == arg or P.label(k):lower() == arg then
+      local now, from = P.choose(k)
+      if from == "profile" and now ~= k then say(ns.L("SLASH_PERSONALITY_FALLBACK", P.label(k), P.label(now)))
+      else say(ns.L("SLASH_PERSONALITY_SET", P.label(k))) end
+      return
+    end
+  end
+  say(ns.L("SLASH_PERSONALITY_UNKNOWN", arg))
+end
+
+-- Prints a tale about the zone you stand in; "say" tells it in /say instead.
+function commands.lore(arg)
+  local zone = ns.Client.readString(GetRealZoneText()) or ""
+  local tale = ns.Lore.tale()
+  if not tale then say(ns.L("SLASH_LORE_NONE", zone)) return end
+  if arg:lower() == "say" then
+    if ns.Client.chatLocked() then say(ns.L("SLASH_LORE_LOCKED")) return end
+    ns.Client.chat(tale, "SAY")
+  else
+    say(ns.L("SLASH_LORE", zone, tale))
+  end
+end
+
+function commands.random(arg)
+  if arg:lower() == "emote" then
+    if not ns.Keys.randomEmote() then say(ns.L("KEYS_NO_EMOTE")) end
+    return
+  end
+  ns.Keys.randomLine()
+end
+
+function commands.last()
+  local last = ns.Speaker.lastSaid()
+  if not last then say(ns.L("SLASH_LAST_NONE")) return end
+  ns.Window.showScene(last.sceneId, { editLine = last.lineId })
+end
+
+function commands.quirk()
+  ns.Keys.quirk()
+end
+
 function commands.pace(name)
   name = name:lower()
   if name ~= "" and ns.Pacing.set(name) then

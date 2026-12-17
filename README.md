@@ -4,7 +4,14 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3 or Kinship loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-## What's new in 2.2.0
+## What's new in 2.3.0
+
+- **Personality presets**: twelve ready-made personalities, each with six scenes, chosen by you or by the personality traits on your Total RP 3, Kinship or MyRolePlay profile.
+- **Zone lore**: three short tales for each of 79 zones, told by `{lore}`, the Local lore scene or `/mum lore`.
+- **Eleven new moments**: your pet dies, is badly hurt or levels up, your mana runs low, a friend comes online, you learn a spell, your reputation rises, your bags fill up, you defeat a boss, land a critical hit or interrupt a spell.
+- **Critter and corpse reactions**, **keys for a random line, quirk or emote**, a **better emote picker** with moods and favourites, a **data bar launcher**, the window **closing in combat**, and `/mum last`.
+
+### New in 2.2.0
 
 - **Drunk and hurt speech**: a voice can slur its lines more at each stage the game tells you of (tipsy, drunk, smashed) and falter with pauses and stammers when badly hurt, on top of any accent. Both are off until you switch them on in Settings.
 - **Your pet speaks**: a scene sent to "My pet" speaks for your pet or companion as your emote about it, and `{pet.name}` puts its name in any line.
@@ -35,7 +42,7 @@ Screenshots to take for this page and the CurseForge page:
 ## Features
 
 - **Scenes and lines.** A scene is a pool of lines with a channel (Say, Yell, Emote, Party, Raid, Instance, Auto or "My pet"), an optional emote and cooldown. Every line is said once before any repeats, and never the same line twice running. Variables such as your target's name, the zone or the time of day are picked from a menu and shown as coloured chips; a live preview shows what the next line would say right now.
-- **Moments.** Tie a scene to something that happens in the game, written as a sentence: "I enter combat", "I cast a spell", "I gather something", "I enter a place", "I target a character", "Someone emotes at me", "I win a duel", "I gain a level", "I turn in a quest", "The weather changes", "I sit by a campfire", "Someone buffs me", "Someone whispers to me", "I stand idle", "My skill goes up", "I visit the bank", "I visit the auction house" and many more, each with its own filters. Every moment has a Test button that shows, inside its editor, what would be said; nothing is sent (the scene's own Test prints its next line to your own chat). A moment the client cannot detect is hidden on that client.
+- **Moments.** Tie a scene to something that happens in the game, written as a sentence: "I enter combat", "I cast a spell", "I gather something", "I enter a place", "I target a character", "Someone emotes at me", "I win a duel", "I gain a level", "I turn in a quest", "The weather changes", "I sit by a campfire", "Someone buffs me", "Someone whispers to me", "I stand idle", "My skill goes up", "I visit the bank", "I visit the auction house", "My pet dies", "My pet is badly hurt", "My pet levels up", "My mana runs low", "I land a critical hit", "I interrupt a spell", "A friend comes online", "I learn a new spell", "My reputation rises", "My bags are full", "We defeat a boss" and many more, each with its own filters. Every moment has a Test button that shows, inside its editor, what would be said; nothing is sent (the scene's own Test prints its next line to your own chat). A moment the client cannot detect is hidden on that client.
 - **Voice book.** One window, one page per scene: its lines, its moments and its place on the wheel, all together. The Activity view tells you what was said and why something was not (lost the chance roll, on cooldown, muted, out of character).
 - **Context wheel.** Hold the wheel key, point and let go. Eight slots per page, up to ten pages, each holding a scene or an emote. The wheel lights the scene that best fits the moment, and letting go in the centre plays it.
 - **Pacing presets and a chatter budget.** Quiet, Moderate or Chatty set how often every moment speaks, by family; Custom keeps each moment's own chance and cooldown, and any moment can be pinned to its own timing. On top of that, ordinary and ambient lines spend from a budget that refills over time (a burst of three after quiet still lands, then it settles), so a voice with many moments cannot out-talk its pacing. Alarms and milestones are Urgent and never held back; any moment's priority can be set in its editor. Custom sets how fast the budget refills.
@@ -43,17 +50,25 @@ Screenshots to take for this page and the CurseForge page:
 - **Your pet speaks.** A scene sent to "My pet" is your pet's or companion's: its lines go out as your emote about it (`growls. "Back off."` reads `Name 's Fang growls. "Back off."`), with no accent of yours, and a line in quotes alone becomes `says, "..."`. With no pet or companion out, the scene stays quiet. `{pet.name}` puts your pet's name in any line.
 - **Composed and scripted scenes.** A line can be assembled from lead, speech and close pools, so it sounds freshly worded every time; a scene can instead play timed steps in order (say this, wait, emote that). Lines can also carry conditions — only at a level, only in combat, only for strangers or old friends, only in a mood — written as `!level`, `!combat`, `!target`, `!met` and `!moodmin` rows in the line editor.
 - **Memory and mood.** Mummer remembers the players your character has met: first meetings and reunions are moments of their own, and lines can say how often you have met someone or when you last saw them. A session mood, moved by wins, deaths and drinks and settling back to calm, can colour lines through `{mood}` and mood conditions.
-- **More variables and a kill counter.** `{weather}`, `{buff}`, `{whisper}`, `{skill}`, `{kills}`, `{killsTotal}`, `{mood}`, `{memory.times}` and `{memory.lastSeen}` join the existing variables, and "I reach a kill count" fires every Nth kill where the combat log is open to addons.
+- **More variables and a kill counter.** `{lore}`, `{boss}`, `{faction}`, `{standing}`, `{weather}`, `{buff}`, `{whisper}`, `{skill}`, `{kills}`, `{killsTotal}`, `{mood}`, `{memory.times}` and `{memory.lastSeen}` join the existing variables, and "I reach a kill count" fires every Nth kill where the combat log is open to addons.
 - **Sharing.** Export a voice or a single scene as text and import it on another account; nothing is overwritten without asking.
 - **Themes.** Storybook (parchment and ink), Modern Dark, and Blizzard, the game's own look.
 - **Escape menu button.** A "Mummer" button in the game menu opens straight into Settings, chained below other addons' menu buttons (such as EllesmereUI's) and given room by the menu.
 - **MyRolePlay, Total RP 3 and Kinship.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. Setting IC or OOC in Mummer (or `/mum ic` / `/mum ooc`) sets it in the followed addon as well. When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay.
 - **EllesmereUI.** With EllesmereUI installed, Mummer draws in its look and follows its accent colour.
-- **Starter and class scenes.** Four starter scenes (Greeting, Farewell, Combat, Tavern), a home-ground and racial scene for every race, a fused race-and-class scene (for example "Darkspear Priest") played on login, and scenes for your class's signature spells - all yours to change. Class scenes come installed with a new voice; `/mum classes off` removes the untouched ones.
+- **Personality presets.** Twelve personalities (Noble, Brute, Scholar, Trickster, Reveler, Mystic, Gentle soul, Mercenary, Nervous wreck, Zealot, Stoic veteran and Outlaw), each six scenes with their moments: a greeting, an arrival line, a battle cry, a victory line, a cry when badly hurt and an idle emote. Pick one in Settings or with `/mum personality`, or tick "Use my RP profile's personality traits" and the traits on your Total RP 3, Kinship or MyRolePlay profile choose it, with your pick as the fallback. Untouched personality scenes are swapped when the personality changes; ones you edited are yours to keep.
+- **Small comforts.** A launcher for data bar addons such as Titan Panel, ChocolateBar and Bazooka (when one of them is installed), the window closing itself in combat and coming back after (Settings can turn that off), and `/mum last` to open the line you just said in the editor.
+- **Emote browser.** The emote picker shows each emote's mood, lists your favourites and recently used emotes first, and narrows to a mood when you type its name (happy, sad, rude and so on). Right-click an emote to make it a favourite.
+- **Keys for a whim.** Key bindings (under Mummer in the game's key bindings) say a line from a random scene, show a quirk from the Quirks scene, or do a random emote from your favourites, or from the friendly, happy and silly ones when you have none.
+- **Zone lore.** Three short tales for each of 79 zones and capitals in the Eastern Kingdoms, Kalimdor, Outland, Northrend and Pandaria. `{lore}` puts one in a line, the "Local lore" starter scene tells one in /say (put it on the wheel or give it a moment), and `/mum lore` prints one for you. Tales are keyed by English zone names, so on other client languages `{lore}` stays empty for now.
+- **Starter and class scenes.** Eight starter scenes (Greeting, Farewell, Combat, Tavern, Local lore, Quirks, Critter and Corpse; `/mum starters` adds any a voice lacks), a home-ground and racial scene for every race, a fused race-and-class scene (for example "Darkspear Priest") played on login, and scenes for your class's signature spells - all yours to change. Class scenes come installed with a new voice; `/mum classes off` removes the untouched ones.
 
 ## Getting started
 
-1. Type `/mum` (or `/mummer`), press Escape and choose Mummer, or click the minimap button, to open the window.
+Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) or from the zip on the GitHub releases page.
+
+
+1. Type `/mum` (or `/mummer`), press Escape and choose Mummer, or click the minimap button or the Mummer launcher on your data bar, to open the window.
 2. Pick a scene in the list, or add one, and write the lines your character says, one per row. "Paste many" takes a block of text and makes one line of each row.
 3. Under When, choose "+ Add a moment" and pick when the scene should speak, for example "I enter combat". Test shows what it would say.
 4. Open the Wheel view from the sidebar, put scenes and emotes in its slots and choose a key to hold for the wheel.
@@ -75,6 +90,12 @@ Screenshots to take for this page and the CurseForge page:
 | `/mum import` | Paste a voice or scene someone shared. |
 | `/mum link` | Link your current roleplay profile (MyRolePlay, Total RP 3 or Kinship) to the active voice; `/mum link dismiss` carries on without linking. |
 | `/mum classes on` | Add the premade scenes for your class (`/mum classes off` removes them). |
+| `/mum personality <name>` | Give this voice a personality preset; `/mum personality` lists them, `profile` takes it from your RP profile's traits and `off` removes it. |
+| `/mum lore` | Print a tale about the zone you stand in; `/mum lore say` tells it in /say. |
+| `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Local lore, Quirks, Critter and Corpse scenes new in 2.3.0. |
+| `/mum random` | Say a line from a scene picked at random; `/mum random emote` does a random emote instead. |
+| `/mum quirk` | Play a line from the Quirks scene. |
+| `/mum last` | Open the line you said last in the editor, to fix or change it. |
 | `/mum theme <name>` | Choose a theme: `storybook`, `modern`, `blizzard`, `ellesmere` or `auto`. |
 | `/mum gallery` | Show every widget in one window, for checking a theme. |
 | `/mum debug` | Turn debug messages on or off (`/mum debug on`, `/mum debug off`): a chat line for each moment that fires or is skipped and why, and each line sent. `/mum debug report` prints the client, the moments it cannot have and anything the game blocked; `/mum debug reset` forgets what was blocked. |

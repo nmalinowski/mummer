@@ -1,0 +1,58 @@
+-- Zone lore: the tales, the {lore} variable, the Local lore starter scene and /mum lore.
+local function load()
+  local ns = fresh()
+  ns.Store.load({}, {}, "Aria-Realm")
+  return ns
+end
+
+test("every zone has three short one-line tales", function()
+  local ns = load()
+  local zones = 0
+  for zone, tales in pairs(ns.Data.Lore.enUS) do
+    zones = zones + 1
+    eq(#tales, 3, zone)
+    for _, tale in ipairs(tales) do
+      truthy(#tale <= 255, zone)
+      truthy(not tale:find("[\r\n|{}]"), zone)
+    end
+  end
+  truthy(zones >= 70)
+end)
+
+test("a zone's tales take turns, never the same one twice running", function()
+  local ns = load()
+  ns.random = function() return 1 end
+  local first = ns.Lore.tale("Westfall")
+  local second = ns.Lore.tale("Westfall")
+  truthy(first and second)
+  truthy(first ~= second)
+  eq(ns.Lore.tale("Nowhere At All"), nil)
+  eq(ns.Lore.has("Westfall"), true)
+end)
+
+test("{lore} tells a tale of the zone you stand in, and is empty where there are none", function()
+  local ns = load()
+  MOCK.WORLD.zone = "Elwynn Forest"
+  local text = ns.Variables.resolve("{lore}", {})
+  local found = false
+  for _, tale in ipairs(ns.Data.Lore.enUS["Elwynn Forest"]) do if tale == text then found = true end end
+  truthy(found, text)
+  MOCK.WORLD.zone = "Nowhere At All"
+  eq(ns.Variables.resolve("{lore}", {}), "")
+end)
+
+test("/mum lore prints a tale and /mum lore say tells it in /say", function()
+  local ns = load()
+  MOCK.WORLD.zone = "Westfall"
+  printed()
+  ns.Slash.handle("lore")
+  truthy(table.concat(printed(), "\n"):find("^Westfall: "))
+  eq(#sent(), 0)
+  ns.Slash.handle("lore say")
+  local out = sent()
+  eq(#out, 1)
+  eq(out[1].channel, "SAY")
+  MOCK.WORLD.zone = "Nowhere At All"
+  ns.Slash.handle("lore")
+  truthy(table.concat(printed(), "\n"):find("no tales of Nowhere At All", 1, true))
+end)

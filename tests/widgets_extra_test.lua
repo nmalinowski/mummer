@@ -177,7 +177,11 @@ test("the emote picker lists None and the emotes, filters as you type and picks"
 
   ns.Pickers.emote(anchor.frame, "CHEER", function(token) picked[#picked + 1] = token end)
   eq(p.filter:get(), "", "the filter starts empty again")
-  eq(#shownRows(p.list), 6)
+  -- None, then the emote just picked under Recently used, then every emote under All emotes.
+  local labels = {}
+  for i, row in ipairs(shownRows(p.list)) do labels[i] = row.item.label end
+  eq(table.concat(labels, ","), table.concat({ ns.L.EMOTE_NONE, ns.L.EMOTE_RECENT, "cheer", ns.L.EMOTE_ALL,
+    "agree", "bow", "cheer", "chicken", "wave" }, ","))
   click(shownRows(p.list)[1])
   eq(#picked, 2); eq(picked[2], false, "None picks false")
 end)
@@ -206,6 +210,34 @@ test("the emote picker closes on Escape and on a click outside without picking, 
   local before = UI.restyleCount()
   for _ = 1, 3 do ns.Pickers.emote(anchor.frame, nil, onPick); ns.Pickers.close() end
   eq(UI.restyleCount(), before, "the picker is built once")
+end)
+
+test("the emote picker shows moods, filters by a mood's name and keeps favourites from a right click", function()
+  MOCK.globals = EMOTES
+  local ns, UI = loaded()
+  local parent = host()
+  local anchor = UI.Button(parent, { text = "Emote" })
+  anchor.frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 10, -10)
+  local picked = {}
+  ns.Pickers.emote(anchor.frame, nil, function(t) picked[#picked + 1] = t end)
+  local p = ns.Pickers.popup()
+  truthy(findText(p.frame, ns.L.EMOTE_HINT))
+  eq(rowWithText(p.list, "wave").item.mood, ns.L.EMOTE_MOOD_friendly)
+  typeInto(p.filter.edit, "happy")
+  local rows = shownRows(p.list)
+  eq(#rows, 2); eq(rows[2].item.label, "cheer")
+  typeInto(p.filter.edit, "")
+  click(rowWithText(p.list, "bow"), "RightButton")
+  truthy(visible(p.frame), "a right click keeps the picker open")
+  eq(#picked, 0)
+  eq(ns.EmoteBook.isFavourite("BOW"), true)
+  rows = shownRows(p.list)
+  eq(rows[2].item.label, ns.L.EMOTE_FAVOURITES); eq(rows[3].item.label, "bow"); truthy(rows[3].item.favourite)
+  click(rows[2])
+  truthy(visible(p.frame), "a heading picks nothing"); eq(#picked, 0)
+  click(rows[3], "RightButton")
+  eq(ns.EmoteBook.isFavourite("BOW"), false)
+  eq(shownRows(p.list)[2].item.label, "agree")
 end)
 
 test("a right click outside the emote picker closes it too", function()

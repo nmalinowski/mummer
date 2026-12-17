@@ -69,6 +69,15 @@ local RANKS = {
   normal = { normal = true, trivial = true, minus = true },
 }
 
+-- Whether the target is a critter: a wild battle pet where the client can say, else a creature
+-- whose type the client names as the locale's word for a critter. A hidden answer is no critter.
+local function isCritter()
+  if UnitIsWildBattlePet and Client.readBool(UnitIsWildBattlePet("target")) == true then return true end
+  if not UnitCreatureType then return false end
+  local kind = Client.readString((UnitCreatureType("target")))
+  return kind ~= nil and kind == ns.L.CREATURE_CRITTER
+end
+
 -- What the NPC target is, or nil when the target is no NPC (none, a player, or the player's own pet).
 local function npcTarget()
   -- Whether it is a player or the pet is read first; a hidden answer is unknown and never fires.
@@ -82,7 +91,17 @@ local function npcTarget()
     guid = guid,
     classification = Client.readString(UnitClassification("target")) or "normal",
     hostile = Client.readBool(UnitCanAttack("player", "target")) == true,
+    dead = Client.readBool(UnitIsDead("target")) == true,
+    critter = isCritter(),
   }
+end
+
+-- What kind of NPC it is for the kind filter: a corpse first (a dead critter is a corpse), then a
+-- critter, then hostile (one the player can attack) or friendly.
+local function kindOf(npc)
+  if npc.dead then return "dead" end
+  if npc.critter then return "critter" end
+  return npc.hostile and "hostile" or "friendly"
 end
 
 local function fits(filters, npc, distance)
@@ -91,6 +110,8 @@ local function fits(filters, npc, distance)
   if type(wanted) == "string" and wanted ~= "" and not npc.name:lower():find(wanted:lower(), 1, true) then return false end
   local rank = RANKS[filters.rank]
   if rank and not rank[npc.classification] then return false end
+  local kind = filters.kind
+  if type(kind) == "string" and kind ~= "" and kind ~= "any" and kind ~= kindOf(npc) then return false end
   -- The band matches only when the whole known range lies inside it.
   local low, high = bandOf(filters)
   if low > 0 or high > 0 then
@@ -103,6 +124,7 @@ end
 local npcFilters = {
   { key = "name", kind = "text", default = "", label = "FILTER_name" },
   { key = "rank", kind = "choice", default = "any", choices = { "any", "elite", "rare", "normal" }, label = "FILTER_rank" },
+  { key = "kind", kind = "choice", default = "any", choices = { "any", "friendly", "hostile", "critter", "dead" }, label = "FILTER_npcKind" },
 }
 if bandsAvailable then
   npcFilters[#npcFilters + 1] = { key = "minYards", kind = "number", min = 0, max = 100, default = 0, label = "FILTER_minYards" }
@@ -114,7 +136,9 @@ Moments.define({
   sentence = function(filters)
     local name, rank = Moments.filterText(filters, "name"), Moments.filterChoice(filters, "rank")
     local low, high = Moments.filterNumber(filters, "minYards"), Moments.filterNumber(filters, "maxYards")
+    local kind = Moments.filterChoice(filters, "kind")
     local text = ns.L("MOMENT_SENTENCE_target.npc", ns.L("MOMENT_SENTENCE_target.npc_" .. (rank or "any")))
+    if kind then text = text .. ns.L("MOMENT_SENTENCE_target.npcKind_" .. kind) end
     if name then text = text .. ns.L("MOMENT_SENTENCE_target.npcCalled", name) end
     if low and low > 0 then text = text .. ns.L("MOMENT_SENTENCE_target.npcMin", low) end
     if high and high > 0 then text = text .. ns.L("MOMENT_SENTENCE_target.npcMax", high) end
@@ -149,7 +173,7 @@ Moments.define({
       end
       if not any then return end
       for filters in pairs(wanted) do approach.fired[filters] = true end
-      fire({ targetName = npc.name, targetUnit = "target", tags = { npc.hostile and "hostileTarget" or "friendlyTarget" } },
+      fire({ targetName = npc.name, targetUnit = "target", tags = { (npc.hostile and not npc.dead) and "hostileTarget" or "friendlyTarget" } },
         function(filters) return wanted[filters] == true end)
     end
 

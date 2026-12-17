@@ -521,6 +521,19 @@ local function buildVoices()
   V.fallback = wordEdit(g, "fallbackTarget", L.SETTINGS_FALLBACK_TIP)
   V.honorificCaption = UI.Label(g.frame, { text = L.SETTINGS_HONORIFIC, wrap = true })
   V.honorific = wordEdit(g, "neutralHonorific", L.SETTINGS_HONORIFIC_TIP)
+  -- The voice's personality preset, and whether the RP profile's personality traits choose it first.
+  V.personalityCaption = UI.Label(g.frame, { text = L.SETTINGS_PERSONALITY, wrap = true })
+  V.personality = UI.Dropdown(g.frame, { width = WIDGET_W, options = function()
+    local out = { { value = "none", text = L.SETTINGS_PERSONALITY_NONE } }
+    for _, key in ipairs(ns.Personality.list()) do
+      out[#out + 1] = { value = key, text = ns.Personality.label(key) }
+    end
+    return out
+  end, onChange = function(value) ns.Personality.choose(value ~= "none" and value or nil) end })
+  UI.Tooltip.attach(V.personality.frame, L.SETTINGS_PERSONALITY_TIP)
+  V.personalityProfile = UI.Check(g.frame, { label = L.SETTINGS_PERSONALITY_PROFILE, tooltip = L.SETTINGS_PERSONALITY_PROFILE_TIP,
+    onChange = function(value) ns.Personality.useProfile(value) end })
+  V.personalityNow = UI.Label(g.frame, { text = "", wrap = true, color = "muted" })
   V.dialectCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT, wrap = true })
   V.dialect = UI.Dropdown(g.frame, { width = WIDGET_W, options = function()
     local out = {}
@@ -592,6 +605,12 @@ local function buildVoices()
     V.words:setText(L("SETTINGS_WORDS_FOR", inert(active.name)))
     if not V.fallback.edit:HasFocus() then V.fallback:set(active.fallbackTarget) end
     if not V.honorific.edit:HasFocus() then V.honorific:set(active.neutralHonorific) end
+    V.personality:set(ns.Personality.known(active.personality) and active.personality or "none")
+    V.personalityProfile:set(active.personalityFromProfile == true)
+    local now, from = ns.Personality.effective(active)
+    V.personalityNowShown = from == "profile"
+    if from == "profile" then V.personalityNow:setText(L("SETTINGS_PERSONALITY_NOW", ns.Personality.label(now)))
+    else V.personalityNow.frame:Hide() end
     V.dialect:set(ns.Dialect.known(active.dialect) and active.dialect or "none")
     V.dialectAccept:set(active.dialectAccept == true)
     V.dialectLive:set(active.dialectLive == true)
@@ -650,6 +669,10 @@ local function buildVoices()
     V.honorific.width = math.min(WORD_W, width); V.honorific:paint()
     y = pair(g, V.fallbackCaption, V.fallback.frame, width, y)
     y = pair(g, V.honorificCaption, V.honorific.frame, width, y)
+    V.personality.width = math.min(WIDGET_W, width); V.personality:paint()
+    y = pair(g, V.personalityCaption, V.personality.frame, width, y)
+    y = line(g, V.personalityProfile.frame, y)
+    if V.personalityNowShown then y = para(g, V.personalityNow, width, y) end
     V.dialect.width = math.min(WIDGET_W, width); V.dialect:paint()
     y = pair(g, V.dialectCaption, V.dialect.frame, width, y)
     y = line(g, V.openDialect.frame, y)
@@ -741,6 +764,9 @@ local function buildLook()
   K.minimap = UI.Check(g.frame, { label = L.SETTINGS_MINIMAP, onChange = function(value)
     if ns.Launcher then ns.Launcher.setHidden(not value) else ns.Store.setMinimap({ hidden = not value }) end
   end })
+  K.hideInCombat = UI.Check(g.frame, { label = L.SETTINGS_HIDE_IN_COMBAT, onChange = function(value)
+    ns.Store.setHideInCombat(value)
+  end })
 
   function g.refresh()
     local s = ns.Store.settings()
@@ -750,6 +776,7 @@ local function buildLook()
     if not K.scale.dragging and not pendingScale then K.scale:set(s.window.scale) end
     if not K.wheelScale.dragging then K.wheelScale:set(s.wheelScale) end
     K.minimap:set(not s.minimapHidden)
+    K.hideInCombat:set(s.hideInCombat == true)
   end
 
   function g.layout(width)
@@ -761,6 +788,7 @@ local function buildLook()
     K.wheelScale.width = math.min(WIDGET_W, width); K.wheelScale:paint()
     y = pair(g, K.wheelScaleCaption, K.wheelScale.frame, width, y)
     y = line(g, K.minimap.frame, y)
+    y = line(g, K.hideInCombat.frame, y)
     return y
   end
 end

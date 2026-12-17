@@ -36,6 +36,7 @@ local function clamp(v, lo, hi)
 end
 
 local function ready() return ns.Store.ready ~= nil and ns.Store.ready() end
+local closedForCombat = false   -- closed when combat started, to come back when it ends
 local function saved() return ns.Store.settings().window end
 
 -- The screen's size in the window's own units.
@@ -275,6 +276,7 @@ function Window.current() return current end
 -- arg for its show (for "scene", the scene id; nil: the one selected), opts passed on to show.
 -- Prints NOT_READY and does nothing before the saved data has loaded.
 function Window.open(view, arg, opts)
+  closedForCombat = false
   if not ready() then
     print(L.NOT_READY)
     return false
@@ -308,6 +310,21 @@ end
 function Window.toggle()
   if Window.isOpen() then Window.close() else Window.open() end
 end
+
+-- With the setting on, the window closes when combat starts and comes back when it ends, if it was
+-- open then and nobody opened it meanwhile (a window opened and closed again in combat stays shut).
+ns.Client.listen("PLAYER_REGEN_DISABLED", function()
+  closedForCombat = false
+  if not ready() or not ns.Store.settings().hideInCombat or not Window.isOpen() then return end
+  Window.close()
+  closedForCombat = true
+end)
+ns.Client.listen("PLAYER_REGEN_ENABLED", function()
+  local again = closedForCombat
+  closedForCombat = false
+  if again and ready() and not Window.isOpen() then Window.open() end
+end)
+
 
 -- The window's own scale (0.6 to 1.5), saved. The top left corner stays where it is on the
 -- screen (its offsets are converted to the new scale), the window kept on the screen.

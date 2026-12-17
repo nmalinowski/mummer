@@ -209,6 +209,23 @@ function provider.setIC(ic)
   pcall(setter, user, value)
 end
 
+-- The profile's personality traits: Total RP 3 keeps them under characteristics.PS, each with a
+-- built-in pair's ID or its own LT and RT names, and V2, the left trait's points out of 20.
+function provider.myTraits()
+  local own = ownSub("characteristics")
+  local list = own and rawget(own, "PS")
+  if type(list) ~= "table" then return nil end
+  local traits = {}
+  for i = 1, math.min(#list, 40) do
+    local t = list[i]
+    if type(t) == "table" then
+      local points = tonumber(rawget(t, "V2")) or 10
+      traits[#traits + 1] = { id = tonumber(rawget(t, "ID")), left = rawget(t, "LT"), right = rawget(t, "RT"), value = points / 20 }
+    end
+  end
+  return traits
+end
+
 function provider.myStatus() return statusOf() end
 function provider.myProfile() return selectedProfile() end
 
@@ -318,6 +335,7 @@ local function poll()
   if profile and profile ~= lastProfile then
     lastProfile = profile
     profileChanged(profile)
+    ns.Bus.emit("persona.profileChanged", profile)
   end
 end
 

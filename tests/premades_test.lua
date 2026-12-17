@@ -25,10 +25,10 @@ end
 local TOKENS = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK",
   "DRUID", "DEATHKNIGHT", "MONK", "DEMONHUNTER", "EVOKER" }
 
-test("a new character's voice has the four starter scenes", function()
+test("a new character's voice has the eight starter scenes", function()
   local ns, Store = load()
-  local want = { Greeting = "friendlyTarget", Farewell = false, Combat = "combat", Tavern = "rest" }
-  eq(#Store.voice().scenes, 4)
+  local want = { Greeting = "friendlyTarget", Farewell = false, Combat = "combat", Tavern = "rest", ["Local lore"] = "rest", Quirks = false, Critter = false, Corpse = false }
+  eq(#Store.voice().scenes, 8)
   for name, tag in pairs(want) do
     local scene = sceneNamed(Store, name)
     truthy(scene, name)
@@ -42,10 +42,30 @@ test("a new character's voice has the four starter scenes", function()
         if token.var then truthy(token.known, "unknown variable " .. token.var) end
       end
     end
-    truthy(enabled >= 5, name .. " has " .. enabled)
+    truthy(enabled >= (name == "Local lore" and 1 or 5), name .. " has " .. enabled)
   end
   eq(sceneNamed(Store, "Combat").channel, "YELL")
-  eq(#Store.voice().moments, 0)
+  -- The critter and corpse scenes come with their target moments; the others with none.
+  eq(#Store.voice().moments, 2)
+  for _, pair in ipairs({ { "Critter", "critter" }, { "Corpse", "dead" } }) do
+    local scene = sceneNamed(Store, pair[1])
+    eq(scene.channel, "EMOTE")
+    local moments = Store.momentsFor(scene.id)
+    eq(#moments, 1); eq(moments[1].type, "target.npc"); eq(moments[1].filters.kind, pair[2])
+  end
+end)
+
+test("a voice made before a starter scene shipped can add the missing ones, once", function()
+  local ns, Store = load()
+  local critter = sceneNamed(Store, "Critter")
+  for _, m in ipairs(Store.momentsFor(critter.id)) do Store.deleteMoment(m.id) end
+  Store.deleteScene(critter.id)
+  local greeting = sceneNamed(Store, "Greeting")
+  Store.updateScene(greeting.id, { channel = "SAY" })
+  eq(ns.Premades.addMissingStarters(), 1)
+  truthy(sceneNamed(Store, "Critter"))
+  eq(#Store.momentsFor(sceneNamed(Store, "Critter").id), 1)
+  eq(ns.Premades.addMissingStarters(), 0, "nothing more to add")
 end)
 
 test("the default human's home scene installs with the starters, its racial only with its spell known", function()
@@ -97,8 +117,8 @@ test("an unknown race installs no race scenes", function()
   local ns = fresh(true)
   MOCK.WORLD.player.race = "Gnoll"
   ns.Store.load({}, {}, "Aria-Realm")
-  eq(#ns.Store.voice().scenes, 4)
-  eq(#ns.Store.voice().moments, 0)
+  eq(#ns.Store.voice().scenes, 8)
+  eq(#ns.Store.voice().moments, 2)
 end)
 
 test("starter scene names are not reserved", function()
@@ -150,7 +170,7 @@ test("a class without scenes installs nothing and the class set stays off", func
   eq(ns.Premades.classAvailable(), false)
   eq(ns.Premades.setClassSet(true), false)
   eq(ns.Premades.hasClassSet(), false)
-  eq(#Store.voice().scenes, 4)
+  eq(#Store.voice().scenes, 8)
 end)
 
 test("turning the class set on adds scenes and spell moments, off restores the voice", function()
@@ -160,7 +180,7 @@ test("turning the class set on adds scenes and spell moments, off restores the v
   ns.Premades.setClassSet(true)
   eq(ns.Premades.hasClassSet(), true)
   local voice = Store.voice()
-  eq(#voice.scenes, 7); eq(#voice.moments, 3)
+  eq(#voice.scenes, 11); eq(#voice.moments, 5)
   local set = ns.Data.Classes.enUS.MAGE[1]
   local scene = sceneNamed(Store, set.name)
   eq(scene.premade, "class"); eq(#scene.lines, 5)
@@ -177,7 +197,7 @@ test("a spell the client cannot name drops only its scene", function()
   knownSpells(ns, "MAGE")
   MOCK.WORLD.spells[ns.Data.Classes.enUS.MAGE[2].spell] = nil
   ns.Premades.setClassSet(true)
-  eq(#Store.voice().scenes, 6); eq(#Store.voice().moments, 2)
+  eq(#Store.voice().scenes, 10); eq(#Store.voice().moments, 4)
   eq(sceneNamed(Store, ns.Data.Classes.enUS.MAGE[2].name), nil)
 end)
 
@@ -189,7 +209,7 @@ test("an edited class scene survives turning the set off", function()
   Store.updateLine(edited.id, edited.lines[1].id, { text = "Mine now." })
   eq(edited.premade, nil)
   ns.Premades.setClassSet(false)
-  eq(#Store.voice().scenes, 5)
+  eq(#Store.voice().scenes, 9)
   truthy(sceneNamed(Store, edited.name), "edited scene kept")
   eq(#Store.momentsFor(edited.id), 1)
 end)
@@ -203,7 +223,7 @@ test("a class scene with an extra moment survives turning the set off", function
   ns.Premades.setClassSet(false)
   truthy(sceneNamed(Store, scene.name), "kept")
   eq(#Store.momentsFor(scene.id), 2)
-  eq(#Store.voice().scenes, 5)
+  eq(#Store.voice().scenes, 9)
 end)
 
 test("a name clash skips that scene and installs the rest", function()
@@ -212,10 +232,10 @@ test("a name clash skips that scene and installs the rest", function()
   local clash = ns.Data.Classes.enUS.MAGE[1].name
   local own = Store.addScene(clash:upper())
   ns.Premades.setClassSet(true)
-  eq(#Store.voice().scenes, 4 + 1 + 2); eq(#Store.voice().moments, 2)
+  eq(#Store.voice().scenes, 11); eq(#Store.voice().moments, 4)
   eq(own.premade, nil)
   ns.Premades.setClassSet(false)
-  eq(#Store.voice().scenes, 5)
+  eq(#Store.voice().scenes, 9)
   truthy(Store.scene(own.id), "own scene kept")
 end)
 
@@ -223,7 +243,7 @@ test("turning the set on twice does not duplicate it", function()
   local ns, Store = load("MAGE")
   knownSpells(ns, "MAGE")
   ns.Premades.setClassSet(true); ns.Premades.setClassSet(true)
-  eq(#Store.voice().scenes, 7)
+  eq(#Store.voice().scenes, 11)
 end)
 
 test("editing a premade scene or its lines clears its premade field", function()
@@ -248,13 +268,13 @@ test("the class set belongs to the voice it was added to", function()
   eq(ns.Premades.hasClassSet(), false)
   ns.Premades.setClassSet(false)   -- nothing to remove here, and nothing removed from the first voice
   Store.useVoice(first)
-  eq(ns.Premades.hasClassSet(), true); eq(#Store.voice().scenes, 7)
+  eq(ns.Premades.hasClassSet(), true); eq(#Store.voice().scenes, 11)
   Store.useVoice(other.key)
   ns.Premades.setClassSet(true)
   eq(ns.Premades.hasClassSet(), true); eq(#Store.voice().scenes, 3)
   Store.useVoice(first)
   ns.Premades.setClassSet(false)
-  eq(ns.Premades.hasClassSet(), false); eq(#Store.voice().scenes, 4)
+  eq(ns.Premades.hasClassSet(), false); eq(#Store.voice().scenes, 8)
   Store.useVoice(other.key)
   eq(ns.Premades.hasClassSet(), true)
 end)
@@ -270,7 +290,7 @@ test("an edited class moment keeps its scene when the set is turned off", functi
   ns.Premades.setClassSet(false)
   truthy(sceneNamed(Store, scene.name), "kept")
   eq(Store.momentsFor(scene.id)[1].chance, 90)
-  eq(#Store.voice().scenes, 5)
+  eq(#Store.voice().scenes, 9)
 end)
 
 test("a class scene kept for an added moment becomes the player's own", function()
@@ -288,7 +308,7 @@ test("loading the same character again does not add the starter scenes again", f
   local db, charDb = {}, {}
   ns.Store.load(db, charDb, "Aria-Realm")
   ns.Store.load(db, charDb, "Aria-Realm")
-  eq(#ns.Store.voice().scenes, 6, "four starters, the human home scene and the fused combo, installed once")
+  eq(#ns.Store.voice().scenes, 10, "eight starters, the human home scene and the fused combo, installed once")
 end)
 
 test("class lines for self-cast spells do not name a target", function()

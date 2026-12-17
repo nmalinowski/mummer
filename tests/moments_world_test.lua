@@ -59,6 +59,10 @@ local FAMILY = {
   ["social.whisper"] = "social",
   ["progress.skill"] = "gather", ["world.bank"] = "routine", ["world.auction"] = "routine",
   ["combat.killCount"] = "milestone",
+  ["self.petDies"] = "alarm", ["self.petLowHealth"] = "alarm", ["self.petLevelUp"] = "milestone",
+  ["combat.crit"] = "combat", ["combat.interrupt"] = "combat", ["combat.lowMana"] = "alarm", ["social.friendOnline"] = "social",
+  ["progress.newSpell"] = "milestone", ["progress.reputation"] = "milestone", ["world.bagsFull"] = "alarm",
+  ["combat.bossKill"] = "milestone",
 }
 
 local MINE = { "world.timeOfDay", "world.mailbox", "world.vendor", "world.holiday", "progress.questAccept",
