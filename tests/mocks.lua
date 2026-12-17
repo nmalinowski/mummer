@@ -474,6 +474,8 @@ function MOCK.install()
     return false
   end
   set("UnitClassification", function(u) local d = unit(u); return d and d.classification or "normal" end)
+  -- The creature type in the client's words ("Critter", "Beast"): a unit's creatureType, or nil.
+  set("UnitCreatureType", function(u) local d = unit(u); return d and d.creatureType end)
   set("UnitCanAttack", function(_, u) local d = unit(u); return d ~= nil and d.hostile == true end)
   set("UnitIsFriend", function(_, u) local d = unit(u); return d ~= nil and d.hostile ~= true end)
   -- A hidden (secret) value: MOCK.secret() makes one; issecretvalue tells it apart. Arithmetic,

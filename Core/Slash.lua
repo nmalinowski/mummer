@@ -160,6 +160,12 @@ function commands.classes(arg)
   end
 end
 
+-- Adds the starter scenes this voice has none of by name (new ones arrive with updates).
+function commands.starters()
+  local added = ns.Premades and ns.Premades.addMissingStarters() or 0
+  say(added > 0 and ns.L("SLASH_STARTERS_ADDED", added) or ns.L("SLASH_STARTERS_NONE"))
+end
+
 function commands.pace(name)
   name = name:lower()
   if name ~= "" and ns.Pacing.set(name) then

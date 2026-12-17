@@ -118,10 +118,27 @@ local function installComboScene()
   if scene then ns.Store.addMoment("self.login", scene.id) end
 end
 
+-- A starter scene, with the moment it comes with (if it has one).
+local function installStarterScene(def)
+  local scene = addScene(def, "starter")
+  if scene and def.moment then ns.Store.addMoment(def.moment.type, scene.id, def.moment.filters) end
+  return scene
+end
+
+-- Adds to the active voice every starter scene it has no scene of that name for (a voice made before
+-- a starter scene was shipped gets it this way). Returns how many were added.
+function Premades.addMissingStarters()
+  local added = 0
+  for _, def in ipairs(localised(ns.Data and ns.Data.Starter)) do
+    if not ns.Store.scene(def.name) and installStarterScene(def) then added = added + 1 end
+  end
+  return added
+end
+
 -- Called by Store when it creates a character's first voice (the active voice at that point).
 function Premades.installStarter(voice)
   if ns.Store.voice() ~= voice then return end
-  for _, def in ipairs(localised(ns.Data and ns.Data.Starter)) do addScene(def, "starter") end
+  for _, def in ipairs(localised(ns.Data and ns.Data.Starter)) do installStarterScene(def) end
   installRaceSet(voice)
   installComboScene()
   installClassSet()   -- the class set comes with the voice; /mum classes off still removes it

@@ -727,6 +727,58 @@ test("the rank filter counts a boss as elite", function()
   eq(rankOf("rareelite"), "any,elite,rare")
 end)
 
+test("the kind filter tells friendly, hostile, critter and corpse apart", function()
+  local ns, scene, calls = setup("target.npc")
+  local moments = {}
+  for _, kind in ipairs({ "any", "friendly", "hostile", "critter", "dead" }) do
+    moments[kind] = add(ns, scene, "target.npc", kind ~= "any" and { kind = kind } or nil)
+  end
+  enter()
+  local n = 0
+  local function kindOf(fields)
+    n = n + 1
+    fields.guid = "Creature-0-" .. (100 + n)
+    target(fields)
+    fire("PLAYER_TARGET_CHANGED")
+    local call = calls[#calls]
+    local got = {}
+    for name, m in pairs(moments) do
+      if call.match(m.filters) then got[#got + 1] = name end
+    end
+    table.sort(got)
+    return table.concat(got, ",")
+  end
+  eq(kindOf({ name = "Innkeeper Farley", hostile = false }), "any,friendly")
+  eq(kindOf({ name = "Defias Thug" }), "any,hostile")
+  eq(kindOf({ name = "Squirrel", creatureType = "Critter" }), "any,critter")
+  eq(kindOf({ name = "Defias Thug", dead = true }), "any,dead")
+  eq(kindOf({ name = "Squirrel", creatureType = "Critter", dead = true }), "any,dead", "a dead critter is a corpse")
+end)
+
+test("a target that dies while held fires the corpse moment once", function()
+  local ns, scene, calls = setup("target.npc")
+  local corpse = add(ns, scene, "target.npc", { kind = "dead" })
+  enter()
+  local t = target()
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 0, "alive: the corpse moment waits")
+  t.dead = true
+  advance(1)
+  eq(#calls, 1)
+  eq(calls[1].match(corpse.filters), true)
+  eq(calls[1].ctx.tags[1], "friendlyTarget", "a corpse is no longer a foe")
+  advance(5)
+  eq(#calls, 1, "once per corpse")
+end)
+
+test("the kind filter reads in the moment's sentence", function()
+  local ns = setup()
+  local def = ns.Moments.def("target.npc")
+  eq(def.sentence({ kind = "critter" }), "I target a character that is a critter")
+  eq(def.sentence({ kind = "dead", rank = "elite" }), "I target an elite character that lies dead")
+  eq(def.sentence({ kind = "any" }), "I target a character")
+end)
+
 test("the distance band waits for the target to come into range and fires once", function()
   local ns, scene, calls = setup("target.npc")
   local near = add(ns, scene, "target.npc", { maxYards = 10 })

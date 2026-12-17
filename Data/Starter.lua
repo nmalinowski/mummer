@@ -50,5 +50,29 @@ ns.Data.Starter = {
         "Pull up a chair and share a cup.",
       },
     },
+    {
+      name = "Critter", channel = "EMOTE", tags = {  },
+      moment = { type = "target.npc", filters = { kind = "critter" } },
+      lines = {
+        "crouches down and offers {target.name} a crumb from their pack.",
+        "watches {target.name} scurry about, smiling despite themselves.",
+        "pauses to let {target.name} cross the path first.",
+        "whispers a quiet hello to {target.name}.",
+        "tries very hard not to step on {target.name}.",
+        "wonders aloud what {target.name} makes of all this adventuring.",
+      },
+    },
+    {
+      name = "Corpse", channel = "EMOTE", tags = {  },
+      moment = { type = "target.npc", filters = { kind = "dead" } },
+      lines = {
+        "looks down at the fallen {target.name} for a long moment.",
+        "nudges {target.name} with a boot, just to be sure.",
+        "bows their head briefly over {target.name}.",
+        "checks the pockets of {target.name}, out of habit more than hope.",
+        "steps over {target.name} and wipes their hands clean.",
+        "mutters a few words for {target.name}. Even foes deserve that much.",
+      },
+    },
   },
 }
