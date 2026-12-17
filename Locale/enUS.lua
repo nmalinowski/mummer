@@ -1191,3 +1191,16 @@ L.ACTIVITY_USED_FILLED = "Mummer: your most used scenes and emotes are on wheel 
 L.ACTIVITY_USED_NO_ROOM = "Mummer: the wheel has no room for another page. Remove one first."
 L.ACTIVITY_USED_CLEAR = "Start counting again"
 L.ACTIVITY_USED_CLEAR_Q = "Forget how often this voice played each scene and emote?"
+
+-- First-run setup (2.4.0)
+L.SETUP_TITLE = "Set up Mummer"
+L.SETUP_INTRO = "Three quick choices for this voice. You can change any of them later, or open this again with /mum setup."
+L.SETUP_DIALECT = "Dialect"
+L.SETUP_DIALECT_TIP = "How this voice's lines are spoken: an accent applied to everything it says. None keeps your words as written."
+L.SETUP_KEY = "Choose the wheel key"
+L.SETUP_KEY_TIP = "Saves the choices above and opens the Wheel view, ready for the key you want to hold for the context wheel."
+L.SETUP_KEY_NOW = "Wheel key: %s"
+L.SETUP_KEY_NONE = "No wheel key yet"
+L.SETUP_DONE = "Done"
+L.SETUP_SKIP = "Skip"
+L.SETUP_SKIP_TIP = "Close this without changing anything. /mum setup brings it back."

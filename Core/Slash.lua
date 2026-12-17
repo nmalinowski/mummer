@@ -219,6 +219,11 @@ function commands.lore(arg)
   end
 end
 
+-- Opens the first-run setup again: personality, dialect and the wheel key.
+function commands.setup()
+  ns.Setup.open()
+end
+
 -- Opens the lore journal: the zone tales heard so far.
 function commands.journal()
   ns.Window.open("journal")

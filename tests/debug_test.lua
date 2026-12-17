@@ -8,6 +8,7 @@ local function loaded(db, opts)
   local ns = fresh()
   speakAtOnce(ns)
   ns.Store.load(db or {}, {}, "Aria-Realm")
+  ns.Store.setSetting("setupDone", true)   -- the first-run setup has its own tests
   if opts.addon then ns.Bus.emit("addon.loaded") end
   return ns
 end

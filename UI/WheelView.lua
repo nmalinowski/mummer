@@ -654,4 +654,10 @@ end
 
 ns.Window.view("wheel", { build = View.build, show = View.show, refresh = View.refresh })
 
+-- Open the Wheel view and wait for the key to hold the wheel open (first-run setup uses this).
+function View.chooseKey()
+  if not ns.Window.open("wheel") then return end
+  startCapture()
+end
+
 ns.WheelView = View

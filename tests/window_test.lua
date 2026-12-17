@@ -3,6 +3,7 @@
 local function loaded(db, charDb)
   local ns = fresh()
   local d, c = ns.Store.load(db or {}, charDb or {}, "Aria-Realm")
+  ns.Store.setSetting("setupDone", true)   -- the first-run setup has its own tests
   ns.Bus.emit("addon.loaded")
   return ns, d, c
 end
