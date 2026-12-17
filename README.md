@@ -9,7 +9,7 @@ It is for roleplayers who want their character to talk without typing every line
 - **Drunk and hurt speech**: a voice can slur its lines more at each stage the game tells you of (tipsy, drunk, smashed) and falter with pauses and stammers when badly hurt, on top of any accent. Both are off until you switch them on in Settings.
 - **Your pet speaks**: a scene sent to "My pet" speaks for your pet or companion as your emote about it, and `{pet.name}` puts its name in any line.
 - **Fuller allied-race accents**: Nightborne, Void Elf, Worgen, Mechagnome, Kul Tiran, Zandalari, Mag'har, Highmountain, Lightforged, Dracthyr and Earthen have many more words of their own, and Dark Iron Dwarf and Vulpera are new.
-- **A lighter Mummer** (2.1.2): moments you haven't switched on no longer cost work in the background, the combat log is read once a kill, and a custom dialect's word list is built once.
+- **A lighter Mummer** (2.1.2): moments you haven't switched on no longer cost work in the background, each combat-log event is read once instead of once per kill moment, and a custom dialect's word list is built once.
 - **Tauren (Moo)** (2.1.0): a dialect of cow puns, herd talk and the odd "Moo."
 
 ### New in 2.0.0
