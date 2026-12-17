@@ -18,7 +18,7 @@ Schema.MAX_NAME = MAX_NAME
 local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
   export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
-  debug = true, starters = true, personality = true, lore = true,
+  debug = true, starters = true, personality = true, lore = true, random = true, quirk = true,
 }
 
 -- Note kinds in the order they are reported; each maps to a locale key taking a count.
@@ -567,6 +567,20 @@ local function repairWindow(ctx, s)
   end
 end
 
+-- A list of emote tokens kept in settings, at most max long, with no duplicates.
+local function repairTokens(ctx, s, key, max)
+  field(ctx, s, key, isTable, {})
+  local kept, seen = {}, {}
+  for _, t in ipairs(s[key]) do
+    if isString(t) and t:match("^[%w_]+$") and not seen[t] and #kept < max then
+      kept[#kept + 1] = t; seen[t] = true
+    else
+      note(ctx, "dropped")
+    end
+  end
+  s[key] = kept
+end
+
 local function repairSettings(ctx, db)
   field(ctx, db, "settings", isTable, {})
   local s = db.settings
@@ -609,6 +623,9 @@ local function repairSettings(ctx, db)
   field(ctx, s, "wheelScale", isNumber, 1); clamp(ctx, s, "wheelScale", 0.6, 1.5)
   -- Debug messages in chat (Core/Debug.lua).
   field(ctx, s, "debug", isBoolean, false)
+  -- The emote browser's favourites and recently used emotes (Core/EmoteBook.lua): lists of tokens.
+  repairTokens(ctx, s, "emoteFavourites", 40)
+  repairTokens(ctx, s, "emoteRecent", 8)
 end
 
 -- What the game blocked (Core/Debug.lua): diagnostics, the newest first, at most MAX_DIAGNOSTICS,

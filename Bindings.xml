@@ -8,4 +8,13 @@
   <Binding name="MUMMER_WHEEL" category="ADDONS" runOnUp="true">
     Mummer_Wheel(keystate)
   </Binding>
+  <Binding name="MUMMER_RANDOM_LINE" category="ADDONS">
+    Mummer_RandomLine()
+  </Binding>
+  <Binding name="MUMMER_QUIRK" category="ADDONS">
+    Mummer_Quirk()
+  </Binding>
+  <Binding name="MUMMER_RANDOM_EMOTE" category="ADDONS">
+    Mummer_RandomEmote()
+  </Binding>
 </Bindings>

@@ -56,6 +56,20 @@ ns.Data.Starter = {
       lines = { "{lore}" },
     },
     {
+      -- Played by the quirk key (Core/Keys.lua), by name; no moment of its own.
+      name = "Quirks", channel = "EMOTE", tags = {  },
+      lines = {
+        "absently twists a loose thread round one finger.",
+        "hums three notes of a tune and then forgets the rest.",
+        "checks their pack for the third time, just to be sure.",
+        "taps one foot, as if keeping time with a song nobody else hears.",
+        "squints up at the sky and mutters something about the weather.",
+        "rolls their shoulders and cracks their knuckles one by one.",
+        "pats down their pockets, finds nothing missing, and looks faintly surprised.",
+        "glances back over their shoulder for no reason at all.",
+      },
+    },
+    {
       name = "Critter", channel = "EMOTE", tags = {  },
       moment = { type = "target.npc", filters = { kind = "critter" } },
       lines = {

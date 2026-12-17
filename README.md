@@ -50,8 +50,9 @@ Screenshots to take for this page and the CurseForge page:
 - **MyRolePlay, Total RP 3 and Kinship.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. Setting IC or OOC in Mummer (or `/mum ic` / `/mum ooc`) sets it in the followed addon as well. When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay.
 - **EllesmereUI.** With EllesmereUI installed, Mummer draws in its look and follows its accent colour.
 - **Personality presets.** Twelve personalities (Noble, Brute, Scholar, Trickster, Reveler, Mystic, Gentle soul, Mercenary, Nervous wreck, Zealot, Stoic veteran and Outlaw), each six scenes with their moments: a greeting, an arrival line, a battle cry, a victory line, a cry when badly hurt and an idle emote. Pick one in Settings or with `/mum personality`, or tick "Use my RP profile's personality traits" and the traits on your Total RP 3, Kinship or MyRolePlay profile choose it, with your pick as the fallback. Untouched personality scenes are swapped when the personality changes; ones you edited are yours to keep.
+- **Keys for a whim.** Key bindings (under Mummer in the game's key bindings) say a line from a random scene, show a quirk from the Quirks scene, or do a random emote from your favourites, or from the friendly, happy and silly ones when you have none.
 - **Zone lore.** Three short tales for each of 79 zones and capitals in the Eastern Kingdoms, Kalimdor, Outland, Northrend and Pandaria. `{lore}` puts one in a line, the "Local lore" starter scene tells one in /say (put it on the wheel or give it a moment), and `/mum lore` prints one for you. Tales are keyed by English zone names, so on other client languages `{lore}` stays empty for now.
-- **Starter and class scenes.** Seven starter scenes (Greeting, Farewell, Combat, Tavern, Local lore, Critter and Corpse; `/mum starters` adds any a voice lacks), a home-ground and racial scene for every race, a fused race-and-class scene (for example "Darkspear Priest") played on login, and scenes for your class's signature spells - all yours to change. Class scenes come installed with a new voice; `/mum classes off` removes the untouched ones.
+- **Starter and class scenes.** Eight starter scenes (Greeting, Farewell, Combat, Tavern, Local lore, Quirks, Critter and Corpse; `/mum starters` adds any a voice lacks), a home-ground and racial scene for every race, a fused race-and-class scene (for example "Darkspear Priest") played on login, and scenes for your class's signature spells - all yours to change. Class scenes come installed with a new voice; `/mum classes off` removes the untouched ones.
 
 ## Getting started
 
@@ -82,7 +83,9 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum classes on` | Add the premade scenes for your class (`/mum classes off` removes them). |
 | `/mum personality <name>` | Give this voice a personality preset; `/mum personality` lists them, `profile` takes it from your RP profile's traits and `off` removes it. |
 | `/mum lore` | Print a tale about the zone you stand in; `/mum lore say` tells it in /say. |
-| `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Local lore, Critter and Corpse scenes new in 2.3.0. |
+| `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Local lore, Quirks, Critter and Corpse scenes new in 2.3.0. |
+| `/mum random` | Say a line from a scene picked at random; `/mum random emote` does a random emote instead. |
+| `/mum quirk` | Play a line from the Quirks scene. |
 | `/mum theme <name>` | Choose a theme: `storybook`, `modern`, `blizzard`, `ellesmere` or `auto`. |
 | `/mum gallery` | Show every widget in one window, for checking a theme. |
 | `/mum debug` | Turn debug messages on or off (`/mum debug on`, `/mum debug off`): a chat line for each moment that fires or is skipped and why, and each line sent. `/mum debug report` prints the client, the moments it cannot have and anything the game blocked; `/mum debug reset` forgets what was blocked. |

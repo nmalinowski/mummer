@@ -56,6 +56,9 @@ Data/Personalities.lua
 Core/Personality.lua
 Data/Lore.lua
 Core/Lore.lua
+Data/EmoteMoods.lua
+Core/EmoteBook.lua
+Core/Keys.lua
 Integrations/MyRolePlay.lua
 Integrations/TotalRP3.lua
 Integrations/Kinship.lua

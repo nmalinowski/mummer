@@ -219,6 +219,18 @@ function commands.lore(arg)
   end
 end
 
+function commands.random(arg)
+  if arg:lower() == "emote" then
+    if not ns.Keys.randomEmote() then say(ns.L("KEYS_NO_EMOTE")) end
+    return
+  end
+  ns.Keys.randomLine()
+end
+
+function commands.quirk()
+  ns.Keys.quirk()
+end
+
 function commands.pace(name)
   name = name:lower()
   if name ~= "" and ns.Pacing.set(name) then
