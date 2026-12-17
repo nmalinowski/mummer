@@ -361,12 +361,21 @@ local function cleanTags(raw)
   return tags
 end
 
+-- A pack's script with every slash command step taken out: a command runs code in another addon,
+-- so only the player's own typing makes one, never a pack from someone else.
+local function noCommands(script)
+  for _, step in pairs(script) do
+    if type(step) == "table" then step.command = nil end
+  end
+  return script
+end
+
 -- A scene or moment of the pack, as a saved record with the pack's checks applied, or nil.
 local function cleanScene(raw)
   if type(raw) ~= "table" then return nil end
   local scene = {
     name = str(raw.name), channel = raw.channel, emote = str(raw.emote), cooldown = raw.cooldown,
-    enabled = raw.enabled, tags = cleanTags(raw.tags), script = copyPlain(raw.script, 1), lines = cleanLines(raw.lines),
+    enabled = raw.enabled, tags = cleanTags(raw.tags), script = noCommands(copyPlain(raw.script, 1)), lines = cleanLines(raw.lines),
   }
   if scene.emote == "" then scene.emote = nil end
   scene = ns.Schema.cleanScene(scene)

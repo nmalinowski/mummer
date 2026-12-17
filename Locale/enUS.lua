@@ -738,7 +738,7 @@ L.PASTE_TITLE = "Paste lines, one per row. Blank rows are skipped."
 L.SCRIPT_BUTTON = "Script"
 L.SCRIPT_TIP = "Give this scene timed steps: it plays them in order instead of one rotating line."
 L.SCRIPT_TITLE = "Scene script"
-L.SCRIPT_HELP = "One step per row: an optional wait in seconds, then what to say, or /emote. For example:\n0 /wave\n2 Well met, {target.name}."
+L.SCRIPT_HELP = "One step per row: an optional wait in seconds, then what to say, an /emote, or a slash command another addon added (the game's own commands are never run). For example:\n0 /wave\n2 Well met, {target.name}."
 L.SCRIPT_CLEAR = "Clear script"
 L.SCRIPT_SUMMARY = "Script: %d steps (played in order instead of a rotating line)."
 L.LINE_COMPOSE_TIP = "Compose from parts: open a group with @lead, @speech or @close and put one alternative per row. Leading !rows set when the line may be said: !level 20, !combat in, !target friend, !met true, !moodmin 20. Shift+Enter starts a new row; Enter saves."
@@ -1176,3 +1176,6 @@ L.GLYPH_CLOSED = "+"
 -- RP Currently (2.4.0)
 L.SCENE_CURRENTLY = "RP Currently"
 L.SCENE_CURRENTLY_TIP = "RP Currently text\nWhen this scene is said, this text becomes the Currently field of your Total RP 3 or MyRolePlay profile. Leave it empty to keep your Currently as it is."
+
+-- Scripted command steps (2.4.0)
+L.SCRIPT_COMMAND_REFUSED = "Mummer skipped the step %s: a script can only run slash commands that another addon added."

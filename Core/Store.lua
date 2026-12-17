@@ -635,7 +635,8 @@ cleanScript = function(script)
       local clean = { wait = isNumber(step.wait) and clampNumber(math.floor(step.wait), 0, 30) or 0 }
       if type(step.text) == "string" and step.text ~= "" then clean.text = cutText(trim(step.text)) end
       if type(step.emote) == "string" and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
-      if clean.text or clean.emote then kept[#kept + 1] = clean end
+      if ns.Schema.isCommand(step.command) then clean.command = cutText(trim(step.command)) end
+      if clean.text or clean.emote or clean.command then kept[#kept + 1] = clean end
     end
   end
   return #kept > 0 and kept or nil
