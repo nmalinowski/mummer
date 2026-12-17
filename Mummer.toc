@@ -11,8 +11,7 @@
 ## SavedVariablesPerCharacter: MummerCharDB
 ## OptionalDeps: MyRolePlay, totalRP3, KinshipRP, EllesmereUI
 ## X-Curse-Project-ID: 1857565
-# The Wago id goes here once the project exists:
-# ## X-Wago-ID:
+## X-Wago-ID: rNkezzKa
 
 Locale/enUS.lua
 Locale/locales.lua

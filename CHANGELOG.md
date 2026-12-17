@@ -20,6 +20,7 @@ A friendlier wheel, scenes one key or button away, new moments, a lore journal a
 - **First-run setup:** the first time a new account opens Mummer, a short setup asks for a personality, a dialect and the wheel key. Skip it if you like; `/mum setup` brings it back.
 - **What's new:** after an update, a short note says what changed, once. `/mum news` shows it again.
 - **Translations:** each release now sends every English phrase to the CurseForge localisation page, so translators there always have the newest ones.
+- **Wago:** the addon file now carries Mummer's Wago project ID, so tagged releases upload to Wago as well as CurseForge.
 
 ## 2.3.0
 

@@ -61,7 +61,7 @@ test("the TOC carries the packaging fields", function()
   eq(field("Category-enUS"), "Roleplay")
   truthy(field("Notes"))
   eq(field("X-Curse-Project-ID"), "1857565")
-  truthy(toc:find("\n# ## X-Wago-ID:", 1, true), "a commented Wago id placeholder")
+  eq(field("X-Wago-ID"), "rNkezzKa")
 end)
 
 test("the packager keeps the repository's own files out of the zip", function()
