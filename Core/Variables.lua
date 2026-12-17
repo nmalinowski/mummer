@@ -161,6 +161,9 @@ local DEFS = {
   { "killsTotal", "WORLD", function() local c = ns.Store.char() return tostring(math.floor(c and c.kills or 0)) end },
   { "mood", "WORLD", function() return ns.Mood and ns.Mood.word() end },
   { "buff", "WORLD", function(ctx) return ctx and ctx.buffName end },
+  { "boss", "WORLD", function(ctx) return ctx and ctx.boss end },
+  { "faction", "WORLD", function(ctx) return ctx and ctx.faction end },
+  { "standing", "WORLD", function(ctx) return ctx and ctx.standing end },
   { "whisper", "WORLD", function(ctx) return ctx and ctx.whisper end },
 }
 

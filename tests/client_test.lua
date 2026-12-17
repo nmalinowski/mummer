@@ -134,6 +134,7 @@ test("listenUnit hears only its unit, with and without RegisterUnitEvent", funct
 end)
 
 test("no detector hears another unit's UNIT_HEALTH, UNIT_AURA, casts, pets or flags", function()
+  -- The one exception: "My pet dies" hears its own pet's health, and no other unit's.
   fresh().Store.load({}, {}, "Aria-Realm")   -- the detectors start once the saved data is there
   local watched = { UNIT_HEALTH = true, UNIT_AURA = true, UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_SUCCEEDED = true,
     UNIT_PET = true, PLAYER_FLAGS_CHANGED = true }
@@ -142,7 +143,8 @@ test("no detector hears another unit's UNIT_HEALTH, UNIT_AURA, casts, pets or fl
     for event in pairs(f.events) do
       if watched[event] then
         seen[event] = true
-        truthy(f.units and f.units[event] and f.units[event][1] == "player", event .. " is registered for the player only")
+        local unit = f.units and f.units[event] and f.units[event][1]
+        truthy(unit == "player" or (event == "UNIT_HEALTH" and unit == "pet"), event .. " is registered for the player only")
       end
     end
   end

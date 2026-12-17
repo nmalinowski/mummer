@@ -124,7 +124,7 @@ end
 local npcFilters = {
   { key = "name", kind = "text", default = "", label = "FILTER_name" },
   { key = "rank", kind = "choice", default = "any", choices = { "any", "elite", "rare", "normal" }, label = "FILTER_rank" },
-  { key = "kind", kind = "choice", default = "any", choices = { "any", "friendly", "hostile", "critter", "dead" }, label = "FILTER_kind" },
+  { key = "kind", kind = "choice", default = "any", choices = { "any", "friendly", "hostile", "critter", "dead" }, label = "FILTER_npcKind" },
 }
 if bandsAvailable then
   npcFilters[#npcFilters + 1] = { key = "minYards", kind = "number", min = 0, max = 100, default = 0, label = "FILTER_minYards" }
