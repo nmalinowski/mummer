@@ -155,8 +155,6 @@ With EllesmereUI installed and its skinning on for Mummer, the "Automatic" theme
 
 Ideas and moment requests are welcome as GitHub issues.
 
-## Credits and licence
-
-Inspired by SpeakEasy by Finlay McKinnon; Mummer is written from scratch.
+## Credits and license
 
 Mummer is released under the MIT licence (see `LICENSE`). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
