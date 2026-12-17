@@ -562,7 +562,7 @@ function ScenePage.build(parent)
   return frame
 end
 
--- Show a scene (nil: none). opts.rename starts renaming it.
+-- Show a scene (nil: none). opts.rename starts renaming it; opts.editLine opens that line's editor.
 function ScenePage.show(sceneId, opts)
   local changed = sceneId ~= current
   -- A cooldown being typed belongs to the scene it was typed for: let it go (and so save it there)
@@ -580,6 +580,7 @@ function ScenePage.show(sceneId, opts)
   end
   ScenePage.render(changed)
   if opts and opts.rename then ScenePage.rename() end
+  if opts and opts.editLine and ns.Lines then ns.Lines.edit(opts.editLine) end
 end
 
 function ScenePage.refresh()

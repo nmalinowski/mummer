@@ -7,6 +7,7 @@ local _, ns = ...
 local Speaker = {}
 
 local lastPlayed = {}   -- [sceneId] = GetTime() of the last said or primed line
+local lastSaid   -- { sceneId, lineId } of the line said last (Speaker.lastSaid)
 local momentScripts = {}   -- [token] = true for each script a moment started that is still playing
 
 -- The channels that need a key press outdoors; a group channel goes at once.
@@ -447,6 +448,7 @@ function Speaker.play(scene, ctx, opts)
   local function send()
     if sendLine(text, emote, channel) == "blocked" then return "blocked" end
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through
+    if chosen and chosen.id then lastSaid = { sceneId = scene.id, lineId = chosen.id } end
     ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L((opts.hardware or how == "primed") and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
     return "said"
   end
@@ -474,6 +476,18 @@ function Speaker.play(scene, ctx, opts)
     return "primed", text, emote, channel
   end
   return send(), text, emote, channel
+end
+
+-- The scene and line said last this session, { sceneId, lineId }, while both are still in the active
+-- voice; else nil. For /mum last.
+function Speaker.lastSaid()
+  if not lastSaid or not ns.Store.ready() then return nil end
+  local scene = ns.Store.scene(lastSaid.sceneId)
+  if not scene then return nil end
+  for _, line in ipairs(scene.lines or {}) do
+    if line.id == lastSaid.lineId then return lastSaid end
+  end
+  return nil
 end
 
 ns.Speaker = Speaker

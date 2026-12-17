@@ -513,6 +513,8 @@ L.EMOTE_MOOD_sad = "Sad"
 L.EMOTE_MOOD_angry = "Angry"
 L.EMOTE_MOOD_rude = "Rude"
 L.EMOTE_MOOD_combat = "Combat"
+L.SETTINGS_HIDE_IN_COMBAT = "Close the window in combat, and bring it back after"
+L.SLASH_LAST_NONE = "No line has been said yet this session."
 L.KEYS_NO_SCENE = "There is no scene with a line to say."
 L.KEYS_NO_QUIRKS = "This voice has no scene named %s. /mum starters adds it back."
 L.KEYS_NO_EMOTE = "There is no emote to pick from."
@@ -641,6 +643,8 @@ L.NAV_SETTINGS = "Settings"
 -- The minimap button's tooltip; the first %s is LAUNCHER_MUTE or LAUNCHER_UNMUTE, the second
 -- LAUNCHER_WHEEL or LAUNCHER_NO_WHEEL.
 L.LAUNCHER_TOOLTIP = "Mummer\nLeft-click: open or close the window\n%s\n%s\nDrag to move this button"
+-- The data bar launcher's tooltip: as LAUNCHER_TOOLTIP, with nothing to drag.
+L.LAUNCHER_BROKER_TOOLTIP = "Mummer\nLeft-click: open or close the window\n%s\n%s"
 L.LAUNCHER_WHEEL = "Hold %s: the wheel"
 L.LAUNCHER_NO_WHEEL = "No wheel key yet: set one in the window's Wheel view"
 L.LAUNCHER_MUTE = "Right-click: mute"

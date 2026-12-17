@@ -2,7 +2,9 @@ local _, ns = ...
 
 -- The way in from outside the window: a button on the minimap's edge (drag it round the edge; its
 -- place is saved, and Settings can hide it) and, where the client has the addon compartment, an
--- entry there. Left click opens or closes the window, right click mutes or unmutes; the tooltip
+-- entry there, and a launcher for data bar addons (Titan Panel, ChocolateBar, Bazooka and the like)
+-- wherever another addon has loaded LibDataBroker. Left click opens or closes the window, right
+-- click mutes or unmutes; the tooltip
 -- also names the key held for the wheel. Made when the
 -- saved data has loaded. Lua 5.1 only.
 local Launcher = {}
@@ -23,11 +25,14 @@ end
 
 local function settings() return ns.Store.settings() end
 
-local function tip()
+-- The two lines of the tooltip that change: what a right click does, and the wheel's key.
+local function tipLines()
   local key = ns.Client.bindingText("MUMMER_WHEEL")
-  return L("LAUNCHER_TOOLTIP", settings().muted and L.LAUNCHER_UNMUTE or L.LAUNCHER_MUTE,
-    key and L("LAUNCHER_WHEEL", key) or L.LAUNCHER_NO_WHEEL)
+  return settings().muted and L.LAUNCHER_UNMUTE or L.LAUNCHER_MUTE,
+    key and L("LAUNCHER_WHEEL", key) or L.LAUNCHER_NO_WHEEL
 end
+
+local function tip() return L("LAUNCHER_TOOLTIP", tipLines()) end
 
 -- What a click with this mouse button does. A right click mutes or unmutes quietly: the new state
 -- shows in the tooltip (redrawn if it is up) and in the window's sidebar, not in chat.
@@ -144,13 +149,42 @@ function Launcher.setHidden(hidden)
   end
 end
 
+-- LibDataBroker, if another addon has loaded it: Mummer ships no libraries of its own.
+local function broker()
+  if type(LibStub) ~= "table" and type(LibStub) ~= "function" then return nil end
+  local ok, ldb = pcall(LibStub, "LibDataBroker-1.1", true)
+  if ok and type(ldb) == "table" and type(ldb.NewDataObject) == "function" then return ldb end
+end
+
+-- The data bar launcher: made once, when LibDataBroker is there (at load, or once every addon has
+-- loaded, for one that loads after Mummer). Returns whether it exists.
+function Launcher.registerBroker()
+  if Launcher.brokerObject then return true end
+  local ldb = broker()
+  if not ldb then return false end
+  local ok, object = pcall(ldb.NewDataObject, ldb, "Mummer", {
+    type = "launcher",
+    label = L.WINDOW_TITLE,
+    icon = ICON,
+    OnClick = Guard.wrap(function(frame, button) act(button) end, "Launcher.broker"),
+    OnTooltipShow = Guard.wrap(function(tooltip)
+      if type(tooltip) ~= "table" or type(tooltip.AddLine) ~= "function" then return end
+      for text in L("LAUNCHER_BROKER_TOOLTIP", tipLines()):gmatch("[^\n]+") do tooltip:AddLine(text) end
+    end, "Launcher.brokerTip"),
+  })
+  if ok and object then Launcher.brokerObject = object end
+  return Launcher.brokerObject ~= nil
+end
+
 function Launcher.init()
   if Launcher.done then return end
   Launcher.done = true
   if Minimap then makeButton() end
   registerCompartment()
+  Launcher.registerBroker()
 end
 
 ns.Bus.on("addon.loaded", Launcher.init)
+ns.Client.listen("PLAYER_LOGIN", function() if Launcher.done then Launcher.registerBroker() end end)
 
 ns.Launcher = Launcher

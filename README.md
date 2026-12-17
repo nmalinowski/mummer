@@ -50,6 +50,7 @@ Screenshots to take for this page and the CurseForge page:
 - **MyRolePlay, Total RP 3 and Kinship.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. Setting IC or OOC in Mummer (or `/mum ic` / `/mum ooc`) sets it in the followed addon as well. When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay.
 - **EllesmereUI.** With EllesmereUI installed, Mummer draws in its look and follows its accent colour.
 - **Personality presets.** Twelve personalities (Noble, Brute, Scholar, Trickster, Reveler, Mystic, Gentle soul, Mercenary, Nervous wreck, Zealot, Stoic veteran and Outlaw), each six scenes with their moments: a greeting, an arrival line, a battle cry, a victory line, a cry when badly hurt and an idle emote. Pick one in Settings or with `/mum personality`, or tick "Use my RP profile's personality traits" and the traits on your Total RP 3, Kinship or MyRolePlay profile choose it, with your pick as the fallback. Untouched personality scenes are swapped when the personality changes; ones you edited are yours to keep.
+- **Small comforts.** A launcher for data bar addons such as Titan Panel, ChocolateBar and Bazooka (when one of them is installed), the window closing itself in combat and coming back after (Settings can turn that off), and `/mum last` to open the line you just said in the editor.
 - **Emote browser.** The emote picker shows each emote's mood, lists your favourites and recently used emotes first, and narrows to a mood when you type its name (happy, sad, rude and so on). Right-click an emote to make it a favourite.
 - **Keys for a whim.** Key bindings (under Mummer in the game's key bindings) say a line from a random scene, show a quirk from the Quirks scene, or do a random emote from your favourites, or from the friendly, happy and silly ones when you have none.
 - **Zone lore.** Three short tales for each of 79 zones and capitals in the Eastern Kingdoms, Kalimdor, Outland, Northrend and Pandaria. `{lore}` puts one in a line, the "Local lore" starter scene tells one in /say (put it on the wheel or give it a moment), and `/mum lore` prints one for you. Tales are keyed by English zone names, so on other client languages `{lore}` stays empty for now.
@@ -60,7 +61,7 @@ Screenshots to take for this page and the CurseForge page:
 Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) or from the zip on the GitHub releases page.
 
 
-1. Type `/mum` (or `/mummer`), press Escape and choose Mummer, or click the minimap button, to open the window.
+1. Type `/mum` (or `/mummer`), press Escape and choose Mummer, or click the minimap button or the Mummer launcher on your data bar, to open the window.
 2. Pick a scene in the list, or add one, and write the lines your character says, one per row. "Paste many" takes a block of text and makes one line of each row.
 3. Under When, choose "+ Add a moment" and pick when the scene should speak, for example "I enter combat". Test shows what it would say.
 4. Open the Wheel view from the sidebar, put scenes and emotes in its slots and choose a key to hold for the wheel.
@@ -87,6 +88,7 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Local lore, Quirks, Critter and Corpse scenes new in 2.3.0. |
 | `/mum random` | Say a line from a scene picked at random; `/mum random emote` does a random emote instead. |
 | `/mum quirk` | Play a line from the Quirks scene. |
+| `/mum last` | Open the line you said last in the editor, to fix or change it. |
 | `/mum theme <name>` | Choose a theme: `storybook`, `modern`, `blizzard`, `ellesmere` or `auto`. |
 | `/mum gallery` | Show every widget in one window, for checking a theme. |
 | `/mum debug` | Turn debug messages on or off (`/mum debug on`, `/mum debug off`): a chat line for each moment that fires or is skipped and why, and each line sent. `/mum debug report` prints the client, the moments it cannot have and anything the game blocked; `/mum debug reset` forgets what was blocked. |

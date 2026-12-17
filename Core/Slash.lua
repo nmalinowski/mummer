@@ -227,6 +227,12 @@ function commands.random(arg)
   ns.Keys.randomLine()
 end
 
+function commands.last()
+  local last = ns.Speaker.lastSaid()
+  if not last then say(ns.L("SLASH_LAST_NONE")) return end
+  ns.Window.showScene(last.sceneId, { editLine = last.lineId })
+end
+
 function commands.quirk()
   ns.Keys.quirk()
 end

@@ -167,6 +167,13 @@ function Store.setSpeakKey(on)
   ns.Bus.emit("settings.changed", "speakKey")
 end
 
+-- Whether the window closes when combat starts (and opens again after), saved. Announces
+-- settings.changed ("hideInCombat").
+function Store.setHideInCombat(on)
+  db.settings.hideInCombat = on and true or false
+  ns.Bus.emit("settings.changed", "hideInCombat")
+end
+
 -- Debug messages in chat, saved. Announces settings.changed ("debug").
 function Store.setDebug(on)
   db.settings.debug = on and true or false

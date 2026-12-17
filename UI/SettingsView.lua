@@ -764,6 +764,9 @@ local function buildLook()
   K.minimap = UI.Check(g.frame, { label = L.SETTINGS_MINIMAP, onChange = function(value)
     if ns.Launcher then ns.Launcher.setHidden(not value) else ns.Store.setMinimap({ hidden = not value }) end
   end })
+  K.hideInCombat = UI.Check(g.frame, { label = L.SETTINGS_HIDE_IN_COMBAT, onChange = function(value)
+    ns.Store.setHideInCombat(value)
+  end })
 
   function g.refresh()
     local s = ns.Store.settings()
@@ -773,6 +776,7 @@ local function buildLook()
     if not K.scale.dragging and not pendingScale then K.scale:set(s.window.scale) end
     if not K.wheelScale.dragging then K.wheelScale:set(s.wheelScale) end
     K.minimap:set(not s.minimapHidden)
+    K.hideInCombat:set(s.hideInCombat == true)
   end
 
   function g.layout(width)
@@ -784,6 +788,7 @@ local function buildLook()
     K.wheelScale.width = math.min(WIDGET_W, width); K.wheelScale:paint()
     y = pair(g, K.wheelScaleCaption, K.wheelScale.frame, width, y)
     y = line(g, K.minimap.frame, y)
+    y = line(g, K.hideInCombat.frame, y)
     return y
   end
 end

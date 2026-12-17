@@ -18,7 +18,7 @@ Schema.MAX_NAME = MAX_NAME
 local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
   export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
-  debug = true, starters = true, personality = true, lore = true, random = true, quirk = true,
+  debug = true, starters = true, personality = true, lore = true, random = true, quirk = true, last = true,
 }
 
 -- Note kinds in the order they are reported; each maps to a locale key taking a count.
@@ -623,6 +623,8 @@ local function repairSettings(ctx, db)
   field(ctx, s, "wheelScale", isNumber, 1); clamp(ctx, s, "wheelScale", 0.6, 1.5)
   -- Debug messages in chat (Core/Debug.lua).
   field(ctx, s, "debug", isBoolean, false)
+  -- Close the window when combat starts, and open it again when combat ends (UI/Window.lua).
+  field(ctx, s, "hideInCombat", isBoolean, true)
   -- The emote browser's favourites and recently used emotes (Core/EmoteBook.lua): lists of tokens.
   repairTokens(ctx, s, "emoteFavourites", 40)
   repairTokens(ctx, s, "emoteRecent", 8)
