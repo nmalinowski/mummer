@@ -4,7 +4,14 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3 or Kinship loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-## What's new in 2.2.0
+## What's new in 2.3.0
+
+- **Personality presets**: twelve ready-made personalities, each with six scenes, chosen by you or by the personality traits on your Total RP 3, Kinship or MyRolePlay profile.
+- **Zone lore**: three short tales for each of 79 zones, told by `{lore}`, the Local lore scene or `/mum lore`.
+- **Eleven new moments**: your pet dies, is badly hurt or levels up, your mana runs low, a friend comes online, you learn a spell, your reputation rises, your bags fill up, you defeat a boss, land a critical hit or interrupt a spell.
+- **Critter and corpse reactions**, **keys for a random line, quirk or emote**, a **better emote picker** with moods and favourites, a **data bar launcher**, the window **closing in combat**, and `/mum last`.
+
+### New in 2.2.0
 
 - **Drunk and hurt speech**: a voice can slur its lines more at each stage the game tells you of (tipsy, drunk, smashed) and falter with pauses and stammers when badly hurt, on top of any accent. Both are off until you switch them on in Settings.
 - **Your pet speaks**: a scene sent to "My pet" speaks for your pet or companion as your emote about it, and `{pet.name}` puts its name in any line.

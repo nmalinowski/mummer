@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.3.0
+
+Personalities, local lore, eleven new moments and a better emote picker.
+
+- **Personality presets:** twelve personalities (Noble, Brute, Scholar, Trickster, Reveler, Mystic, Gentle soul, Mercenary, Nervous wreck, Zealot, Stoic veteran and Outlaw). Each gives a voice six scenes with their moments: a greeting, an arrival line, a battle cry, a victory line, a cry when badly hurt and an idle emote. Pick one in Settings or with `/mum personality <name>`. Tick "Use my RP profile's personality traits", or type `/mum personality profile`, and the traits on your Total RP 3, Kinship or MyRolePlay profile choose it, with your own pick kept for when they don't lean far enough. Untouched personality scenes are swapped when the personality changes, and ones you edited stay.
+- **Zone lore:** three short tales for each of 79 zones and capitals in the Eastern Kingdoms, Kalimdor, Outland, Northrend and Pandaria. The new variable `{lore}` puts one in a line, the new "Local lore" starter scene tells one in /say, and `/mum lore` prints one for you (`/mum lore say` says it). Tales are keyed by English zone names, so `{lore}` stays empty on other client languages for now.
+- **New moments:** "My pet dies", "My pet is badly hurt", "My pet levels up", "My mana runs low", "A friend comes online", "I learn a new spell", "My reputation rises", "My bags are full" and "We defeat a boss", plus "I land a critical hit" and "I interrupt a spell" on the clients where addons can read the combat log. New variables `{boss}`, `{faction}` and `{standing}`.
+- **Critters and the fallen:** "I target a character" has a new Kind filter (friendly, hostile, critter or dead), and two new starter scenes use it: Critter, for when you target a rabbit or a squirrel, and Corpse, for a fallen foe.
+- **Keys for a whim:** three new key bindings say a line from a random scene, show a quirk, or do a random emote (from your favourites, or else a friendly, happy or silly one). The new Quirks starter scene holds the quirks: little things your character does, like checking their pack again. `/mum random`, `/mum random emote` and `/mum quirk` do the same.
+- **Emote picker:** each emote shows its mood, your favourites and recently used emotes come first, and typing a mood's name (happy, sad, rude and so on) narrows the list to it. Right-click an emote to make it a favourite.
+- **Small comforts:** a launcher for data bar addons such as Titan Panel, ChocolateBar and Bazooka, when one of them is installed. The window closes when combat starts and comes back when it ends (Settings can turn that off). `/mum last` opens the line you said last in the editor.
+- **Starter scenes:** `/mum starters` adds any starter scene a voice doesn't have yet, so voices made before 2.3.0 can get Local lore, Quirks, Critter and Corpse.
+- **CurseForge:** the addon file now carries Mummer's CurseForge project ID, so tagged releases upload there.
+- **Heads-up:** `/mum starters`, `/mum personality`, `/mum lore`, `/mum random`, `/mum quirk` and `/mum last` are new commands, so a scene whose name starts with one of those words can no longer be played by typing `/mum` and its name. Play it from the window or the wheel instead, or rename it.
+
 ## 2.2.0
 
 Three things roleplayers asked for: your character's body in their voice, fuller allied-race accents, and a pet that speaks.
