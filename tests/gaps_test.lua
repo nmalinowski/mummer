@@ -1,0 +1,303 @@
+-- 2.4.0: icons, favourite scene keys and the other gaps filled.
+-- Every test here also fails on an error the guard caught and printed.
+local plainTest = test
+local function test(name, fn)
+  plainTest(name, function()
+    fn()
+    for _, text in ipairs(printed()) do
+      if text:find("error in", 1, true) then error(text) end
+    end
+  end)
+end
+
+local EMOTES = { EMOTE1_TOKEN = "WAVE", EMOTE1_CMD1 = "/wave", EMOTE3_TOKEN = "BOW", EMOTE3_CMD1 = "/bow" }
+
+local function loaded(db)
+  MOCK.globals = EMOTES
+  local ns = fresh()
+  ns.Store.load(db or {}, {}, "Aria-Realm")
+  ns.Bus.emit("addon.loaded")
+  return ns
+end
+
+local function chooseInMenu(ns, text)
+  local list = ns.UI.Menu.popup(1).list
+  for i, item in ipairs(list.items) do
+    if item.text == text then list:scrollTo(i) break end
+  end
+  for _, row in ipairs(list.rows) do
+    if visible(row) and row.item and row.item.text == text then click(row) return end
+  end
+  error("the menu offers no " .. tostring(text), 2)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Icons
+----------------------------------------------------------------------------------------------------
+
+test("the icon picker: a slot's menu opens it, a click sets the icon, No icon clears it, a typed name is taken", function()
+  local ns = loaded()
+  local toast = assert(ns.Store.addScene("Toast")).id
+  ns.Store.setSlot(1, 1, { kind = "scene", id = toast })
+  truthy(ns.Window.open("wheel"))
+  local V = ns.WheelView
+  click(V.slots[1].frame)
+  chooseInMenu(ns, ns.L.WHEELVIEW_ICON)
+  truthy(ns.IconPicker.isOpen(), "the picker is up")
+  local P = ns.IconPicker.popup()
+  local first = P.cells[1]
+  truthy(visible(first), "icons show")
+  local icon = first.icon
+  click(first)
+  truthy(not ns.IconPicker.isOpen(), "a choice closes it")
+  eq(ns.Store.voice().wheel.pages[1][1].icon, icon)
+  truthy(visible(V.slots[1].icon), "the slot shows its icon")
+  eq(V.slots[1].icon:GetTexture(), icon)
+
+  -- A swap keeps each slot's icon with it.
+  ns.Store.setSlot(1, 2, false)
+  click(V.slots[1].frame)
+  chooseInMenu(ns, ns.L.WHEELVIEW_ICON)
+  typeInto(P.filter.edit, "Spell_Holy_Heal")
+  press("ENTER")
+  eq(ns.Store.voice().wheel.pages[1][1].icon, "Interface\\Icons\\Spell_Holy_Heal")
+
+  click(V.slots[1].frame)
+  chooseInMenu(ns, ns.L.WHEELVIEW_ICON)
+  click(P.none.frame)
+  eq(ns.Store.voice().wheel.pages[1][1].icon, nil)
+  truthy(not visible(V.slots[1].icon))
+
+  -- A scene's own icon shows on its slot when the slot has none.
+  ns.Store.updateScene(toast, { icon = "Interface\\Icons\\INV_Drink_05" })
+  eq(V.slots[1].icon:GetTexture(), "Interface\\Icons\\INV_Drink_05")
+end)
+
+test("the icon picker filters by name, turns pages and closes on Escape without a call", function()
+  local ns = loaded()
+  local called = 0
+  ns.IconPicker.open(nil, nil, function() called = called + 1 end)
+  local P = ns.IconPicker.popup()
+  local all = #P.items
+  truthy(all > 0)
+  typeInto(P.filter.edit, "herb")
+  truthy(#P.items >= 1 and #P.items < all, "the filter narrows the icons")
+  for _, v in ipairs(P.items) do truthy(v:lower():find("herb", 1, true)) end
+  typeInto(P.filter.edit, "nothing-is-called-this")
+  truthy(visible(P.empty), "no match says so")
+  press("ESCAPE")
+  truthy(not ns.IconPicker.isOpen())
+  eq(called, 0)
+end)
+
+test("a wheel page's name is typed in the editor and saved for the ring of pages", function()
+  local ns = loaded()
+  truthy(ns.Window.open("wheel"))
+  local V = ns.WheelView
+  typeInto(V.pageName.edit, "Tavern")
+  eq(ns.Store.pageName(1), "Tavern")
+  ns.Store.addPage()
+  eq(ns.Store.pageName(2), nil)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Action bar buttons
+----------------------------------------------------------------------------------------------------
+
+local function macroGame()
+  local game = { macros = {}, picked = {} }
+  _G.MAX_CHARACTER_MACROS = 2
+  _G.GetNumMacros = function() return 0, #game.macros end
+  _G.GetMacroIndexByName = function(name)
+    for i, m in ipairs(game.macros) do if m.name == name then return i end end
+    return 0
+  end
+  _G.GetMacroInfo = function(i) local m = game.macros[i] if m then return m.name, m.icon, m.body end end
+  _G.CreateMacro = function(name, icon, body, perChar)
+    game.macros[#game.macros + 1] = { name = name, icon = icon, body = body, perChar = perChar }
+    return #game.macros
+  end
+  _G.EditMacro = function(i, name, icon, body)
+    game.macros[i] = { name = name, icon = icon, body = body, perChar = game.macros[i].perChar }
+    return i
+  end
+  _G.PickupMacro = function(i) game.picked[#game.picked + 1] = i end
+  return game
+end
+
+test("a scene's action bar button: made once per character, kept up to date, put on the cursor", function()
+  local ns = loaded()
+  local game = macroGame()
+  local scene = assert(ns.Store.addScene("Toast"))
+  truthy(ns.Macro.pickUp(scene.id))
+  eq(#game.macros, 1)
+  eq(game.macros[1].name, "Toast"); eq(game.macros[1].body, "/mum Toast"); eq(game.macros[1].perChar, true)
+  eq(game.picked[1], 1)
+  ns.Store.updateScene(scene.id, { icon = "Interface\\Icons\\INV_Drink_05" })
+  truthy(ns.Macro.pickUp(scene.id))
+  eq(#game.macros, 1, "the same macro, updated")
+  eq(game.macros[1].icon, "Interface\\Icons\\INV_Drink_05")
+
+  -- A macro of the player's own with the same name is never changed.
+  game.macros[1].body = "/cast Something"
+  local ok, err = ns.Macro.pickUp(scene.id)
+  eq(ok, nil); truthy(err:find("Toast", 1, true))
+  eq(game.macros[1].body, "/cast Something")
+
+  -- Full macros and combat say so.
+  local other = assert(ns.Store.addScene("Bow low"))
+  game.macros[2] = { name = "x", body = "" }
+  ok, err = ns.Macro.pickUp(other.id)
+  eq(ok, nil); eq(err, ns.L.MACRO_FULL)
+  game.macros[2] = nil
+  MOCK.WORLD.combat = true
+  ok, err = ns.Macro.pickUp(other.id)
+  eq(ok, nil); eq(err, ns.L.MACRO_COMBAT)
+  MOCK.WORLD.combat = false
+end)
+
+test("the scene page's icon chooses the scene's icon and a drag of it picks up the scene's button", function()
+  local ns = loaded()
+  local game = macroGame()
+  local scene = assert(ns.Store.addScene("Toast"))
+  ns.Window.showScene(scene.id)
+  local H = ns.ScenePage.header
+  truthy(visible(H.icon.frame))
+  click(H.icon.frame)
+  truthy(ns.IconPicker.isOpen())
+  local P = ns.IconPicker.popup()
+  local icon = P.cells[2].icon
+  click(P.cells[2])
+  eq(ns.Store.scene(scene.id).icon, icon)
+  eq(H.icon.icon:GetTexture(), icon)
+  local x, y = H.icon.frame:GetCenter()
+  drag(H.icon.frame, x + 200, y)
+  eq(#game.picked, 1)
+  eq(game.macros[1].icon, icon)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- The waiting line card
+----------------------------------------------------------------------------------------------------
+
+test("the waiting line card shows the held line, a click on it says it, its close button drops it", function()
+  local ns = loaded()
+  local sends, expired = 0, 0
+  ns.Prime.hold(function() sends = sends + 1 end, function() expired = expired + 1 end,
+    { text = "Well met, friend.", scene = "Greet" })
+  truthy(ns.PrimeCard.isShown(), "the card is up")
+  local C = ns.PrimeCard.parts()
+  truthy(C.text.text:find("Well met", 1, true))
+  truthy(C.title.text:find("Greet", 1, true))
+  click(C.frame)
+  eq(sends, 1, "a click on the card says it")
+  truthy(not ns.PrimeCard.isShown(), "and the card goes")
+
+  ns.Prime.hold(function() sends = sends + 1 end, function() expired = expired + 1 end, { text = "Again" })
+  truthy(ns.PrimeCard.isShown())
+  click(C.close.frame)
+  eq(sends, 1, "the close button says nothing"); eq(expired, 1)
+  truthy(not ns.PrimeCard.isShown())
+
+  -- Moved, the card keeps its place; switched off, it stays away.
+  ns.Prime.hold(function() end, nil, { text = "Moved" })
+  local x, y = C.frame:GetCenter()
+  drag(C.frame, x + 100, y - 50)
+  local at = ns.Store.settings().primeCardAt
+  truthy(at and math.abs(at.x - (x + 100)) < 2 and math.abs(at.y - (y - 50)) < 2, "the place is kept")
+  truthy(ns.Prime.pending(), "a move says nothing")
+  ns.Store.setSetting("primeCard", false)
+  truthy(not ns.PrimeCard.isShown())
+  ns.Prime.clear()
+  ns.Prime.hold(function() end, nil, { text = "Hidden" })
+  truthy(not ns.PrimeCard.isShown(), "switched off, no card")
+  ns.Prime.clear()
+end)
+
+----------------------------------------------------------------------------------------------------
+-- The minimap's quick menu
+----------------------------------------------------------------------------------------------------
+
+test("a right click on the minimap button opens a quick menu of favourite scenes (or the wheel's first page) and mute", function()
+  local ns = loaded()
+  local toast = assert(ns.Store.addScene("Toast"))
+  local bow = assert(ns.Store.addScene("Bow low"))
+  ns.Store.setSlot(1, 1, { kind = "scene", id = toast.id })
+  ns.Store.setSlot(1, 2, { kind = "emote", token = "WAVE" })
+  local b = ns.Launcher.button
+  click(b, "RightButton")
+  truthy(ns.UI.Menu.isOpen(), "the menu is up")
+  local texts = {}
+  for _, item in ipairs(ns.UI.Menu.popup(1).list.items) do texts[#texts + 1] = item.text or "-" end
+  eq(texts[1], ns.L.LAUNCHER_WHEEL_PAGE)
+  eq(texts[2], "Toast"); eq(texts[3], ns.ScenePage.emoteText("WAVE"))
+  eq(ns.Store.settings().muted, false, "a right click mutes nothing")
+  chooseInMenu(ns, ns.L.LAUNCHER_MENU_MUTE)
+  eq(ns.Store.settings().muted, true)
+
+  ns.Store.setMuted(false)
+  ns.Store.setSceneKey(1, bow.id)
+  click(b, "RightButton")
+  local items = ns.UI.Menu.popup(1).list.items
+  eq(items[1].text, ns.L.LAUNCHER_FAVOURITES)
+  eq(items[2].text, "Bow low")
+  eq(items[3].divider, true, "the favourites alone")
+  local said = {}
+  local play = ns.Speaker.play
+  ns.Speaker.play = function(scene, ctx, opts) said[#said + 1] = { scene.name, opts.hardware } return "said" end
+  chooseInMenu(ns, "Bow low")
+  ns.Speaker.play = play
+  eq(#said, 1); eq(said[1][1], "Bow low"); eq(said[1][2], true, "a click is a key press")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Favourite scene keys and the emote search key
+----------------------------------------------------------------------------------------------------
+
+test("favourite scene keys play their scene from a key press; an empty one says how to set it", function()
+  local ns = loaded()
+  local toast = assert(ns.Store.addScene("Toast"))
+  ns.Store.setSceneKey(3, toast.id)
+  local said = {}
+  local play = ns.Speaker.play
+  ns.Speaker.play = function(scene, ctx, opts) said[#said + 1] = { scene.name, opts.hardware } return "said" end
+  Mummer_SceneKey(3)
+  eq(#said, 1); eq(said[1][1], "Toast"); eq(said[1][2], true)
+  eq(ns.Store.usage().scenes[toast.id], 1, "counted for Most used")
+  Mummer_SceneKey(4)
+  eq(#said, 1)
+  local out = printed()
+  truthy(out[1] and out[1]:find("4", 1, true), "it says which key is empty")
+  ns.Speaker.play = play
+  -- A deleted scene leaves its place empty.
+  ns.Store.deleteScene(toast.id)
+  eq(ns.Store.sceneKeys()[3], false)
+  eq(BINDING_NAME_MUMMER_SCENE_3, ns.L("BINDING_SCENE", 3))
+end)
+
+test("Settings: the Favourite scenes group sets each place from a list of the voice's scenes", function()
+  local ns = loaded()
+  local toast = assert(ns.Store.addScene("Toast"))
+  truthy(ns.Window.open("settings"))
+  local F = ns.SettingsView.favourites
+  eq(#F.rows, 10)
+  local pick = F.rows[2].pick
+  truthy(pick.frame:IsShown())
+  pick.onChange(toast.id)
+  eq(ns.Store.sceneKeys()[2], toast.id)
+  ns.SettingsView.refresh()
+  eq(pick.value, toast.id)
+  pick.onChange(0)
+  eq(ns.Store.sceneKeys()[2], false)
+end)
+
+test("the emote search key opens the emote picker; the emote chosen is done and counted", function()
+  local ns = loaded()
+  truthy(Mummer_Emotes ~= nil)
+  Mummer_Emotes()
+  truthy(ns.Pickers.isOpen(), "the picker is up")
+  typeInto(ns.Pickers.popup().filter.edit, "wave")
+  press("ENTER")
+  truthy(not ns.Pickers.isOpen())
+  eq(ns.Store.usage().emotes.WAVE, 1)
+end)

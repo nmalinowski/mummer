@@ -761,6 +761,14 @@ local function buildLook()
     width = WIDGET_W, value = ns.Store.settings().wheelScale, onChange = function(value)
       ns.Store.setWheelScale(value)
     end })
+  K.wheelTapCaption = UI.Label(g.frame, { text = L.SETTINGS_WHEEL_TAP, wrap = true })
+  K.wheelTap = UI.Dropdown(g.frame, { width = WIDGET_W, tooltip = L.SETTINGS_WHEEL_TAP_TIP, options = {
+    { value = "play", text = L.SETTINGS_WHEEL_TAP_PLAY }, { value = "stay", text = L.SETTINGS_WHEEL_TAP_STAY },
+  }, onChange = function(value) ns.Store.setSetting("wheelTap", value) end })
+  K.pageRing = UI.Check(g.frame, { label = L.SETTINGS_PAGE_RING, tooltip = L.SETTINGS_PAGE_RING_TIP,
+    onChange = function(value) ns.Store.setSetting("wheelPageRing", value) end })
+  K.primeCard = UI.Check(g.frame, { label = L.SETTINGS_PRIME_CARD, tooltip = L.SETTINGS_PRIME_CARD_TIP,
+    onChange = function(value) ns.Store.setSetting("primeCard", value) end })
   K.minimap = UI.Check(g.frame, { label = L.SETTINGS_MINIMAP, onChange = function(value)
     if ns.Launcher then ns.Launcher.setHidden(not value) else ns.Store.setMinimap({ hidden = not value }) end
   end })
@@ -775,6 +783,9 @@ local function buildLook()
     K.theme:set(choice)
     if not K.scale.dragging and not pendingScale then K.scale:set(s.window.scale) end
     if not K.wheelScale.dragging then K.wheelScale:set(s.wheelScale) end
+    K.wheelTap:set(s.wheelTap)
+    K.pageRing:set(s.wheelPageRing ~= false)
+    K.primeCard:set(s.primeCard ~= false)
     K.minimap:set(not s.minimapHidden)
     K.hideInCombat:set(s.hideInCombat == true)
   end
@@ -787,8 +798,57 @@ local function buildLook()
     y = pair(g, K.scaleCaption, K.scale.frame, width, y)
     K.wheelScale.width = math.min(WIDGET_W, width); K.wheelScale:paint()
     y = pair(g, K.wheelScaleCaption, K.wheelScale.frame, width, y)
+    K.wheelTap.width = math.min(WIDGET_W, width); K.wheelTap:paint()
+    y = pair(g, K.wheelTapCaption, K.wheelTap.frame, width, y)
+    y = line(g, K.pageRing.frame, y)
+    y = line(g, K.primeCard.frame, y)
     y = line(g, K.minimap.frame, y)
     y = line(g, K.hideInCombat.frame, y)
+    return y
+  end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Favourite scenes: ten places, each with its key, shown in the minimap's quick menu
+----------------------------------------------------------------------------------------------------
+
+local function sceneOptions()
+  local out = { { value = 0, text = L.SETTINGS_FAVOURITE_NONE } }
+  for _, scene in ipairs(ns.Store.voice().scenes) do out[#out + 1] = { value = scene.id, text = inert(scene.name) } end
+  return out
+end
+
+local function buildFavourites()
+  local g = addGroup("favourites", L.SETTINGS_FAVOURITES)
+  local F = { rows = {} }
+  S.favourites = F
+  F.why = UI.Label(g.frame, { text = L.SETTINGS_FAVOURITES_WHY, color = "muted", wrap = true })
+  for n = 1, ns.Schema.SCENE_KEYS do
+    local row = {}
+    row.caption = UI.Label(g.frame, { wrap = true })
+    row.pick = UI.Dropdown(g.frame, { width = WIDGET_W, options = sceneOptions, onChange = function(value)
+      ns.Store.setSceneKey(n, value ~= 0 and value or false)
+    end })
+    F.rows[n] = row
+  end
+
+  function g.refresh()
+    local keys = ns.Store.sceneKeys()
+    for n, row in ipairs(F.rows) do
+      local key = ns.Client.bindingText("MUMMER_SCENE_" .. n)
+      row.caption:setText(key and L("SETTINGS_FAVOURITE_KEY", n, key) or L("SETTINGS_FAVOURITE_UNBOUND", n))
+      local id = keys[n]
+      row.pick:set(id and ns.Store.scene(id) and id or 0)
+    end
+  end
+
+  function g.layout(width)
+    local y = start(g)
+    y = para(g, F.why, width, y)
+    for _, row in ipairs(F.rows) do
+      row.pick.width = math.min(WIDGET_W, width); row.pick:paint()
+      y = pair(g, row.caption, row.pick.frame, width, y)
+    end
     return y
   end
 end
@@ -978,6 +1038,7 @@ function Settings.build(parent)
   buildVoices()
   buildOutdoors()
   buildLook()
+  buildFavourites()
   buildShare()
   buildTroubleshooting()
   buildAbout()
@@ -991,6 +1052,7 @@ function Settings.build(parent)
   script(frame, "OnEvent", function()
     if frame:IsVisible() then
       S.groups.outdoors.safeRefresh()
+      S.groups.favourites.safeRefresh()
       S.layout()
     end
   end, "Settings.bindings")

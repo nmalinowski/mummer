@@ -21,6 +21,7 @@ local RING_R = 106               -- slot centres from the ring's centre
 local SLOT_W, SLOT_H = 72, 34    -- far enough apart at RING_R that no two slots touch
 local HUB_R = 50
 local LABEL_INSET = 3
+local ICON = 18                  -- a slot's icon, left of its name
 local RING_W = 2 * (RING_R + SLOT_W / 2)
 local RING_H = 2 * (RING_R + SLOT_H / 2)
 local DOT, DOT_HIT, DOT_GAP = 8, 12, 4   -- a page dot, the button round it, the room between
@@ -85,9 +86,11 @@ local function describe(slot)
   if slot.kind == "scene" then
     local scene = type(slot.id) == "number" and ns.Store.scene(slot.id) or nil
     if not scene then return nil end
-    return { kind = "scene", id = scene.id, name = scene.name, live = scene.enabled ~= false }
+    return { kind = "scene", id = scene.id, name = scene.name, live = scene.enabled ~= false,
+             icon = slot.icon, shown = slot.icon or scene.icon }
   elseif slot.kind == "emote" and type(slot.token) == "string" and slot.token ~= "" then
-    return { kind = "emote", token = slot.token, name = emoteName(slot.token), live = true }
+    return { kind = "emote", token = slot.token, name = emoteName(slot.token), live = true,
+             icon = slot.icon, shown = slot.icon }
   end
   return nil
 end
@@ -95,8 +98,8 @@ end
 -- A slot as Store.setSlot takes it (false: empty).
 local function asSlot(info)
   if not info then return false end
-  if info.kind == "scene" then return { kind = "scene", id = info.id } end
-  return { kind = "emote", token = info.token }
+  if info.kind == "scene" then return { kind = "scene", id = info.id, icon = info.icon } end
+  return { kind = "emote", token = info.token, icon = info.icon }
 end
 
 local function filled(page)
@@ -115,6 +118,10 @@ local function paintSlot(i)
   local target = dropOn == i and dragFrom ~= i
   s.border.thickness = target and 2 or 1
   s.border:setColors((target or s.hover) and "accent" or "line", info and "side" or "page")
+  local icon = info and info.shown
+  s.icon:SetShown(icon ~= nil)
+  if icon then s.icon:SetTexture(icon) end
+  s.label:SetPoint("TOPLEFT", s.frame, "TOPLEFT", LABEL_INSET + (icon and ICON + 2 or 0), -LABEL_INSET)
   if info then
     s.label:SetText(ns.ScenePage.inert(info.name))
     s.label:SetTextColor(Theme.color("ink"))
@@ -142,6 +149,7 @@ local function paintPages()
   V.next:setEnabled(V.page < n)
   V.addPage:setEnabled(n < 10)
   V.removePage:setEnabled(n > 1)
+  if not V.pageName.focused then V.pageName:set(ns.Store.pageName(V.page) or "") end
   for k, dot in ipairs(V.dots) do
     dot:SetShown(n > 1 and k <= n)
     local r, g, b, a = Theme.color(k == V.page and "accent" or "line")
@@ -176,7 +184,7 @@ end
 
 -- Every page control the player sees, and every part of the key panel (for the layout checks).
 function View.pageParts()
-  local out = { V.prev.frame, V.pageHolder, V.next.frame, V.addPage.frame, V.removePage.frame }
+  local out = { V.prev.frame, V.pageHolder, V.next.frame, V.pageName.frame, V.addPage.frame, V.removePage.frame }
   for _, dot in ipairs(V.dots) do out[#out + 1] = dot end
   return out
 end
@@ -223,7 +231,7 @@ function View.layout()
   V.controls:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
   V.controls:SetWidth(RING_W)
   local items = {}
-  for _, part in ipairs({ V.prev.frame, V.pageHolder, V.next.frame, V.addPage.frame, V.removePage.frame }) do
+  for _, part in ipairs({ V.prev.frame, V.pageHolder, V.next.frame, V.pageName.frame, V.addPage.frame, V.removePage.frame }) do
     items[#items + 1] = { frame = part }
   end
   V.controls:SetHeight(math.max(1, ns.ScenePage.flow(V.controls, items, RING_W, 0, gap)))
@@ -285,6 +293,9 @@ local function openMenu(i)
         else ns.Store.setSlot(page, i, false) end
       end))
     end) },
+    { text = L.WHEELVIEW_ICON, disabled = info == nil, onClick = forVoice(function()
+      ns.IconPicker.open(anchor, info and info.shown, forVoice(function(icon) ns.Store.setSlotIcon(page, i, icon) end))
+    end) },
     { text = L.WHEELVIEW_CLEAR, disabled = info == nil, onClick = forVoice(function() ns.Store.setSlot(page, i, false) end) },
   })
 end
@@ -329,6 +340,11 @@ local function buildSlot(i)
   local a = math.rad((i - 1) * STEP)
   f:SetPoint("CENTER", V.ring, "CENTER", math.sin(a) * RING_R, math.cos(a) * RING_R)
   s.border = UI.border(f, "line", "page", nil, 1)
+  s.icon = f:CreateTexture(nil, "ARTWORK")
+  s.icon:SetSize(ICON, ICON)
+  s.icon:SetPoint("LEFT", f, "LEFT", LABEL_INSET, 0)
+  s.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  s.icon:Hide()
   s.label = f:CreateFontString(nil, "OVERLAY")
   s.label:SetPoint("TOPLEFT", f, "TOPLEFT", LABEL_INSET, -LABEL_INSET)
   s.label:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -LABEL_INSET, LABEL_INSET)
@@ -570,6 +586,10 @@ function View.build(parent)
   V.pageLabel.frame:SetPoint("LEFT", V.pageHolder, "LEFT", 0, 0)
   V.next = UI.IconButton(V.controls, { glyph = L.GLYPH_NEXT, tooltip = L.WHEELVIEW_NEXT_TIP,
     onClick = function() go(V.page + 1) end })
+  V.pageName = UI.Edit(V.controls, { placeholder = L.WHEELVIEW_PAGE_NAME, width = 120,
+    maxBytes = ns.Schema.MAX_PAGE_NAME,
+    onChange = function(text) ns.Store.setPageName(V.page, text) end })
+  UI.Tooltip.attach(V.pageName.frame, L.WHEELVIEW_PAGE_NAME_TIP)
   V.addPage = UI.Button(V.controls, { text = L.WHEELVIEW_ADD_PAGE, kind = "plain", tooltip = L.WHEELVIEW_ADD_PAGE_TIP,
     onClick = function()
       local n = ns.Store.addPage()

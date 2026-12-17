@@ -380,7 +380,7 @@ local function playScript(scene, ctx, opts)
       ns.Prime.hold(function()
         if ns.Client.chatLocked() then finish("locked", text) return end
         now()
-      end, function() finish("expired", text) end, { fromMoment = opts.fromMoment })
+      end, function() finish("expired", text) end, { fromMoment = opts.fromMoment, text = text, scene = scene.name })
     else
       now()
     end
@@ -472,7 +472,7 @@ function Speaker.play(scene, ctx, opts)
       if onResult then onResult(result, text) end
     end, function()
       if onResult then onResult("expired", text) end
-    end, { fromMoment = opts.fromMoment })
+    end, { fromMoment = opts.fromMoment, text = text ~= "" and text or nil, scene = scene.name })
     return "primed", text, emote, channel
   end
   return send(), text, emote, channel

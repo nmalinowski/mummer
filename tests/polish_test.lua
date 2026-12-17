@@ -31,7 +31,9 @@ test("a data bar launcher is made where LibDataBroker is loaded, and does what t
   eq(ns.Window.isOpen(), true)
   object.OnClick(nil, "LeftButton")
   eq(ns.Window.isOpen(), false)
+  MOCK.WORLD.shift = true
   object.OnClick(nil, "RightButton")
+  MOCK.WORLD.shift = false
   eq(ns.Store.settings().muted, true)
   local lines = {}
   object.OnTooltipShow({ AddLine = function(_, text) lines[#lines + 1] = text end })

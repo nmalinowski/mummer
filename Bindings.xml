@@ -17,4 +17,37 @@
   <Binding name="MUMMER_RANDOM_EMOTE" category="ADDONS">
     Mummer_RandomEmote()
   </Binding>
+  <Binding name="MUMMER_SCENE_1" category="ADDONS">
+    Mummer_SceneKey(1)
+  </Binding>
+  <Binding name="MUMMER_SCENE_2" category="ADDONS">
+    Mummer_SceneKey(2)
+  </Binding>
+  <Binding name="MUMMER_SCENE_3" category="ADDONS">
+    Mummer_SceneKey(3)
+  </Binding>
+  <Binding name="MUMMER_SCENE_4" category="ADDONS">
+    Mummer_SceneKey(4)
+  </Binding>
+  <Binding name="MUMMER_SCENE_5" category="ADDONS">
+    Mummer_SceneKey(5)
+  </Binding>
+  <Binding name="MUMMER_SCENE_6" category="ADDONS">
+    Mummer_SceneKey(6)
+  </Binding>
+  <Binding name="MUMMER_SCENE_7" category="ADDONS">
+    Mummer_SceneKey(7)
+  </Binding>
+  <Binding name="MUMMER_SCENE_8" category="ADDONS">
+    Mummer_SceneKey(8)
+  </Binding>
+  <Binding name="MUMMER_SCENE_9" category="ADDONS">
+    Mummer_SceneKey(9)
+  </Binding>
+  <Binding name="MUMMER_SCENE_10" category="ADDONS">
+    Mummer_SceneKey(10)
+  </Binding>
+  <Binding name="MUMMER_EMOTES" category="ADDONS">
+    Mummer_Emotes()
+  </Binding>
 </Bindings>

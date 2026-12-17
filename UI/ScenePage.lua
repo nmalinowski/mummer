@@ -1,8 +1,8 @@
 local _, ns = ...
 
 -- The scene page: the "scene" view of the window. One page that scrolls up and down: the header
--- (the scene's name, renamed in place, and its channel, default emote, cooldown, switch, Test and
--- a menu of Duplicate, Export and Delete), then the sections in the order they were added (Lines,
+-- (the scene's name, renamed in place, and its icon, channel, default emote, cooldown, switch, Test
+-- and a menu of the icon, the action bar button, Duplicate, Export and Delete), then the sections in the order they were added (Lines,
 -- then When, On the wheel and the "just now" strip). Built on the window's first use of the view.
 -- Plain frames only; a ScrollFrame clips the page. Lua 5.1 only.
 local ScenePage = {}
@@ -15,6 +15,7 @@ local BAR_W, BAR_GAP = 6, 2      -- the thin bar on the right that shows where t
 local WHEEL_ROWS = 3             -- rows of page one turn of the mouse wheel scrolls
 local CHANNEL_W, EMOTE_W, COOLDOWN_W = 100, 110, 48
 local THUMB_MIN = 16
+local NO_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"   -- a scene with no icon of its own
 
 local CHANNELS = { "SAY", "YELL", "EMOTE", "PARTY", "RAID", "INSTANCE", "AUTO", "PET" }
 local CHANNEL_TEXT = { SAY = "CHANNEL_SAY", YELL = "CHANNEL_YELL", EMOTE = "CHANNEL_EMOTE", PARTY = "CHANNEL_PARTY",
@@ -167,7 +168,7 @@ local function layoutHeader(width)
   H.cooldown.frame:SetPoint("LEFT", H.cooldownGroup, "LEFT", 0, 0)
   H.cooldownGroup:SetSize(COOLDOWN_W + 3 + unitW, row)
   y = y + ScenePage.flow(H.frame, {
-    { frame = H.channel.frame }, { frame = H.emote.frame }, { frame = H.cooldownGroup },
+    { frame = H.icon.frame }, { frame = H.channel.frame }, { frame = H.emote.frame }, { frame = H.cooldownGroup },
     { frame = H.enabled.frame }, { frame = H.test.frame }, { frame = H.more.frame },
   }, width, y, gap)
   y = y + gap
@@ -187,6 +188,7 @@ local function renderHeader(s)
   H.emote:setText(ScenePage.emoteText(s.emote))
   if not H.cooldown.focused then H.cooldown:set(tostring(s.cooldown or 0)) end
   H.enabled:set(s.enabled ~= false)
+  H.icon:setTexture(s.icon or NO_ICON)
 end
 
 -- Stop renaming without saving.
@@ -283,8 +285,28 @@ local function delete()
   end)
 end
 
+-- Put the scene's action bar button on the cursor (made or brought up to date first).
+local function actionButton()
+  local s = scene()
+  if not s then return end
+  local ok, err = ns.Macro.pickUp(s.id)
+  if not ok then print(err) end
+end
+
+local function chooseIcon()
+  local s = scene()
+  if not s then return end
+  local id = s.id
+  ns.IconPicker.open(P.header.icon.frame, s.icon, function(icon)
+    if ns.Store.scene(id) then ns.Store.updateScene(id, { icon = icon or false }) end
+  end)
+end
+
 local function moreMenu()
   UI.Menu.open(P.header.more.frame, {
+    { text = L.SCENE_ICON, onClick = chooseIcon },
+    { text = L.SCENE_ACTION_BUTTON, onClick = actionButton },
+    { divider = true },
     { text = L.SCENE_DUPLICATE, onClick = duplicate },
     { text = L.SCENE_EXPORT, onClick = export },
     { divider = true },
@@ -322,6 +344,11 @@ local function buildHeader(parent)
   H.error = UI.Label(H.frame, { color = "danger", wrap = true })
   H.error.frame:Hide()
 
+  -- The scene's icon: a click chooses it, a drag puts the scene's button on an action bar.
+  H.icon = UI.IconButton(H.frame, { texture = NO_ICON, tooltip = L.SCENE_ICON_TIP, onClick = chooseIcon })
+  H.icon.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  H.icon.frame:RegisterForDrag("LeftButton")
+  script(H.icon.frame, "OnDragStart", function() actionButton() end, "ScenePage.iconDrag")
   H.channel = UI.Dropdown(H.frame, { width = CHANNEL_W, options = channelOptions(), onChange = function(value)
     if current then ns.Store.updateScene(current, { channel = value }) end
   end })

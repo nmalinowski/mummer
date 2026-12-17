@@ -63,6 +63,7 @@ Integrations/MyRolePlay.lua
 Integrations/TotalRP3.lua
 Integrations/Kinship.lua
 Core/Slash.lua
+Core/Macro.lua
 Core/Init.lua
 Data/Emotes.lua
 UI/Theme.lua
@@ -76,6 +77,8 @@ UI/Widgets/Menu.lua
 UI/Widgets/List.lua
 UI/Chips.lua
 UI/Pickers.lua
+UI/IconPicker.lua
+UI/PrimeCard.lua
 UI/Skin_Ellesmere.lua
 UI/Gallery.lua
 UI/Window.lua
