@@ -104,6 +104,7 @@ local DEFS = {
   { "player.level", "PLAYER", function(ctx) return tostring(ctx and ctx.level or UnitLevel("player")) end },
   { "player.guild", "PLAYER", function() return (GetGuildInfo("player")) end },
   { "player.health", "PLAYER", healthText },
+  { "pet.name", "PLAYER", function() return ns.Client.petName() end },
   { "target.name", "TARGET", function(ctx)
       local a = about(ctx)
       -- A name from a chat event carries its realm ("Name-Realm"); only the name is spoken.

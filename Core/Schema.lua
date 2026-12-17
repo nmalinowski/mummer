@@ -7,7 +7,7 @@ local MAX_TEXT = 255
 local MAX_COOLDOWN = 3600
 local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
-local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true }
+local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true, PET = true }
 local PACINGS = { quiet = true, moderate = true, chatty = true, custom = true }
 local PREMADES = { starter = true, class = true, race = true }
 local MAX_NAME = 64       -- bytes in a scene name
@@ -472,6 +472,8 @@ local function repairVoice(ctx, key, voice)
   end
   field(ctx, voice, "dialectAccept", isBoolean, false)
   field(ctx, voice, "dialectLive", isBoolean, false)
+  field(ctx, voice, "speechDrunk", isBoolean, false)
+  field(ctx, voice, "speechHurt", isBoolean, false)
   field(ctx, voice, "dialectStrength", isNumber, 100)
   clamp(ctx, voice, "dialectStrength", 0, 100)
   voice.dialectStrength = math.floor(voice.dialectStrength)

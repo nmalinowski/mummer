@@ -279,6 +279,7 @@ function Pack.exportVoice(voiceKey)
     dialectLive = voice.dialectLive,
     dialectWords = voice.dialectWords, dialectSounds = voice.dialectSounds,
     dialectStrength = voice.dialectStrength, dialectChannels = voice.dialectChannels,
+    speechDrunk = voice.speechDrunk, speechHurt = voice.speechHurt,
     scenes = scenes, moments = moments, wheel = { pages = pages },
   })
 end
@@ -462,6 +463,7 @@ function Pack.plan(text)
       return n and math.max(0, math.min(100, math.floor(n))) or 100
     end)(),
     dialectChannels = ns.Schema.cleanDialectChannels(raw.dialectChannels),
+    speechDrunk = raw.speechDrunk == true, speechHurt = raw.speechHurt == true,
     scenes = {}, moments = {},
   }
   local existing = {}

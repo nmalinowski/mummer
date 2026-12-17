@@ -539,6 +539,10 @@ local function buildVoices()
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectAccept = value }) end })
   V.dialectLive = UI.Check(g.frame, { label = L.SETTINGS_DIALECT_LIVE, tooltip = L.SETTINGS_DIALECT_LIVE_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectLive = value }) end })
+  V.speechDrunk = UI.Check(g.frame, { label = L.SETTINGS_SPEECH_DRUNK, tooltip = L.SETTINGS_SPEECH_DRUNK_TIP,
+    onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { speechDrunk = value }) end })
+  V.speechHurt = UI.Check(g.frame, { label = L.SETTINGS_SPEECH_HURT, tooltip = L.SETTINGS_SPEECH_HURT_TIP,
+    onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { speechHurt = value }) end })
   V.dialectStrengthCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_STRENGTH, wrap = true })
   local startVoice = ns.Store.voice()
   V.dialectStrength = UI.Slider(g.frame, { min = 0, max = 100, step = 5, format = "%d%%", width = WIDGET_W,
@@ -591,6 +595,8 @@ local function buildVoices()
     V.dialect:set(ns.Dialect.known(active.dialect) and active.dialect or "none")
     V.dialectAccept:set(active.dialectAccept == true)
     V.dialectLive:set(active.dialectLive == true)
+    V.speechDrunk:set(active.speechDrunk == true)
+    V.speechHurt:set(active.speechHurt == true)
     if not V.dialectStrength.dragging then V.dialectStrength:set(active.dialectStrength or 100) end
     for key, check in pairs(V.dialectChecks) do
       local channels = active.dialectChannels or {}
@@ -649,6 +655,8 @@ local function buildVoices()
     y = line(g, V.openDialect.frame, y)
     y = line(g, V.dialectAccept.frame, y)
     y = line(g, V.dialectLive.frame, y)
+    y = line(g, V.speechDrunk.frame, y)
+    y = line(g, V.speechHurt.frame, y)
     V.dialectStrength.width = math.min(WIDGET_W, width); V.dialectStrength:paint()
     y = pair(g, V.dialectStrengthCaption, V.dialectStrength.frame, width, y)
     for _, key in ipairs({ "say", "emote", "group", "guild", "whisper" }) do

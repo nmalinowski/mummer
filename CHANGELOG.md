@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0
+
+Three things roleplayers asked for: your character's body in their voice, fuller allied-race accents, and a pet that speaks.
+
+- **Drunk speech:** a voice with "Slur my lines when I'm drunk" on slurs its lines more at each stage the game tells you of, tipsy, drunk and smashed. An "s" turns to "sh", a word drags out its last vowel, a "*hic*" slips in, and a smashed line trails off. It wears off when the game says you're sober, or 20 minutes after the last stage you heard of. Off by default.
+- **Hurt speech:** a voice with "Falter when I'm badly hurt" on breaks its lines up with pauses and a stammer below a third of your health, and more so below a sixth. Where the game hides health in combat, its red low-health warning counts. Off by default.
+- Both lay over any accent, apply only to Mummer's own lines, and leave names, links, raid markers and commands alone. In an emote only the quoted speech changes. Both are kept with the voice, copied with it and carried in a voice export.
+- **Your pet speaks:** a new scene channel, "My pet". Its lines go out as your emote about your pet or companion, after its name, with none of your accent, slur or wounds. A line that is only speech in quotes becomes `says, "..."`. With no pet out the scene says nothing, uses no line, and the log says why. New variable `{pet.name}`.
+- **Allied-race accents:** Nightborne, Void Elf, Worgen, Mechagnome, Kul Tiran, Zandalari, Mag'har, Highmountain, Lightforged, Dracthyr and Earthen each have 20 to 40 more words and phrases of their own, and there are two new dialects, Dark Iron Dwarf and Vulpera.
+
 ## 2.1.2
 
 A lighter Mummer: less work in the background for moments you haven't switched on.

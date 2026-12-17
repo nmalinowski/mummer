@@ -21,6 +21,7 @@ end
 
 function Speaker.channelFor(scene)
   if scene.channel == "INSTANCE" then return "INSTANCE_CHAT" end
+  if scene.channel == "PET" then return "EMOTE" end   -- the pet's lines go out as the player's emote
   if scene.channel ~= "AUTO" then return scene.channel end
   if inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) then return "INSTANCE_CHAT" end
   if IsInRaid and ns.Client.readable(IsInRaid()) then return "RAID" end
@@ -60,10 +61,37 @@ local function dialect(text, channel)
     local out = ns.Dialect.apply(piece, voice.dialect, voice.dialectCustom, voice.dialectStrength,
       voice.dialectWords, voice.dialectSounds)
     if voice.dialectAccept then out = ns.Dialect.external(out) end
+    -- Drink and wounds change how the words come out, whatever the accent (see Condition).
+    if ns.Condition then out = ns.Condition.affect(out, voice) end
     return out
   end
   if channel == "EMOTE" then return chatSafe(ns.Dialect.quoted(text, translate)) end
   return chatSafe(translate(text))
+end
+
+-- A pet scene's lines are the pet's, not the character's. The game has no way for an addon to make
+-- a pet talk, so the line goes out as the player's emote about the pet: "'s Fang growls." reads
+-- "Tester 's Fang growls." in chat (the game puts a space before an emote that starts with "'s"; the
+-- PetEmote addon lives with the same). The line is written as an emote is, after the pet's name; one
+-- that starts with a quote is speech alone and gets "says,". The voice's accent, slur and wounds are
+-- the character's, so none of them reach it. With no pet out it says nothing.
+function Speaker.petLine(text, name)
+  name = name or ns.Client.petName()
+  if not name then return "" end
+  text = ns.Schema.trim(tostring(text or ""))
+  if text == "" then return "" end
+  if text:find('^"') or text:find("^\226\128\156") then text = ns.L("PET_SAYS", text) end
+  return chatSafe(ns.L("PET_EMOTE", name, text))
+end
+
+-- A line as its scene says it: a pet scene's as the pet's, any other in the voice's dialect. A
+-- preview (preview true) of a pet line with no pet out names a stand-in, so the player can still
+-- see how the line reads.
+local function spoken(scene, text, channel, preview)
+  if scene.channel == "PET" then
+    return Speaker.petLine(text, preview and (ns.Client.petName() or ns.L("PET_STANDIN")) or nil)
+  end
+  return dialect(text, channel)
 end
 
 -- Send a line and its emote token: "said", or "blocked" when the game stopped the send (it raises
@@ -260,12 +288,12 @@ function Speaker.preview(scene, ctx, line)
   local channel = Speaker.channelFor(scene)
   if not line and type(scene.script) == "table" and #scene.script > 0 then
     local first = scene.script[1]
-    return dialect(ns.Variables.resolve(first.text or "", ctx), channel), first.emote, channel
+    return spoken(scene, ns.Variables.resolve(first.text or "", ctx), channel, true), first.emote, channel
   end
   line = line or ns.Rotation.peek(scene)
   if not line then return nil, nil, channel end
   local text = line.fragments and Speaker.assemble(line) or line.text
-  return dialect(ns.Variables.resolve(text, ctx), channel), emoteFor(scene, line), channel
+  return spoken(scene, ns.Variables.resolve(text, ctx), channel, true), emoteFor(scene, line), channel
 end
 
 -- Whether a scripted scene a moment started is still playing (a step still to come or held for a
@@ -304,7 +332,7 @@ local function playScript(scene, ctx, opts)
   local steps = scene.script
   local channel = Speaker.channelFor(scene)
   local first = steps[1]
-  local firstText = dialect(ns.Variables.resolve(first.text or "", ctx), channel)
+  local firstText = spoken(scene, ns.Variables.resolve(first.text or "", ctx), channel)
   local previousPlayed = lastPlayed[scene.id]
   local startedAt = GetTime()
   lastPlayed[scene.id] = startedAt
@@ -362,7 +390,7 @@ local function playScript(scene, ctx, opts)
     local why = stopped()
     if why then finish(why, firstText) return end
     local step = steps[index]
-    local text = dialect(ns.Variables.resolve(step.text or "", ctx), channel)
+    local text = spoken(scene, ns.Variables.resolve(step.text or "", ctx), channel)
     local waits = step.wait and step.wait > 0
     -- Only a first step sent at once is still inside the press that played the scene; after a
     -- wait (a timer) that press is over, so the step waits for the next one like any other.
@@ -388,6 +416,8 @@ function Speaker.play(scene, ctx, opts)
   if not scene.enabled then return "disabled" end
   if not opts.ignoreCooldown and Speaker.cooldownLeft(scene) > 0 then return "cooldown" end
   if not groupFits(scene.channel) then return "nogroup" end
+  -- A pet scene with no pet out has nobody to speak for: nothing is sent, nor a line used up.
+  if scene.channel == "PET" and not ns.Client.petName() then return "nopet" end
   -- Chat closed to addons for now (Retail 12, in an encounter or a match): nothing is sent, nor
   -- a line used up.
   if ns.Client.chatLocked() then return "locked" end
@@ -402,7 +432,7 @@ function Speaker.play(scene, ctx, opts)
   local line = ns.Rotation.next(scene, function(candidate)
     if not conditionsFit(candidate, ctx) then return false end
     local raw = candidate.fragments and Speaker.assemble(candidate) or candidate.text
-    local text = dialect(ns.Variables.resolve(raw, ctx), channel)
+    local text = spoken(scene, ns.Variables.resolve(raw, ctx), channel)
     if text ~= "" or emoteFor(scene, candidate) then
       chosen, chosenText = candidate, text
       return true

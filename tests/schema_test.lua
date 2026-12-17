@@ -14,7 +14,7 @@ local function validDb()
     voices = { v1 = {
       key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend",
       dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
-      dialectWords = {}, dialectSounds = {},
+      dialectWords = {}, dialectSounds = {}, speechDrunk = false, speechHurt = false,
       dialectChannels = { say = true, emote = true, group = true, guild = true }, rpProfiles = { "Aria" },
       scenes = { { id = 1, name = "Combat", channel = "SAY", emote = "ROAR", cooldown = 10, enabled = true,
                    tags = {}, lines = { { id = 2, text = "Hello", emote = "WAVE", enabled = true } } } },
@@ -257,7 +257,7 @@ test("an unknown channel becomes SAY and every known channel is kept", function(
   local db = voiceWith(nil, function(v) v.scenes[1].channel = "WHISPER" end)
   local out, _, notes = ns.Schema.repair(db)
   eq(out.voices.v1.scenes[1].channel, "SAY"); eq(#notes, 1)
-  for _, c in ipairs({ "SAY", "YELL", "EMOTE", "PARTY", "RAID", "INSTANCE", "AUTO" }) do
+  for _, c in ipairs({ "SAY", "YELL", "EMOTE", "PARTY", "RAID", "INSTANCE", "AUTO", "PET" }) do
     out = ns.Schema.repair(voiceWith(nil, function(v) v.scenes[1].channel = c end))
     eq(out.voices.v1.scenes[1].channel, c)
   end
