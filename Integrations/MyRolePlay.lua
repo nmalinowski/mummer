@@ -130,6 +130,23 @@ function provider.setIC(ic)
   if type(update) == "function" then pcall(update, msp) end
 end
 
+-- A scene's Currently text goes to the MSP CU field: the selected profile's and the live one,
+-- republished so other addons see it at once.
+function provider.setCurrently(text)
+  local my = ownFields()
+  if not my then return false end
+  rawset(my, "CU", text)
+  local saved = savedTable()
+  local profiles = saved and rawget(saved, "Profiles")
+  local name = selectedProfile()
+  local profile = name and type(profiles) == "table" and rawget(profiles, name)
+  if type(profile) == "table" then rawset(profile, "CU", text) end
+  local msp = rawget(_G, "msp")
+  local update = type(msp) == "table" and rawget(msp, "Update")
+  if type(update) == "function" then pcall(update, msp) end
+  return true
+end
+
 -- The profile's personality traits, from the MSP PS field MyRolePlay keeps.
 function provider.myTraits()
   local own = ownFields()

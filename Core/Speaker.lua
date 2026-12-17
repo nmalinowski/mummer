@@ -327,6 +327,11 @@ end
 -- for a moment kept to in-character play (opts.icOnly), the player paused moments or went out of
 -- character, "locked"/"blocked" as in a single line). Once any step has been sent the script
 -- counts as said, however it ends: its opening must not be repeated as if it had never been heard.
+-- A scene with its own Currently text sets it in the RP profile once one of its lines is heard.
+local function noteSaid(scene)
+  if scene.currently then ns.Persona.setCurrently(scene.currently) end
+end
+
 -- A script a moment started (opts.fromMoment) counts as playing (Speaker.momentScriptPlaying)
 -- until it ends.
 local function playScript(scene, ctx, opts)
@@ -347,6 +352,7 @@ local function playScript(scene, ctx, opts)
     momentScripts[token] = nil
     if anySent then
       result, text = "said", firstText
+      noteSaid(scene)
     elseif result ~= "said" and lastPlayed[scene.id] == startedAt then
       lastPlayed[scene.id] = previousPlayed   -- nothing was heard: no scene cooldown either
     end
@@ -449,6 +455,7 @@ function Speaker.play(scene, ctx, opts)
     if sendLine(text, emote, channel) == "blocked" then return "blocked" end
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through
     if chosen and chosen.id then lastSaid = { sceneId = scene.id, lineId = chosen.id } end
+    noteSaid(scene)
     ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L((opts.hardware or how == "primed") and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
     return "said"
   end

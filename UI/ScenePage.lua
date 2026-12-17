@@ -13,7 +13,7 @@ local L = ns.L
 
 local BAR_W, BAR_GAP = 6, 2      -- the thin bar on the right that shows where the page is scrolled
 local WHEEL_ROWS = 3             -- rows of page one turn of the mouse wheel scrolls
-local CHANNEL_W, EMOTE_W, COOLDOWN_W = 100, 110, 48
+local CHANNEL_W, EMOTE_W, COOLDOWN_W, CURRENTLY_W = 100, 110, 48, 190
 local THUMB_MIN = 16
 local NO_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"   -- a scene with no icon of its own
 
@@ -169,7 +169,7 @@ local function layoutHeader(width)
   H.cooldownGroup:SetSize(COOLDOWN_W + 3 + unitW, row)
   y = y + ScenePage.flow(H.frame, {
     { frame = H.icon.frame }, { frame = H.channel.frame }, { frame = H.emote.frame }, { frame = H.cooldownGroup },
-    { frame = H.enabled.frame }, { frame = H.test.frame }, { frame = H.more.frame },
+    { frame = H.currently.frame }, { frame = H.enabled.frame }, { frame = H.test.frame }, { frame = H.more.frame },
   }, width, y, gap)
   y = y + gap
   H.divider.frame:ClearAllPoints()
@@ -187,6 +187,7 @@ local function renderHeader(s)
   H.channel:set(s.channel)
   H.emote:setText(ScenePage.emoteText(s.emote))
   if not H.cooldown.focused then H.cooldown:set(tostring(s.cooldown or 0)) end
+  if not H.currently.focused then H.currently:set(s.currently or "") end
   H.enabled:set(s.enabled ~= false)
   H.icon:setTexture(s.icon or NO_ICON)
 end
@@ -237,6 +238,14 @@ function ScenePage.rename()
   ScenePage.render()
   H.nameEdit:focus()
   H.nameEdit.edit:HighlightText()
+end
+
+-- The scene's RP Currently text, saved as typed (an empty box clears it).
+local function commitCurrently()
+  local s = scene()
+  if not s then return end
+  local text = P.header.currently:get() or ""
+  if text ~= (s.currently or "") then ns.Store.updateScene(s.id, { currently = text }) end
 end
 
 local function commitCooldown()
@@ -370,6 +379,10 @@ local function buildHeader(parent)
   H.cooldownUnit:SetWordWrap(false)
   UI.font(H.cooldownUnit, "body")
   H.cooldownUnit:SetText(L.COOLDOWN_UNIT)
+  H.currently = UI.Edit(H.frame, { maxBytes = 255, width = CURRENTLY_W, placeholder = L.SCENE_CURRENTLY,
+    onEnter = function() commitCurrently() end })
+  H.currently.edit:HookScript("OnEditFocusLost", Guard.wrap(function() commitCurrently() end, "ScenePage.currently"))
+  UI.Tooltip.attach(H.currently.frame, L.SCENE_CURRENTLY_TIP)
   H.enabled = UI.Check(H.frame, { label = L.SCENE_ENABLED, tooltip = L.SCENE_ENABLED_TIP, onChange = function(value)
     if current then ns.Store.updateScene(current, { enabled = value }) end
   end })

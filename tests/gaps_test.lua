@@ -336,3 +336,23 @@ test("the lore journal: a told tale counts as heard, a zone opens to its tales, 
   truthy(findText(ns.Window.frame, "1 of 237 tales heard"))
   MOCK.WORLD.zone = nil
 end)
+
+----------------------------------------------------------------------------------------------------
+-- RP Currently
+----------------------------------------------------------------------------------------------------
+
+test("the scene page's RP Currently box saves the text on Enter and clears it when emptied", function()
+  local ns = loaded()
+  local scene = assert(ns.Store.addScene("Fishing"))
+  ns.Window.showScene(scene.id)
+  local box = ns.ScenePage.header.currently
+  truthy(visible(box.frame))
+  box:focus()
+  typeInto(box.edit, "Fishing off the pier")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).currently, "Fishing off the pier")
+  box:focus()
+  typeInto(box.edit, "")
+  press("ENTER")
+  eq(ns.Store.scene(scene.id).currently, nil)
+end)

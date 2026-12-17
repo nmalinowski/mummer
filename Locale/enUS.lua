@@ -1172,3 +1172,7 @@ L.JOURNAL_REGION_NORTHREND = "Northrend"
 L.JOURNAL_REGION_PANDARIA = "Pandaria"
 L.GLYPH_OPEN = "-"
 L.GLYPH_CLOSED = "+"
+
+-- RP Currently (2.4.0)
+L.SCENE_CURRENTLY = "RP Currently"
+L.SCENE_CURRENTLY_TIP = "RP Currently text\nWhen this scene is said, this text becomes the Currently field of your Total RP 3 or MyRolePlay profile. Leave it empty to keep your Currently as it is."
