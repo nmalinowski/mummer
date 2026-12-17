@@ -1,6 +1,7 @@
 local _, ns = ...
 
--- The emote picker (a popup with a filter box and a list of the client's emotes, "None" first) and
+-- The emote picker (a popup with a filter box and a list of the client's emotes, "None" first, then
+-- the favourites and the recently used ones under their own headings, each emote with its mood) and
 -- the scene picker (a menu of the active voice's scenes). Shared by the line rows, the scene header
 -- and the wheel editor. The popup is built on first use and used again after. Lua 5.1 only.
 local Pickers = {}
@@ -39,17 +40,53 @@ function Pickers.popup() return popup end
 local function pick(token)
   local fn = popup.onPick
   Pickers.close()   -- first: the caller may open something of its own
+  if token then ns.EmoteBook.used(token) end
   if fn then fn(token) end
 end
 
--- The items for the filter text: "None", then the emotes whose label or token contains it.
+local function emoteItem(emote)
+  local mood = ns.EmoteBook.mood(emote.token)
+  return { label = emote.label, token = emote.token, current = emote.token == popup.current,
+           mood = ns.EmoteBook.moodLabel(mood), favourite = ns.EmoteBook.isFavourite(emote.token) }
+end
+
+-- The mood the filter text names in full ("sad", in the player's language or as the key), or nil.
+local function moodNamed(needle)
+  if needle == "" then return nil end
+  for _, mood in ipairs(ns.EmoteBook.moods()) do
+    if needle == mood or needle == (ns.EmoteBook.moodLabel(mood) or ""):lower() then return mood end
+  end
+end
+
+-- The items for the filter text: "None", then the emotes whose label or token contains it, or
+-- whose mood it names. With no text, the favourites and the recently used come first under their
+-- headings, then every emote under its own.
 local function filtered(text)
   local needle = (text or ""):lower()
   local items = { { label = L.EMOTE_NONE, token = false, none = true,
                     current = popup.current == nil or popup.current == false or popup.current == "" } }
-  for _, emote in ipairs(ns.Data.emotes()) do
-    if needle == "" or emote.label:lower():find(needle, 1, true) or emote.token:lower():find(needle, 1, true) then
-      items[#items + 1] = { label = emote.label, token = emote.token, current = emote.token == popup.current }
+  local all, byToken = ns.Data.emotes(), {}
+  for _, emote in ipairs(all) do byToken[emote.token] = emote end
+  if needle == "" then
+    local sections = 0
+    for _, section in ipairs({ { L.EMOTE_FAVOURITES, ns.EmoteBook.favourites() },
+                               { L.EMOTE_RECENT, ns.EmoteBook.recent() } }) do
+      local first = true
+      for _, token in ipairs(section[2]) do
+        if byToken[token] then
+          if first then items[#items + 1] = { label = section[1], header = true }; first = false end
+          items[#items + 1] = emoteItem(byToken[token])
+        end
+      end
+      if not first then sections = sections + 1 end
+    end
+    if sections > 0 then items[#items + 1] = { label = L.EMOTE_ALL, header = true } end
+  end
+  local mood = moodNamed(needle)
+  for _, emote in ipairs(all) do
+    if needle == "" or emote.label:lower():find(needle, 1, true) or emote.token:lower():find(needle, 1, true)
+        or (mood and ns.EmoteBook.mood(emote.token) == mood) then
+      items[#items + 1] = emoteItem(emote)
     end
   end
   return items
@@ -60,14 +97,23 @@ local function refilter(text)
   popup.list:scrollTo(1)
 end
 
+-- A right click makes the emote a favourite, or takes it off, and the list is drawn again.
+local function toggleFavourite(item)
+  if not item.token then return end
+  ns.EmoteBook.toggleFavourite(item.token)
+  popup.list:setItems(filtered(popup.filter:get()))   -- the list keeps its scroll position
+end
+
 local function paintRow(row)
   local item = row.item
   if not item then return end
-  local lit = row.hover
+  local lit = row.hover and not item.header
   if lit then UI.fillColor(row.hl, "sel"); row.hl:Show() else row.hl:Hide() end
-  local ink = lit and "selInk" or (item.none and "muted" or "ink")
+  local ink = lit and "selInk" or ((item.none or item.header) and "muted" or "ink")
   row.text:SetTextColor(Theme.color(ink))
+  row.mood:SetTextColor(Theme.color(lit and "selInk" or "muted"))
   if item.current then UI.fillColor(row.mark, "accent"); row.mark:Show() else row.mark:Hide() end
+  if item.favourite then UI.fillColor(row.fav, "accent"); row.fav:Show() else row.fav:Hide() end
 end
 
 local function createRow(row)
@@ -82,15 +128,26 @@ local function createRow(row)
   row.text:SetWordWrap(false)
   row.text:SetJustifyH("LEFT")
   row.text:SetJustifyV("MIDDLE")
+  -- A favourite's mark at the right edge, and the emote's mood just left of it.
+  row.fav = row:CreateTexture(nil, "ARTWORK")
+  row.fav:SetSize(MARK, MARK)
+  row.fav:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+  row.fav:Hide()
+  row.mood = row:CreateFontString(nil, "OVERLAY")
+  row.mood:SetWordWrap(false)
+  row.mood:SetJustifyH("RIGHT")
+  row.mood:SetPoint("RIGHT", row, "RIGHT", -4 - MARK - 4, 0)
   row.text:SetPoint("LEFT", row, "LEFT", 4 + MARK + 4, 0)
-  row.text:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+  row.text:SetPoint("RIGHT", row.mood, "LEFT", -4, 0)
   script(row, "OnEnter", function(r) r.hover = true; paintRow(r) end, "Pickers.enter")
   script(row, "OnLeave", function(r) r.hover = false; paintRow(r) end, "Pickers.leave")
 end
 
 local function renderRow(row, item)
-  UI.font(row.text, "body")
+  UI.font(row.text, item.header and "small" or "body")
+  UI.font(row.mood, "small")
   row.text:SetText(item.label)
+  row.mood:SetText(item.mood or "")
   paintRow(row)
 end
 
@@ -102,7 +159,12 @@ local function layout()
   filter.frame:SetPoint("TOPRIGHT", popup.frame, "TOPRIGHT", -pad, -pad)
   list.frame:ClearAllPoints()
   list.frame:SetPoint("TOPLEFT", filter.frame, "BOTTOMLEFT", 0, -gap)
-  list.frame:SetPoint("BOTTOMRIGHT", popup.frame, "BOTTOMRIGHT", -pad, pad)
+  UI.font(popup.hint, "small")
+  popup.hint:SetTextColor(Theme.color("muted"))
+  popup.hint:ClearAllPoints()
+  popup.hint:SetPoint("BOTTOMLEFT", popup.frame, "BOTTOMLEFT", pad, pad)
+  popup.hint:SetPoint("BOTTOMRIGHT", popup.frame, "BOTTOMRIGHT", -pad, pad)
+  list.frame:SetPoint("BOTTOMRIGHT", popup.frame, "BOTTOMRIGHT", -pad, pad + gap + (popup.hint:GetStringHeight() or 0))
 end
 
 local function build()
@@ -139,17 +201,28 @@ local function build()
     -- Enter takes the first emote that matches what was typed.
     onEnter = function(text)
       if text == "" then return end
-      local first = popup.list.items[2]
-      if first then pick(first.token) end
+      for i = 2, #popup.list.items do
+        local item = popup.list.items[i]
+        if item.token then pick(item.token) return end
+      end
     end,
     onEscape = function() Pickers.close() end,
   })
   popup.list = UI.List(frame, {
     create = createRow,
     render = renderRow,
-    onClick = function(item) pick(item.token) end,
+    onClick = function(item, _, _, button)
+      if item.header then return end
+      if button == "RightButton" then toggleFavourite(item) return end
+      pick(item.token)
+    end,
     empty = L.EMOTE_NO_MATCH,
   })
+  popup.hint = frame:CreateFontString(nil, "OVERLAY")
+  popup.hint:SetWordWrap(true)
+  popup.hint:SetJustifyH("LEFT")
+  UI.font(popup.hint, "small")
+  popup.hint:SetText(L.EMOTE_HINT)
   UI.onEscape(frame, function() Pickers.close() end, catcher)
   UI.escapePopup(catcher, function() Pickers.close() end)
   UI.restyle(layout)

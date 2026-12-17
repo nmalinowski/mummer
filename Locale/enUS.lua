@@ -552,7 +552,11 @@ L.INSERT_VARIABLE = "Insert variable"
 
 -- Pickers.
 L.EMOTE_NONE = "None"
-L.EMOTE_FILTER = "Filter emotes"
+L.EMOTE_FILTER = "Filter emotes, or type a mood"
+L.EMOTE_FAVOURITES = "Favourites"
+L.EMOTE_RECENT = "Recently used"
+L.EMOTE_ALL = "All emotes"
+L.EMOTE_HINT = "Right-click an emote to make it a favourite."
 L.EMOTE_NO_MATCH = "No emote matches that."
 L.SCENE_PICKER_EMPTY = "This voice has no scenes yet."
 
