@@ -224,6 +224,11 @@ function commands.setup()
   ns.Setup.open()
 end
 
+-- Shows what's new in this release again.
+function commands.news()
+  ns.News.open()
+end
+
 -- Opens the lore journal: the zone tales heard so far.
 function commands.journal()
   ns.Window.open("journal")

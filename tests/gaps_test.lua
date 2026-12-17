@@ -444,3 +444,33 @@ test("first-run setup: Choose the wheel key saves the choices and waits for the 
   eq(ns.Window.current(), "wheel")
   truthy(findText(ns.WheelView.frame, ns.L.WHEELVIEW_CAPTURE))
 end)
+
+----------------------------------------------------------------------------------------------------
+-- What's new
+----------------------------------------------------------------------------------------------------
+
+test("What's new shows once after an update, never to a new account, and again on /mum news", function()
+  local ns = loaded({ settings = { seenWelcome = true }, voices = {} })
+  ns.Window.open()
+  truthy(ns.News.isOpen())
+  truthy(findText(ns.News.parts().frame, "What's new in Mummer " .. ns.News.VERSION))
+  click(ns.News.parts().done.frame)
+  eq(ns.News.isOpen(), false)
+  eq(ns.Store.settings().newsSeen, ns.News.VERSION)
+  ns.Window.close()
+  ns.Window.open()
+  eq(ns.News.isOpen(), false)
+  SlashCmdList.MUMMER("news")
+  truthy(ns.News.isOpen())
+  key("ESCAPE")
+  eq(ns.News.isOpen(), false)
+  -- a new account gets the setup, and finishing it skips the note for this release
+  local fresh2 = loaded()
+  fresh2.Window.open()
+  truthy(fresh2.Setup.isOpen())
+  eq(fresh2.News.isOpen(), false)
+  click(fresh2.Setup.parts().skip.frame)
+  fresh2.Window.close()
+  fresh2.Window.open()
+  eq(fresh2.News.isOpen(), false)
+end)

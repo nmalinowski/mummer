@@ -75,6 +75,8 @@ local function finish(save)
     end
   end
   ns.Store.setSetting("setupDone", true)
+  -- A new account has no release to catch up on: the What's new note is for updates.
+  if ns.News and ns.Store.settings().newsSeen == "" then ns.Store.setSetting("newsSeen", ns.News.VERSION) end
   d.frame:Hide()
 end
 

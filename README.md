@@ -94,6 +94,7 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum lore` | Print a tale about the zone you stand in; `/mum lore say` tells it in /say. |
 | `/mum journal` | Open the lore journal: the zone tales you have heard, region by region. |
 | `/mum setup` | Open the first-run setup again: personality, dialect and the wheel key. |
+| `/mum news` | Show what's new in this release again. |
 | `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Local lore, Quirks, Critter and Corpse scenes new in 2.3.0. |
 | `/mum random` | Say a line from a scene picked at random; `/mum random emote` does a random emote instead. |
 | `/mum quirk` | Play a line from the Quirks scene. |

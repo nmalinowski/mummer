@@ -81,6 +81,7 @@ UI/Pickers.lua
 UI/IconPicker.lua
 UI/PrimeCard.lua
 UI/Setup.lua
+UI/News.lua
 UI/Skin_Ellesmere.lua
 UI/Gallery.lua
 UI/Window.lua
