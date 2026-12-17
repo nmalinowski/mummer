@@ -45,6 +45,7 @@ Moments/Self.lua
 Moments/World.lua
 Moments/Progress.lua
 Moments/Life.lua
+Moments/Thresholds.lua
 Core/Suggest.lua
 Core/Pack.lua
 Data/Starter.lua

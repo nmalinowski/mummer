@@ -242,3 +242,73 @@ test("the critical hit and interrupt moments do not exist where the combat log i
   for _, item in ipairs(ns.Moments.unavailable()) do missing[item.def.type] = true end
   truthy(missing["combat.crit"]); truthy(missing["combat.interrupt"])
 end)
+
+-- Threshold moments (2.4.0) ---------------------------------------------------------------------------
+
+test("my gold reaches an amount: fires when money climbs past the filter's gold", function()
+  local copper = 50 * 10000
+  local ns, scene, calls = setup({ GetMoney = function() return copper end })
+  add(ns, scene, "self.goldReached", { gold = 100 })
+  enter()
+  copper = 90 * 10000
+  fire("PLAYER_MONEY")
+  local c = last(calls, "self.goldReached")
+  eq(c.match({ gold = 100 }), false)
+  copper = 120 * 10000
+  fire("PLAYER_MONEY")
+  c = last(calls, "self.goldReached")
+  eq(c.match({ gold = 100 }), true)
+  eq(c.match({ gold = 50 }), false)    -- already past 50 before this change
+  local n = count(calls, "self.goldReached")
+  copper = 110 * 10000                  -- spending money never fires
+  fire("PLAYER_MONEY")
+  eq(count(calls, "self.goldReached"), n)
+  eq(ns.Moments.def("self.goldReached").sentence({ gold = 250 }), "My gold reaches 250")
+end)
+
+test("my class power fills up: fires once as combo points reach their most", function()
+  local power = { [4] = 0 }
+  local ns, scene, calls = setup({
+    UnitPower = function(_, index) return power[index] or 0 end,
+    UnitPowerMax = function(_, index) return index == 4 and 5 or 0 end,
+  })
+  add(ns, scene, "self.powerFull")
+  enter()
+  power[4] = 3
+  fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+  eq(count(calls, "self.powerFull"), 0)
+  power[4] = 5
+  fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+  eq(count(calls, "self.powerFull"), 1)
+  fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+  eq(count(calls, "self.powerFull"), 1)   -- still full: no second line
+  fire("UNIT_POWER_UPDATE", "player", "MANA")
+  eq(count(calls, "self.powerFull"), 1)
+  power[4] = 0
+  fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+  power[4] = 5
+  fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+  eq(count(calls, "self.powerFull"), 2)
+end)
+
+test("a buff on me starts or ends: fires by name, never for what was there at login", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.auraGained", { name = "ward" })
+  add(ns, scene, "self.auraEnded")
+  WORLD.auras = { { name = "Well Fed" } }
+  enter()
+  fire("UNIT_AURA", "player")
+  eq(count(calls, "self.auraGained"), 0)
+  WORLD.auras = { { name = "Well Fed" }, { name = "Arcane Ward" } }
+  fire("UNIT_AURA", "player")
+  local c = last(calls, "self.auraGained")
+  eq(c.ctx.buffName, "Arcane Ward")
+  eq(c.match({ name = "ward" }), true)
+  eq(c.match({ name = "fed" }), false)
+  WORLD.auras = { { name = "Arcane Ward" } }
+  fire("UNIT_AURA", "player")
+  eq(last(calls, "self.auraEnded").ctx.buffName, "Well Fed")
+  eq(ns.Moments.def("self.auraGained").sentence({ name = "Ward" }), "I gain Ward")
+  eq(ns.Moments.def("self.auraEnded").sentence({ name = "Ward" }), "Ward ends on me")
+  WORLD.auras = nil
+end)

@@ -63,6 +63,8 @@ local FAMILY = {
   ["combat.crit"] = "combat", ["combat.interrupt"] = "combat", ["combat.lowMana"] = "alarm", ["social.friendOnline"] = "social",
   ["progress.newSpell"] = "milestone", ["progress.reputation"] = "milestone", ["world.bagsFull"] = "alarm",
   ["combat.bossKill"] = "milestone",
+  ["self.goldReached"] = "milestone", ["self.powerFull"] = "combat", ["self.auraGained"] = "routine",
+  ["self.auraEnded"] = "routine",
 }
 
 local MINE = { "world.timeOfDay", "world.mailbox", "world.vendor", "world.holiday", "progress.questAccept",
