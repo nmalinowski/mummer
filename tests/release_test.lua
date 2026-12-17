@@ -289,3 +289,36 @@ test("unpackaged the version reads dev; packaged, the version the packager wrote
   C_AddOns.GetAddOnMetadata = function() return nil end
   eq(ns.Client.addonVersion(), "dev")
 end)
+
+test("the phrase export gives every English phrase as an L row that loads back", function()
+  local script = assert(loadstring(read("tools/export_phrases.lua"), "@tools/export_phrases.lua"))
+  EXPORT_SOURCE = read("Locale/enUS.lua")
+  local ok, text = pcall(script)
+  EXPORT_SOURCE = nil
+  truthy(ok, text)
+  local back = {}
+  assert(loadstring("local L = ...\n" .. text))(back)
+  local ns = fresh()
+  local count = 0
+  for key, value in pairs(back) do
+    count = count + 1
+    eq(value, rawget(ns.L, key), key)
+  end
+  local want = 0
+  for key, value in pairs(ns.L) do
+    if type(key) == "string" and type(value) == "string" then want = want + 1 end
+  end
+  eq(count, want, "one row per phrase")
+  truthy(text:find('^L%["'), "rows start with L[\"KEY\"]")
+end)
+
+test("the release uploads the phrases to CurseForge before packaging, never blocking it", function()
+  local wf = read(".github/workflows/release.yml")
+  local upload = wf:find("tools/export_phrases.js", 1, true)
+  truthy(upload and upload < wf:find("BigWigsMods/packager@v2", 1, true), "upload runs before the packager")
+  truthy(wf:find("localization/import", 1, true))
+  local step = wf:match("Upload the English phrases.-\n      %- name:")
+  truthy(step, "the upload step is followed by another step")
+  truthy(step:find("continue-on-error: true", 1, true), "a failed upload never stops the release")
+  truthy(step:find("env.CF_API_KEY", 1, true), "skipped without the key")
+end)
