@@ -92,6 +92,7 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum classes on` | Add the premade scenes for your class (`/mum classes off` removes them). |
 | `/mum personality <name>` | Give this voice a personality preset; `/mum personality` lists them, `profile` takes it from your RP profile's traits and `off` removes it. |
 | `/mum lore` | Print a tale about the zone you stand in; `/mum lore say` tells it in /say. |
+| `/mum journal` | Open the lore journal: the zone tales you have heard, region by region. |
 | `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Local lore, Quirks, Critter and Corpse scenes new in 2.3.0. |
 | `/mum random` | Say a line from a scene picked at random; `/mum random emote` does a random emote instead. |
 | `/mum quirk` | Play a line from the Quirks scene. |

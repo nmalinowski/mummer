@@ -219,6 +219,11 @@ function commands.lore(arg)
   end
 end
 
+-- Opens the lore journal: the zone tales heard so far.
+function commands.journal()
+  ns.Window.open("journal")
+end
+
 function commands.random(arg)
   if arg:lower() == "emote" then
     if not ns.Keys.randomEmote() then say(ns.L("KEYS_NO_EMOTE")) end

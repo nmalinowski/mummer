@@ -668,6 +668,7 @@ L.NAV_WHEEL = "Wheel"
 L.NAV_ACTIVITY = "Activity"
 L.NAV_DIALECT = "Dialect"
 L.NAV_SETTINGS = "Settings"
+L.NAV_JOURNAL = "Journal"
 -- The minimap button's tooltip; the first %s is LAUNCHER_MUTE or LAUNCHER_UNMUTE, the second
 -- LAUNCHER_WHEEL or LAUNCHER_NO_WHEEL.
 L.LAUNCHER_TOOLTIP = "Mummer\nLeft-click: open or close the window\n%s\n%s\nDrag to move this button"
@@ -1156,3 +1157,18 @@ BINDING_NAME_MUMMER_SCENE_9 = L("BINDING_SCENE", 9)
 BINDING_NAME_MUMMER_SCENE_10 = L("BINDING_SCENE", 10)
 
 ns.L = L
+
+-- Lore journal (2.4.0)
+L.JOURNAL_HEADING = "Lore journal"
+L.JOURNAL_SUMMARY = "%d of %d tales heard"
+L.JOURNAL_COUNT = "%d / %d"
+L.JOURNAL_UNHEARD = "???"
+L.JOURNAL_EMPTY = "There are no tales to collect on this client."
+L.JOURNAL_REGION_EASTERN_KINGDOMS = "Eastern Kingdoms"
+L.JOURNAL_REGION_KALIMDOR = "Kalimdor"
+L.JOURNAL_REGION_CAPITALS = "Capitals"
+L.JOURNAL_REGION_OUTLAND = "Outland"
+L.JOURNAL_REGION_NORTHREND = "Northrend"
+L.JOURNAL_REGION_PANDARIA = "Pandaria"
+L.GLYPH_OPEN = "-"
+L.GLYPH_CLOSED = "+"

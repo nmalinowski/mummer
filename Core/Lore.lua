@@ -30,6 +30,7 @@ function Lore.tale(zone)
   local pick = ns.random(#list)
   if #list > 1 and pick == last[zone] then pick = pick % #list + 1 end
   last[zone] = pick
+  ns.Store.markLoreHeard(zone, pick)   -- the lore journal
   return list[pick]
 end
 

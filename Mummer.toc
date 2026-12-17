@@ -89,6 +89,7 @@ UI/Lines.lua
 UI/When.lua
 UI/MomentEditor.lua
 UI/ActivityView.lua
+UI/JournalView.lua
 UI/SettingsView.lua
 UI/DialectView.lua
 UI/WheelView.lua

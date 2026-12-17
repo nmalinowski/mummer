@@ -301,3 +301,38 @@ test("the emote search key opens the emote picker; the emote chosen is done and 
   truthy(not ns.Pickers.isOpen())
   eq(ns.Store.usage().emotes.WAVE, 1)
 end)
+
+----------------------------------------------------------------------------------------------------
+-- Lore journal
+----------------------------------------------------------------------------------------------------
+
+test("the lore journal: a told tale counts as heard, a zone opens to its tales, the rest read ???", function()
+  local ns = loaded()
+  MOCK.WORLD.zone = "Westfall"
+  ns.random = function() return 2 end
+  local tale = ns.Lore.tale()
+  truthy(tale)
+  eq(ns.Store.loreHeard()["Westfall"][1], 2)
+  SlashCmdList.MUMMER("journal")
+  eq(ns.Window.current(), "journal")
+  local J = ns.JournalView
+  local function row(text)
+    for _, r in ipairs(J.rows()) do if r.text == text or r.zone == text and r.kind == "zone" then return r end end
+  end
+  eq(row("Eastern Kingdoms").kind, "region")
+  eq(row("Westfall").count, "1 / 3")
+  eq(row("Duskwood").count, "0 / 3")
+  J.toggle("Westfall")
+  local tales = {}
+  for _, r in ipairs(J.rows()) do if r.kind == "tale" then tales[#tales + 1] = r.text end end
+  eq(#tales, 3)
+  eq(tales[1], "???")
+  eq(tales[2], tale)
+  eq(tales[3], "???")
+  J.toggle("Duskwood")   -- nothing heard: nothing opens
+  local n = 0
+  for _, r in ipairs(J.rows()) do if r.kind == "tale" then n = n + 1 end end
+  eq(n, 3)
+  truthy(findText(ns.Window.frame, "1 of 237 tales heard"))
+  MOCK.WORLD.zone = nil
+end)
