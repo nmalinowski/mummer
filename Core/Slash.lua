@@ -206,6 +206,19 @@ function commands.personality(arg)
   say(ns.L("SLASH_PERSONALITY_UNKNOWN", arg))
 end
 
+-- Prints a tale about the zone you stand in; "say" tells it in /say instead.
+function commands.lore(arg)
+  local zone = ns.Client.readString(GetRealZoneText()) or ""
+  local tale = ns.Lore.tale()
+  if not tale then say(ns.L("SLASH_LORE_NONE", zone)) return end
+  if arg:lower() == "say" then
+    if ns.Client.chatLocked() then say(ns.L("SLASH_LORE_LOCKED")) return end
+    ns.Client.chat(tale, "SAY")
+  else
+    say(ns.L("SLASH_LORE", zone, tale))
+  end
+end
+
 function commands.pace(name)
   name = name:lower()
   if name ~= "" and ns.Pacing.set(name) then

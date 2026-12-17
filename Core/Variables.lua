@@ -141,6 +141,7 @@ local DEFS = {
     end },
   { "mouseover.name", "TARGET", function() return unitText("mouseover", UnitName) end },
   { "zone", "PLACE", function() return GetRealZoneText() end },
+  { "lore", "PLACE", function() return ns.Lore and ns.Lore.tale() end },
   { "subzone", "PLACE", function()
       return nonEmpty(GetSubZoneText()) or GetRealZoneText()
     end },

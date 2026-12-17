@@ -53,6 +53,8 @@ Data/Classes.lua
 Core/Premades.lua
 Data/Personalities.lua
 Core/Personality.lua
+Data/Lore.lua
+Core/Lore.lua
 Integrations/MyRolePlay.lua
 Integrations/TotalRP3.lua
 Integrations/Kinship.lua

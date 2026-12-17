@@ -18,7 +18,7 @@ Schema.MAX_NAME = MAX_NAME
 local RESERVED = {
   mute = true, ooc = true, ic = true, voice = true, log = true, test = true,
   export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
-  debug = true, starters = true, personality = true,
+  debug = true, starters = true, personality = true, lore = true,
 }
 
 -- Note kinds in the order they are reported; each maps to a locale key taking a count.

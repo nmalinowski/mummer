@@ -51,6 +51,11 @@ ns.Data.Starter = {
       },
     },
     {
+      -- {lore} is empty in a zone with no tales, and an empty line is never sent.
+      name = "Local lore", channel = "SAY", tags = { "rest" },
+      lines = { "{lore}" },
+    },
+    {
       name = "Critter", channel = "EMOTE", tags = {  },
       moment = { type = "target.npc", filters = { kind = "critter" } },
       lines = {
