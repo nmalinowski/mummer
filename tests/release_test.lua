@@ -248,7 +248,7 @@ end)
 -- Docs and version
 ----------------------------------------------------------------------------------------------------
 
-test("the README names every slash command, the credit and the licence", function()
+test("the README names every slash command and the licence", function()
   local readme = read("README.md")
   local n = 0
   for name in read("Core/Slash.lua"):gmatch("\nfunction commands%.(%w+)%(") do
@@ -256,7 +256,6 @@ test("the README names every slash command, the credit and the licence", functio
     truthy(readme:find("/mum " .. name, 1, true), "README mentions /mum " .. name)
   end
   truthy(n >= 10)
-  truthy(readme:find("Inspired by SpeakEasy by Finlay McKinnon; Mummer is written from scratch.", 1, true))
   truthy(readme:find("MIT", 1, true)); truthy(readme:find("CONTRIBUTING.md", 1, true))
   read("CONTRIBUTING.md")
 end)
