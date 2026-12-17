@@ -183,9 +183,39 @@ local function layout()
   A.clear.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
   A.filter.frame:ClearAllPoints()
   A.filter.frame:SetPoint("TOPRIGHT", A.clear.frame, "TOPLEFT", -gap, 0)
+  A.used.frame:ClearAllPoints()
+  A.used.frame:SetPoint("TOPRIGHT", A.filter.frame, "TOPLEFT", -gap, 0)
   A.list.frame:ClearAllPoints()
   A.list.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(pad + row + gap))
   A.list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad)
+end
+
+-- Most used: the scenes and emotes this voice plays most (from the wheel, keys, /mum and its action
+-- bar buttons), with a way to put them on a new wheel page or start counting again.
+local function usedText(item)
+  if item.kind == "scene" then
+    local scene = ns.Store.scene(item.id)
+    return L("ACTIVITY_USED_ROW", scene and ns.ScenePage.inert(scene.name) or "?", item.count)
+  end
+  return L("ACTIVITY_USED_ROW", "/" .. item.token:lower(), item.count)
+end
+
+function Activity.mostUsedItems()
+  local list = ns.Store.mostUsed()
+  local items = { { text = L.ACTIVITY_USED_HEADING, header = true } }
+  for _, item in ipairs(list) do
+    items[#items + 1] = { text = usedText(item), onClick = function() ns.Wheel.playSlot(item) end }
+  end
+  if #list == 0 then items[#items + 1] = { text = L.ACTIVITY_USED_NONE, disabled = true } end
+  items[#items + 1] = { divider = true }
+  items[#items + 1] = { text = L.ACTIVITY_USED_FILL, disabled = #list == 0, onClick = function()
+    local page = ns.Store.fillPageWithMostUsed()
+    if page then print(L("ACTIVITY_USED_FILLED", page)) else print(L.ACTIVITY_USED_NO_ROOM) end
+  end }
+  items[#items + 1] = { text = L.ACTIVITY_USED_CLEAR, disabled = #list == 0, onClick = function()
+    UI.Confirm(L.ACTIVITY_USED_CLEAR_Q, L.ACTIVITY_USED_CLEAR, function() ns.Store.clearUsage() end)
+  end }
+  return items
 end
 
 -- What an empty list says: nothing yet, or under a filter that hides everything, how to see it all.
@@ -203,6 +233,8 @@ function Activity.build(parent)
   A.heading = UI.Label(f, { text = L.ACTIVITY_HEADING, font = "head", color = "accent" })
   A.clear = UI.Button(f, { text = L.ACTIVITY_CLEAR, kind = "plain", tooltip = L.ACTIVITY_CLEAR_TIP,
     onClick = function() ns.Log.clear() end })
+  A.used = UI.Button(f, { text = L.ACTIVITY_USED, kind = "plain", tooltip = L.ACTIVITY_USED_TIP,
+    onClick = function(b) UI.Menu.open(b.frame, Activity.mostUsedItems()) end })
   A.filter = UI.Dropdown(f, { width = FILTER_W, value = filter, tooltip = L.ACTIVITY_FILTER_TIP, options = {
     { value = "all", text = L.ACTIVITY_FILTER_ALL },
     { value = "said", text = L.ACTIVITY_FILTER_SAID },

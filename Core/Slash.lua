@@ -288,7 +288,10 @@ local function playScene(name)
     return
   end
   local outcome = ns.Speaker.play(scene, {}, { hardware = true })
-  if outcome == "said" or outcome == "primed" then return end
+  if outcome == "said" or outcome == "primed" then
+    ns.Store.countUse("scene", scene.id)   -- Most used (an action bar button runs this too)
+    return
+  end
   local now = GetTime()
   if lastNotSaid and now - lastNotSaid < NO_SCENE_INTERVAL then return end
   lastNotSaid = now

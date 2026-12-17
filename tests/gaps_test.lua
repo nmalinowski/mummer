@@ -356,3 +356,37 @@ test("the scene page's RP Currently box saves the text on Enter and clears it wh
   press("ENTER")
   eq(ns.Store.scene(scene.id).currently, nil)
 end)
+
+----------------------------------------------------------------------------------------------------
+-- Most used
+----------------------------------------------------------------------------------------------------
+
+test("Most used lists what this voice plays most and puts it on a new wheel page", function()
+  local ns = loaded()
+  local toast = assert(ns.Store.addScene("Toast"))
+  ns.Store.addLine(toast.id, "To us!")
+  local bow = assert(ns.Store.addScene("Bow out"))
+  ns.Store.addLine(bow.id, "Farewell.")
+  SlashCmdList.MUMMER("Toast")
+  ns.Store.countUse("scene", toast.id)
+  ns.Store.countUse("emote", "WAVE")
+  ns.Store.countUse("scene", bow.id)
+  ns.Store.countUse("emote", "WAVE")
+  ns.Store.countUse("emote", "WAVE")
+  local list = ns.Store.mostUsed()
+  eq(list[1].kind, "emote"); eq(list[1].count, 3)
+  eq(list[2].id, toast.id); eq(list[2].count, 2)
+  eq(list[3].id, bow.id)
+  ns.Window.open("activity")
+  click(ns.ActivityView.used.frame)
+  local rows = ns.UI.Menu.popup(1).list.items
+  eq(rows[2].text, "/wave (3)")
+  eq(rows[3].text, "Toast (2)")
+  local pagesBefore = #ns.Store.voice().wheel.pages
+  chooseInMenu(ns, ns.L.ACTIVITY_USED_FILL)
+  local pages = ns.Store.voice().wheel.pages
+  eq(#pages, pagesBefore + 1)
+  eq(pages[#pages][1].token, "WAVE")
+  eq(pages[#pages][2].id, toast.id)
+  eq(pages[#pages][4], false)
+end)

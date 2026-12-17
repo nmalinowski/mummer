@@ -1179,3 +1179,15 @@ L.SCENE_CURRENTLY_TIP = "RP Currently text\nWhen this scene is said, this text b
 
 -- Scripted command steps (2.4.0)
 L.SCRIPT_COMMAND_REFUSED = "Mummer skipped the step %s: a script can only run slash commands that another addon added."
+
+-- Most used (2.4.0)
+L.ACTIVITY_USED = "Most used"
+L.ACTIVITY_USED_TIP = "The scenes and emotes you play most with this voice, from the wheel, keys, /mum and action bar buttons."
+L.ACTIVITY_USED_HEADING = "Most used"
+L.ACTIVITY_USED_ROW = "%s (%d)"
+L.ACTIVITY_USED_NONE = "Nothing counted yet"
+L.ACTIVITY_USED_FILL = "Put these on a new wheel page"
+L.ACTIVITY_USED_FILLED = "Mummer: your most used scenes and emotes are on wheel page %d."
+L.ACTIVITY_USED_NO_ROOM = "Mummer: the wheel has no room for another page. Remove one first."
+L.ACTIVITY_USED_CLEAR = "Start counting again"
+L.ACTIVITY_USED_CLEAR_Q = "Forget how often this voice played each scene and emote?"

@@ -1016,6 +1016,43 @@ function Store.countUse(kind, key)
   return true
 end
 
+-- The scenes and emotes used most on this voice, most first: { kind, id or token, count }, at
+-- most limit of them (8 when none is given). Ties go by name, so the order stays put.
+function Store.mostUsed(limit)
+  limit = isNumber(limit) and limit or WHEEL_SLOTS
+  local usage, voice, list = Store.usage(), Store.voice(), {}
+  for id, count in pairs(usage.scenes) do
+    local scene = findScene(voice, id)
+    if scene and isNumber(count) and count > 0 then
+      list[#list + 1] = { kind = "scene", id = id, count = count, name = scene.name:lower() }
+    end
+  end
+  for token, count in pairs(usage.emotes) do
+    if isNumber(count) and count > 0 then
+      list[#list + 1] = { kind = "emote", token = token, count = count, name = token:lower() }
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.count ~= b.count then return a.count > b.count end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.kind < b.kind
+  end)
+  for i = #list, limit + 1, -1 do list[i] = nil end
+  for _, item in ipairs(list) do item.name = nil end
+  return list
+end
+
+-- A new wheel page holding the scenes and emotes used most. Returns its number, or nil when the
+-- wheel has no room for another page or nothing has been used yet.
+function Store.fillPageWithMostUsed()
+  local list = Store.mostUsed(WHEEL_SLOTS)
+  if #list == 0 then return nil end
+  local page = Store.addPage()
+  if not page then return nil end
+  for i, item in ipairs(list) do Store.setSlot(page, i, item) end
+  return page
+end
+
 function Store.clearUsage()
   local voice = Store.voice()
   voice.usage = { scenes = {}, emotes = {} }
