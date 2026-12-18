@@ -139,7 +139,7 @@ Both are optional. When any is loaded:
 
 - Lines can use your RP name and title and your target's RP name, race, class and pronouns, falling back to the game's own names.
 - A voice can be linked to a roleplay profile; switching profile switches voice. Switching to a profile with no linked voice prints a notice with a link (or `/mum link`) and pauses "only in character" moments until you link one or dismiss it.
-- Setting your status to Out Of Character silences "only in character" moments; `/mum ic` and `/mum ooc` override it until your status next changes, and set your status in the followed addon too.
+- Setting your status to Out Of Character silences "only in character" moments; `/mum ic` and `/mum ooc` override it until your status next changes, and set your status in the followed addon too. Out of character, your typed chat keeps no accent.
 - A scene with text in its RP Currently box puts that text in your Total RP 3 or MyRolePlay profile's Currently field each time it is said.
 - Pronouns come from the target's profile when Mummer recognises them, otherwise they/them and a neutral word you choose per voice ("friend" by default). They are never guessed from a character's looks.
 

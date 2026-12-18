@@ -496,6 +496,77 @@ test("/mum ooc and ic set the status in Total RP 3 itself", function()
   _G.AddOn_TotalRP3 = nil
 end)
 
+-- AddOn_TotalRP3.Player shaped as Total RP 3 really builds it: a middleclass class, whose static
+-- functions sit in a hidden method table reached only through the class's metatable (a rawget on
+-- the class finds nothing). The current user's setters write the profile, as UpdateProfileField does.
+local function classPlayer(current)
+  local dict = {}
+  local Player = setmetatable({}, {
+    __index = function(_, k) return rawget(dict, k) end,
+    __newindex = function(_, k, v) rawset(dict, k, v) end,
+  })
+  local methods = {
+    SetRoleplayStatus = function(_, v) current.player.character.RP = v end,
+    SetCurrentlyText = function(_, text) current.player.character.CU = text end,
+  }
+  local user = setmetatable({}, { __index = methods })
+  Player.GetCurrentUser = function() return user end
+  return Player
+end
+
+test("/mum ooc turns off the accent and the moments and sets Total RP 3 out of character", function()
+  local ns, w = setup({ withEnum = true })
+  _G.AddOn_TotalRP3.Player = classPlayer(w.current)
+  ns.Store.updateVoice(ns.Store.voice().key, { dialect = "troll" })
+  ns.DialectChat.enable(true)
+  local box = { chatType = "SAY" }
+  function box:GetText() return self.text end
+  function box:SetText(t) self.text = t end
+  function box:GetCursorPosition() return #self.text end
+  function box:HasFocus() return false end
+  local function typed(text)
+    box.text = text
+    ns.DialectChat.translateBox(box)
+    return box.text
+  end
+  advance(1)
+  eq(typed("Hello, my friend!"), "Howzit, me bruddah!", "in character the accent is on")
+  eq(spoke(ns), "said")
+  eq(#sent(), 1)
+
+  advance(30)
+  SlashCmdList.MUMMER("ooc")
+  eq(w.current.player.character.RP, 2, "Total RP 3 is set out of character")
+  eq(typed("Hello, my friend!"), "Hello, my friend!", "out of character the accent is off")
+  eq(spoke(ns), "ooc")
+  advance(5)
+  eq(ns.Persona.manual(), nil, "Total RP 3's own change is followed now")
+  eq(ns.Persona.isIC(), false, "and it says out of character")
+  advance(30)
+  eq(spoke(ns), "ooc", "moments stay quiet")
+  eq(#sent(), 0)
+
+  SlashCmdList.MUMMER("ic")
+  eq(w.current.player.character.RP, 1, "back in character in Total RP 3")
+  advance(5)
+  eq(ns.Persona.isIC(), true)
+  eq(typed("Hello, my friend!"), "Howzit, me bruddah!", "the accent is back")
+  advance(30)
+  eq(spoke(ns), "said")
+  _G.AddOn_TotalRP3 = nil
+end)
+
+test("a scene's Currently text reaches Total RP 3 when its Player is a class", function()
+  local ns, w = setup()
+  _G.AddOn_TotalRP3 = { Player = classPlayer(w.current) }
+  local scene = ns.Store.addScene("Tending the bar")
+  ns.Store.addLine(scene.id, "What'll it be?")
+  ns.Store.updateScene(scene.id, { currently = "Pouring drinks behind the counter" })
+  ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true })
+  eq(w.current.player.character.CU, "Pouring drinks behind the counter")
+  _G.AddOn_TotalRP3 = nil
+end)
+
 test("a scene's Currently text goes to Total RP 3 once one of its lines is said", function()
   local ns, w = setup()
   local seen

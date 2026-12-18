@@ -18,8 +18,10 @@ local DialectChat = {}
 
 local enabled = true
 
+-- Out of character (/mum ooc, or the followed roleplay addon's status) typed chat keeps no accent.
 local function current()
   if enabled == false or not ns.Store.ready() then return nil end
+  if ns.Persona and not ns.Persona.isIC() then return nil end
   local voice = ns.Store.voice()
   if not voice then return nil end
   local name, custom = voice.dialect, voice.dialectCustom

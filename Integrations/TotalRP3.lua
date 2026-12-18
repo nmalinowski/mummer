@@ -194,15 +194,27 @@ function provider.myTitle()
   return own and clean(fieldOf(own, "FT")) or nil
 end
 
--- Setting in/out of character in Mummer sets it in Total RP 3 itself.
-function provider.setIC(ic)
+-- The current user, Total RP 3's own Player object for this character, or nil. AddOn_TotalRP3.Player
+-- is a middleclass class: its static functions, GetCurrentUser among them, live in the class's hidden
+-- method table and are reached only through its metatable, so a rawget finds nothing there. The
+-- lookup is a plain index instead, pcall'd like every other call into Total RP 3.
+local function currentUser()
   local addons = rawget(_G, "AddOn_TotalRP3")
   local Player = type(addons) == "table" and rawget(addons, "Player")
-  local getUser = Player and rawget(Player, "GetCurrentUser")
-  local user = call(getUser)
-  if type(user) ~= "table" then return end
-  local setter = user.SetRoleplayStatus
-  if type(setter) ~= "function" then return end
+  if type(Player) ~= "table" then return nil end
+  local ok, getUser = pcall(function() return Player.GetCurrentUser end)
+  local user = ok and call(getUser) or nil
+  if type(user) == "table" then return user end
+end
+
+-- Setting in/out of character in Mummer sets it in Total RP 3 itself, through the current user's own
+-- setter so Total RP 3 shows the change and sends it to others.
+function provider.setIC(ic)
+  local user = currentUser()
+  if not user then return end
+  local ok, setter = pcall(function() return user.SetRoleplayStatus end)
+  if not ok or type(setter) ~= "function" then return end
+  local addons = rawget(_G, "AddOn_TotalRP3")
   local enums = rawget(addons, "Enums")
   local roles = type(enums) == "table" and rawget(enums, "ROLEPLAY_STATUS")
   local value = ic and (roles and rawget(roles, "IN_CHARACTER") or 1) or (roles and rawget(roles, "OUT_OF_CHARACTER") or 2)
@@ -212,11 +224,11 @@ end
 -- A scene's Currently text goes to the profile's Currently field (character CU), through the
 -- current user's own setter so Total RP 3 sends the change to others.
 function provider.setCurrently(text)
-  local addons = rawget(_G, "AddOn_TotalRP3")
-  local Player = type(addons) == "table" and rawget(addons, "Player")
-  local user = call(Player and rawget(Player, "GetCurrentUser"))
-  if type(user) ~= "table" or type(user.SetCurrentlyText) ~= "function" then return false end
-  return pcall(user.SetCurrentlyText, user, text) and true or false
+  local user = currentUser()
+  if not user then return false end
+  local ok, setter = pcall(function() return user.SetCurrentlyText end)
+  if not ok or type(setter) ~= "function" then return false end
+  return pcall(setter, user, text) and true or false
 end
 
 -- The profile's personality traits: Total RP 3 keeps them under characteristics.PS, each with a
