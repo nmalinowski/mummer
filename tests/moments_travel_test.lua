@@ -988,6 +988,28 @@ test("target.rpFirst keeps a realm-qualified name apart and clears the met list 
   eq(#calls, 2)
 end)
 
+test("target.rpFirst meets nobody inside an instance or in my group, and marks nobody met there", function()
+  local ns, scene, calls = setup("target.rpFirst")
+  add(ns, scene, "target.rpFirst")
+  ns.Persona.setProvider(profiles({ Brother = true, Sister = true }))
+  enter()
+  WORLD.instance, WORLD.instanceType = true, "party"
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  fire("PLAYER_TARGET_CHANGED"); advance(2)
+  eq(#calls, 0, "in a dungeon")
+  eq(ns.Store.char().metRP["Brother"], nil)
+  WORLD.instance, WORLD.instanceType = false, nil
+  WORLD.group, WORLD.party2 = true, { name = "Sister", guid = "Player-1-0004" }
+  target({ name = "Sister", guid = "Player-1-0004", hostile = false })
+  fire("PLAYER_TARGET_CHANGED"); advance(2)
+  eq(#calls, 0, "a party member")
+  eq(ns.Store.char().metRP["Sister"], nil)
+  target({ name = "Brother", guid = "Player-1-0002", hostile = false })
+  fire("PLAYER_TARGET_CHANGED")
+  eq(#calls, 1, "out in the world, not in my group"); eq(calls[1].ctx.targetName, "Brother")
+  WORLD.group, WORLD.party2 = false, nil
+end)
+
 test("target.rpFirst is silent for a player already targeted when the world was entered", function()
   local ns, scene, calls = setup("target.rpFirst")
   add(ns, scene, "target.rpFirst")

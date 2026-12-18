@@ -480,3 +480,57 @@ local function duelResult(momentType, playerWins)
 end
 duelResult("social.duelWon", true)
 duelResult("social.duelLost", false)
+
+-- Meetings -------------------------------------------------------------------------------------------
+
+-- A meeting (social.firstMeet, social.meetAgain, defined in Core/Memory.lua) takes a roleplay signal,
+-- never a click on someone: they aim an emote at me or speak my name in /say or /e, or I aim an emote
+-- at a player or speak in /say or /e with a player near me targeted. Memory.meet then leaves out
+-- instances, myself and my group, and counts each person once an encounter.
+
+-- CheckInteractDistance index 4 reaches about 28 yards, about as far as /say carries.
+local NEAR_INDEX = 4
+
+-- The target when it is a player other than me, by name; nil otherwise.
+local function otherPlayerTarget()
+  if not UnitExists("target") or Client.readBool(UnitIsPlayer("target")) ~= true or isMine("target") then return nil end
+  return readString((UnitName("target")))
+end
+
+-- Whether the target is near enough to hear /say. Unknown (no API, combat, a hidden answer) counts
+-- as near: the target and the words are the signal, the distance only rules out the far away.
+local function targetNear()
+  if type(CheckInteractDistance) ~= "function" or InCombatLockdown() then return true end
+  local ok, near = pcall(CheckInteractDistance, "target", NEAR_INDEX)
+  if not ok then return true end
+  return Client.readBool(near) ~= false
+end
+
+local function meetingSignal(event, text, sender)
+  local ok, message, from = pcall(function() return readString(text), readString(sender) end)
+  if not ok or not message or not from or from == "" then return end
+  if isMe(from) then
+    -- My own words or emote: a meeting with the player I have targeted, when it reaches them.
+    local name = otherPlayerTarget()
+    if not name then return end
+    if event == "CHAT_MSG_TEXT_EMOTE" then
+      -- A game emote aimed at the target names them ("You wave at Vex.").
+      if not hasWord(message, bare(name)) then return end
+    elseif not targetNear() then
+      return
+    end
+    ns.Memory.meet(name, "target")
+    return
+  end
+  local aimed
+  if event == "CHAT_MSG_TEXT_EMOTE" then
+    aimed = hasWord(message, ns.L("YOU")) or hasWord(message, myName())
+  else
+    aimed = anyWord(message, ownNames())
+  end
+  if aimed then ns.Memory.meet(from, unitFor(from)) end
+end
+
+for _, event in ipairs({ "CHAT_MSG_TEXT_EMOTE", "CHAT_MSG_SAY", "CHAT_MSG_EMOTE" }) do
+  Client.listen(event, function(text, sender) meetingSignal(event, text, sender) end)
+end

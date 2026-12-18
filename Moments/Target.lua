@@ -1,6 +1,7 @@
 local _, ns = ...
 
--- Target moments: an NPC targeted, and the first roleplayer met this session. Lua 5.1 only.
+-- Target moments: an NPC targeted, and the first roleplayer met this session (out in the world and
+-- outside my group). Lua 5.1 only.
 -- Detector state is run-time only and is set silently on PLAYER_ENTERING_WORLD, so nothing
 -- fires for a target that was already held when the world was entered.
 local Client, Moments = ns.Client, ns.Moments
@@ -203,11 +204,14 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_target.rpFirst"), tags = { "friendlyTarget" },
   available = function() return Client.supports("PLAYER_TARGET_CHANGED") end,
   start = function(fire)
-    -- Silent marks a profile seen at world entry as met without saying anything.
+    -- Silent marks a profile seen at world entry as met without saying anything. Inside an
+    -- instance, or for someone in my group, nobody is met (nor marked), as with social meetings.
     local function look(silent)
       local char = ns.Store.char()
       local name, key = playerTarget()
-      if not (char and name) or char.metRP[key] or not ns.Persona.about("target") then return end
+      if not (char and name) or char.metRP[key] then return end
+      if not ns.Memory.meetingsHere() or ns.Memory.inMyGroup(name, "target") then return end
+      if not ns.Persona.about("target") then return end
       char.metRP[key] = true
       if not silent then fire({ targetName = name, targetUnit = "target", tags = { "friendlyTarget" } }) end
     end
