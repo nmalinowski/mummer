@@ -10,6 +10,9 @@ local WHEEL_PAGES = 10
 local MAX_PAGE_NAME = 24  -- bytes in a wheel page's name
 Schema.MAX_PAGE_NAME = MAX_PAGE_NAME
 Schema.SCENE_KEYS = 10
+-- How long a line waits outdoors for a key press or a click (settings.primeExpiry), in seconds.
+local PRIME_EXPIRY, PRIME_EXPIRY_MAX = 20, 120
+Schema.PRIME_EXPIRY, Schema.PRIME_EXPIRY_MAX = PRIME_EXPIRY, PRIME_EXPIRY_MAX
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true, PET = true }
 local PACINGS = { quiet = true, moderate = true, chatty = true, custom = true }
 local PREMADES = { starter = true, class = true, race = true, personality = true }
@@ -659,8 +662,8 @@ local function repairSettings(ctx, db)
   field(ctx, s, "globalChance", isNumber, 100)
   clamp(ctx, s, "globalChance", 0, 100)
   s.manualOOC = nil   -- the IC/OOC override is run-time only (Persona); an old saved one is dropped
-  field(ctx, s, "primeExpiry", isNumber, 8)
-  clamp(ctx, s, "primeExpiry", 1, 30)
+  field(ctx, s, "primeExpiry", isNumber, PRIME_EXPIRY)
+  clamp(ctx, s, "primeExpiry", 1, PRIME_EXPIRY_MAX)
   field(ctx, s, "speakKey", isBoolean, false)
   s.outdoorWait = nil   -- the outdoor wait is no longer a choice: outdoors a line always waits
   if not isId(s.nextId) then
@@ -769,7 +772,8 @@ local function repairDiagnostics(ctx, db)
 end
 
 -- The saved data's version. 2: builder rules apply only under the voice's own dialect (2.0.1).
-local DATA_VERSION = 2
+-- 3: a line waits 20 seconds by default, not 8 (after 2.4.0).
+local DATA_VERSION = 3
 
 -- Once, from version 1 (2.0.0 and before): in 2.0.0 builder rules were spoken whatever the dialect,
 -- so a voice with usable rules and no dialect chosen (its old one-box words moved to the builder by
@@ -809,6 +813,9 @@ local function repairDb(ctx, db)
   if fromVersion < 2 then
     for _, key in ipairs(sortedStringKeys(voices)) do rulesAsOwnDialect(voices[key]) end
   end
+  -- Once, from before version 3: a wait still at the old default of 8 seconds, which was easy to
+  -- miss, moves to the new default. Any other wait was chosen, so it stays.
+  if fromVersion < 3 and db.settings.primeExpiry == 8 then db.settings.primeExpiry = PRIME_EXPIRY end
   if fromVersion < DATA_VERSION then db.version = DATA_VERSION end
 
   repairIds(ctx, db)

@@ -700,7 +700,7 @@ local function buildOutdoors()
   S.outdoors = O
   O.why = UI.Label(g.frame, { text = L.SETTINGS_OUTDOORS_WHY, color = "muted", wrap = true })
   O.waitCaption = UI.Label(g.frame, { text = L.SETTINGS_WAIT, wrap = true })
-  O.wait = UI.Slider(g.frame, { min = 1, max = 30, step = 1, format = L.SETTINGS_WAIT_FORMAT, width = WIDGET_W,
+  O.wait = UI.Slider(g.frame, { min = 1, max = ns.Schema.PRIME_EXPIRY_MAX, step = 1, format = L.SETTINGS_WAIT_FORMAT, width = WIDGET_W,
     value = ns.Store.settings().primeExpiry, onChange = function(value) ns.Store.setPrimeExpiry(value) end })
   O.speakKey = UI.Check(g.frame, { label = L.SETTINGS_SPEAK_KEY, tooltip = L.SETTINGS_SPEAK_KEY_TIP,
     onChange = function(value) ns.Store.setSpeakKey(value) end })

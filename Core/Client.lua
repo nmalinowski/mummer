@@ -54,6 +54,12 @@ function Client.chatNeedsHardware()
   return true
 end
 
+-- Whether a text box has the keyboard (the chat box, say): key presses go there, not to the game.
+function Client.typing()
+  local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+  return focus ~= nil
+end
+
 local frame, handlers
 
 local function ensureFrame()
