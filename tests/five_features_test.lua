@@ -181,17 +181,25 @@ local function playerTarget(name, realm)
     race = "Orc", raceLocal = "Orc", level = 60, guid = "Player-1-0009" }
 end
 
+-- A meeting needs a roleplay signal: here the target waves at the player.
+local function waveFromTarget()
+  local name, realm = WORLD.target.name, WORLD.target.realm
+  local sender = realm and (name .. "-" .. realm:gsub("[%s%.%-]", "")) or name
+  fire("CHAT_MSG_TEXT_EMOTE", name .. " waves at you.", sender)
+end
+
 test("memory counts encounters, remembers the last meeting, and does not double-count one encounter", function()
   local ns = setup()
   playerTarget("Vex")
   fire("PLAYER_TARGET_CHANGED")
+  eq(ns.Memory.countForName("Vex"), 0, "targeting alone is no meeting")
+  waveFromTarget()
   eq(ns.Memory.countForName("Vex"), 1)
-  fire("PLAYER_TARGET_CHANGED")   -- same target, same encounter
+  advance(60)
+  waveFromTarget()   -- a minute later: the same encounter
   eq(ns.Memory.countForName("Vex"), 1)
-  WORLD.target = nil
-  fire("PLAYER_TARGET_CHANGED")
-  playerTarget("Vex")
-  fire("PLAYER_TARGET_CHANGED")
+  advance(400)
+  waveFromTarget()
   eq(ns.Memory.countForName("Vex"), 2)
   local entry = ns.Memory.entryForName("Vex")
   truthy(entry and type(entry.last) == "number")
@@ -202,33 +210,35 @@ end)
 test("first meetings and meetings again fire their own moments", function()
   local ns, scene = setup()
   local calls, real = {}, ns.Moments.fire
-  ns.Moments.fire = function(t, ctx, m) calls[#calls + 1] = { type = t, ctx = ctx } return real(t, ctx, m) end
+  ns.Moments.fire = function(t, ctx, m)
+    if t == "social.firstMeet" or t == "social.meetAgain" then calls[#calls + 1] = { type = t, ctx = ctx } end
+    return real(t, ctx, m)
+  end
   playerTarget("Vex")
-  fire("PLAYER_TARGET_CHANGED")
+  waveFromTarget()
   eq(calls[#calls].type, "social.firstMeet")
-  WORLD.target = nil
-  fire("PLAYER_TARGET_CHANGED")
-  playerTarget("Vex")
-  fire("PLAYER_TARGET_CHANGED")
+  advance(400)
+  waveFromTarget()
   eq(calls[#calls].type, "social.meetAgain")
   eq(calls[#calls].ctx.memoryCount, 2)
 end)
 
-test("targeting myself is no meeting: no moment fires and nobody is remembered", function()
+test("myself is no meeting: no moment fires and nobody is remembered", function()
   local ns, scene = setup()
   local calls, real = {}, ns.Moments.fire
-  ns.Moments.fire = function(t, ctx, m) calls[#calls + 1] = { type = t, ctx = ctx } return real(t, ctx, m) end
+  ns.Moments.fire = function(t, ctx, m)
+    if t == "social.firstMeet" or t == "social.meetAgain" then calls[#calls + 1] = { type = t, ctx = ctx } end
+    return real(t, ctx, m)
+  end
   WORLD.target = WORLD.player
   fire("PLAYER_TARGET_CHANGED")
-  eq(#calls, 0, "my own portrait clicked is not someone met")
+  fire("CHAT_MSG_TEXT_EMOTE", "You wave at Tester.", "Tester")
+  fire("CHAT_MSG_SAY", "Hello, Tester.", "Tester-TestRealm")
+  eq(#calls, 0, "my own portrait clicked, or my own words, are not someone met")
   eq(ns.Memory.countForName("Tester"), 0)
-  WORLD.target = nil
-  fire("PLAYER_TARGET_CHANGED")
-  WORLD.target = WORLD.player
-  fire("PLAYER_TARGET_CHANGED")
-  eq(#calls, 0, "nor a meeting again")
+  eq(ns.Memory.meet("Tester"), false, "nor is my own name")
   playerTarget("Vex")
-  fire("PLAYER_TARGET_CHANGED")
+  waveFromTarget()
   eq(calls[#calls].type, "social.firstMeet", "someone else still is")
 end)
 
@@ -239,7 +249,7 @@ test("a met-before condition distinguishes strangers from old friends", function
   eq(ns.Speaker.conditionsFit(fresh, { targetName = "Vex" }), true)
   eq(ns.Speaker.conditionsFit(again, { targetName = "Vex" }), false)
   playerTarget("Vex")
-  fire("PLAYER_TARGET_CHANGED")
+  waveFromTarget()
   eq(ns.Speaker.conditionsFit(fresh, { targetName = "Vex" }), false)
   eq(ns.Speaker.conditionsFit(again, { targetName = "Vex" }), true)
 end)
@@ -414,7 +424,7 @@ test("memory variables read the game name, not the roleplay name", function()
   local ns = setup()
   ns.Persona.setProvider({ about = function() return { name = "Lady Vexiana of the Vale" } end })
   playerTarget("Vex")
-  fire("PLAYER_TARGET_CHANGED")
+  waveFromTarget()
   eq(ns.Variables.resolve("{target.name}", {}), "Lady Vexiana of the Vale")
   eq(ns.Variables.resolve("{memory.times}", {}), "1")
   truthy(ns.Variables.resolve("{memory.lastSeen}", {}) ~= "")
@@ -425,16 +435,12 @@ test("memory keeps same-named characters on different realms apart", function()
   local ns = setup()
   withRealms(function()
     playerTarget("Vex", "Other Realm")
-    fire("PLAYER_TARGET_CHANGED")
-    WORLD.target = nil
-    fire("PLAYER_TARGET_CHANGED")
+    waveFromTarget()
     advance(10)
     playerTarget("Vex")   -- the player's own realm
-    fire("PLAYER_TARGET_CHANGED")
-    WORLD.target = nil
-    fire("PLAYER_TARGET_CHANGED")
-    playerTarget("Vex")
-    fire("PLAYER_TARGET_CHANGED")
+    waveFromTarget()
+    advance(400)
+    waveFromTarget()
     eq(ns.Memory.countForName("Vex-OtherRealm"), 1)
     eq(ns.Memory.countForName("Vex-TestRealm"), 2)
     eq(ns.Memory.countForName("vex-testrealm"), 2, "case is ignored")

@@ -255,13 +255,15 @@ local function fireNow(momentType, ctx, match)
   end
 end
 
--- One action can raise several moments in the same frame: an aimed /wave is both a gesture and
--- an emote at you, the first login of a holiday is both, arriving in a dungeon is an instance, a
--- zone and perhaps rest, and a rogue's Stealth is a stealth, maybe a form, and a spell. The more
--- specific moment speaks for that action, as the more specific moment of one type does above.
--- Rank 1 is the most specific of its set.
+-- One action can raise several moments in the same frame: an aimed /wave is a gesture, an emote
+-- at you and perhaps a meeting, words with your name in them can be a meeting too, the first login
+-- of a holiday is both, arriving in a dungeon is an instance, a zone and perhaps rest, and a rogue's
+-- Stealth is a stealth, maybe a form, and a spell. The more specific moment speaks for that action,
+-- as the more specific moment of one type does above. Rank 1 is the most specific of its set.
 local RIVALS = {
-  ["social.gesture"] = { set = "emote", rank = 1 }, ["social.emoteAtMe"] = { set = "emote", rank = 2 },
+  ["social.firstMeet"] = { set = "emote", rank = 1 }, ["social.meetAgain"] = { set = "emote", rank = 1 },
+  ["social.gesture"] = { set = "emote", rank = 2 }, ["social.emoteAtMe"] = { set = "emote", rank = 3 },
+  ["social.nameSpoken"] = { set = "emote", rank = 3 },
   ["world.holiday"] = { set = "login", rank = 1 }, ["self.login"] = { set = "login", rank = 2 },
   ["travel.instance"] = { set = "arrival", rank = 1 },
   ["travel.zone"] = { set = "arrival", rank = 2 }, ["travel.rest"] = { set = "arrival", rank = 2 },

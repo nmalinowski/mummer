@@ -10,8 +10,13 @@ local function setup(only)
   local scene = ns.Store.addScene("Greeting")
   ns.Store.addLine(scene.id, "Hello there")
   local calls, real = {}, ns.Moments.fire
+  -- Calls of the moment asked for, or of every moment but the meetings: an aimed emote or words
+  -- naming the player are also meeting signals, and the meeting tests ask for those by name.
   ns.Moments.fire = function(momentType, ctx, match)
-    if not only or only == momentType then calls[#calls + 1] = { type = momentType, ctx = ctx, match = match } end
+    local listed
+    if only then listed = only == momentType
+    else listed = momentType ~= "social.firstMeet" and momentType ~= "social.meetAgain" end
+    if listed then calls[#calls + 1] = { type = momentType, ctx = ctx, match = match } end
     return real(momentType, ctx, match)
   end
   return ns, scene, calls
@@ -964,6 +969,24 @@ test("duelStart arms for /duel typed with no name, which challenges the target",
   eq(#printed(), 0)
 end)
 
+-- Meetings: a roleplay signal, never a click; never in an instance or with my group --------------------
+
+local function vexTarget(extra)
+  local vex = { name = "Vex", sex = 3, class = "WARRIOR", classLocal = "Warrior",
+    race = "Orc", raceLocal = "Orc", level = 60, guid = "Player-1-0009" }
+  for k, v in pairs(extra or {}) do vex[k] = v end
+  WORLD.target = vex
+  fire("PLAYER_TARGET_CHANGED")
+  return vex
+end
+
+local function meetings(ns)
+  add(ns, ns.Store.addScene("Meeting"), "social.firstMeet")
+  local again = ns.Store.addScene("Again")
+  ns.Store.addLine(again.id, "Again")
+  add(ns, again, "social.meetAgain")
+end
+
 test("a first meeting picks a line for people not met before, though the meeting is counted before the line is chosen", function()
   local ns = setup()
   local scene = ns.Store.addScene("Meeting")
@@ -973,21 +996,176 @@ test("a first meeting picks a line for people not met before, though the meeting
   add(ns, scene, "social.meetAgain")
   fire("PLAYER_ENTERING_WORLD", true, false)
   advance(10)
-  local vex = { name = "Vex", sex = 3, class = "WARRIOR", classLocal = "Warrior",
-    race = "Orc", raceLocal = "Orc", level = 60, guid = "Player-1-0009" }
-  WORLD.target = vex
-  fire("PLAYER_TARGET_CHANGED")
+  vexTarget()
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex bows before you.", "Vex")
   local list = sent()
   eq(#list, 1, "firstMeet spoke")
   eq(list[1].text, "We have not met.")
-  WORLD.target = nil
-  fire("PLAYER_TARGET_CHANGED")
   advance(400)
-  WORLD.target = vex
-  fire("PLAYER_TARGET_CHANGED")
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
   list = sent()
   eq(#list, 1, "meetAgain spoke")
   eq(list[1].text, "Good to see you again.")
+end)
+
+test("clicking on a player is no meeting, however often the target changes", function()
+  local ns, _, calls = setup("social.firstMeet")
+  meetings(ns)
+  enter()
+  for _ = 1, 5 do
+    vexTarget()
+    WORLD.target = { name = "Kobold", guid = "Creature-0-1" }
+    fire("PLAYER_TARGET_CHANGED")
+    advance(400)
+  end
+  vexTarget()
+  eq(#calls, 0)
+  eq(ns.Memory.countForName("Vex"), 0, "nobody remembered")
+  eq(#sent(), 0)
+end)
+
+test("someone aiming an emote at me, or saying my name, is a meeting", function()
+  local ns, _, calls = setup("social.firstMeet")
+  meetings(ns)
+  enter()
+  vexTarget()
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex dances.", "Vex")
+  eq(#calls, 0, "an emote at nobody")
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex-TestRealm")
+  eq(#calls, 1)
+  eq(calls[1].ctx.targetName, "Vex"); eq(calls[1].ctx.targetUnit, "target"); eq(calls[1].ctx.metBefore, false)
+  -- Someone not targeted who says my name in /say: a meeting, with no unit for them.
+  fire("CHAT_MSG_SAY", "Good evening.", "Bob")
+  eq(#calls, 1, "words without my name")
+  fire("CHAT_MSG_SAY", "Good evening, Tester.", "Bob")
+  eq(#calls, 2); eq(calls[2].ctx.targetName, "Bob"); eq(calls[2].ctx.targetUnit, nil)
+  -- My RP first name in an /e counts too.
+  ns.Persona.setProvider({ myName = function() return "Sir Aldric Vane" end })
+  fire("CHAT_MSG_EMOTE", "nods to Aldric.", "Carol")
+  eq(#calls, 3); eq(calls[3].ctx.targetName, "Carol")
+end)
+
+test("my own emote aimed at a player, or my words with a player near me targeted, is a meeting", function()
+  local ns, _, calls = setup("social.firstMeet")
+  meetings(ns)
+  enter()
+  fire("CHAT_MSG_SAY", "Hello there.", "Tester")
+  eq(#calls, 0, "words with nobody targeted")
+  vexTarget({ interactYards = 40 })
+  fire("CHAT_MSG_TEXT_EMOTE", "You dance.", "Tester")
+  eq(#calls, 0, "an emote not aimed at them")
+  fire("CHAT_MSG_SAY", "Hello there.", "Tester")
+  eq(#calls, 0, "too far away to hear /say")
+  fire("CHAT_MSG_TEXT_EMOTE", "You wave at Vex.", "Tester")
+  eq(#calls, 1, "a game emote reaches them at any distance it names them")
+  eq(calls[1].ctx.targetName, "Vex"); eq(calls[1].ctx.targetUnit, "target")
+  WORLD.target = { name = "Bob", guid = "Player-1-0002", interactYards = 5 }
+  fire("PLAYER_TARGET_CHANGED")
+  fire("CHAT_MSG_EMOTE", "tips her hat.", "Tester-TestRealm")
+  eq(#calls, 2); eq(calls[2].ctx.targetName, "Bob")
+  -- An NPC targeted is nobody met.
+  WORLD.target = { name = "Guard", guid = "Creature-0-2", interactYards = 5 }
+  fire("PLAYER_TARGET_CHANGED")
+  fire("CHAT_MSG_SAY", "Evening.", "Tester")
+  eq(#calls, 2)
+end)
+
+test("nobody is met inside an instance, and nothing is remembered there", function()
+  local ns, _, calls = setup("social.firstMeet")
+  meetings(ns)
+  enter()
+  for _, kind in ipairs({ "party", "raid", "pvp", "arena", "scenario" }) do
+    WORLD.instance, WORLD.instanceType = true, kind
+    vexTarget({ interactYards = 5 })
+    fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
+    fire("CHAT_MSG_TEXT_EMOTE", "You wave at Vex.", "Tester")
+    fire("CHAT_MSG_SAY", "Ready?", "Tester")
+    fire("CHAT_MSG_SAY", "Heal me, Tester!", "Bob")
+  end
+  eq(#calls, 0)
+  eq(ns.Memory.countForName("Vex"), 0); eq(ns.Memory.countForName("Bob"), 0)
+  WORLD.instance, WORLD.instanceType = false, nil
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
+  eq(#calls, 1, "back in the world, a wave is a meeting")
+end)
+
+test("people in my party or raid are never met, strangers still are", function()
+  local ns, _, calls = setup("social.firstMeet")
+  meetings(ns)
+  enter()
+  WORLD.group = true
+  WORLD.party1 = { name = "Vex", guid = "Player-1-0009" }
+  vexTarget({ interactYards = 5 })
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex thanks you.", "Vex-TestRealm")
+  fire("CHAT_MSG_TEXT_EMOTE", "You cheer at Vex.", "Tester")
+  fire("CHAT_MSG_SAY", "Over here.", "Tester")
+  eq(#calls, 0, "a party member")
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
+  eq(#calls, 1, "a passer-by outside the group"); eq(calls[1].ctx.targetName, "Bob")
+  WORLD.party1 = nil
+  WORLD.raid = true
+  WORLD.raid17 = { name = "Carol", guid = "Player-1-0003" }
+  fire("CHAT_MSG_TEXT_EMOTE", "Carol salutes you.", "Carol")
+  eq(#calls, 1, "a raid member")
+  WORLD.group, WORLD.raid, WORLD.raid17 = false, false, nil
+  fire("CHAT_MSG_TEXT_EMOTE", "Carol salutes you.", "Carol")
+  eq(#calls, 2, "once the group is gone")
+end)
+
+test("signals from one person a few minutes apart are one encounter", function()
+  local ns = setup()
+  meetings(ns)
+  enter()
+  local calls, real = {}, ns.Moments.fire
+  ns.Moments.fire = function(t, ctx, m)
+    if t == "social.firstMeet" or t == "social.meetAgain" then calls[#calls + 1] = { type = t, ctx = ctx } end
+    return real(t, ctx, m)
+  end
+  vexTarget()
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
+  for _ = 1, 4 do
+    advance(240)   -- the conversation goes on, a signal every four minutes
+    fire("CHAT_MSG_TEXT_EMOTE", "Vex nods at you.", "Vex")
+  end
+  eq(#calls, 1); eq(calls[1].type, "social.firstMeet"); eq(ns.Memory.countForName("Vex"), 1)
+  advance(301)
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
+  eq(#calls, 2); eq(calls[2].type, "social.meetAgain"); eq(calls[2].ctx.memoryCount, 2)
+  eq(ns.Memory.countForName("Vex"), 2)
+end)
+
+test("an aimed /wave that is a meeting speaks once: the meeting line, not the wave back", function()
+  local ns, scene = setup()
+  local meet = ns.Store.addScene("Meeting")
+  ns.Store.addLine(meet.id, "Well met, stranger.")
+  add(ns, meet, "social.firstMeet")
+  local wave = ns.Store.addScene("Wave back")
+  ns.Store.addLine(wave.id, "Waving back")
+  add(ns, wave, "social.gesture")
+  add(ns, scene, "social.emoteAtMe")
+  enter()
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
+  advance(0)
+  local out = sent()
+  eq(#out, 1); eq(out[1].text, "Well met, stranger.")
+  -- The same person waving again in this encounter is no meeting: the wave back speaks.
+  advance(10)
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
+  advance(0)
+  out = sent()
+  eq(#out, 1); eq(out[1].text, "Waving back")
+end)
+
+test("hidden senders and names make no meeting and raise no error", function()
+  local ns, _, calls = setup("social.firstMeet")
+  meetings(ns)
+  enter()
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", MOCK.secret())
+  fire("CHAT_MSG_TEXT_EMOTE", MOCK.secret(), "Vex")
+  WORLD.target = { name = MOCK.secret(), guid = "Player-1-0009", interactYards = 5 }
+  fire("CHAT_MSG_SAY", "Hello.", "Tester")
+  eq(#calls, 0)
+  eq(#printed(), 0)
 end)
 
 -- Idle detectors: no aura scan for a moment nobody has switched on ----------------------------------

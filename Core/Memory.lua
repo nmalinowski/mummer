@@ -1,9 +1,11 @@
 local _, ns = ...
 
 -- Social memory: the people this character has met, kept on the character (charDb.memory) so lines
--- can speak to familiarity — first meetings differently from old friends. An encounter is counted
--- when a player character becomes the target having been someone else (or after a long while), so
--- tabbing on and off the same person does not inflate the count. Lua 5.1 only.
+-- can speak to familiarity — first meetings differently from old friends. A meeting takes a roleplay
+-- signal, never a target change alone: Moments/Social.lua calls Memory.meet when someone aims an emote
+-- at me or speaks my name, or when I aim an emote at someone or speak with them targeted. Nobody is
+-- met inside an instance or while grouped with them, so dungeon and quest parties stay quiet. Signals
+-- from one person less than RECOUNT_SECONDS apart are one encounter. Lua 5.1 only.
 local Memory = {}
 
 local MAX_ENTRIES = 200
@@ -119,19 +121,59 @@ function Memory.entryForName(name, unit)
   return Memory.find(name, unit)
 end
 
--- Record an encounter with the unit's player. Returns the entry and whether it is a first meeting,
--- or nil when the unit has no readable player name or this is the same encounter still.
-local lastKey, lastAt
-function Memory.recordUnit(unit)
-  local memory = entries()
-  if not memory or type(unit) ~= "string" then return nil end
-  local bareName, key = qualified(unit)
-  if not bareName or not key then return nil end
-  local now = GetTime()
-  if lastKey == key and lastAt and now - lastAt < RECOUNT_SECONDS then
-    return Memory.entryForKey(key), false
+-- Whether name (or unit) is someone in my party or raid. A hidden name matches nobody.
+function Memory.inMyGroup(name, unit)
+  if type(IsInGroup) ~= "function" or not ns.Client.readable(IsInGroup()) then return false end
+  local wanted = bare(name)
+  if not wanted and type(unit) == "string" and UnitExists(unit) then wanted = bare((UnitName(unit))) end
+  if not wanted then return false end
+  local units = {}
+  for i = 1, 4 do units[#units + 1] = "party" .. i end
+  if type(IsInRaid) == "function" and ns.Client.readable(IsInRaid()) then
+    for i = 1, 40 do units[#units + 1] = "raid" .. i end
   end
-  lastKey, lastAt = key, now
+  for _, u in ipairs(units) do
+    if UnitExists(u) and bare((UnitName(u))) == wanted then return true end
+  end
+  return false
+end
+
+-- Whether a meeting can happen here: out in the world, never in a dungeon, raid, battleground,
+-- arena or scenario, where the people around are a group at work rather than strangers.
+function Memory.meetingsHere()
+  return ns.Moments.whereNow() == "world"
+end
+
+-- The bare name and the "Name-Realm" key of the person: the unit's own character when the unit is
+-- still that person, else the name with its realm (my own realm when it carries none).
+local function identify(name, unit)
+  local wanted = bare(name)
+  if type(unit) == "string" and UnitExists(unit) and ns.Client.readBool(UnitIsPlayer(unit)) == true then
+    local bareName, key = qualified(unit)
+    if bareName and (not wanted or bareName == wanted) then return bareName, key, unit end
+  end
+  if not wanted or wanted == "" then return nil end
+  name = ns.Client.readString(name)
+  local key = keyOf(name)
+  if not key then
+    local realm = GetNormalizedRealmName and ns.Client.readString(GetNormalizedRealmName()) or nil
+    if not realm or realm == "" then return nil end
+    key = wanted .. "-" .. realm:gsub("[%s%.%-]", "")
+  end
+  return wanted, key, nil
+end
+
+-- Record an encounter. Returns the entry and whether it is a first meeting, or nil when there is no
+-- readable name. A signal less than RECOUNT_SECONDS after the last one from the same person is the
+-- same encounter still: the entry with false, and nothing counted.
+local recent = {}   -- [key] = GetTime() of the latest signal from that person
+local function record(bareName, key)
+  local memory = entries()
+  if not memory then return nil end
+  local now = GetTime()
+  local last = recent[key]
+  recent[key] = now
+  if last and now - last < RECOUNT_SECONDS then return Memory.entryForKey(key), false, true end
   local entry = rawget(memory, key)
   if type(entry) ~= "table" then
     entry = { name = bareName, count = 0, last = time() }
@@ -143,34 +185,38 @@ function Memory.recordUnit(unit)
   return entry, entry.count == 1
 end
 
--- First meetings and meetings again are moments in their own right. One listener records the
--- encounter (both detectors recording would count it twice), then fires the matching moment. The
--- line is chosen after the meeting is counted, so ctx.metBefore says whether they had met before it.
+-- First meetings and meetings again are moments in their own right. Memory.meet records the
+-- encounter, then fires the matching moment. The line is chosen after the meeting is counted, so
+-- ctx.metBefore says whether they had met before it.
 local meetFires = {}
 local function meetMoment(momentType)
   ns.Moments.define({
     type = momentType, group = "social", family = "social", label = "MOMENT_" .. momentType,
     sentence = ns.Moments.plain("MOMENT_SENTENCE_" .. momentType), tags = { "friendlyTarget" },
-    available = function() return ns.Client.supports("PLAYER_TARGET_CHANGED") and ns.Client.has("UnitIsPlayer") end,
+    available = function() return ns.Client.supports("CHAT_MSG_TEXT_EMOTE") and ns.Client.has("UnitIsPlayer") end,
     start = function(fire) meetFires[momentType] = fire end,
   })
 end
 meetMoment("social.firstMeet")
 meetMoment("social.meetAgain")
 
-ns.Client.listen("PLAYER_TARGET_CHANGED", function()
-  -- Myself (my own portrait, a self-cast) is nobody met; a hidden answer counts as myself.
-  if not (UnitExists("target") and ns.Client.readBool(UnitIsPlayer("target")) == true)
-      or ns.Client.readBool(UnitIsUnit("target", "player")) ~= false then
-    lastKey, lastAt = nil, nil   -- no other player targeted: the encounter is over
-    return
-  end
-  local entry, isNew = Memory.recordUnit("target")
-  if not entry then return end
+-- A meeting with the player called name (unit, when known, is a token for them). Nothing happens
+-- inside an instance, with myself, or with someone in my group. Returns whether a new encounter
+-- was counted.
+function Memory.meet(name, unit)
+  if not Memory.meetingsHere() then return false end
+  local bareName, key, known = identify(name, unit)
+  if not bareName then return false end
+  local mine = bare((UnitName("player")))
+  if mine and bareName == mine then return false end   -- myself is nobody met
+  if Memory.inMyGroup(bareName, known) then return false end
+  local entry, isNew, same = record(bareName, key)
+  if not entry or same then return false end
   local fire = meetFires[isNew and "social.firstMeet" or "social.meetAgain"]
   if fire then
-    fire({ targetName = entry.name, targetUnit = "target", memoryCount = entry.count, metBefore = not isNew })
+    fire({ targetName = entry.name, targetUnit = known, memoryCount = entry.count, metBefore = not isNew })
   end
-end)
+  return true
+end
 
 ns.Memory = Memory
