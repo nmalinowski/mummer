@@ -210,6 +210,23 @@ test("the chat edit box is translated on Enter, in the channels that count", fun
   eq(box.text, "Hello, my friend!", "a voice with no dialect does not translate")
 end)
 
+test("out of character, typed chat keeps no accent until back in character", function()
+  local ns = setup()
+  ns.Store.updateVoice(ns.Store.voice().key, { dialect = "troll" })
+  ns.DialectChat.enable(true)
+  local box = { text = "Hello, my friend!", chatType = "SAY", focused = false }
+  function box:GetText() return self.text end
+  function box:SetText(t) self.text = t end
+  function box:GetCursorPosition() return #self.text end
+  function box:HasFocus() return self.focused end
+  SlashCmdList.MUMMER("ooc")
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Hello, my friend!", "no accent out of character")
+  SlashCmdList.MUMMER("ic")
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Howzit, me bruddah!", "the accent is back in character")
+end)
+
 test("a typed emote keeps its action plain and translates only the quoted speech", function()
   local ns = setup()
   local voice = ns.Store.voice()
