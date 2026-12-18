@@ -158,6 +158,7 @@ end)
 
 test("a primed line logs said when sent and expired when it is not", function()
   local ns, scene = setup()
+  ns.Store.setPrimeExpiry(8)   -- the times below count on an 8-second wait
   outdoors(ns)
   add(ns, scene, "t.x")
   ns.Moments.fire("t.x", {})
@@ -521,6 +522,7 @@ end)
 
 test("a primed line that expires gives back the moment cooldown and the global window", function()
   local ns, scene = setup()
+  ns.Store.setPrimeExpiry(8)   -- the times below count on an 8-second wait
   outdoors(ns)
   local x = add(ns, scene, "t.x", { cooldown = 60 })
   add(ns, scene, "t.y")
@@ -630,6 +632,7 @@ end)
 
 test("an unsaid primed line gives back only its own cost, not what was spent in between", function()
   local ns, scene = setup()
+  ns.Store.setPrimeExpiry(8)   -- the times below count on an 8-second wait
   outdoors(ns)
   ns.Pacing.setChatterRate(0)   -- the budget never refills: 3 tokens, half a token a line
   WORLD.group = true

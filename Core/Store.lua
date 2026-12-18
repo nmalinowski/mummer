@@ -153,11 +153,11 @@ function Store.setMuted(muted)
   ns.Bus.emit("settings.changed", "muted")
 end
 
--- How long a line waits outdoors for a key press or a click, in whole seconds (1 to 30), saved.
+-- How long a line waits outdoors for a key press or a click, in whole seconds (1 to 120), saved.
 -- Announces settings.changed ("primeExpiry").
 function Store.setPrimeExpiry(seconds)
   if not isNumber(seconds) then return false end
-  db.settings.primeExpiry = clampNumber(math.floor(seconds + 0.5), 1, 30)
+  db.settings.primeExpiry = clampNumber(math.floor(seconds + 0.5), 1, ns.Schema.PRIME_EXPIRY_MAX)
   ns.Bus.emit("settings.changed", "primeExpiry")
   return true
 end

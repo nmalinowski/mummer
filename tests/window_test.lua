@@ -671,7 +671,7 @@ test("Schema keeps the minimap angle a number from 0 to 360 and hidden a boolean
     db = ns.Store.load({ settings = { minimapAngle = bad, primeExpiry = bad, window = { w = bad, h = bad, scale = bad, x = bad, y = 10 } },
                          voices = {} }, {}, "Aria-Realm")
     eq(db.settings.minimapAngle, 225, "a number that is not finite is not an angle")
-    eq(db.settings.primeExpiry, 8); eq(db.settings.window.w, 820); eq(db.settings.window.h, 520)
+    eq(db.settings.primeExpiry, 20); eq(db.settings.window.w, 820); eq(db.settings.window.h, 520)
     eq(db.settings.window.scale, 1); eq(db.settings.window.x, nil)
   end
   printed()

@@ -6,17 +6,43 @@ local _, ns = ...
 -- event, so the send stays inside the key press or click the game allows it from. Lua 5.1 only.
 local Prime = {}
 
-local pending   -- { send = fn, onExpire = fn|nil, fromMoment = true|nil, text, scene }
+local pending   -- { send = fn, onExpire = fn|nil, fromMoment = true|nil, text, scene, left, kept, ticker }
+
+-- While the player can't send the line (typing in a box, where no key press reaches us) or is
+-- looking at it (the mouse on the waiting line card), its time stands still, for up to this many
+-- seconds in all, so a line can't wait forever behind a chat box left open.
+local MAX_KEPT = 120
 
 -- The waiting line card (UI/PrimeCard) hears "prime.held" (text, scene name) when a line starts to
--- wait and "prime.gone" when nothing waits any more, however it went.
+-- wait, "prime.tick" (seconds left, kept) each second it waits, and "prime.gone" when nothing waits
+-- any more, however it went.
 local function gone() ns.Bus.emit("prime.gone") end
+
+local function stopTicker(held)
+  if held and held.ticker then held.ticker:Cancel(); held.ticker = nil end
+end
 
 local function expire()
   local held = pending
   pending = nil
+  stopTicker(held)
   if held and held.onExpire then held.onExpire() end
   if held and not pending then gone() end
+end
+
+-- Whether the waiting line's time stands still now: a box has the keyboard (a key press there types,
+-- it doesn't send) or the mouse rests on the waiting line card.
+function Prime.kept()
+  if ns.Client.typing() then return true end
+  return ns.PrimeCard ~= nil and ns.PrimeCard.hovered()
+end
+
+local function tick(held)
+  if pending ~= held then stopTicker(held) return end
+  local kept = held.kept < MAX_KEPT and Prime.kept()
+  if kept then held.kept = held.kept + 1 else held.left = held.left - 1 end
+  if held.left <= 0 then expire() return end
+  ns.Bus.emit("prime.tick", held.left, kept)
 end
 
 -- opts.fromMoment marks a line a moment chose (not one the player played from the wheel or /mum),
@@ -25,19 +51,21 @@ end
 function Prime.hold(sendFn, onExpire, opts)
   local previous = pending
   local held = { send = sendFn, onExpire = onExpire, fromMoment = opts and opts.fromMoment and true or nil,
-                 text = opts and opts.text, scene = opts and opts.scene }
+                 text = opts and opts.text, scene = opts and opts.scene,
+                 left = ns.Store.settings().primeExpiry, kept = 0 }
   pending = held
+  stopTicker(previous)
   if previous and previous.onExpire then previous.onExpire() end
   ns.Bus.emit("prime.held", held.text, held.scene)
-  ns.Client.after(ns.Store.settings().primeExpiry, function()
-    if pending == held then expire() end
-  end)
+  -- Counted down a second at a time, so time spent typing or reading the card isn't counted.
+  held.ticker = ns.Client.every(1, function() tick(held) end)
 end
 
 function Prime.flush()
   local held = pending
   if not held then return end
   pending = nil
+  stopTicker(held)
   held.send()
   if not pending then gone() end
 end
@@ -48,6 +76,11 @@ function Prime.pending() return pending ~= nil end
 function Prime.waiting()
   if not pending then return nil end
   return pending.text, pending.scene
+end
+
+-- Seconds before the waiting line is dropped unsaid, or nil with nothing waiting.
+function Prime.left()
+  return pending and pending.left or nil
 end
 
 -- Drops the held line without sending it; its onExpire runs as if it had timed out. With

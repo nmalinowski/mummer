@@ -600,18 +600,19 @@ test("Speaking outdoors explains the wait and always shows its options, with no 
   truthy(findText(S.groups.outdoors.frame, ns.L.SETTINGS_OUTDOORS_WHY))
 end)
 
-test("the wait slider is held to 1 to 30 seconds and saves", function()
+test("the wait slider is held to 1 to 120 seconds and saves", function()
   local ns = loaded()
   local S = settings(ns)
   local slider = S.outdoors.wait
-  eq(slider.min, 1); eq(slider.max, 30); eq(slider:get(), 8)
+  eq(slider.min, 1); eq(slider.max, 120); eq(slider:get(), 20)
   reveal(S, slider.frame)
   mouseTo(slider.thumb); click(slider.frame)   -- in use: the wheel is the slider's, not the page's
-  for _ = 1, 40 do wheel(slider.frame, 1) end
-  eq(slider:get(), 30); eq(ns.Store.settings().primeExpiry, 30)
-  for _ = 1, 40 do wheel(slider.frame, -1) end
+  for _ = 1, 130 do wheel(slider.frame, 1) end
+  eq(slider:get(), 120); eq(ns.Store.settings().primeExpiry, 120)
+  for _ = 1, 130 do wheel(slider.frame, -1) end
   eq(slider:get(), 1); eq(ns.Store.settings().primeExpiry, 1)
-  eq(ns.Store.setPrimeExpiry(99), true); eq(ns.Store.settings().primeExpiry, 30)
+  eq(ns.Store.setPrimeExpiry(99), true); eq(ns.Store.settings().primeExpiry, 99)
+  eq(ns.Store.setPrimeExpiry(600), true); eq(ns.Store.settings().primeExpiry, 120)
   eq(ns.Store.setPrimeExpiry(0), true); eq(ns.Store.settings().primeExpiry, 1)
   eq(ns.Store.setPrimeExpiry("x"), false)
 end)
@@ -757,15 +758,15 @@ test("the wheel over a settings slider scrolls the page unless the slider is in 
   reveal(S, slider.frame)
   local before = S.scroll:GetVerticalScroll()
   wheel(slider.frame, -1)
-  eq(slider:get(), 8, "the value stays"); truthy(S.scroll:GetVerticalScroll() > before, "the page scrolled")
+  eq(slider:get(), 20, "the value stays"); truthy(S.scroll:GetVerticalScroll() > before, "the page scrolled")
   reveal(S, slider.frame)
   mouseTo(slider.thumb); click(slider.frame)
   wheel(slider.frame, 1)
-  eq(slider:get(), 9); eq(ns.Store.settings().primeExpiry, 9)
+  eq(slider:get(), 21); eq(ns.Store.settings().primeExpiry, 21)
   advance(3)
   local at = S.scroll:GetVerticalScroll()
   wheel(slider.frame, 1)
-  eq(slider:get(), 9); truthy(S.scroll:GetVerticalScroll() < at, "the page scrolled up")
+  eq(slider:get(), 21); truthy(S.scroll:GetVerticalScroll() < at, "the page scrolled up")
 end)
 
 test("a scale drag that ends by the view going away, or by a release heard late, is saved", function()

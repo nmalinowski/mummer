@@ -198,6 +198,7 @@ end)
 
 test("a held line is dropped after the expiry and reported", function()
   local ns, scene = setup()
+  ns.Store.setPrimeExpiry(8)   -- the times below count on an 8-second wait
   local results = {}
   eq(ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end }), "primed")
   advance(9)
@@ -232,6 +233,7 @@ end)
 
 test("the first hold's timer does not expire a later hold early", function()
   local ns, scene = setup()
+  ns.Store.setPrimeExpiry(8)   -- the times below count on an 8-second wait
   local results = {}
   ns.Speaker.play(scene, {})
   advance(5)
@@ -409,6 +411,7 @@ end)
 
 test("a primed line that expires leaves no cooldown behind", function()
   local ns, scene = setup({ cooldown = 30 })
+  ns.Store.setPrimeExpiry(8)   -- the times below count on an 8-second wait
   local results = {}
   eq(ns.Speaker.play(scene, {}, { onResult = function(o) results[#results + 1] = o end }), "primed")
   advance(9)
