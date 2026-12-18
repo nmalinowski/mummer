@@ -26,10 +26,36 @@ local function isNamed(unit, wanted)
   return norm(realm) == norm(wantedRealm)
 end
 
+-- Whether a unit token a moment handed over still stands for the person it named. The token was
+-- right when the moment fired, but a held line or a script's later step is read after a key press
+-- or a click, and by then "mouseover" or "target" may be someone else, the player included. A
+-- name the client hides cannot be checked, so the token is kept as it was.
+local function stillNamed(unit, wanted)
+  if not UnitExists(unit) then return true end   -- nobody there: nothing is read from it anyway
+  local name = ns.Client.readString((UnitName(unit)))
+  if not name then return true end
+  return isNamed(unit, wanted)
+end
+
+local LOOK_AGAIN = { "target", "mouseover", "focus" }
+
 -- The unit to read target details from, or nil for none. A cast target sent by name only
--- is read from "target" only while "target" really is that person.
+-- is read from "target" only while "target" really is that person. A moment about someone the
+-- client cannot name (ctx.targetUnknown: a buff from a passer-by) has no unit: the current
+-- target is somebody else, often the player.
 local function targetUnit(ctx)
-  if ctx and ctx.targetUnit then return ctx.targetUnit end
+  if ctx and ctx.targetUnknown then return nil end
+  if ctx and ctx.targetUnit then
+    local wanted = ns.Client.readString(ctx.targetName)
+    if wanted and not stillNamed(ctx.targetUnit, wanted) then
+      -- Moved on: the person may still be in view under another token; otherwise only their name is known.
+      for _, unit in ipairs(LOOK_AGAIN) do
+        if unit ~= ctx.targetUnit and UnitExists(unit) and isNamed(unit, wanted) then return unit end
+      end
+      return nil
+    end
+    return ctx.targetUnit
+  end
   if ctx and ctx.targetName then
     if UnitExists("target") and isNamed("target", ns.Client.readString(ctx.targetName)) then
       return "target"
@@ -222,5 +248,9 @@ function Variables.fit(text, maxBytes)
   if (#text - last) % 2 == 1 then text = text:sub(1, -2) end
   return text
 end
+
+-- The unit a line's target details are read from (see targetUnit above); Speaker's line conditions
+-- read the same one.
+Variables.targetUnit = targetUnit
 
 ns.Variables = Variables

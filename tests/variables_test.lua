@@ -199,3 +199,34 @@ test("a cast target by name reads class, race and pronouns only from a matching 
   WORLD.target = nil
   eq(r(V, "[{target.class}] {target.honorific}", { targetName = "Bob" }), "[] friend")
 end)
+
+test("a unit token that has moved on from the named person is not read: their name is", function()
+  local _, V, Persona = setup()
+  -- The provider answers for the player's own character only, as an RP addon's own profile would.
+  Persona.setProvider({ about = function(unit)
+    if UnitIsUnit(unit, "player") then return { name = "Vuzaji Soulowed", class = "Shadow Hunter" } end
+  end })
+  WORLD.mouseover = WORLD.player   -- the mouse was on Bob when Bob emoted; now it is on me
+  local ctx = { targetName = "Bob", targetUnit = "mouseover" }
+  eq(r(V, "{target.name}", ctx), "Bob")
+  eq(r(V, "[{target.class}] [{target.gameName}]", ctx), "[Mage] [Bob]", "Bob is still the target: read from there")
+  WORLD.target = WORLD.player
+  eq(r(V, "{target.name} [{target.class}] [{target.gameName}]", ctx), "Bob [] []", "nobody in view is Bob")
+  ctx = { targetName = "Bob", targetUnit = "target" }
+  eq(r(V, "{target.name}", ctx), "Bob", "a target that changed to me since")
+  WORLD.target = { name = "Bob", classLocal = "Mage", guid = "Player-1-0002" }
+  eq(r(V, "{target.name} {target.class}", ctx), "Bob Mage", "a token still on the person is read as before")
+end)
+
+test("a moment about someone the client cannot name reads nobody's details, not the current target's", function()
+  local _, V, Persona = setup()
+  Persona.setProvider({ about = function(unit)
+    if UnitIsUnit(unit, "player") then return { name = "Vuzaji Soulowed", pronouns = "he/him" } end
+  end })
+  local ctx = { buffName = "Power Word: Fortitude", targetUnknown = true }
+  WORLD.target = WORLD.player
+  eq(r(V, "{target.name}, {target.honorific}. [{target.gameName}] [{target.class}]", ctx), "friend, friend. [] []")
+  WORLD.target = { name = "Carol", classLocal = "Priest", guid = "Player-1-0003" }
+  eq(r(V, "{target.name} [{target.class}]", ctx), "friend []", "nor whoever else is targeted")
+  eq(r(V, "{target.name}", {}), "Carol", "a line with no moment still reads the current target")
+end)

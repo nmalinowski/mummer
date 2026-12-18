@@ -1034,3 +1034,105 @@ test("no aura is scanned while no buffed moment is switched on, and one switched
   eq(#calls, 1); eq(calls[1].ctx.buffName, "Mark of the Wild")
   C_UnitAuras.GetAuraDataByIndex = real
 end)
+
+-- Replies name the player who emoted or buffed, never the player using Mummer --------------------------
+
+-- A two-step reply: the first step waits for a key press or click outdoors, and the second is read
+-- after it, by which time the mouse or the target may be on the player's own character.
+local function heldReply(ns, momentType)
+  outdoors(ns)
+  local scene = ns.Store.addScene("Reply")
+  ns.Store.updateScene(scene.id, { script = ns.Speaker.parseScript("chuckles low.\nHa. Well played, {target.name}.") })
+  add(ns, scene, momentType)
+  return scene
+end
+
+local function pressTwice()
+  Mummer_Speak(); advance(0.1)
+  Mummer_Speak(); advance(0.1)
+end
+
+test("an emote reply read after a click on my own character still names who emoted", function()
+  local ns = setup()
+  heldReply(ns, "social.emoteAtMe")
+  ns.Persona.setProvider({ about = function(unit)
+    if UnitIsUnit(unit, "player") then return { name = "Vuzaji Soulowed" } end
+  end })
+  enter()
+  sent()
+  WORLD.mouseover = { name = "Bob", guid = "Player-1-0002" }
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob chuckles at you.", "Bob")
+  WORLD.mouseover = WORLD.player
+  pressTwice()
+  local list = sent()
+  eq(#list, 2)
+  eq(list[2].text, "Ha. Well played, Bob.")
+  WORLD.mouseover = nil
+end)
+
+test("a gesture reply read after I target myself still names who gestured", function()
+  local ns = setup()
+  heldReply(ns, "social.gesture")
+  ns.Persona.setProvider({ about = function(unit)
+    if UnitIsUnit(unit, "player") then return { name = "Vuzaji Soulowed" } end
+  end })
+  enter()
+  sent()
+  WORLD.target = { name = "Bob", guid = "Player-1-0002" }
+  fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
+  WORLD.target = WORLD.player
+  pressTwice()
+  local list = sent()
+  eq(#list, 2)
+  eq(list[2].text, "Ha. Well played, Bob.")
+end)
+
+test("a buff reply names its caster, even once the target moves to me", function()
+  local ns, _, calls = setup("social.buffed")
+  heldReply(ns, "social.buffed")
+  WORLD.target = { name = "Bob", guid = "Player-1-0002" }
+  WORLD.auras = {}
+  enter()
+  sent()
+  WORLD.auras = { { name = "Power Word: Fortitude", spellId = 21562, sourceUnit = "target", isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(calls[1].ctx.targetName, "Bob"); eq(calls[1].ctx.targetUnknown, nil)
+  WORLD.target = WORLD.player
+  pressTwice()
+  local list = sent()
+  eq(#list, 2)
+  eq(list[2].text, "Ha. Well played, Bob.")
+end)
+
+test("a buff from a passer-by the client cannot name says the fallback word, not my own name", function()
+  local ns, _, calls = setup("social.buffed")
+  local scene = ns.Store.addScene("Thanks")
+  ns.Store.addLine(scene.id, "My thanks, {target.name}.")
+  add(ns, scene, "social.buffed")
+  ns.Persona.setProvider({ about = function(unit)
+    if UnitIsUnit(unit, "player") then return { name = "Vuzaji Soulowed" } end
+  end })
+  WORLD.target = WORLD.player   -- I have myself targeted
+  WORLD.auras = {}
+  enter()
+  sent()
+  WORLD.auras = { { name = "Power Word: Fortitude", spellId = 21562, isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 1)
+  eq(calls[1].ctx.targetUnknown, true)
+  local list = sent()
+  eq(#list, 1)
+  eq(list[1].text, "My thanks, friend.")
+end)
+
+test("a buff whose caster token is me under another name is my own cast", function()
+  local ns, scene, calls = setup("social.buffed")
+  add(ns, scene, "social.buffed")
+  WORLD.raid3 = WORLD.player
+  WORLD.auras = {}
+  enter()
+  WORLD.auras = { { name = "Arcane Intellect", spellId = 1459, sourceUnit = "raid3", isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0, "raid3 is me")
+  WORLD.raid3 = nil
+end)
