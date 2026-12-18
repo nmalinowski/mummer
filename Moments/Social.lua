@@ -27,6 +27,13 @@ local function isMe(sender)
   return mine ~= nil and bare(sender) == mine
 end
 
+-- Whether a unit token stands for the player or the player's pet under another name ("raid3" for
+-- the player in a raid, say). A hidden answer is no proof either way and reads as not mine.
+local function isMine(unit)
+  if type(UnitIsUnit) ~= "function" then return false end
+  return Client.readBool(UnitIsUnit(unit, "player")) == true or Client.readBool(UnitIsUnit(unit, "pet")) == true
+end
+
 -- The unit token a name stands for, or nil.
 local function unitFor(name)
   local wanted = bare(name)
@@ -304,6 +311,7 @@ Moments.define({
       for _, aura in ipairs(now) do
         if not before[aura.key] then
           local selfCast = aura.unowned or aura.source == "player" or aura.source == "pet"
+            or (aura.source and isMine(aura.source))
             or (selfCasts[aura.key] and at - selfCasts[aura.key] < 2)
           if not selfCast then
             local casterUnit, casterName
@@ -311,7 +319,12 @@ Moments.define({
               casterUnit = aura.source
               casterName = bare((UnitName(aura.source)))
             end
-            fire({ buffName = aura.name, targetName = casterName, targetUnit = casterUnit }, function(filters)
+            -- With no name for the caster (a passer-by the client has no unit for, a hidden name, a
+            -- client that cannot say), the line has nobody to name: {target.name} is the voice's
+            -- fallback word, never whoever happens to be targeted, which is often the player.
+            if not casterName then casterUnit = nil end
+            fire({ buffName = aura.name, targetName = casterName, targetUnit = casterUnit,
+                   targetUnknown = casterName == nil or nil }, function(filters)
               local wanted = filters and filters.name
               if type(wanted) == "string" and wanted ~= "" and not aura.name:lower():find(wanted:lower(), 1, true) then
                 return false

@@ -184,7 +184,10 @@ local function conditionsFit(line, ctx)
     if c.combat == "in" and not inCombat then return false end
     if c.combat == "out" and inCombat then return false end
   end
-  local unit = (ctx and ctx.targetUnit) or "target"
+  -- The person the moment is about, as the line's variables read them: a token that no longer names
+  -- them, or someone the client could not name, is no unit; with no one named, the current target.
+  local unit = "target"
+  if ctx and (ctx.targetUnit or ctx.targetUnknown) then unit = ns.Variables.targetUnit(ctx) end
   if c.target ~= nil then
     if not (unit and UnitExists(unit)) then return false end
     if c.target == "friend" and ns.Client.readable(UnitIsFriend("player", unit)) ~= true then return false end
