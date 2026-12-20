@@ -115,6 +115,7 @@ end)
 test("emoteAtMe fires for an emote that says you, whole word only", function()
   local ns, scene, calls = setup()
   add(ns, scene, "social.emoteAtMe")
+  add(ns, scene, "social.gesture")   -- a detector looks only while its moment is switched on
   enter()
   fire("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
   eq(#calls, 2, "the emote and the wave gesture both fire")
@@ -769,6 +770,7 @@ end)
 test("hidden names and forms read as unknown and raise no error", function()
   local ns, scene, calls = setup()
   add(ns, scene, "social.emoteAtMe"); add(ns, scene, "social.trade"); add(ns, scene, "self.shapeshift")
+  add(ns, scene, "social.gesture")
   WORLD.forms = { { name = "Cat Form", spell = 768 } }
   WORLD.spells[768] = { name = "Cat Form" }
   WORLD.target = { name = MOCK.secret(), guid = "Player-1-0002" }
@@ -1055,6 +1057,7 @@ test("someone aiming an emote at me, or saying my name, is a meeting", function(
   eq(#calls, 2); eq(calls[2].ctx.targetName, "Bob"); eq(calls[2].ctx.targetUnit, nil)
   -- My RP first name in an /e counts too.
   ns.Persona.setProvider({ myName = function() return "Sir Aldric Vane" end })
+  advance(6)   -- my names are asked for again every few seconds
   fire("CHAT_MSG_EMOTE", "nods to Aldric.", "Carol")
   eq(#calls, 3); eq(calls[3].ctx.targetName, "Carol")
 end)
@@ -1329,6 +1332,25 @@ test("a buff whose caster token is me under another name is my own cast", functi
   WORLD.raid3 = nil
 end)
 
+test("a busy town's /say asks the roleplay addon for my name at most every few seconds", function()
+  local ns = setup()
+  local asked = 0
+  ns.Persona.setProvider({ myName = function() asked = asked + 1 return "Lady Tess" end })
+  enter()
+  asked = 0
+  for _ = 1, 10 do fire("CHAT_MSG_SAY", "Busy market today", "Bob"); advance(0.2) end
+  truthy(asked <= 1, "ten lines in two seconds, one look: " .. asked)
+  advance(6)
+  fire("CHAT_MSG_SAY", "Well met, Tess", "Bob")
+  eq(asked, 2, "looked up again after a while")
+  ns.Bus.emit("persona.profileChanged", "Other")
+  fire("CHAT_MSG_SAY", "Hello", "Bob")
+  eq(asked, 3, "and at once when the profile changes")
+  WORLD.instance, WORLD.instanceType = true, "party"
+  for _ = 1, 5 do fire("CHAT_MSG_SAY", "Pull the boss", "Bob"); advance(6) end
+  eq(asked, 3, "inside a dungeon no meeting is looked for")
+  WORLD.instance, WORLD.instanceType = false, nil
+end)
 -- 2.4.4: joining a party or raid is a meeting with each member -----------------------------------
 
 local function party(...)
@@ -1448,6 +1470,18 @@ test("memory keeps 1,000 people, forgetting the ones seen longest ago, in one pa
   eq(memory["Old1-TestRealm"], nil); eq(memory["Old2-TestRealm"], nil); eq(memory["Old3-TestRealm"], nil)
   truthy(memory["Old4-TestRealm"], "only as many as joined are forgotten")
   eq(ns.Memory.countForName("Kira"), 1, "the newcomers are kept")
+  for i = 1, 4 do WORLD["party" .. i] = nil end
+  WORLD.group = false
+end)
+
+test("a group join's meeting line says when we last met, not today", function()
+  local ns, _, calls = setup("social.meetAgain")
+  meetings(ns)
+  enter()
+  ns.Store.char().memory["Vex-TestRealm"] = { name = "Vex", count = 1, last = time() - 2 * 86400 }
+  party("Vex")
+  eq(#calls, 1); eq(calls[1].ctx.metBefore, true)
+  eq(ns.Variables.resolve("{memory.ago}", calls[1].ctx), "2 days ago")
   for i = 1, 4 do WORLD["party" .. i] = nil end
   WORLD.group = false
 end)

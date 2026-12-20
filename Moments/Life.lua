@@ -76,6 +76,22 @@ Moments.define({
 
 -- The client's own "[Name] has come online." line, read with its own format string so it works in
 -- any game language. The name inside the player link is the friend's.
+-- Whether name is on my friends list. Where the client can't say, everyone the message names counts.
+local function isFriend(name)
+  local list = rawget(_G, "C_FriendList")
+  if type(list) ~= "table" then return true end
+  local count = type(rawget(list, "GetNumFriends")) == "function" and Client.readNumber(list.GetNumFriends())
+  local info = rawget(list, "GetFriendInfoByIndex")
+  if not count or type(info) ~= "function" then return true end
+  local wanted = name:gsub("%-.*$", ""):lower()
+  for i = 1, count do
+    local ok, friend = pcall(info, i)
+    local friendName = ok and type(friend) == "table" and Client.readString(friend.name)
+    if friendName and friendName:gsub("%-.*$", ""):lower() == wanted then return true end
+  end
+  return false
+end
+
 local function onlineName(message, matcher)
   local found = matcher(message)
   if not found then return nil end
@@ -108,6 +124,7 @@ Moments.define({
       local message = readString(text)
       local name = message and onlineName(message, matcher)
       if not name then return end
+      if not isFriend(name) then return end   -- the game uses the same words for a guildmate
       fire({ targetName = name }, function(filters)
         local wanted = Moments.filterText(filters, "name")
         return not wanted or name:lower():find(wanted:lower(), 1, true) ~= nil

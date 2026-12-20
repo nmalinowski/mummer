@@ -80,6 +80,9 @@ test("hurt below a third of health, badly below a sixth, the game's warning when
   eq(ns.Condition.wound(), "badly")
   WORLD.player.health = 0
   eq(ns.Condition.wound(), nil, "the dead say nothing of wounds")
+  WORLD.player.health, WORLD.player.ghost = 1, true
+  eq(ns.Condition.wound(), nil, "nor does a ghost, at 1 health")
+  WORLD.player.ghost = nil
   -- Retail hides health in combat: the red screen edge is all there is to go on.
   WORLD.player.health = 50
   WORLD.combat = true

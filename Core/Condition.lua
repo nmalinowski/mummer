@@ -50,6 +50,9 @@ end
 -- low-health warning says the character is hurt. A dead character says nothing of wounds.
 function Condition.wound()
   local Client = ns.Client
+  -- A ghost has 1 health and is no more hurt than the dead.
+  if Client.has("UnitIsDeadOrGhost") and Client.readBool(UnitIsDeadOrGhost("player")) == true then return nil end
+  if Client.has("UnitIsGhost") and Client.readBool(UnitIsGhost("player")) == true then return nil end
   if not Client.healthHidden() then
     local max = Client.readNumber(UnitHealthMax("player"))
     local health = Client.readNumber(UnitHealth("player"))
