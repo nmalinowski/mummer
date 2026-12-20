@@ -86,8 +86,8 @@ local function questMoment(momentType, event, accepting)
         end
         local title = questTitle(id, index)
         if not accepting then
-          local shown = completedTitle(id)
-          title = title or shown
+          local windowTitle = completedTitle(id)   -- read even when unused: reading it clears it
+          title = title or windowTitle
         end
         if accepting and title and type(id) == "number" then titles[id] = title end
         fire({ questName = title }, function(filters) return containsName(title, filters and filters.name) end)
@@ -160,15 +160,15 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_progress.achievement"),
   available = function() return Client.supports("ACHIEVEMENT_EARNED") end,
   start = function(fire)
-    -- alreadyEarned: an account-wide achievement another character of the account already had.
-    -- Achievements often come several at once (a dungeon run, a chain such as levels 10 and 20 on a
-    -- boosted character): the first of a burst speaks for all of it.
     -- A guild achievement is the guild's, earned for every member online: not the player's own.
     local function guildAchievement(id)
       if type(id) ~= "number" or not Client.has("GetAchievementInfo") then return false end
       local ok, isGuild = pcall(function() return (select(12, GetAchievementInfo(id))) end)
       return ok and Client.readable(isGuild) == true
     end
+    -- alreadyEarned: an account-wide achievement another character of the account already had.
+    -- Achievements often come several at once (a dungeon run, a chain such as levels 10 and 20 on a
+    -- boosted character): the first of a burst speaks for all of it.
     local lastAt
     Client.listen("ACHIEVEMENT_EARNED", function(achievementId, alreadyEarned)
       if Client.readable(alreadyEarned) == true then return end
@@ -187,7 +187,7 @@ local QUALITY_BY_COLOUR = {
   ["9d9d9d"] = 0, ["ffffff"] = 1, ["1eff00"] = 2, ["0070dd"] = 3,
   ["a335ee"] = 4, ["ff8000"] = 5, ["e6cc80"] = 6, ["00ccff"] = 7,
 }
-local MINIMUM = { uncommon = 2, rare = 3, epic = 4, legendary = 5 }
+local MINIMUM_QUALITY = { uncommon = 2, rare = 3, epic = 4, legendary = 5 }
 local DEFAULT_MINIMUM = "rare"
 
 -- The item's quality from its link's colour code, else from the client's item data; nil when unknown.
@@ -249,7 +249,7 @@ Moments.define({
       if not ok or not quality then return end
       fire({ quality = quality, itemLink = link }, function(filters)
         local wanted = filters and filters.quality
-        return quality >= (MINIMUM[wanted] or MINIMUM[DEFAULT_MINIMUM])
+        return quality >= (MINIMUM_QUALITY[wanted] or MINIMUM_QUALITY[DEFAULT_MINIMUM])
       end)
     end)
   end,

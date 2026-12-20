@@ -20,22 +20,22 @@ function EmoteBook.moods() return moods().order end
 
 -- The favourite tokens, in the order they were added.
 function EmoteBook.favourites()
-  local s = settings()
-  return s and s.emoteFavourites or {}
+  local saved = settings()
+  return saved and saved.emoteFavourites or {}
 end
 
 function EmoteBook.isFavourite(token)
-  for _, t in ipairs(EmoteBook.favourites()) do if t == token then return true end end
+  for _, favourite in ipairs(EmoteBook.favourites()) do if favourite == token then return true end end
   return false
 end
 
 -- Add the token to the favourites, or take it off. Returns whether it is a favourite now.
 function EmoteBook.toggleFavourite(token)
-  local s = settings()
-  if not s or type(token) ~= "string" or token == "" then return false end
-  local list = s.emoteFavourites
-  for i, t in ipairs(list) do
-    if t == token then table.remove(list, i); return false end
+  local saved = settings()
+  if not saved or type(token) ~= "string" or token == "" then return false end
+  local list = saved.emoteFavourites
+  for i, favourite in ipairs(list) do
+    if favourite == token then table.remove(list, i); return false end
   end
   if #list >= MAX_FAVOURITES then return false end
   list[#list + 1] = token
@@ -44,15 +44,15 @@ end
 
 -- The tokens picked most recently, newest first.
 function EmoteBook.recent()
-  local s = settings()
-  return s and s.emoteRecent or {}
+  local saved = settings()
+  return saved and saved.emoteRecent or {}
 end
 
 -- Note that the token was picked: it moves to the front of the recent list.
 function EmoteBook.used(token)
-  local s = settings()
-  if not s or type(token) ~= "string" or token == "" then return end
-  local list = s.emoteRecent
+  local saved = settings()
+  if not saved or type(token) ~= "string" or token == "" then return end
+  local list = saved.emoteRecent
   for i = #list, 1, -1 do if list[i] == token then table.remove(list, i) end end
   table.insert(list, 1, token)
   while #list > MAX_RECENT do list[#list] = nil end
@@ -62,14 +62,16 @@ end
 -- happy or silly one. nil when the client knows none of them.
 function EmoteBook.randomToken()
   local known = {}
-  for _, e in ipairs(ns.Data.emotes()) do known[e.token] = true end
+  for _, emote in ipairs(ns.Data.emotes()) do known[emote.token] = true end
   local pool = {}
-  for _, t in ipairs(EmoteBook.favourites()) do if known[t] then pool[#pool + 1] = t end end
+  for _, favourite in ipairs(EmoteBook.favourites()) do
+    if known[favourite] then pool[#pool + 1] = favourite end
+  end
   if #pool == 0 then
     local playful = moods().playful
-    for _, e in ipairs(ns.Data.emotes()) do
-      local mood = EmoteBook.mood(e.token)
-      if mood and playful[mood] then pool[#pool + 1] = e.token end
+    for _, emote in ipairs(ns.Data.emotes()) do
+      local mood = EmoteBook.mood(emote.token)
+      if mood and playful[mood] then pool[#pool + 1] = emote.token end
     end
   end
   if #pool == 0 then return nil end

@@ -42,9 +42,8 @@ local function collect()
   return out
 end
 
--- What happened, without the count (the row shows that on its own).
--- What happened, shown as is: the scene's name and the line said may hold a "|", which must start
--- no escape code (ScenePage.inert; the LOG_ phrases themselves hold none).
+-- What happened, without the count (the row shows that on its own). The scene's name and the line
+-- said may hold a "|", which must start no escape code (the LOG_ phrases themselves hold none).
 local function describe(entry)
   return ns.ScenePage.inert(ns.Log.describe(entry, 1))
 end
@@ -55,11 +54,11 @@ local function clock(entry)
   return ok and type(text) == "string" and text or ""
 end
 
--- Where the description goes in a row of width w: its left and its width.
-local function descBox(w)
+-- Where the description goes in a row of rowW: its left and its width.
+local function descBox(rowW)
   local gap = Theme.metric("gap")
   local left = TIME_W + gap + SCENE_W + gap
-  return left, math.max(1, w - left - gap - COUNT_W)
+  return left, math.max(1, rowW - left - gap - COUNT_W)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -79,8 +78,8 @@ local function createRow(row)
   row.sceneText:SetPoint("TOPLEFT", row.scene, "TOPLEFT", 0, 0)
   row.sceneText:SetPoint("BOTTOMRIGHT", row.scene, "BOTTOMRIGHT", 0, 0)
   UI.Tooltip.attach(row.scene, L.ACTIVITY_SCENE_TIP)
-  script(row.scene, "OnClick", function(b)
-    local id = b.sceneId
+  script(row.scene, "OnClick", function(button)
+    local id = button.sceneId
     if id and ns.Store.scene(id) then ns.Window.showScene(id) end
   end, "Activity.scene")
   row.desc = row:CreateFontString(nil, "OVERLAY")
@@ -95,7 +94,7 @@ end
 
 local function renderRow(row, entry, index)
   local gap = Theme.metric("gap")
-  local w = row:GetWidth()
+  local rowW = row:GetWidth()
   UI.font(row.time, "small"); UI.font(row.sceneText, "body"); UI.font(row.desc, "body"); UI.font(row.count, "small")
   local size = fontSize(row.desc)
   local top = ROW_PAD / 2
@@ -108,34 +107,34 @@ local function renderRow(row, entry, index)
   row.time:SetWidth(TIME_W)
 
   local scene = entry.sceneId ~= nil and ns.Store.scene(entry.sceneId) or nil
-  local b = row.scene
-  b.sceneId = scene and scene.id or nil
+  local sceneButton = row.scene
+  sceneButton.sceneId = scene and scene.id or nil
   if scene then
     row.sceneText:SetTextColor(Theme.color("accent"))
     row.sceneText:SetText(ns.ScenePage.inert(scene.name))
-    local tw = math.min(SCENE_W, math.max(1, row.sceneText:GetStringWidth() or SCENE_W))
-    b:ClearAllPoints()
-    b:SetPoint("TOPLEFT", row, "TOPLEFT", TIME_W + gap, -top)
-    b:SetSize(tw, size)
-    b:Show()
+    local sceneW = math.min(SCENE_W, math.max(1, row.sceneText:GetStringWidth() or SCENE_W))
+    sceneButton:ClearAllPoints()
+    sceneButton:SetPoint("TOPLEFT", row, "TOPLEFT", TIME_W + gap, -top)
+    sceneButton:SetSize(sceneW, size)
+    sceneButton:Show()
   else
-    b:Hide()
+    sceneButton:Hide()
   end
 
-  local left, dw = descBox(w)
+  local left, descW = descBox(rowW)
   row.desc:SetTextColor(Theme.color("ink"))
   row.desc:ClearAllPoints()
   row.desc:SetPoint("TOPLEFT", row, "TOPLEFT", left, -top)
-  row.desc:SetWidth(dw)
+  row.desc:SetWidth(descW)
   row.desc:SetText(describe(entry))
 
-  local n = tonumber(entry.count)
+  local count = tonumber(entry.count)
   row.count:SetTextColor(Theme.color("muted"))
   row.count:ClearAllPoints()
   row.count:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -(top + (size - fontSize(row.count)) / 2))
   row.count:SetWidth(COUNT_W)
-  if n and n > 1 then
-    row.count:SetText(L("ACTIVITY_COUNT", n))
+  if count and count > 1 then
+    row.count:SetText(L("ACTIVITY_COUNT", count))
     row.count:Show()
   else
     row.count:SetText("")
@@ -145,13 +144,13 @@ end
 
 -- How tall an entry's row is in width: its description wrapped there.
 local function rowHeight(entry, _, width)
-  local m = A.measure
-  UI.font(m, "body")
-  local _, dw = descBox(width)
-  m:SetWidth(dw)
-  m:SetText(describe(entry))
-  local h = m:GetStringHeight() or fontSize(m)
-  return math.max(Theme.metric("row"), h + ROW_PAD)
+  local measure = A.measure
+  UI.font(measure, "body")
+  local _, descW = descBox(width)
+  measure:SetWidth(descW)
+  measure:SetText(describe(entry))
+  local textH = measure:GetStringHeight() or fontSize(measure)
+  return math.max(Theme.metric("row"), textH + ROW_PAD)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -190,8 +189,7 @@ local function layout()
   A.list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad)
 end
 
--- Most used: the scenes and emotes this voice plays most (from the wheel, keys, /mum and its action
--- bar buttons), with a way to put them on a new wheel page or start counting again.
+-- One row of the Most used menu: a scene or emote and how often this voice played it.
 local function usedText(item)
   if item.kind == "scene" then
     local scene = ns.Store.scene(item.id)
@@ -200,6 +198,8 @@ local function usedText(item)
   return L("ACTIVITY_USED_ROW", ns.ScenePage.emoteText(item.token), item.count)
 end
 
+-- The Most used menu: the scenes and emotes this voice plays most (from the wheel, keys, /mum and
+-- its action bar buttons), with a way to put them on a new wheel page or start counting again.
 function Activity.mostUsedItems()
   local list = ns.Store.mostUsed()
   local items = { { text = L.ACTIVITY_USED_HEADING, header = true } }
@@ -234,7 +234,7 @@ function Activity.build(parent)
   A.clear = UI.Button(f, { text = L.ACTIVITY_CLEAR, kind = "plain", tooltip = L.ACTIVITY_CLEAR_TIP,
     onClick = function() ns.Log.clear() end })
   A.used = UI.Button(f, { text = L.ACTIVITY_USED, kind = "plain", tooltip = L.ACTIVITY_USED_TIP,
-    onClick = function(b) UI.Menu.open(b.frame, Activity.mostUsedItems()) end })
+    onClick = function(button) UI.Menu.open(button.frame, Activity.mostUsedItems()) end })
   A.filter = UI.Dropdown(f, { width = FILTER_W, value = filter, tooltip = L.ACTIVITY_FILTER_TIP, options = {
     { value = "all", text = L.ACTIVITY_FILTER_ALL },
     { value = "said", text = L.ACTIVITY_FILTER_SAID },

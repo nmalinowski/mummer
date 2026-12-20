@@ -38,13 +38,16 @@ Moments.define({
   end,
 })
 
-local REARM = 10
+local REARM = 10   -- percent: a threshold fires again only once health has climbed this far above it
+local LOW_HEALTH_DEFAULT, LOW_HEALTH_MIN, LOW_HEALTH_MAX = 30, 5, 90
 
 local function threshold(filters)
   local value = filters and tonumber(filters.threshold)
-  if not value then return 30 end
-  return math.max(5, math.min(90, value))
+  if not value then return LOW_HEALTH_DEFAULT end
+  return math.max(LOW_HEALTH_MIN, math.min(LOW_HEALTH_MAX, value))
 end
+
+local function crossesDown(value, before, now) return before >= value and now < value end
 
 -- Health may be a hidden (secret) value: then it is unknown and nothing fires.
 local function healthPercent()
@@ -57,9 +60,10 @@ end
 Moments.define({
   type = "combat.lowHealth", group = "combat", family = "alarm", label = "MOMENT_combat.lowHealth",
   sentence = function(filters)
-    return ns.L("MOMENT_SENTENCE_combat.lowHealth", Moments.filterNumber(filters, "threshold") or 30)
+    return ns.L("MOMENT_SENTENCE_combat.lowHealth", Moments.filterNumber(filters, "threshold") or LOW_HEALTH_DEFAULT)
   end, tags = { "combat" },
-  filters = { { key = "threshold", kind = "number", min = 5, max = 90, default = 30, label = "FILTER_threshold" } },
+  filters = { { key = "threshold", kind = "number", min = LOW_HEALTH_MIN, max = LOW_HEALTH_MAX,
+                default = LOW_HEALTH_DEFAULT, label = "FILTER_threshold" } },
   available = function() return Client.supports("UNIT_HEALTH", "PLAYER_ENTERING_WORLD") end,
   start = function(fire)
     local previous      -- the last health percent read; nil when not known
@@ -88,13 +92,13 @@ Moments.define({
       for _, moment in ipairs(ns.Store.voice().moments) do
         if moment.type == "combat.lowHealth" and moment.enabled then
           local value = threshold(moment.filters)
-          if not spent[value] and before >= value and now < value then any = true end
+          if not spent[value] and crossesDown(value, before, now) then any = true end
         end
       end
       if not any then return end
       fire({}, function(filters)
         local value = threshold(filters)
-        if spent[value] or not (before >= value and now < value) then return false end
+        if spent[value] or not crossesDown(value, before, now) then return false end
         crossed[value] = true
         return true
       end)
@@ -121,6 +125,8 @@ local function classificationOf(guid)
   end
 end
 
+local PARTY_KILL = "PARTY_KILL"
+
 -- A kill's details, read only once the subevent says PARTY_KILL. Values the client hides are never touched.
 local function partyKill()
   local ok, _, _, _, sourceGuid, _, _, _, destGuid, destName = pcall(CombatLogGetCurrentEventInfo)
@@ -131,8 +137,6 @@ local function partyKill()
   if sourceGuid ~= Client.readString(UnitGUID("player")) and sourceGuid ~= Client.readString(UnitGUID("pet")) then return nil end
   return destGuid, destName
 end
-
-local KILL = "PARTY_KILL"
 
 -- A kill is counted on the character here, once, by whichever of combat.kill and combat.killCount
 -- hears it first, so both read the tally with this kill in it ({kills}, {killsTotal}).
@@ -154,12 +158,20 @@ end
 -- a raid, so the subevent is read once per event (not once per moment), anything but a kill returns
 -- at once, and a kill is read and counted once before each moment hears it.
 local killHearers = {}
+
+-- The combat log is closed to addons on Retail 12 and the Forever client (Client.closed: it is
+-- never registered there) and unreadable where CombatLogGetCurrentEventInfo is gone; there neither
+-- kill moment exists.
+local function combatLogReadable()
+  return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo")
+end
+
 local function onKill(fn)
   killHearers[#killHearers + 1] = ns.Guard.wrap(fn, "Combat.kill")
   if #killHearers > 1 then return end
   Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function()
     local ok, _, subevent = pcall(CombatLogGetCurrentEventInfo)   -- a restricted log reads as nothing
-    if not ok or Client.readable(subevent) ~= KILL then return end
+    if not ok or Client.readable(subevent) ~= PARTY_KILL then return end
     local guid, name = partyKill()
     if not guid then return end
     local char = countKill(guid)
@@ -178,10 +190,7 @@ Moments.define({
     { key = "name", kind = "text", default = "", label = "FILTER_name" },
     { key = "rareOnly", kind = "toggle", default = false, label = "FILTER_rareOnly" },
   },
-  -- The combat log is closed to addons on Retail 12 and the Forever client (Client.closed: it is
-  -- never registered there) and unreadable where CombatLogGetCurrentEventInfo is gone; there the
-  -- moment does not exist.
-  available = function() return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo") end,
+  available = combatLogReadable,
   start = function(fire)
     onKill(function(guid, name, char)
       local classification, unit = classificationOf(guid)
@@ -201,8 +210,9 @@ Moments.define({
 -- combat.killCount ----------------------------------------------------------------------------------
 
 -- A kill tally: this session's kills and their lifetime total are kept on the character (the session
--- count resets at login, like steps), and this moment fires every Nth kill of the session. Reading
--- it the same way as combat.kill, it exists only where the combat log is open to addons.
+-- count resets at login, like steps), and this moment fires every Nth kill of the session.
+local KILL_COUNT_DEFAULT, KILL_COUNT_MIN, KILL_COUNT_MAX = 10, 2, 100000
+
 local function savedMoments()
   if not ns.Store.char() then return {} end
   return ns.Store.voice().moments
@@ -210,9 +220,23 @@ end
 
 local function killSettings(filters)
   filters = filters or {}
-  local count = tonumber(filters.count) or 10
-  count = math.max(2, math.min(100000, math.floor(count)))
+  local count = tonumber(filters.count) or KILL_COUNT_DEFAULT
+  count = math.max(KILL_COUNT_MIN, math.min(KILL_COUNT_MAX, math.floor(count)))
   return count, filters["repeat"] ~= false
+end
+
+-- Whether the session's kills pass the moment's next milestone (every count kills when it repeats,
+-- else count once); moves the moment's state on either way.
+local function passesMilestone(state, kills, count, again)
+  if again then
+    local level = math.floor(kills / count)
+    local passed = level > state.level
+    state.level = level
+    return passed
+  end
+  if state.done or kills < count then return false end
+  state.done = true
+  return true
 end
 
 local killBaselines = {}   -- [momentId] = { signature, level, done }
@@ -237,15 +261,16 @@ end
 Moments.define({
   type = "combat.killCount", group = "combat", family = "milestone", label = "MOMENT_combat.killCount",
   sentence = function(filters)
-    local count = Moments.filterNumber(filters, "count") or 10
+    local count = Moments.filterNumber(filters, "count") or KILL_COUNT_DEFAULT
     local once = filters and filters["repeat"] == false
     return ns.L("MOMENT_SENTENCE_combat.killCount" .. (once and "Once" or ""), count)
   end,
   filters = {
-    { key = "count", kind = "number", min = 2, max = 100000, default = 10, label = "FILTER_killCount" },
+    { key = "count", kind = "number", min = KILL_COUNT_MIN, max = KILL_COUNT_MAX, default = KILL_COUNT_DEFAULT,
+      label = "FILTER_killCount" },
     { key = "repeat", kind = "toggle", default = true, label = "FILTER_repeat" },
   },
-  available = function() return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo") end,
+  available = combatLogReadable,
   start = function(fire)
     Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin)
       local char = ns.Store.char()
@@ -266,17 +291,9 @@ Moments.define({
         local state = killBaselines[moment.id]
         if moment.type == "combat.killCount" and moment.enabled and state then
           local count, again = killSettings(moment.filters)
-          if again then
-            local level = math.floor(char.sessionKills / count)
-            if level > state.level then
-              passed = passed or {}
-              passed[moment.filters] = true
-            end
-            state.level = level
-          elseif not state.done and char.sessionKills >= count then
+          if passesMilestone(state, char.sessionKills, count, again) then
             passed = passed or {}
             passed[moment.filters] = true
-            state.done = true
           end
         end
       end

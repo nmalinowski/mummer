@@ -1,14 +1,5 @@
--- Task 10: the context wheel (hold the key, point, let go).
--- Every test here also fails on an error the guard caught and printed.
-local plainTest = test
-local function test(name, fn)
-  plainTest(name, function()
-    fn()
-    for _, text in ipairs(printed()) do
-      if text:find("error in", 1, true) then error(text) end
-    end
-  end)
-end
+-- The context wheel (hold the key, point, let go).
+local test = guardedTest   -- every test here also fails on an error the guard caught and printed
 
 local CX, CY = 512, 384   -- where the pointer is when the key goes down
 
@@ -536,7 +527,7 @@ test("a scripted scene played from the wheel is logged as said, not as waiting f
 end)
 
 ----------------------------------------------------------------------------------------------------
--- 2.4.0: icons, the ring of pages, a tap that keeps the wheel open
+-- Icons, the ring of pages, a tap that keeps the wheel open
 ----------------------------------------------------------------------------------------------------
 
 test("a slot shows its own icon, else its scene's, and no icon leaves the label the whole slot", function()

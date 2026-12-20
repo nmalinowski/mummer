@@ -6,14 +6,15 @@ local _, ns = ...
 -- a fresh login starts calm. Lua 5.1 only.
 local Mood = {}
 
-local DECAY_PER_SECOND = 100 / 600   -- the extremes settle over about ten minutes
+local LIMIT = 100                     -- the mood runs from -LIMIT (gloomy) to LIMIT (elated)
+local DECAY_PER_SECOND = LIMIT / 600   -- the extremes settle over about ten minutes
 
 local value, updatedAt = 0, nil
 
-local function clamp(v)
-  if v < -100 then return -100 end
-  if v > 100 then return 100 end
-  return v
+local function clamp(mood)
+  if mood < -LIMIT then return -LIMIT end
+  if mood > LIMIT then return LIMIT end
+  return mood
 end
 
 function Mood.value()
@@ -37,9 +38,9 @@ function Mood.adjust(delta)
 end
 
 function Mood.word()
-  local v = Mood.value()
-  local key = v >= 50 and "elated" or v >= 20 and "cheerful" or v > -20 and "calm"
-    or v >= -50 and "low" or "gloomy"
+  local mood = Mood.value()
+  local key = mood >= 50 and "elated" or mood >= 20 and "cheerful" or mood > -20 and "calm"
+    or mood >= -50 and "low" or "gloomy"
   return ns.L("MOOD_" .. key)
 end
 

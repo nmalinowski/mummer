@@ -1,4 +1,4 @@
--- Task 4: chips, the emote list, the pickers, the EllesmereUI skin, the gallery and /mum theme.
+-- Chips, the emote list, the pickers, the EllesmereUI skin, the gallery and /mum theme.
 local function loaded()
   local ns = fresh()
   ns.Store.load({}, {}, "Aria-Realm")

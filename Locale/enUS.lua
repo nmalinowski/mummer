@@ -1,5 +1,6 @@
 local _, ns = ...
 
+-- The English phrases, and the L table every other file reads phrases through (ns.L).
 -- Missing keys return the key itself; calling L("KEY", ...) formats it. Every English phrase is
 -- also kept aside as it is first set (a translation in Locale/locales.lua replaces a phrase that is
 -- already there, so it never reaches __newindex): a translation whose %s and %d do not fit the
@@ -110,7 +111,7 @@ L.MOOD_calm = "calm"
 L.MOOD_low = "low"
 L.MOOD_gloomy = "gloomy"
 
--- Activity log sentences. Arguments: scene name, line text, roll, chance, seconds left.
+-- Activity log sentences, and the card of a line waiting to be said.
 L.LOG_SAID = "Said a line from %s: %s"
 L.LOG_PRIMED = "A line from %s is ready; press a key or click to say it."
 L.PRIME_CARD_TITLE = "Waiting to say (%s)"
@@ -422,6 +423,8 @@ L["MOMENT_SENTENCE_progress.loot"] = "I loot an item of %s quality or better"
 
 -- The client's own word for "you", as it appears in a text emote aimed at the player.
 L.YOU = "you"
+
+-- The choices of the moment filters, and the words for the weather.
 L["CHOICE_any"] = "Any"
 L["CHOICE_elite"] = "Elite"
 L["CHOICE_normal"] = "Normal"
@@ -1161,7 +1164,7 @@ L.BINDING_RANDOM_EMOTE = "Do a random emote"
 L.BINDING_EMOTES = "Search emotes"
 L.BINDING_SCENE = "Favourite scene %d"
 
--- Lore journal (2.4.0)
+-- The lore journal.
 L.JOURNAL_HEADING = "Lore journal"
 L.JOURNAL_SUMMARY = "%d of %d tales heard"
 L.JOURNAL_COUNT = "%d / %d"
@@ -1176,14 +1179,14 @@ L.JOURNAL_REGION_PANDARIA = "Pandaria"
 L.GLYPH_OPEN = "-"
 L.GLYPH_CLOSED = "+"
 
--- RP Currently (2.4.0)
+-- A scene's RP Currently text.
 L.SCENE_CURRENTLY = "RP Currently"
 L.SCENE_CURRENTLY_TIP = "RP Currently text\nWhen this scene is said, this text becomes the Currently field of your Total RP 3 or MyRolePlay profile. Leave it empty to keep your Currently as it is."
 
--- Scripted command steps (2.4.0)
+-- Scripted command steps.
 L.SCRIPT_COMMAND_REFUSED = "Mummer skipped the step %s: a script can only run slash commands that another addon added."
 
--- Most used (2.4.0)
+-- Most used, in the Activity view.
 L.ACTIVITY_USED = "Most used"
 L.ACTIVITY_USED_TIP = "The scenes and emotes you play most with this voice, from the wheel, keys, /mum and action bar buttons."
 L.ACTIVITY_USED_HEADING = "Most used"
@@ -1195,7 +1198,7 @@ L.ACTIVITY_USED_NO_ROOM = "Mummer: the wheel has no room for another page. Remov
 L.ACTIVITY_USED_CLEAR = "Start counting again"
 L.ACTIVITY_USED_CLEAR_Q = "Forget how often this voice played each scene and emote?"
 
--- First-run setup (2.4.0)
+-- First-run setup.
 L.SETUP_TITLE = "Set up Mummer"
 L.SETUP_INTRO = "Three quick choices for this voice. You can change any of them later, or open this again with /mum setup."
 L.SETUP_DIALECT = "Dialect"
@@ -1208,7 +1211,7 @@ L.SETUP_DONE = "Done"
 L.SETUP_SKIP = "Skip"
 L.SETUP_SKIP_TIP = "Close this without changing anything. /mum setup brings it back."
 
--- What's new (2.4.0)
+-- What's new.
 L.NEWS_TITLE = "What's new in Mummer %s"
 L.NEWS_BULLET = "-"
 L.NEWS_1 = "The wheel shows icons, keeps open on a tap if you like, and names its pages in a ring."
@@ -1220,6 +1223,7 @@ L.NEWS_6 = "Most used in the Activity view, and a right-click menu on the minima
 L.NEWS_FOOT = "See this again any time with /mum news."
 L.NEWS_DONE = "Got it"
 
+-- The game reads key binding names from these globals (Bindings.xml).
 BINDING_HEADER_MUMMER = L.BINDING_HEADER
 BINDING_NAME_MUMMER_SPEAK = L.BINDING_SPEAK
 BINDING_NAME_MUMMER_TOGGLE = L.BINDING_TOGGLE

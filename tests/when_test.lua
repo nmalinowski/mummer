@@ -1,4 +1,4 @@
--- Task 7: the scene page's moments (When), the moment editor, the wheel summary and "just now".
+-- The scene page's moments (When), the moment editor, the wheel summary and "just now".
 
 local function loaded(db)
   local ns = fresh()
@@ -424,7 +424,7 @@ test("smallest size, each theme: a moment row and the editor have no overlaps an
 end)
 
 ----------------------------------------------------------------------------------------------------
--- Review fixes (Task 7)
+-- The moment editor and the rows keep in step with the page
 ----------------------------------------------------------------------------------------------------
 
 test("a pacing change while the page is open redraws the rows' timing and tag", function()

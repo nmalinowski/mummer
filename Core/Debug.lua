@@ -12,6 +12,7 @@ local NOTICE_INTERVAL = 30   -- seconds between two chat notices of a blocked ac
 local REPEAT_INTERVAL = 1    -- an identical trace line within this many seconds is not printed again
 local LATE = 1               -- a block reported this soon after a call still counts as during it
 local TRACE_COLOR = "|cff88ccff"
+local REGISTER_EVENT = "RegisterEvent "   -- the breadcrumb of an event registration, before the event's name
 
 -- Breadcrumbs that name a feature to leave off on a build where the game forbade it. A chat line
 -- or an emote is not one: those are refused only now and then (outdoors without a key press).
@@ -27,6 +28,8 @@ local lastLine, lastLineAt
 local blocks = 0          -- how many times the game has blocked this addon since loading
 
 local function now() return GetTime and GetTime() or 0 end
+
+local function isRegistration(name) return name:sub(1, #REGISTER_EVENT) == REGISTER_EVENT end
 
 -- The client's version, build and interface ("12.0.7", "65000", 120007); "?" where unknown.
 function Debug.buildInfo()
@@ -51,9 +54,9 @@ end
 function Debug.trace(text)
   if not Debug.on() then return end
   text = tostring(text)
-  local t = now()
-  if text == lastLine and lastLineAt and t - lastLineAt < REPEAT_INTERVAL then return end
-  lastLine, lastLineAt = text, t
+  local at = now()
+  if text == lastLine and lastLineAt and at - lastLineAt < REPEAT_INTERVAL then return end
+  lastLine, lastLineAt = text, at
   print(TRACE_COLOR .. ns.L("DEBUG_PREFIX") .. "|r " .. text)
 end
 
@@ -62,7 +65,7 @@ function Debug.mark(name)
   current = name
   last, lastAt = name, now()
   -- Every event registration is one; tracing them all would fill the chat at login.
-  if name:sub(1, 14) ~= "RegisterEvent " then Debug.trace(ns.L("DEBUG_MARK", name)) end
+  if not isRegistration(name) then Debug.trace(ns.L("DEBUG_MARK", name)) end
 end
 
 function Debug.clear()
@@ -107,7 +110,7 @@ local function lasting(record, inProgress)
   if not inProgress then return false end
   local name = record.during
   if not name then return false end
-  if not (FEATURES[name] or name:sub(1, 14) == "RegisterEvent ") then return false end
+  if not (FEATURES[name] or isRegistration(name)) then return false end
   return record.event == "ADDON_ACTION_FORBIDDEN" or not record.combat
 end
 
@@ -117,9 +120,9 @@ end
 local function keep(record)
   ns.Store.addDiagnostic(record)
   if record.lasting then ns.Store.setBlocked(record.build, record.during) end
-  local t = now()
-  if Debug.on() or not lastNotice or t - lastNotice >= NOTICE_INTERVAL then
-    lastNotice = t
+  local at = now()
+  if Debug.on() or not lastNotice or at - lastNotice >= NOTICE_INTERVAL then
+    lastNotice = at
     local text = ns.L("DEBUG_BLOCKED_NOTICE", record.func or "?", record.during or ns.L("DEBUG_NOTHING_MARKED"))
     ns.Client.after(0, function() print(text) end)
   end
@@ -152,6 +155,9 @@ ns.Bus.on("store.loaded", function()
   for _, record in ipairs(list) do keep(record) end
 end)
 
+-- Why a moment type is unavailable, by Client.refusal()'s why.
+local WHY_KEYS = { closed = "DEBUG_WHY_CLOSED", blocked = "DEBUG_WHY_BLOCKED", rejected = "DEBUG_WHY_REJECTED" }
+
 -- The report: the client, the moments it cannot have and why, what was blocked and what is left off.
 function Debug.report()
   local L = ns.L
@@ -164,19 +170,18 @@ function Debug.report()
   local missing = ns.Moments.unavailable()
   if #missing == 0 then say(L("DEBUG_REPORT_ALL_MOMENTS")) end
   for _, item in ipairs(missing) do
-    local why = item.why
+    local refusal = item.why
     local text
-    if why and why.why == "closed" then text = L("DEBUG_WHY_CLOSED", why.event)
-    elseif why and why.why == "blocked" then text = L("DEBUG_WHY_BLOCKED", why.event)
-    elseif why and why.why == "rejected" then text = L("DEBUG_WHY_REJECTED", why.event)
+    if refusal and WHY_KEYS[refusal.why] then text = L(WHY_KEYS[refusal.why], refusal.event)
     else text = L("DEBUG_WHY_UNKNOWN") end
     say(L("DEBUG_REPORT_MOMENT", L(item.def.label), item.def.type, text))
   end
   local records = ns.Store.diagnostics()
   if #records == 0 then say(L("DEBUG_REPORT_NO_RECORDS")) else say(L("DEBUG_REPORT_RECORDS", #records)) end
-  for _, r in ipairs(records) do
-    say(L("DEBUG_REPORT_RECORD", r.date or "?", r.event == "ADDON_ACTION_FORBIDDEN" and L("DEBUG_FORBIDDEN") or L("DEBUG_BLOCKED"),
-      r.func or "?", r.during or L("DEBUG_NOTHING_MARKED"), r.build or "?"))
+  for _, record in ipairs(records) do
+    local how = record.event == "ADDON_ACTION_FORBIDDEN" and L("DEBUG_FORBIDDEN") or L("DEBUG_BLOCKED")
+    say(L("DEBUG_REPORT_RECORD", record.date or "?", how, record.func or "?",
+      record.during or L("DEBUG_NOTHING_MARKED"), record.build or "?"))
   end
   local list = {}
   for name in pairs(ns.Store.blockedFor(Debug.build()) or {}) do list[#list + 1] = name end

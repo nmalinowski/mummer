@@ -1,11 +1,10 @@
 local _, ns = ...
 
--- The Dialect view: the active voice's own dialect, built as a full dictionary rather than a settings
--- row. Two lists (whole words and phrases, and letter sounds) with a search, rows edited in place,
--- add, paste a list, copy the whole dictionary of a built-in dialect, and clear; a live preview below.
--- Rules are saved as they are typed. The first real rule names the dialect ("My dialect") and picks
--- it if no dialect is chosen, so it appears in the Speech dialect list beside the built-ins.
--- Lua 5.1 only.
+-- The Dialect view: the active voice's own dialect as a full dictionary. Two lists (whole words and
+-- phrases, and letter sounds) with a search, rows edited in place, add, paste a list, copy a
+-- built-in dialect whole, and clear; a live preview below. Rules are saved as they are typed. The
+-- first real rule names the dialect ("My dialect") and picks it if no dialect is chosen, so it
+-- appears in the Speech dialect list beside the built-ins. Lua 5.1 only.
 local DialectView = {}
 local UI = ns.UI
 local Theme = ns.Theme
@@ -18,12 +17,13 @@ local PREVIEW_MAX = 255
 local ROW_BUTTON_W = { add = 96, paste = 92, copy = 150, clear = 66 }
 local FILTER_MIN_W = 90
 local PASTE_LINES = 6
+local FROM_BYTES, TO_BYTES = 40, 80   -- the longest word or sound a rule replaces, and its replacement
 
 local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
 end
 
-local function voice()
+local function activeVoice()
   if not ns.Store.ready() then return nil end
   return ns.Store.voice()
 end
@@ -38,33 +38,32 @@ local function copyRules(rules)
 end
 
 local function storedRules()
-  local v = voice()
-  return copyRules(v and v[keyFor(D.tab)] or {})
+  local voice = activeVoice()
+  return copyRules(voice and voice[keyFor(D.tab)] or {})
 end
 
 local function saveRules(rules)
-  local v = voice()
-  if not v then return end
-  if D.tab == "words" then ns.Store.updateVoice(v.key, { dialectWords = rules })
-  else ns.Store.updateVoice(v.key, { dialectSounds = rules }) end
+  local voice = activeVoice()
+  if not voice then return end
+  ns.Store.updateVoice(voice.key, { [keyFor(D.tab)] = rules })
 end
 
 -- Building something makes the dialect usable and visible: name it, and choose it if nothing is.
 local function ensureNamed(rules)
-  local v = voice()
-  if not v or #rules == 0 then return end
-  if v.dialectCustomName == "" then ns.Store.updateVoice(v.key, { dialectCustomName = L.SETTINGS_DIALECT_DEFAULT_NAME }) end
-  v = voice()
-  if v and v.dialect == "none" then ns.Store.updateVoice(v.key, { dialect = "custom" }) end
+  local voice = activeVoice()
+  if not voice or #rules == 0 then return end
+  if voice.dialectCustomName == "" then ns.Store.updateVoice(voice.key, { dialectCustomName = L.SETTINGS_DIALECT_DEFAULT_NAME }) end
+  voice = activeVoice()
+  if voice and voice.dialect == "none" then ns.Store.updateVoice(voice.key, { dialect = "custom" }) end
 end
 
 ----------------------------------------------------------------------------------------------------
 -- The rule list
 ----------------------------------------------------------------------------------------------------
 
+-- The rules of the list showing that match the search, each with its place in the saved list.
 local function buildItems()
-  local v = voice()
-  local rules = copyRules(v and v[keyFor(D.tab)] or {})
+  local rules = storedRules()
   local needle = (D.filterText or ""):lower()
   local items = {}
   for i, rule in ipairs(rules) do
@@ -95,9 +94,9 @@ local function deleteIndex(index)
 end
 
 local function createRow(row)
-  row.from = UI.Edit(row, { width = 120, maxBytes = 40, placeholder = L.SETTINGS_DIALECT_FROM,
+  row.from = UI.Edit(row, { width = 120, maxBytes = FROM_BYTES, placeholder = L.SETTINGS_DIALECT_FROM,
     onChange = function() saveRow(row) end })
-  row.to = UI.Edit(row, { width = 120, maxBytes = 80, placeholder = L.SETTINGS_DIALECT_TO,
+  row.to = UI.Edit(row, { width = 120, maxBytes = TO_BYTES, placeholder = L.SETTINGS_DIALECT_TO,
     onChange = function() saveRow(row) end })
   row.del = UI.IconButton(row, { glyph = L.GLYPH_DELETE, color = "muted", tooltip = L.SETTINGS_DIALECT_REMOVE,
     onClick = function() if row.item then deleteIndex(row.item.index) end end })
@@ -134,9 +133,9 @@ function D.updatePreview()
   if not D.previewOut then return end
   local sample = D.previewIn:get()
   if sample == "" then sample = L.SETTINGS_DIALECT_PREVIEW_SAMPLE end
-  local v = voice()
-  local words = copyRules(v and v.dialectWords or {})
-  local sounds = copyRules(v and v.dialectSounds or {})
+  local voice = activeVoice()
+  local words = copyRules(voice and voice.dialectWords or {})
+  local sounds = copyRules(voice and voice.dialectSounds or {})
   D.previewOut:setText(ns.Dialect.apply(sample, "custom", "", 100, words, sounds))
 end
 
@@ -166,16 +165,16 @@ end
 -- A built-in is copied whole, its words and its letter sounds, whichever list is showing.
 function D.copyFrom(name)
   if type(name) ~= "string" or name == "" then return end
-  local v = voice()
-  if not v then return end
+  local voice = activeVoice()
+  if not voice then return end
   local words, sounds = ns.Dialect.rules(name)
   local fields = {}
   for key, source in pairs({ dialectWords = words, dialectSounds = sounds }) do
-    local rules = copyRules(v[key])
+    local rules = copyRules(voice[key])
     for _, rule in ipairs(source) do rules[#rules + 1] = { from = rule.from, to = rule.to } end
     fields[key] = rules
   end
-  ns.Store.updateVoice(v.key, fields)
+  ns.Store.updateVoice(voice.key, fields)
   ensureNamed(fields.dialectWords)
   D.rebuild()
 end
@@ -202,14 +201,14 @@ function D.clear()
 end
 
 function D.setUse(on)
-  local v = voice()
-  if not v then return end
+  local voice = activeVoice()
+  if not voice then return end
   if on then
     local fields = { dialect = "custom" }
-    if v.dialectCustomName == "" then fields.dialectCustomName = L.SETTINGS_DIALECT_DEFAULT_NAME end
-    ns.Store.updateVoice(v.key, fields)
-  elseif v.dialect == "custom" then
-    ns.Store.updateVoice(v.key, { dialect = "none" })
+    if voice.dialectCustomName == "" then fields.dialectCustomName = L.SETTINGS_DIALECT_DEFAULT_NAME end
+    ns.Store.updateVoice(voice.key, fields)
+  elseif voice.dialect == "custom" then
+    ns.Store.updateVoice(voice.key, { dialect = "none" })
   end
 end
 
@@ -261,11 +260,11 @@ end
 
 function D.rebuild()
   if not D.list then return end
-  local v = voice()
-  local words = #((v and v.dialectWords) or {})
-  local sounds = #((v and v.dialectSounds) or {})
-  D.wordsTab.text = L("DIALECT_WORDS_TAB", words)
-  D.soundsTab.text = L("DIALECT_SOUNDS_TAB", sounds)
+  local voice = activeVoice()
+  local wordCount = #((voice and voice.dialectWords) or {})
+  local soundCount = #((voice and voice.dialectSounds) or {})
+  D.wordsTab.text = L("DIALECT_WORDS_TAB", wordCount)
+  D.soundsTab.text = L("DIALECT_SOUNDS_TAB", soundCount)
   D.wordsTab.kind = D.tab == "words" and "primary" or "plain"
   D.soundsTab.kind = D.tab == "sounds" and "primary" or "plain"
   D.wordsTab:paint(); D.soundsTab:paint()
@@ -281,10 +280,10 @@ end
 
 local function refresh()
   if not D.frame then return end
-  local v = voice()
-  if not v then return end
-  if not D.name.edit:HasFocus() then D.name:set(v.dialectCustomName or "") end
-  D.use:set(v.dialect == "custom")
+  local voice = activeVoice()
+  if not voice then return end
+  if not D.name.edit:HasFocus() then D.name:set(voice.dialectCustomName or "") end
+  D.use:set(voice.dialect == "custom")
   D.rebuild()
 end
 
@@ -336,20 +335,20 @@ function D.layout()
   y = y + D.hint.frame:GetHeight() + gap
 
   if D.paste.frame:IsShown() then
-    local p = D.paste
-    p.hint:setWidth(math.max(1, width - 2 * pad))
-    p.hint.frame:ClearAllPoints()
-    p.hint.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
-    y = y + p.hint.frame:GetHeight() + gap
-    p.area.width = math.max(120, width - 2 * pad)
-    p.area:paint()
-    p.area.frame:ClearAllPoints()
-    p.area.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
-    y = y + p.area.frame:GetHeight() + gap
-    p.cancel.frame:ClearAllPoints()
-    p.cancel.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
-    p.add.frame:ClearAllPoints()
-    p.add.frame:SetPoint("TOPRIGHT", p.cancel.frame, "TOPLEFT", -gap, 0)
+    local paste = D.paste
+    paste.hint:setWidth(math.max(1, width - 2 * pad))
+    paste.hint.frame:ClearAllPoints()
+    paste.hint.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+    y = y + paste.hint.frame:GetHeight() + gap
+    paste.area.width = math.max(120, width - 2 * pad)
+    paste.area:paint()
+    paste.area.frame:ClearAllPoints()
+    paste.area.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+    y = y + paste.area.frame:GetHeight() + gap
+    paste.cancel.frame:ClearAllPoints()
+    paste.cancel.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
+    paste.add.frame:ClearAllPoints()
+    paste.add.frame:SetPoint("TOPRIGHT", paste.cancel.frame, "TOPLEFT", -gap, 0)
     y = y + row + gap
   end
 
@@ -383,8 +382,8 @@ function D.build(parent)
     onChange = function(value) D.setUse(value) end })
   D.name = UI.Edit(f, { width = 200, maxBytes = 32, placeholder = L.SETTINGS_DIALECT_CUSTOM_NAME,
     onChange = function(text)
-      local v = voice()
-      if v then ns.Store.updateVoice(v.key, { dialectCustomName = text }) end
+      local voice = activeVoice()
+      if voice then ns.Store.updateVoice(voice.key, { dialectCustomName = text }) end
     end })
   UI.Tooltip.attach(D.name.frame, L.SETTINGS_DIALECT_CUSTOM_NAME_TIP)
   D.wordsTab = UI.Button(f, { text = "", width = 96, onClick = function() D.switch("words") end })

@@ -1,4 +1,5 @@
--- Task 12: the release. Pure file reads (one load of the addon for the version), kept fast.
+-- The release: the TOC, packaging, the locale and the workflows. Pure file reads (one load of the
+-- addon for the version), kept fast.
 -- Line ends read as \n whatever the checkout wrote (a Windows checkout may have \r\n).
 local function read(path)
   local text = READ_FILE(path)

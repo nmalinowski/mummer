@@ -55,9 +55,9 @@ test("a forbidden keyboard call is recorded, said once in chat, and left off on 
   eq(#MOCK.forbids, 1)
   local records = ns.Store.diagnostics()
   eq(#records, 1)
-  local r = records[1]
-  eq(r.event, "ADDON_ACTION_FORBIDDEN"); eq(r.func, "SetPropagateKeyboardInput()"); eq(r.during, "SetPropagateKeyboardInput")
-  eq(r.build, BUILD); eq(r.flavor, "retail"); eq(r.lasting, true); truthy(r.at); truthy(r.date)
+  local record = records[1]
+  eq(record.event, "ADDON_ACTION_FORBIDDEN"); eq(record.func, "SetPropagateKeyboardInput()"); eq(record.during, "SetPropagateKeyboardInput")
+  eq(record.build, BUILD); eq(record.flavor, "retail"); eq(record.lasting, true); truthy(record.at); truthy(record.date)
   eq(ns.Store.blockedFor(BUILD).SetPropagateKeyboardInput, true)
   eq(ns.Debug.isBlocked("SetPropagateKeyboardInput"), true)
   advance(0)
@@ -87,9 +87,9 @@ test("an event forbidden before the saved data is loaded is kept once it is, and
   MOCK.forbidden = { PLAYER_DEAD = true }
   local db = {}
   local ns = loaded(db)
-  local r = ns.Store.diagnostics()[1]
-  truthy(r, "recorded")
-  eq(r.during, "RegisterEvent PLAYER_DEAD"); eq(r.lasting, true)
+  local record = ns.Store.diagnostics()[1]
+  truthy(record, "recorded")
+  eq(record.during, "RegisterEvent PLAYER_DEAD"); eq(record.lasting, true)
   eq(ns.Store.blockedFor(BUILD)["RegisterEvent PLAYER_DEAD"], true)
   advance(0)
   eq(#printed(), 1, "one notice for the lot")
@@ -115,13 +115,13 @@ test("another addon's block is not ours; a block in combat or of a chat line is 
   WORLD.combat = true
   ns.Debug.run("SetBinding", function() fire("ADDON_ACTION_BLOCKED", "Mummer", "SetBinding()") end)
   WORLD.combat = false
-  local r = ns.Store.diagnostics()[1]
-  eq(r.event, "ADDON_ACTION_BLOCKED"); eq(r.combat, true); eq(r.lasting, nil)
+  local record = ns.Store.diagnostics()[1]
+  eq(record.event, "ADDON_ACTION_BLOCKED"); eq(record.combat, true); eq(record.lasting, nil)
   eq(ns.Debug.isBlocked("SetBinding"), false)
   MOCK.forbidden = { SendChatMessage = true }
   ns.Client.chat("hello", "SAY")
-  r = ns.Store.diagnostics()[1]
-  eq(r.during, "SendChatMessage SAY"); eq(r.lasting, nil)
+  record = ns.Store.diagnostics()[1]
+  eq(record.during, "SendChatMessage SAY"); eq(record.lasting, nil)
   eq(ns.Store.blockedFor(BUILD), nil)
   -- A block with no breadcrumb is kept as it came.
   advance(5)
@@ -339,9 +339,9 @@ test("a block in the moment after a call ended is recorded with its name but lea
   local ns = loaded()
   ns.Debug.run("SetBinding", function() end)
   fire("ADDON_ACTION_FORBIDDEN", "Mummer", "SomethingElse()")
-  local r = ns.Store.diagnostics()[1]
-  eq(r.during, "SetBinding", "the record still names the call just made")
-  eq(r.lasting, nil, "but it was not in progress, so it is not blamed for good")
+  local record = ns.Store.diagnostics()[1]
+  eq(record.during, "SetBinding", "the record still names the call just made")
+  eq(record.lasting, nil, "but it was not in progress, so it is not blamed for good")
   eq(ns.Debug.isBlocked("SetBinding"), false)
   -- The same block while the call is under way is left off on this build.
   ns.Debug.run("SetBinding", function() fire("ADDON_ACTION_FORBIDDEN", "Mummer", "SetBinding()") end)

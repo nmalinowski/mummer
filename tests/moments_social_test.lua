@@ -1351,7 +1351,7 @@ test("a busy town's /say asks the roleplay addon for my name at most every few s
   eq(asked, 3, "inside a dungeon no meeting is looked for")
   WORLD.instance, WORLD.instanceType = false, nil
 end)
--- 2.4.4: joining a party or raid is a meeting with each member -----------------------------------
+-- Joining a party or raid is a meeting with each member ------------------------------------------
 
 local function party(...)
   local names = { ... }

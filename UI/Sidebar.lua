@@ -2,9 +2,9 @@ local _, ns = ...
 
 -- The window's left side: the active voice (its name opens a menu of voices; a dot and a word
 -- for in character, out of character or paused, a click on it switching in and out of character,
--- unmuting, or opening the In character settings), a filter,
--- the scene list, "+ New scene", and the way to the Wheel, Activity and Settings views. Built by
--- the window when it is first opened. Lua 5.1 only.
+-- unmuting, or opening the In character settings), a filter, the scene list, "+ New scene", and
+-- the way to the Wheel, Activity, Journal, Dialect and Settings views. Built by the window when it
+-- is first opened.
 local Sidebar = {}
 local UI = ns.UI
 local Theme = ns.Theme
@@ -12,6 +12,12 @@ local Guard = ns.Guard
 local L = ns.L
 
 local DOT = 8
+local FALLBACK_WIDTH = 190    -- the window's sidebar width, used until the frame has been sized
+local FILTER_WIDTH = 174
+local INSET_EXTRA = 2         -- the sidebar's inset is the theme's gap plus this
+local LINE_PAD = 6            -- added to a font's size for the voice and status lines' height
+local NAME_ARROW_GAP = 4      -- between the voice's name and its dropdown arrow
+local DOT_TEXT_GAP = 5        -- between the status dot and its word
 local NAV = { "wheel", "activity", "journal", "dialect", "settings" }
 local NAV_TEXT = { wheel = "NAV_WHEEL", activity = "NAV_ACTIVITY", dialect = "NAV_DIALECT", journal = "NAV_JOURNAL", settings = "NAV_SETTINGS" }
 
@@ -33,11 +39,11 @@ local function fontSize(object)
 end
 
 local function enabledLines(scene)
-  local n = 0
+  local count = 0
   for _, line in ipairs(scene.lines or {}) do
-    if line.enabled ~= false then n = n + 1 end
+    if line.enabled ~= false then count = count + 1 end
   end
-  return n
+  return count
 end
 
 local function sceneIn(voice, id)
@@ -62,8 +68,8 @@ end
 local function rowTip(row)
   local scene = row.item
   if not scene then return nil end
-  local n = enabledLines(scene)
-  local text = n == 0 and L.SCENE_NO_LINES_TIP or L("SCENE_LINES_TIP", n)
+  local lineCount = enabledLines(scene)
+  local text = lineCount == 0 and L.SCENE_NO_LINES_TIP or L("SCENE_LINES_TIP", lineCount)
   if scene.enabled == false then text = L("SCENE_OFF_TIP", text) end
   return text
 end
@@ -93,8 +99,8 @@ local function renderRow(row, scene)
   else
     row.sel:Hide()
   end
-  local n = enabledLines(scene)
-  row.count:SetText(tostring(n))
+  local lineCount = enabledLines(scene)
+  row.count:SetText(tostring(lineCount))
   row.count:SetTextColor(Theme.color(selected and "selInk" or "muted"))
   row.count:ClearAllPoints()
   row.count:SetPoint("RIGHT", row, "RIGHT", -gap, 0)
@@ -102,10 +108,10 @@ local function renderRow(row, scene)
   row.warn:SetTextColor(Theme.color(selected and "selInk" or "danger"))
   row.warn:ClearAllPoints()
   row.warn:SetPoint("RIGHT", row.count, "LEFT", -gap / 2, 0)
-  row.warn:SetShown(n == 0)
+  row.warn:SetShown(lineCount == 0)
   row.name:ClearAllPoints()
   row.name:SetPoint("LEFT", row, "LEFT", gap, 0)
-  row.name:SetPoint("RIGHT", n == 0 and row.warn or row.count, "LEFT", -gap, 0)
+  row.name:SetPoint("RIGHT", lineCount == 0 and row.warn or row.count, "LEFT", -gap, 0)
   row.name:SetText(inert(scene.name))
   row.name:SetTextColor(Theme.color(selected and "selInk" or (scene.enabled == false and "muted" or "ink")))
 end
@@ -116,78 +122,81 @@ end
 
 local function navPaint()
   for _, name in ipairs(NAV) do
-    local b = Sidebar.nav[name]
+    local button = Sidebar.nav[name]
     local on = name == navCurrent
-    UI.font(b.label, "body")
-    b.label:SetText(L[NAV_TEXT[name]])
-    b.label:SetTextColor(Theme.color(on and "selInk" or "ink"))
-    if on then UI.fillColor(b.sel, "sel"); b.sel:Show() else b.sel:Hide() end
+    UI.font(button.label, "body")
+    button.label:SetText(L[NAV_TEXT[name]])
+    button.label:SetTextColor(Theme.color(on and "selInk" or "ink"))
+    if on then UI.fillColor(button.sel, "sel"); button.sel:Show() else button.sel:Hide() end
   end
 end
 
-local function layout()
-  local S = Sidebar
-  local frame = S.frame
-  local gap, row = Theme.metric("gap"), Theme.metric("row")
-  local inset = gap + 2
-  local width = frame:GetWidth()
-  if width <= 0 then width = 190 end
-  local inner = width - 2 * inset
+-- Anchor a frame across the sidebar's width with its bottom at bottom.
+local function stackFromBottom(frame, part, inset, bottom)
+  part:ClearAllPoints()
+  part:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", inset, bottom)
+  part:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, bottom)
+end
 
-  UI.font(S.voiceName, "head")
-  UI.font(S.voiceArrow, "body")
-  S.voiceName:SetTextColor(Theme.color("ink"))
-  S.voiceArrow:SetTextColor(Theme.color("muted"))
-  S.voiceArrow:SetText(L.GLYPH_DROPDOWN)
-  UI.font(S.statusText, "small")
-  S.statusText:SetTextColor(Theme.color("muted"))
-  UI.fillColor(S.rule, "line")
-  S.rule:SetWidth(UI.px(1, frame))
-
-  local y = inset
-  local function stack(f, h)
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -y)
-    f:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -inset, -y)
-    if h then f:SetHeight(h) end
-    y = y + (h or f:GetHeight())
-  end
-  stack(S.voiceButton, fontSize(S.voiceName) + 6)
-  stack(S.status, math.max(DOT, fontSize(S.statusText)) + 6)
-  if S.mrp.frame:IsShown() then stack(S.mrp.frame) end
-  y = y + gap
-  stack(S.headDivider.frame)
-  y = y + gap
-  stack(S.filter.frame, row)
-  y = y + gap
-
-  -- From the bottom: the views, a rule, "+ New scene".
+-- From the bottom up: the views, a rule, "+ New scene". Returns the room they take.
+local function layoutFoot(frame, inset, gap, row)
   local bottom = inset
   for i = #NAV, 1, -1 do
-    local b = Sidebar.nav[NAV[i]]
-    b:ClearAllPoints()
-    b:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", inset, bottom)
-    b:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, bottom)
-    b:SetHeight(row)
+    local button = Sidebar.nav[NAV[i]]
+    stackFromBottom(frame, button, inset, bottom)
+    button:SetHeight(row)
     bottom = bottom + row
   end
   bottom = bottom + gap
-  local foot = S.footDivider.frame
-  foot:ClearAllPoints()
-  foot:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", inset, bottom)
-  foot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, bottom)
+  local foot = Sidebar.footDivider.frame
+  stackFromBottom(frame, foot, inset, bottom)
   bottom = bottom + foot:GetHeight() + gap
-  local new = S.newButton.frame
-  new:ClearAllPoints()
-  new:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", inset, bottom)
-  new:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, bottom)
-  bottom = bottom + row + gap
+  stackFromBottom(frame, Sidebar.newButton.frame, inset, bottom)
+  return bottom + row + gap
+end
 
-  local list = S.list.frame
+local function layout()
+  local frame = Sidebar.frame
+  local gap, row = Theme.metric("gap"), Theme.metric("row")
+  local inset = gap + INSET_EXTRA
+  local width = frame:GetWidth()
+  if width <= 0 then width = FALLBACK_WIDTH end
+  local inner = width - 2 * inset
+
+  UI.font(Sidebar.voiceName, "head")
+  UI.font(Sidebar.voiceArrow, "body")
+  Sidebar.voiceName:SetTextColor(Theme.color("ink"))
+  Sidebar.voiceArrow:SetTextColor(Theme.color("muted"))
+  Sidebar.voiceArrow:SetText(L.GLYPH_DROPDOWN)
+  UI.font(Sidebar.statusText, "small")
+  Sidebar.statusText:SetTextColor(Theme.color("muted"))
+  UI.fillColor(Sidebar.rule, "line")
+  Sidebar.rule:SetWidth(UI.px(1, frame))
+
+  -- From the top down: the voice, its status, the linked profile note, a rule and the filter.
+  local y = inset
+  local function stack(part, height)
+    part:ClearAllPoints()
+    part:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -y)
+    part:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -inset, -y)
+    if height then part:SetHeight(height) end
+    y = y + (height or part:GetHeight())
+  end
+  stack(Sidebar.voiceButton, fontSize(Sidebar.voiceName) + LINE_PAD)
+  stack(Sidebar.status, math.max(DOT, fontSize(Sidebar.statusText)) + LINE_PAD)
+  if Sidebar.mrp.frame:IsShown() then stack(Sidebar.mrp.frame) end
+  y = y + gap
+  stack(Sidebar.headDivider.frame)
+  y = y + gap
+  stack(Sidebar.filter.frame, row)
+  y = y + gap
+
+  local bottom = layoutFoot(frame, inset, gap, row)
+  local list = Sidebar.list.frame
   list:ClearAllPoints()
   list:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -y)
   list:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, bottom)
-  S.filter.width = inner
+  Sidebar.filter.width = inner
   navPaint()
 end
 
@@ -210,10 +219,10 @@ local function voiceMenu()
 end
 
 local function newScene()
-  local name, n = L.NEW_SCENE_NAME, 1
+  local name, number = L.NEW_SCENE_NAME, 1
   while ns.Store.scene(name) do
-    n = n + 1
-    name = L("NEW_SCENE_NAME_N", n)
+    number = number + 1
+    name = L("NEW_SCENE_NAME_N", number)
   end
   local scene, err = ns.Store.addScene(name)
   if not scene then
@@ -268,7 +277,7 @@ function Sidebar.select(id)
   return true
 end
 
--- Mark the view in front among Wheel, Activity and Settings.
+-- Mark the view in front among the views at the foot of the sidebar.
 function Sidebar.setNav(name)
   navCurrent = name
   if Sidebar.frame then navPaint() end
@@ -277,67 +286,80 @@ end
 -- Draw it all again from the saved data. A selected scene the active voice no longer has gives way
 -- to its first scene (or none). Returns true when the selection changed.
 function Sidebar.refresh()
-  local S = Sidebar
-  if not S.frame then return false end
+  if not Sidebar.frame then return false end
   local voice = ns.Store.voice()
   local before = selectedId
   if not sceneIn(voice, selectedId) then
     selectedId = voice.scenes[1] and voice.scenes[1].id or nil
   end
-  S.voiceName:SetText(inert(voice.name))
+  Sidebar.voiceName:SetText(inert(voice.name))
   local what, why = state()
-  S.statusText:SetText(what == "in" and L.STATUS_IC or what == "ooc" and L.STATUS_OOC
+  Sidebar.statusText:SetText(what == "in" and L.STATUS_IC or what == "ooc" and L.STATUS_OOC
     or why == "muted" and L.STATUS_MUTED or L.STATUS_PAUSED)
-  UI.fillColor(S.dot, what == "in" and "ok" or what == "ooc" and "muted" or "danger")
-  S.statusWhy = why
+  UI.fillColor(Sidebar.dot, what == "in" and "ok" or what == "ooc" and "muted" or "danger")
+  Sidebar.statusWhy = why
   local linked = #(voice.rpProfiles or {}) > 0
-  if linked ~= S.mrp.frame:IsShown() then
-    S.mrp.frame:SetShown(linked)
+  if linked ~= Sidebar.mrp.frame:IsShown() then
+    Sidebar.mrp.frame:SetShown(linked)
     layout()
   end
   showScenes(voice)
   return selectedId ~= before
 end
 
+-- A button that brings view name to the front.
+local function buildNavButton(frame, name)
+  local button = CreateFrame("Button", nil, frame)
+  button.sel = button:CreateTexture(nil, "BACKGROUND")
+  button.sel:SetAllPoints(button)
+  button.sel:Hide()
+  button.label = button:CreateFontString(nil, "OVERLAY")
+  button.label:SetWordWrap(false)
+  button.label:SetJustifyH("LEFT")
+  button.label:SetPoint("LEFT", button, "LEFT", Theme.metric("gap"), 0)
+  button.label:SetPoint("RIGHT", button, "RIGHT", -Theme.metric("gap"), 0)
+  script(button, "OnClick", function() ns.Window.open(name) end, "Sidebar.nav")
+  return button
+end
+
 -- Build the sidebar on parent; the window sizes and places the frame it returns.
 function Sidebar.build(parent)
-  local S = Sidebar
   local frame = CreateFrame("Frame", nil, parent)
-  S.frame = frame
-  S.border = UI.border(frame, nil, "side", "side")
-  S.rule = frame:CreateTexture(nil, "BORDER")   -- the line between the sidebar and the page
-  S.rule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-  S.rule:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-  S.rule:SetWidth(1)
+  Sidebar.frame = frame
+  Sidebar.border = UI.border(frame, nil, "side", "side")
+  Sidebar.rule = frame:CreateTexture(nil, "BORDER")   -- the line between the sidebar and the page
+  Sidebar.rule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  Sidebar.rule:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+  Sidebar.rule:SetWidth(1)
 
   -- The voice: its name opens the voice menu.
   local voiceButton = CreateFrame("Button", nil, frame)
-  S.voiceButton = voiceButton
-  S.voiceArrow = voiceButton:CreateFontString(nil, "OVERLAY")
-  S.voiceArrow:SetPoint("RIGHT", voiceButton, "RIGHT", 0, 0)
-  S.voiceName = voiceButton:CreateFontString(nil, "OVERLAY")
-  S.voiceName:SetWordWrap(false)
-  S.voiceName:SetJustifyH("LEFT")
-  S.voiceName:SetPoint("LEFT", voiceButton, "LEFT", 0, 0)
-  S.voiceName:SetPoint("RIGHT", S.voiceArrow, "LEFT", -4, 0)
+  Sidebar.voiceButton = voiceButton
+  Sidebar.voiceArrow = voiceButton:CreateFontString(nil, "OVERLAY")
+  Sidebar.voiceArrow:SetPoint("RIGHT", voiceButton, "RIGHT", 0, 0)
+  Sidebar.voiceName = voiceButton:CreateFontString(nil, "OVERLAY")
+  Sidebar.voiceName:SetWordWrap(false)
+  Sidebar.voiceName:SetJustifyH("LEFT")
+  Sidebar.voiceName:SetPoint("LEFT", voiceButton, "LEFT", 0, 0)
+  Sidebar.voiceName:SetPoint("RIGHT", Sidebar.voiceArrow, "LEFT", -NAME_ARROW_GAP, 0)
   UI.Tooltip.attach(voiceButton, L.VOICE_MENU_TIP)
   script(voiceButton, "OnClick", voiceMenu, "Sidebar.voices")
 
   -- In character, out of character or paused: a click switches in and out of character, unmutes,
   -- or opens the In character settings, as the tooltip says.
   local status = CreateFrame("Button", nil, frame)
-  S.status = status
-  S.dot = status:CreateTexture(nil, "ARTWORK")
-  S.dot:SetSize(DOT, DOT)
-  S.dot:SetPoint("LEFT", status, "LEFT", 0, 0)
-  S.statusText = status:CreateFontString(nil, "OVERLAY")
-  S.statusText:SetWordWrap(false)
-  S.statusText:SetJustifyH("LEFT")
-  S.statusText:SetPoint("LEFT", S.dot, "RIGHT", 5, 0)
-  S.statusText:SetPoint("RIGHT", status, "RIGHT", 0, 0)
+  Sidebar.status = status
+  Sidebar.dot = status:CreateTexture(nil, "ARTWORK")
+  Sidebar.dot:SetSize(DOT, DOT)
+  Sidebar.dot:SetPoint("LEFT", status, "LEFT", 0, 0)
+  Sidebar.statusText = status:CreateFontString(nil, "OVERLAY")
+  Sidebar.statusText:SetWordWrap(false)
+  Sidebar.statusText:SetJustifyH("LEFT")
+  Sidebar.statusText:SetPoint("LEFT", Sidebar.dot, "RIGHT", DOT_TEXT_GAP, 0)
+  Sidebar.statusText:SetPoint("RIGHT", status, "RIGHT", 0, 0)
   UI.Tooltip.attach(status, function()
-    if S.statusWhy == "muted" then return L.STATUS_TIP_MUTED end
-    if S.statusWhy == "link" then return L.STATUS_TIP_PAUSED end
+    if Sidebar.statusWhy == "muted" then return L.STATUS_TIP_MUTED end
+    if Sidebar.statusWhy == "link" then return L.STATUS_TIP_PAUSED end
     return ns.Persona.isIC() and L.STATUS_TIP_IC or L.STATUS_TIP_OOC
   end)
   -- The click does what the line says: unmute, open the In character settings, or switch.
@@ -351,16 +373,16 @@ function Sidebar.build(parent)
       ns.Persona.setManual(ns.Persona.isIC())   -- in character: go out; out: come back
     end
   end, "Sidebar.status")
-  S.mrp = UI.Label(frame, { text = L.FOLLOWS_MRP, font = "small", color = "muted" })
-  S.mrp.frame:Hide()
-  S.headDivider = UI.Divider(frame)
+  Sidebar.mrp = UI.Label(frame, { text = L.FOLLOWS_MRP, font = "small", color = "muted" })
+  Sidebar.mrp.frame:Hide()
+  Sidebar.headDivider = UI.Divider(frame)
 
-  S.filter = UI.Edit(frame, { placeholder = L.FILTER_SCENES, width = 174, onChange = function(text)
+  Sidebar.filter = UI.Edit(frame, { placeholder = L.FILTER_SCENES, width = FILTER_WIDTH, onChange = function(text)
     filterText = text or ""
     showScenes(ns.Store.voice())
   end })
 
-  S.list = UI.List(frame, {
+  Sidebar.list = UI.List(frame, {
     create = createRow,
     render = renderRow,
     onClick = function(scene, _, _, button)
@@ -369,23 +391,11 @@ function Sidebar.build(parent)
     end,
   })
 
-  S.newButton = UI.Button(frame, { text = L.NEW_SCENE_BUTTON, kind = "plain", onClick = newScene })
-  S.footDivider = UI.Divider(frame)
+  Sidebar.newButton = UI.Button(frame, { text = L.NEW_SCENE_BUTTON, kind = "plain", onClick = newScene })
+  Sidebar.footDivider = UI.Divider(frame)
 
-  S.nav = {}
-  for _, name in ipairs(NAV) do
-    local b = CreateFrame("Button", nil, frame)
-    b.sel = b:CreateTexture(nil, "BACKGROUND")
-    b.sel:SetAllPoints(b)
-    b.sel:Hide()
-    b.label = b:CreateFontString(nil, "OVERLAY")
-    b.label:SetWordWrap(false)
-    b.label:SetJustifyH("LEFT")
-    b.label:SetPoint("LEFT", b, "LEFT", Theme.metric("gap"), 0)
-    b.label:SetPoint("RIGHT", b, "RIGHT", -Theme.metric("gap"), 0)
-    script(b, "OnClick", function() ns.Window.open(name) end, "Sidebar.nav")
-    S.nav[name] = b
-  end
+  Sidebar.nav = {}
+  for _, name in ipairs(NAV) do Sidebar.nav[name] = buildNavButton(frame, name) end
 
   UI.restyle(layout)
   script(frame, "OnSizeChanged", layout, "Sidebar.size")

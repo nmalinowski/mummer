@@ -71,13 +71,13 @@ Moments.define({
 
 -- self.shapeshift -------------------------------------------------------------------------------------
 
--- The name of form i. Retail answers a spell id, the other clients the name itself.
+-- The name of the form at index. Retail answers a spell id, the other clients the name itself.
 local function formName(index)
   if not GetShapeshiftFormInfo then return nil end
-  local ok, _, second, _, spellId = pcall(GetShapeshiftFormInfo, index)
+  local ok, _, olderClientName, _, spellId = pcall(GetShapeshiftFormInfo, index)
   if not ok then return nil end
-  second = readString(second)
-  if second and second ~= "" then return second end
+  olderClientName = readString(olderClientName)
+  if olderClientName and olderClientName ~= "" then return olderClientName end
   return Client.spellName(Client.readNumber(spellId))
 end
 
@@ -203,13 +203,13 @@ local function nameSet(ids)
   return set, any
 end
 
-local names   -- { food = set, drink = set }, built once the client can name the spells
+local foodDrinkNames   -- { food = set, drink = set }, built once the client can name the spells
 local function auraNames()
-  if names then return names end
+  if foodDrinkNames then return foodDrinkNames end
   local food, haveFood = nameSet(FOOD_SPELLS)
   local drink, haveDrink = nameSet(DRINK_SPELLS)
-  if haveFood or haveDrink then names = { food = food, drink = drink } end
-  return names or { food = {}, drink = {} }
+  if haveFood or haveDrink then foodDrinkNames = { food = food, drink = drink } end
+  return foodDrinkNames or { food = {}, drink = {} }
 end
 
 -- Whether an aura is food and whether it is drink (both for "Food & Drink").
@@ -219,7 +219,8 @@ local function kindOf(name, spellId)
   return FOOD_IDS[spellId] or known.food[lowered] or false, DRINK_IDS[spellId] or known.drink[lowered] or false
 end
 
--- Aura i's name (false when hidden) and spell id, or nil past the last aura.
+-- The name (false when hidden) and spell id of the player's helpful aura at index i, or nil past the
+-- last aura.
 local function readAura(modern, i)
   if modern then
     local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
@@ -231,12 +232,14 @@ local function readAura(modern, i)
   return readString(auraName) or false, nil
 end
 
+local MAX_AURAS = 255   -- a safe upper bound: the scan stops at the last aura
+
 -- Which of food and drink the player's helpful auras show, or nil when the auras cannot be read.
 local function eating()
   local state = { food = false, drink = false }
   local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
   if not modern and not UnitAura then return nil end
-  for i = 1, 255 do
+  for i = 1, MAX_AURAS do
     local ok, name, spellId = pcall(readAura, modern, i)
     if not ok then return nil end
     if name == nil then break end
@@ -289,8 +292,8 @@ Moments.define({
       local gained = { food = now.food and not before.food, drink = now.drink and not before.drink }
       if not (gained.food or gained.drink) then return end
       fire({ eatKind = gained.drink and "drink" or "food" }, function(filters)
-        local wanted = filters and filters.kind
-        return wanted == nil or wanted == "" or wanted == "any" or gained[wanted] == true
+        local wantedKind = filters and filters.kind
+        return wantedKind == nil or wantedKind == "" or wantedKind == "any" or gained[wantedKind] == true
       end)
     end)
   end,
@@ -299,6 +302,7 @@ Moments.define({
 -- self.idle -------------------------------------------------------------------------------------------
 
 local IDLE_POLL_SECONDS = 5
+local IDLE_MINUTES_DEFAULT, IDLE_MINUTES_MIN, IDLE_MINUTES_MAX = 2, 1, 30
 
 -- Doing something: moving, casting or channelling, or in combat. A reading the client hides (the
 -- speed while casting on the newest clients) is simply not counted; the cast check covers that case.
@@ -321,9 +325,10 @@ end
 Moments.define({
   type = "self.idle", group = "self", family = "routine", label = "MOMENT_self.idle",
   sentence = function(filters)
-    return ns.L("MOMENT_SENTENCE_self.idle", Moments.filterNumber(filters, "minutes") or 2)
+    return ns.L("MOMENT_SENTENCE_self.idle", Moments.filterNumber(filters, "minutes") or IDLE_MINUTES_DEFAULT)
   end,
-  filters = { { key = "minutes", kind = "number", min = 1, max = 30, default = 2, label = "FILTER_minutes" } },
+  filters = { { key = "minutes", kind = "number", min = IDLE_MINUTES_MIN, max = IDLE_MINUTES_MAX,
+                default = IDLE_MINUTES_DEFAULT, label = "FILTER_minutes" } },
   available = function() return Client.has("GetUnitSpeed") and Client.has("C_Timer.NewTicker") end,
   start = function(fire)
     local idleSince   -- GetTime() when the player last did something; nil while doing something
@@ -342,11 +347,11 @@ Moments.define({
       local due
       for _, moment in ipairs(ns.Store.voice().moments) do
         if moment.type == "self.idle" and moment.enabled then
-          -- Held to the filter's 1 to 30 minutes: an imported pack's 0 would speak on every look.
-          local minutes = tonumber(moment.filters and moment.filters.minutes) or 2
-          local wanted = math.max(1, math.min(30, minutes)) * 60
+          -- Held to the filter's range: an imported pack's 0 would speak on every look.
+          local minutes = tonumber(moment.filters and moment.filters.minutes) or IDLE_MINUTES_DEFAULT
+          local waitSeconds = math.max(IDLE_MINUTES_MIN, math.min(IDLE_MINUTES_MAX, minutes)) * 60
           local last = firedAt[moment.id]
-          if now - idleSince >= wanted and (not last or now - last >= wanted) then
+          if now - idleSince >= waitSeconds and (not last or now - last >= waitSeconds) then
             firedAt[moment.id] = now
             due = due or {}
             due[moment.filters] = true

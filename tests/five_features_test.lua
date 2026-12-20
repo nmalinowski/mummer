@@ -1,4 +1,4 @@
--- The 2.0 flagship five: fragment-composing lines, social memory, scripted scenes,
+-- Five core features: fragment-composing lines, social memory, scripted scenes,
 -- line conditions, and mood. Core behaviour; the UI paths are covered in scenepage tests.
 
 local function setup()
@@ -318,7 +318,7 @@ test("someone else's buff on me fires with its name; my own cast does not", func
   WORLD.auras = {}
   fire("PLAYER_ENTERING_WORLD", true, false)
   advance(6)
-  -- Cast by another player (item 30: an aura with no player caster is a zone's, a quest's or an item's).
+  -- Cast by another player (an aura with no player caster is a zone's, a quest's or an item's).
   WORLD.auras = { { name = "Blessing of Wisdom", spellId = 19740, sourceUnit = "party1", isFromPlayerOrPlayerPet = true } }
   fire("UNIT_AURA", "player")
   local out = sent()
@@ -406,7 +406,7 @@ test("the moment editor's priority and the lines editor's fragments save through
 end)
 
 ----------------------------------------------------------------------------------------------------
--- 2.1 fixes: memory by game name and realm, scripts that stop
+-- Memory by game name and realm, and scripts that stop
 
 -- The mocked UnitName gives no realm; these tests give the target one.
 local function withRealms(fn)
@@ -572,7 +572,7 @@ test("a level condition on a level-up line reads the new level the moment carrie
 end)
 
 ----------------------------------------------------------------------------------------------------
--- Command steps (2.4.0)
+-- Command steps
 
 -- An addon command (not secure), a game command (secure) and Mummer's own.
 local function commands(ns)

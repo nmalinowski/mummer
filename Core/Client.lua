@@ -1,12 +1,18 @@
 local _, ns = ...
 
+-- The one place that talks to the game client's API: which client this is (its flavor), chat and
+-- emotes, events and timers (each handler guarded), and reads that turn a value the client hides
+-- from addons (a secret value) into nil. Lua 5.1 only.
 local Client = {}
 
+-- Client flavors by WOW_PROJECT_ID.
 local FLAVORS = { [1] = "retail", [2] = "era", [5] = "tbc", [11] = "wrath", [19] = "mop" }
+-- The Forever client's project id, for a build that lacks the WOW_PROJECT_CAMELOT constant.
+local FOREVER_PROJECT_ID = 18
 
 local function detectFlavor()
   local id = WOW_PROJECT_ID
-  if id == (WOW_PROJECT_CAMELOT or 18) then return "forever" end
+  if id == (WOW_PROJECT_CAMELOT or FOREVER_PROJECT_ID) then return "forever" end
   return FLAVORS[id] or "retail"
 end
 
@@ -90,21 +96,26 @@ end
 -- never reach it. fn gets the same arguments as with listen, the unit first. Uses RegisterUnitEvent
 -- where the frame has it; elsewhere a plain registration with the unit checked first.
 local unitLists = {}   -- [event .. "|" .. unit] = handlers
+-- A frame whose unit registration failed, kept for the next try: the game never frees a frame.
+local spareFrame
 
 function Client.listenUnit(event, unit, fn)
   if Client.closed(event) then return false end
   local key = event .. "|" .. unit
   local list = unitLists[key]
   if not list then
-    local f = CreateFrame("Frame")
-    if not (f.RegisterUnitEvent and pcall(ns.Debug.run, "RegisterEvent " .. event, f.RegisterUnitEvent, f, event, unit)) then
-      return Client.listen(event, function(u, ...)
-        if u == unit then return fn(u, ...) end
+    local unitFrame = spareFrame or CreateFrame("Frame")
+    spareFrame = nil
+    if not (unitFrame.RegisterUnitEvent
+        and pcall(ns.Debug.run, "RegisterEvent " .. event, unitFrame.RegisterUnitEvent, unitFrame, event, unit)) then
+      spareFrame = unitFrame
+      return Client.listen(event, function(eventUnit, ...)
+        if eventUnit == unit then return fn(eventUnit, ...) end
       end)
     end
     list = {}
     unitLists[key] = list
-    f:SetScript("OnEvent", function(_, _, ...)
+    unitFrame:SetScript("OnEvent", function(_, _, ...)
       for i = 1, #list do list[i](...) end
     end)
   end
@@ -113,9 +124,9 @@ function Client.listenUnit(event, unit, fn)
 end
 
 -- A value the client hides from addons (a secret value on Retail and the Forever client) reads as
--- nil, "unknown": callers neither compare, change nor do arithmetic on it.
--- The value is handed to issecretvalue before anything else touches it: no comparison, type check,
--- index or concatenation happens on a value that has not passed. A failing check reads as secret.
+-- nil, "unknown": callers neither compare, change nor do arithmetic on it. The value is handed to
+-- issecretvalue before anything else touches it: no comparison, type check, index or concatenation
+-- happens on a value that has not passed. A failing check reads as secret.
 function Client.isSecret(value)
   local check = _G.issecretvalue
   if not check then return false end
@@ -238,24 +249,28 @@ function Client.lowHealthWarning()
   return ok and shown and true or false
 end
 
+-- The readable, non-empty name fn(...) gives first, or nil (also when fn is no function or throws).
+local function named(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, name = pcall(fn, ...)
+  name = ok and Client.readString(name) or nil
+  if name and name ~= "" then return name end
+  return nil
+end
+
 -- The client's own name for a spell id, or nil.
 function Client.spellName(id)
   if type(id) ~= "number" then return nil end
   if Client.has("C_Spell.GetSpellName") then
-    local ok, name = pcall(C_Spell.GetSpellName, id)
-    name = ok and Client.readString(name)
-    if name and name ~= "" then return name end
+    local name = named(C_Spell.GetSpellName, id)
+    if name then return name end
   end
   if Client.has("C_Spell.GetSpellInfo") then
     local ok, info = pcall(C_Spell.GetSpellInfo, id)
     local name = ok and type(info) == "table" and Client.readString(info.name)
     if name and name ~= "" then return name end
   end
-  if GetSpellInfo then
-    local ok, name = pcall(GetSpellInfo, id)
-    name = ok and Client.readString(name)
-    if name and name ~= "" then return name end
-  end
+  if GetSpellInfo then return named(GetSpellInfo, id) end
 end
 
 -- Whether the player knows a spell: true or false, or nil where the client has no way to say (or
@@ -299,46 +314,44 @@ function Client.mapName(ids)
   return nil
 end
 
--- The name of the spell or item on the cursor (dragged from the spellbook or the bags), or nil.
--- GetCursorInfo gives "spell", slot, book, spellID (the id on Retail and the Classic clients
--- since 1.13; the slot elsewhere) or "item", itemID, link. A spell by its id (C_Spell on Retail,
--- GetSpellInfo on Classic), else by its slot (C_SpellBook on Retail 11+, GetSpellBookItemName on
--- Classic); an item by its link, else C_Item.GetItemNameByID, else GetItemInfo.
-local function named(fn, ...)
-  if type(fn) ~= "function" then return nil end
-  local ok, name = pcall(fn, ...)
-  name = ok and Client.readString(name) or nil
-  if name and name ~= "" then return name end
-  return nil
+-- A spell on the cursor: by its id (C_Spell on Retail, GetSpellInfo on Classic), else by its slot
+-- (C_SpellBook on Retail 11+, GetSpellBookItemName on Classic).
+local function cursorSpellName(slot, book, spellId)
+  local name = Client.spellName(tonumber(spellId))
+  if name then return name end
+  slot = tonumber(slot)
+  if not slot then return nil end
+  if Client.has("C_SpellBook.GetSpellBookItemName") then
+    local banks = type(Enum) == "table" and type(Enum.SpellBookSpellBank) == "table" and Enum.SpellBookSpellBank or nil
+    local bank = (book == "pet" or book == 1) and (banks and banks.Pet or 1) or (banks and banks.Player or 0)
+    name = named(C_SpellBook.GetSpellBookItemName, slot, bank)
+    if name then return name end
+  end
+  return named(_G.GetSpellBookItemName, slot, book)
 end
 
+-- An item on the cursor: by its link, else C_Item.GetItemNameByID, else GetItemInfo.
+local function cursorItemName(itemId, link)
+  local name = type(link) == "string" and link:match("%[(.-)%]") or nil
+  if name and name ~= "" then return name end
+  if Client.has("C_Item.GetItemNameByID") then
+    name = named(C_Item.GetItemNameByID, itemId)
+    if name then return name end
+  end
+  return named(_G.GetItemInfo, itemId)
+end
+
+-- The name of the spell or item on the cursor (dragged from the spellbook or the bags), or nil.
+-- GetCursorInfo gives "spell", slot, book, spellID (the id on Retail and the Classic clients
+-- since 1.13; the slot elsewhere) or "item", itemID, link.
 function Client.cursorSpellOrItem()
   if type(GetCursorInfo) ~= "function" then return nil end
-  local ok, kind, a, b, c = pcall(GetCursorInfo)
+  local ok, kind, first, second, third = pcall(GetCursorInfo)
   if not ok then return nil end
   kind = Client.readString(kind)
-  a, b, c = Client.readable(a), Client.readable(b), Client.readable(c)
-  if kind == "spell" then
-    local name = Client.spellName(tonumber(c))
-    if name then return name end
-    local slot = tonumber(a)
-    if not slot then return nil end
-    if Client.has("C_SpellBook.GetSpellBookItemName") then
-      local banks = type(Enum) == "table" and type(Enum.SpellBookSpellBank) == "table" and Enum.SpellBookSpellBank or nil
-      local bank = (b == "pet" or b == 1) and (banks and banks.Pet or 1) or (banks and banks.Player or 0)
-      name = named(C_SpellBook.GetSpellBookItemName, slot, bank)
-      if name then return name end
-    end
-    return named(_G.GetSpellBookItemName, slot, b)
-  elseif kind == "item" then
-    local name = type(b) == "string" and b:match("%[(.-)%]") or nil
-    if name and name ~= "" then return name end
-    if Client.has("C_Item.GetItemNameByID") then
-      name = named(C_Item.GetItemNameByID, a)
-      if name then return name end
-    end
-    return named(_G.GetItemInfo, a)
-  end
+  first, second, third = Client.readable(first), Client.readable(second), Client.readable(third)
+  if kind == "spell" then return cursorSpellName(first, second, third) end
+  if kind == "item" then return cursorItemName(first, second) end
   return nil
 end
 

@@ -7,7 +7,7 @@ local source = assert(EXPORT_SOURCE, "EXPORT_SOURCE is not set")
 local load = loadstring or load
 local chunk = assert(load(source, "=Locale/enUS.lua"))
 local ns = {}
--- The file sets the game's key binding names as globals; they are not phrases.
+-- Running the file also sets the game's key binding names as globals; only ns.L holds phrases.
 chunk("Mummer", ns)
 local L = assert(ns.L, "Locale/enUS.lua set no ns.L")
 

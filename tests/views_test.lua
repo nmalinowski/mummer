@@ -1,14 +1,5 @@
--- Task 8: the Activity and Settings views.
--- Every test here also fails on an error the guard caught and printed.
-local plainTest = test
-local function test(name, fn)
-  plainTest(name, function()
-    fn()
-    for _, text in ipairs(printed()) do
-      if text:find("error in", 1, true) then error(text) end
-    end
-  end)
-end
+-- The Activity and Settings views.
+local test = guardedTest   -- every test here also fails on an error the guard caught and printed
 
 local SMALL = { settings = { window = { w = 720, h = 460, scale = 1 } } }
 
@@ -755,7 +746,7 @@ test("at the smallest window in each theme every group fits the page, nothing ov
 end)
 
 ----------------------------------------------------------------------------------------------------
--- After review
+-- Settings sliders, the binding text, and refreshes that redo nothing
 ----------------------------------------------------------------------------------------------------
 
 test("the wheel over a settings slider scrolls the page unless the slider is in use", function()

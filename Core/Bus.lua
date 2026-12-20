@@ -1,5 +1,7 @@
 local _, ns = ...
 
+-- The addon's own event bus: modules announce what changed ("store.changed", "settings.changed")
+-- and others listen, each listener guarded. Lua 5.1 only.
 local Bus = {}
 local subscribers = {}
 

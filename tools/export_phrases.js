@@ -7,8 +7,8 @@ const path = require("path");
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require("fengari");
 
 const root = path.resolve(__dirname, "..");
-const out = process.argv[2];
-if (!out) { console.error("usage: node tools/export_phrases.js <output file>"); process.exit(2); }
+const outputPath = process.argv[2];
+if (!outputPath) { console.error("usage: node tools/export_phrases.js <output file>"); process.exit(2); }
 
 const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
@@ -21,5 +21,5 @@ if (lauxlib.luaL_loadbuffer(L, to_luastring(script), null, to_luastring("=export
   process.exit(1);
 }
 const text = to_jsstring(lua.lua_tostring(L, -1));
-fs.writeFileSync(out, text, "utf8");
-console.log(`${text.split("\n").length - 1} phrases written to ${out}`);
+fs.writeFileSync(outputPath, text, "utf8");
+console.log(`${text.split("\n").length - 1} phrases written to ${outputPath}`);

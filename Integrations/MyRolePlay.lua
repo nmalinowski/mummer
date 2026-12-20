@@ -32,8 +32,8 @@ local function ownFields()
 end
 
 local function fieldOf(fields, code)
-  local v = rawget(fields, code)
-  if type(v) == "string" then return v end
+  local value = rawget(fields, code)
+  if type(value) == "string" then return value end
 end
 
 local function otherFields(unit)
@@ -78,6 +78,22 @@ local function available()
   return savedTable() ~= nil and ownFields() ~= nil
 end
 
+-- Sets an MSP field on the selected saved profile, so it lasts past this session.
+local function setSelectedProfileField(code, value)
+  local saved = savedTable()
+  local profiles = saved and rawget(saved, "Profiles")
+  local name = selectedProfile()
+  local profile = name and type(profiles) == "table" and rawget(profiles, name)
+  if type(profile) == "table" then rawset(profile, code, value) end
+end
+
+-- Republishes the live MSP fields so other addons see a change at once.
+local function republish()
+  local msp = rawget(_G, "msp")
+  local update = type(msp) == "table" and rawget(msp, "Update")
+  if type(update) == "function" then pcall(update, msp) end
+end
+
 -- Text clean-up ----------------------------------------------------------------------------------
 
 -- Other players write these fields, so they are cut before any work is done on them.
@@ -93,11 +109,13 @@ local function clean(text)
   return text
 end
 
+local MSP_OUT_OF_CHARACTER, MSP_IN_CHARACTER = "1", "2"   -- the FC field's values
+
 local function statusOf()
   local my = ownFields()
-  local fc = my and fieldOf(my, "FC")
-  if fc == "1" then return "ooc" end
-  if fc == "2" then return "ic" end
+  local status = my and fieldOf(my, "FC")
+  if status == MSP_OUT_OF_CHARACTER then return "ooc" end
+  if status == MSP_IN_CHARACTER then return "ic" end
 end
 
 -- The provider -----------------------------------------------------------------------------------
@@ -117,17 +135,11 @@ end
 -- Setting in/out of character in Mummer sets it in MyRolePlay itself: the selected profile's FC
 -- field, and the live MSP field republished so other addons see it at once.
 function provider.setIC(ic)
-  local code = ic and "2" or "1"
+  local status = ic and MSP_IN_CHARACTER or MSP_OUT_OF_CHARACTER
   local my = ownFields()
-  if my then rawset(my, "FC", code) end
-  local saved = savedTable()
-  local profiles = saved and rawget(saved, "Profiles")
-  local name = selectedProfile()
-  local profile = name and type(profiles) == "table" and rawget(profiles, name)
-  if type(profile) == "table" then rawset(profile, "FC", code) end
-  local msp = rawget(_G, "msp")
-  local update = type(msp) == "table" and rawget(msp, "Update")
-  if type(update) == "function" then pcall(update, msp) end
+  if my then rawset(my, "FC", status) end
+  setSelectedProfileField("FC", status)
+  republish()
 end
 
 -- A scene's Currently text goes to the MSP CU field: the selected profile's and the live one,
@@ -136,14 +148,8 @@ function provider.setCurrently(text)
   local my = ownFields()
   if not my then return false end
   rawset(my, "CU", text)
-  local saved = savedTable()
-  local profiles = saved and rawget(saved, "Profiles")
-  local name = selectedProfile()
-  local profile = name and type(profiles) == "table" and rawget(profiles, name)
-  if type(profile) == "table" then rawset(profile, "CU", text) end
-  local msp = rawget(_G, "msp")
-  local update = type(msp) == "table" and rawget(msp, "Update")
-  if type(update) == "function" then pcall(update, msp) end
+  setSelectedProfileField("CU", text)
+  republish()
   return true
 end
 
@@ -197,10 +203,10 @@ local warned = {}
 -- A profile name as it travels in a chat link: every byte but a letter or digit as %XX, so no
 -- "|", ":" or "]" in the name can break the link.
 local function encodeName(name)
-  return (name:gsub("[^%w]", function(c) return string.format("%%%02X", c:byte()) end))
+  return (name:gsub("[^%w]", function(char) return string.format("%%%02X", char:byte()) end))
 end
 local function decodeName(text)
-  return (text:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+  return (text:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
 end
 
 local function profileChanged(name)
@@ -220,11 +226,17 @@ local function profileChanged(name)
   ns.Bus.emit("persona.unlinked", name)
 end
 
--- Every second: two reads and two comparisons, no allocation unless something changed.
--- Total RP 3, when present, is followed instead (Integrations/TotalRP3.lua): if it appeared after
--- this poll started, stop rather than have both polls switching voices.
+-- Total RP 3 or Kinship, when present, is followed instead (Integrations/TotalRP3.lua,
+-- Integrations/Kinship.lua).
+local function outranked()
+  return (ns.TotalRP3 and ns.TotalRP3.present()) or (ns.Kinship and ns.Kinship.present())
+end
+
+-- Every second: two reads and two comparisons, no allocation unless something changed. If a
+-- provider that outranks this one appeared after this poll started, stop rather than have both
+-- polls switching voices.
 local function poll()
-  if (ns.TotalRP3 and ns.TotalRP3.present()) or (ns.Kinship and ns.Kinship.present()) then
+  if outranked() then
     if type(ticker) == "table" and type(ticker.Cancel) == "function" then pcall(ticker.Cancel, ticker) end
     return
   end
@@ -244,7 +256,7 @@ end
 -- Needs our saved data (ready) and MyRolePlay's tables; tried again at each event that may supply either.
 local function trySetup()
   if started or not ready or not available() then return end
-  if (ns.TotalRP3 and ns.TotalRP3.present()) or (ns.Kinship and ns.Kinship.present()) then return end
+  if outranked() then return end
   started = true
   ns.Persona.setProvider(provider)
   lastStatus, lastProfile = statusOf(), selectedProfile()

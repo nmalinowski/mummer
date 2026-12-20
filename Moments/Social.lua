@@ -7,6 +7,11 @@ local _, ns = ...
 local Client, Moments = ns.Client, ns.Moments
 
 local DUEL_REQUEST_SECONDS = 60
+local SELF_CAST_SECONDS = 2   -- a buff this soon after the player cast that spell is their own
+local MAX_AURAS = 255         -- a safe upper bound: the scan stops at the last aura
+
+-- A string the addon may read, or nil (Client.readString: a hidden value reads as nil).
+local readString = Client.readString
 
 -- A name without its realm; nil for a missing or hidden (secret) name.
 local function bare(name)
@@ -15,8 +20,12 @@ local function bare(name)
   return (name:gsub("%-.*$", ""))
 end
 
--- A string the addon may read, or nil (Client.readString: a hidden value reads as nil).
-local readString = Client.readString
+-- A chat message and its sender, or nil when either is hidden or the sender is blank.
+local function readSpeech(text, sender)
+  local ok, message, from = pcall(function() return readString(text), readString(sender) end)
+  if not ok or not message or not from or from == "" then return nil end
+  return message, from
+end
 
 local function myName()
   return bare((UnitName("player")))
@@ -53,17 +62,20 @@ local function hasWord(text, word)
   text, word = text:lower(), word:lower()
   local pos = 1
   while true do
-    local a, b = text:find(word, pos, true)
-    if not a then return false end
-    local before, after = a > 1 and text:sub(a - 1, a - 1), b < #text and text:sub(b + 1, b + 1)
+    local first, last = text:find(word, pos, true)
+    if not first then return false end
+    local before, after = first > 1 and text:sub(first - 1, first - 1), last < #text and text:sub(last + 1, last + 1)
     if not (before and isWordChar(before)) and not (after and isWordChar(after)) then return true end
-    pos = a + 1
+    pos = first + 1
   end
 end
 
--- Pattern from a client global string -----------------------------------------------------------------
+-- An emote aimed at the player names them: "you" in the game's language, or their name.
+local function aimedAtMe(message)
+  return hasWord(message, ns.L("YOU")) or hasWord(message, myName())
+end
 
--- Core/Moments.lua builds the pattern; Self and Progress use the same helper.
+-- A pattern built from a client global string (Core/Moments.lua).
 local matcherFor = Moments.matcherFor
 
 -- social.emoteAtMe ----------------------------------------------------------------------------------
@@ -78,11 +90,10 @@ Moments.define({
   available = function() return Client.supports("CHAT_MSG_TEXT_EMOTE") end,
   start = function(fire)
     Client.listen("CHAT_MSG_TEXT_EMOTE", function(text, sender)
-      local ok, message, from = pcall(function() return readString(text), readString(sender) end)
-      if not ok or not message or not from or from == "" or isMe(from) then return end
+      local message, from = readSpeech(text, sender)
+      if not message or isMe(from) then return end
       if not Moments.wanted("social.emoteAtMe") then return end
-      local aimed = hasWord(message, ns.L("YOU")) or hasWord(message, myName())
-      if not aimed then return end
+      if not aimedAtMe(message) then return end
       fire({ targetName = from, targetUnit = unitFor(from) }, function(filters)
         local wanted = filters and filters.emote
         if type(wanted) == "string" and wanted ~= "" and not message:lower():find(wanted:lower(), 1, true) then return false end
@@ -157,8 +168,8 @@ Moments.define({
   start = function(fire)
     local function heard(text, sender)
       if not Moments.wanted("social.nameSpoken") then return end   -- every /say nearby otherwise
-      local ok, message, from = pcall(function() return readString(text), readString(sender) end)
-      if not ok or not message or not from or from == "" or isMe(from) then return end
+      local message, from = readSpeech(text, sender)
+      if not message or isMe(from) then return end
       local named = anyWord(message, ownNames())
       local any = named
       if not any then
@@ -216,10 +227,10 @@ Moments.define({
   available = function() return Client.supports("CHAT_MSG_TEXT_EMOTE") end,
   start = function(fire)
     Client.listen("CHAT_MSG_TEXT_EMOTE", function(text, sender)
-      local ok, message, from = pcall(function() return readString(text), readString(sender) end)
-      if not ok or not message or not from or from == "" or isMe(from) then return end
+      local message, from = readSpeech(text, sender)
+      if not message or isMe(from) then return end
       if not Moments.wanted("social.gesture") then return end
-      if not (hasWord(message, ns.L("YOU")) or hasWord(message, myName())) then return end
+      if not aimedAtMe(message) then return end
       local kind = gestureKind(message)
       if not kind then return end
       fire({ targetName = from, targetUnit = unitFor(from), gesture = kind }, function(filters)
@@ -239,7 +250,7 @@ local function readAuras()
   local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
   if not modern and type(UnitAura) ~= "function" then return nil end
   local list = {}
-  for i = 1, 255 do
+  for i = 1, MAX_AURAS do
     local ok, name, spellId, source, unowned = pcall(function()
       if modern then
         local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
@@ -265,6 +276,12 @@ local function readAuras()
   return list
 end
 
+local function auraKeys(auras)
+  local keys = {}
+  for _, aura in ipairs(auras) do keys[aura.key] = true end
+  return keys
+end
+
 Moments.define({
   type = "social.buffed", group = "social", family = "social", label = "MOMENT_social.buffed",
   sentence = function(filters)
@@ -288,9 +305,7 @@ Moments.define({
     end
     local function baseline()
       if not wanted() then return end
-      local now = readAuras()
-      previous = {}
-      if now then for _, aura in ipairs(now) do previous[aura.key] = true end end
+      previous = auraKeys(readAuras() or {})
     end
     Client.listen("PLAYER_ENTERING_WORLD", baseline)
     -- The fight's buffs become the baseline the moment combat ends, so the first buff after it is heard.
@@ -298,8 +313,7 @@ Moments.define({
       if not wanted() then return end
       local now = readAuras()
       if not now then return end
-      previous = {}
-      for _, aura in ipairs(now) do previous[aura.key] = true end
+      previous = auraKeys(now)
     end)
     Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId)
       if readString(unit) ~= "player" then return end
@@ -317,15 +331,14 @@ Moments.define({
       local now = readAuras()
       if not now then previous = nil return end
       local before = previous
-      previous = {}
-      for _, aura in ipairs(now) do previous[aura.key] = true end
+      previous = auraKeys(now)
       if not before then return end   -- this look only seeds the state
       local at = GetTime()
       for _, aura in ipairs(now) do
         if not before[aura.key] then
           local selfCast = aura.unowned or aura.source == "player" or aura.source == "pet"
             or (aura.source and isMine(aura.source))
-            or (selfCasts[aura.key] and at - selfCasts[aura.key] < 2)
+            or (selfCasts[aura.key] and at - selfCasts[aura.key] < SELF_CAST_SECONDS)
           if not selfCast then
             local casterUnit, casterName
             if aura.source and UnitExists(aura.source) then
@@ -338,8 +351,9 @@ Moments.define({
             if not casterName then casterUnit = nil end
             fire({ buffName = aura.name, targetName = casterName, targetUnit = casterUnit,
                    targetUnknown = casterName == nil or nil }, function(filters)
-              local wanted = filters and filters.name
-              if type(wanted) == "string" and wanted ~= "" and not aura.name:lower():find(wanted:lower(), 1, true) then
+              local wantedName = filters and filters.name
+              if type(wantedName) == "string" and wantedName ~= ""
+                and not aura.name:lower():find(wantedName:lower(), 1, true) then
                 return false
               end
               return true
@@ -360,8 +374,8 @@ Moments.define({
   available = function() return Client.supports("CHAT_MSG_WHISPER") end,
   start = function(fire)
     Client.listen("CHAT_MSG_WHISPER", function(text, sender)
-      local ok, message, from = pcall(function() return readString(text), readString(sender) end)
-      if not ok or not message or not from or from == "" or isMe(from) then return end
+      local message, from = readSpeech(text, sender)
+      if not message or isMe(from) then return end
       fire({ targetName = from, targetUnit = unitFor(from), whisper = message })
     end)
   end,
@@ -521,8 +535,8 @@ end
 
 local function meetingSignal(event, text, sender)
   if not ns.Memory.meetingsHere() then return end   -- nobody is met in an instance: no look at all
-  local ok, message, from = pcall(function() return readString(text), readString(sender) end)
-  if not ok or not message or not from or from == "" then return end
+  local message, from = readSpeech(text, sender)
+  if not message then return end
   if isMe(from) then
     -- My own words or emote: a meeting with the player I have targeted, when it reaches them.
     local name = otherPlayerTarget()
@@ -538,7 +552,7 @@ local function meetingSignal(event, text, sender)
   end
   local aimed
   if event == "CHAT_MSG_TEXT_EMOTE" then
-    aimed = hasWord(message, ns.L("YOU")) or hasWord(message, myName())
+    aimed = aimedAtMe(message)
   else
     aimed = anyWord(message, ownNames())
   end

@@ -4,7 +4,8 @@ local _, ns = ...
 -- and cheap enough for every wheel open and a 0.2 second refresh; it sends nothing. Lua 5.1 only.
 local Suggest = {}
 
-local HOLDS_POINTS = 3
+local HOLDS_POINTS = 3   -- a moment whose condition holds now counts as much as three matching tags
+local WHEEL_SLOTS = 8
 
 local function call(name, ...)
   local fn = _G[name]
@@ -73,7 +74,7 @@ function Suggest.rank(page)
   local state, tags = Suggest.context(), {}
   state.tags = state   -- what a def's holds(filters, state) reads: state.tags.combat, or the flag itself
   local best, second, bestScore, secondScore = nil, nil, 0, 0
-  for index = 1, 8 do
+  for index = 1, WHEEL_SLOTS do
     local slot = page[index]
     local scene = slot and slot.kind == "scene" and ns.Store.scene(slot.id)
     if scene and scene.enabled then

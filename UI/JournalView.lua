@@ -7,18 +7,14 @@ local _, ns = ...
 local Journal = {}
 local UI = ns.UI
 local Theme = ns.Theme
-local Guard = ns.Guard
 local L = ns.L
 
 local ROW_PAD = 6
 local INDENT = 14
+local COUNT_W = 60     -- the room kept at a row's right for a zone's count
 
 local J = Journal
-local open = {}   -- [zone] = true for a zone whose tales are shown
-
-local function script(frame, name, fn, label)
-  frame:SetScript(name, Guard.wrap(fn, label))
-end
+local openZones = {}   -- [zone] = true for a zone whose tales are shown
 
 local function fontSize(object)
   local _, size = object:GetFont()
@@ -27,7 +23,7 @@ end
 
 local function heardSet(zone)
   local set, count = {}, 0
-  for _, n in ipairs(ns.Store.loreHeard()[zone] or {}) do set[n] = true count = count + 1 end
+  for _, taleIndex in ipairs(ns.Store.loreHeard()[zone] or {}) do set[taleIndex] = true count = count + 1 end
   return set, count
 end
 
@@ -45,9 +41,9 @@ local function collect()
       local heard, count = heardSet(zone)
       local tales = talesOf(zone)
       items[#items + 1] = { kind = "zone", zone = zone, heard = count, total = #tales }
-      if open[zone] and count > 0 then
-        for n, text in ipairs(tales) do
-          items[#items + 1] = { kind = "tale", zone = zone, text = heard[n] and text or L.JOURNAL_UNHEARD }
+      if openZones[zone] and count > 0 then
+        for taleIndex, text in ipairs(tales) do
+          items[#items + 1] = { kind = "tale", zone = zone, text = heard[taleIndex] and text or L.JOURNAL_UNHEARD }
         end
       end
     end
@@ -80,7 +76,7 @@ end
 local function textOf(item)
   if item.kind == "region" then return L["JOURNAL_REGION_" .. item.key] end
   if item.kind == "zone" then
-    return (item.heard > 0 and (open[item.zone] and L.GLYPH_OPEN or L.GLYPH_CLOSED) .. " " or "") .. item.zone
+    return (item.heard > 0 and (openZones[item.zone] and L.GLYPH_OPEN or L.GLYPH_CLOSED) .. " " or "") .. item.zone
   end
   return ns.ScenePage.inert(item.text)
 end
@@ -99,7 +95,7 @@ local function renderRow(row, item, index)
   row.text:SetWordWrap(item.kind == "tale")
   row.text:ClearAllPoints()
   row.text:SetPoint("TOPLEFT", row, "TOPLEFT", left, -ROW_PAD / 2)
-  row.text:SetPoint("RIGHT", row, "RIGHT", -(gap + 60), 0)
+  row.text:SetPoint("RIGHT", row, "RIGHT", -(gap + COUNT_W), 0)
   row.text:SetText(textOf(item))
   local color = "ink"
   if item.kind == "region" then color = "accent"
@@ -114,11 +110,11 @@ end
 
 local function rowHeight(item, _, width)
   if item.kind ~= "tale" then return Theme.metric("row") + (item.kind == "region" and ROW_PAD or 0) end
-  local m = J.measure
-  UI.font(m, "body")
-  m:SetWidth(math.max(1, width - INDENT * 2 - Theme.metric("gap") - 60))
-  m:SetText(textOf(item))
-  return math.max(Theme.metric("row"), (m:GetStringHeight() or fontSize(m)) + ROW_PAD)
+  local measure = J.measure
+  UI.font(measure, "body")
+  measure:SetWidth(math.max(1, width - INDENT * 2 - Theme.metric("gap") - COUNT_W))
+  measure:SetText(textOf(item))
+  return math.max(Theme.metric("row"), (measure:GetStringHeight() or fontSize(measure)) + ROW_PAD)
 end
 
 local function reload()
@@ -130,7 +126,7 @@ end
 
 local function onClick(item)
   if item.kind ~= "zone" or item.heard == 0 then return end
-  open[item.zone] = not open[item.zone] or nil
+  openZones[item.zone] = not openZones[item.zone] or nil
   reload()
 end
 
@@ -168,7 +164,7 @@ end
 
 function Journal.refresh() reload() end
 
--- The rows as shown, for tests: { kind, text, count }.
+-- The rows as shown, for tests: { kind, text, zone, count }.
 function Journal.rows()
   local out = {}
   for _, item in ipairs(collect()) do

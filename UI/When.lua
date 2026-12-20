@@ -10,7 +10,7 @@ local UI = ns.UI
 local Theme = ns.Theme
 local Guard = ns.Guard
 local L = ns.L
-local P = ns.ScenePage
+local Page = ns.ScenePage
 
 local SPOKE_SECONDS = 10       -- the dot stays filled this long after the moment spoke
 local DOT = 10
@@ -20,6 +20,8 @@ local MIN_SENTENCE_W = 140     -- narrower than this, the timing goes under the 
 local DOTS_EVERY = 1           -- seconds between checks of the dots while the page is up
 local STRIP_EVERY = 5          -- seconds between redraws of "2 min ago"
 local SPOKE = { said = true, primed = true }
+local WHEEL_SLOTS = 8
+local UNRANKED = 1000          -- an add-menu group not in GROUPS sorts after those that are
 
 -- The groups of the add menu in this order; a group not listed comes after them.
 local GROUPS = { "combat", "spell", "gather", "target", "social", "travel", "self", "world", "progress" }
@@ -41,9 +43,21 @@ local function fontSize(object)
   return size or 12
 end
 
-local inert = P.inert
+-- Call fn every so many seconds while owner is shown.
+local function every(owner, seconds, fn, label)
+  local elapsed = 0
+  script(owner, "OnUpdate", function(_, dt)
+    elapsed = elapsed + (dt or 0)
+    if elapsed >= seconds then
+      elapsed = 0
+      fn()
+    end
+  end, label)
+end
 
-local function scene() return sceneId and ns.Store.scene(sceneId) or nil end
+local inert = Page.inert
+
+local function shownScene() return sceneId and ns.Store.scene(sceneId) or nil end
 
 -- The moment-type defs this client has, by type.
 local function availableTypes()
@@ -101,7 +115,7 @@ local function deleteMoment(id)
   if not moment then return end
   local def = When.available(moment.type)
   local what = def and def.sentence(moment.filters) or L.MOMENT_UNAVAILABLE
-  P.lastConfirm = UI.Confirm(L("MOMENT_DELETE_Q", inert(what)), L.DELETE, function()
+  Page.lastConfirm = UI.Confirm(L("MOMENT_DELETE_Q", inert(what)), L.DELETE, function()
     if ns.MomentEditor and ns.MomentEditor.momentId() == id then ns.MomentEditor.close() end
     ns.Store.deleteMoment(id)
   end)
@@ -212,10 +226,10 @@ local function layoutRow(row, moment, def, index, width, y, spoke)
   row.sentence:SetText(def and inert(def.sentence(moment.filters)) or L.MOMENT_UNAVAILABLE)
   local textH = math.max(size, row.sentence:GetStringHeight() or size)
   row.sentence:SetHeight(textH)
-  local h = math.max(rowH, textH + 2 * inset)
+  local height = math.max(rowH, textH + 2 * inset)
 
   local rightTop = -math.max(0, (rowH - fontSize(row.timing)) / 2)
-  if below then rightTop = -(h + math.max(0, (rowH - fontSize(row.timing)) / 2)); h = h + rowH end
+  if below then rightTop = -(height + math.max(0, (rowH - fontSize(row.timing)) / 2)); height = height + rowH end
   row.dot:ClearAllPoints()
   row.dot:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -(rowH - DOT) / 2)
   row.timing:ClearAllPoints()
@@ -225,13 +239,13 @@ local function layoutRow(row, moment, def, index, width, y, spoke)
   row.delete.frame:ClearAllPoints()
   row.delete.frame:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
 
-  h = h + ROW_PAD
+  height = height + ROW_PAD
   row:ClearAllPoints()
   row:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
-  row:SetSize(width, h)
+  row:SetSize(width, height)
   row.top = y
   row:Show()
-  return h
+  return height
 end
 
 -- The row showing the moment with this id, or nil.
@@ -265,7 +279,7 @@ function When.addMoment(momentType)
   local id = sceneId
   if not (def and id and ns.Store.scene(id)) then return nil end
   local filters = {}
-  for _, f in ipairs(def.filters or {}) do filters[f.key] = f.default end
+  for _, filter in ipairs(def.filters or {}) do filters[filter.key] = filter.default end
   local moment = ns.Store.addMoment(momentType, id, filters)
   if moment and ns.MomentEditor then ns.MomentEditor.open(moment.id) end
   return moment
@@ -283,8 +297,8 @@ local function addMenu()
   local rank = {}
   for i, group in ipairs(GROUPS) do rank[group] = i end
   table.sort(groups, function(a, b)
-    local ra, rb = rank[a] or 1000, rank[b] or 1000
-    if ra ~= rb then return ra < rb end
+    local rankA, rankB = rank[a] or UNRANKED, rank[b] or UNRANKED
+    if rankA ~= rankB then return rankA < rankB end
     return a < b
   end)
   local items = {}
@@ -296,7 +310,7 @@ end
 
 -- Open the menu of moment types to add one to the scene shown.
 function When.add()
-  if not scene() then return end
+  if not shownScene() then return end
   addMenu()
 end
 
@@ -304,29 +318,29 @@ end
 -- The When section
 ----------------------------------------------------------------------------------------------------
 
-local function refresh(s, changed)
-  if changed or s.id ~= sceneId then
-    sceneId = s.id
+local function refresh(scene, changed)
+  if changed or scene.id ~= sceneId then
+    sceneId = scene.id
     if ns.MomentEditor then ns.MomentEditor.close() end
   end
   if ns.MomentEditor then ns.MomentEditor.check() end
 end
 
 local function layout(width)
-  local s = scene()
-  if not s then return 1 end
+  local scene = shownScene()
+  if not scene then return 1 end
   local gap, rowH = Theme.metric("gap"), Theme.metric("row")
-  local aw = When.addButton.frame:GetWidth()
+  local addW = When.addButton.frame:GetWidth()
   When.addButton.frame:ClearAllPoints()
   When.addButton.frame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-  When.heading:setWidth(math.max(1, width - aw - 2 * gap))
+  When.heading:setWidth(math.max(1, width - addW - 2 * gap))
   When.heading.frame:ClearAllPoints()
   When.heading.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -math.max(0, (rowH - When.heading.frame:GetHeight()) / 2))
   local y = rowH + gap
 
   local defs, spoke = availableTypes(), spokeRecently()
   local used = 0
-  for i, moment in ipairs(ns.Store.momentsFor(s.id)) do
+  for i, moment in ipairs(ns.Store.momentsFor(scene.id)) do
     local row = rows[i] or newRow(i)
     y = y + layoutRow(row, moment, defs[moment.type], i, width, y, spoke[moment.id])
     used = i
@@ -354,19 +368,12 @@ local function build(parent)
     onClick = function() When.add() end })
   When.empty = UI.Label(frame, { text = L.WHEN_EMPTY, color = "muted", wrap = true })
   When.empty.frame:Hide()
-  local elapsed = 0
-  script(frame, "OnUpdate", function(_, dt)
-    elapsed = elapsed + (dt or 0)
-    if elapsed >= DOTS_EVERY then
-      elapsed = 0
-      When.updateDots()
-    end
-  end, "When.tick")
+  every(frame, DOTS_EVERY, function() When.updateDots() end, "When.tick")
   script(frame, "OnHide", function() if ns.MomentEditor then ns.MomentEditor.close() end end, "When.hide")
   -- The editor hangs beside its row: it follows when the page scrolls, and closes (keeping what
   -- was edited) once the row has left the page's view.
-  if P.scroll then
-    P.scroll:HookScript("OnVerticalScroll", Guard.wrap(function()
+  if Page.scroll then
+    Page.scroll:HookScript("OnVerticalScroll", Guard.wrap(function()
       if ns.MomentEditor then ns.MomentEditor.scrolled() end
     end, "When.scroll"))
   end
@@ -378,17 +385,17 @@ end
 -- On the wheel
 ----------------------------------------------------------------------------------------------------
 
-local Wheel = {}
-When.wheel = Wheel
+local OnWheel = {}
+When.wheel = OnWheel
 
-local function pinnedLines(s)
+local function pinnedLines(scene)
   local out = {}
   local wheel = ns.Store.voice().wheel
-  for p, page in ipairs(wheel and wheel.pages or {}) do
-    for slot = 1, 8 do
+  for pageIndex, page in ipairs(wheel and wheel.pages or {}) do
+    for slot = 1, WHEEL_SLOTS do
       local held = page[slot]
-      if type(held) == "table" and held.kind == "scene" and held.id == s.id then
-        out[#out + 1] = L("WHEEL_PINNED", p, slot)
+      if type(held) == "table" and held.kind == "scene" and held.id == scene.id then
+        out[#out + 1] = L("WHEEL_PINNED", pageIndex, slot)
       end
     end
   end
@@ -396,8 +403,8 @@ local function pinnedLines(s)
   return out
 end
 
-local function suggestedLine(s)
-  local tags = ns.Suggest and ns.Suggest.sceneTags(s) or {}
+local function suggestedLine(scene)
+  local tags = ns.Suggest and ns.Suggest.sceneTags(scene) or {}
   local words = {}
   for _, tag in ipairs(TAGS) do
     if tags[tag] then words[#words + 1] = L["TAG_" .. tag] end
@@ -406,26 +413,26 @@ local function suggestedLine(s)
   return L("SUGGESTED_WHEN", table.concat(words, L.LIST_SEPARATOR))
 end
 
-local function wheelRefresh(s)
-  Wheel.lines = pinnedLines(s)
-  Wheel.suggestedText = suggestedLine(s)
+local function wheelRefresh(scene)
+  OnWheel.lines = pinnedLines(scene)
+  OnWheel.suggestedText = suggestedLine(scene)
 end
 
 local function wheelLayout(width)
   local gap, rowH = Theme.metric("gap"), Theme.metric("row")
-  local f = Wheel.frame
-  local cw = Wheel.change.frame:GetWidth()
-  Wheel.change.frame:ClearAllPoints()
-  Wheel.change.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  Wheel.heading:setWidth(math.max(1, width - cw - 2 * gap))
-  Wheel.heading.frame:ClearAllPoints()
-  Wheel.heading.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -math.max(0, (rowH - Wheel.heading.frame:GetHeight()) / 2))
+  local f = OnWheel.frame
+  local changeW = OnWheel.change.frame:GetWidth()
+  OnWheel.change.frame:ClearAllPoints()
+  OnWheel.change.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+  OnWheel.heading:setWidth(math.max(1, width - changeW - 2 * gap))
+  OnWheel.heading.frame:ClearAllPoints()
+  OnWheel.heading.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -math.max(0, (rowH - OnWheel.heading.frame:GetHeight()) / 2))
   local y = rowH + gap
-  for i, text in ipairs(Wheel.lines or {}) do
-    local label = Wheel.pins[i]
+  for i, text in ipairs(OnWheel.lines or {}) do
+    local label = OnWheel.pins[i]
     if not label then
       label = UI.Label(f, { wrap = true })
-      Wheel.pins[i] = label
+      OnWheel.pins[i] = label
     end
     label:setWidth(width)
     label:setText(text)
@@ -434,24 +441,24 @@ local function wheelLayout(width)
     label.frame:Show()
     y = y + label.frame:GetHeight() + gap
   end
-  for i = #(Wheel.lines or {}) + 1, #Wheel.pins do Wheel.pins[i].frame:Hide() end
-  Wheel.suggested:setWidth(width)
-  Wheel.suggested:setText(Wheel.suggestedText or "")
-  Wheel.suggested.frame:ClearAllPoints()
-  Wheel.suggested.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -y)
-  return y + Wheel.suggested.frame:GetHeight()
+  for i = #(OnWheel.lines or {}) + 1, #OnWheel.pins do OnWheel.pins[i].frame:Hide() end
+  OnWheel.suggested:setWidth(width)
+  OnWheel.suggested:setText(OnWheel.suggestedText or "")
+  OnWheel.suggested.frame:ClearAllPoints()
+  OnWheel.suggested.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -y)
+  return y + OnWheel.suggested.frame:GetHeight()
 end
 
 local function wheelBuild(parent)
   local f = CreateFrame("Frame", nil, parent)
-  Wheel.frame = f
-  Wheel.heading = UI.Label(f, { text = L.WHEEL_HEADING, font = "head", color = "accent" })
-  Wheel.change = UI.Button(f, { text = L.WHEEL_CHANGE, kind = "plain", tooltip = L.WHEEL_CHANGE_TIP,
+  OnWheel.frame = f
+  OnWheel.heading = UI.Label(f, { text = L.WHEEL_HEADING, font = "head", color = "accent" })
+  OnWheel.change = UI.Button(f, { text = L.WHEEL_CHANGE, kind = "plain", tooltip = L.WHEEL_CHANGE_TIP,
     onClick = function() ns.Window.open("wheel") end })
-  Wheel.pins = {}
-  Wheel.suggested = UI.Label(f, { color = "muted", wrap = true })
-  Wheel.part = { frame = f, refresh = wheelRefresh, layout = wheelLayout, change = Wheel.change }
-  return Wheel.part
+  OnWheel.pins = {}
+  OnWheel.suggested = UI.Label(f, { color = "muted", wrap = true })
+  OnWheel.part = { frame = f, refresh = wheelRefresh, layout = wheelLayout, change = OnWheel.change }
+  return OnWheel.part
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -464,7 +471,7 @@ When.strip = Strip
 local function stripText()
   local entry = sceneId and ns.Log.latestFor(sceneId)
   if not entry then return L.JUST_NOW_NONE end
-  return L("JUST_NOW", P.ago(entry.at), inert(ns.Log.describe(entry)))
+  return L("JUST_NOW", Page.ago(entry.at), inert(ns.Log.describe(entry)))
 end
 
 -- Write the strip again; the page is laid out again only when its height changed.
@@ -472,16 +479,16 @@ function When.updateStrip()
   if not Strip.frame then return end
   local before = Strip.label.frame:GetHeight()
   Strip.label:setText(stripText())
-  if Strip.frame:IsVisible() and math.abs(Strip.label.frame:GetHeight() - before) > 0.01 then P.layout() end
+  if Strip.frame:IsVisible() and math.abs(Strip.label.frame:GetHeight() - before) > 0.01 then Page.layout() end
 end
 
 local function stripLayout(width)
-  local pad = Theme.metric("gap")
-  Strip.label:setWidth(math.max(1, width - 2 * pad))
+  local inset = Theme.metric("gap")
+  Strip.label:setWidth(math.max(1, width - 2 * inset))
   Strip.label:setText(stripText())
   Strip.label.frame:ClearAllPoints()
-  Strip.label.frame:SetPoint("TOPLEFT", Strip.frame, "TOPLEFT", pad, -pad)
-  return Strip.label.frame:GetHeight() + 2 * pad
+  Strip.label.frame:SetPoint("TOPLEFT", Strip.frame, "TOPLEFT", inset, -inset)
+  return Strip.label.frame:GetHeight() + 2 * inset
 end
 
 local function stripBuild(parent)
@@ -489,14 +496,7 @@ local function stripBuild(parent)
   Strip.frame = f
   Strip.border = UI.border(f, "line", "stripe", nil, 1)
   Strip.label = UI.Label(f, { font = "small", color = "muted", wrap = true })
-  local elapsed = 0
-  script(f, "OnUpdate", function(_, dt)
-    elapsed = elapsed + (dt or 0)
-    if elapsed >= STRIP_EVERY then
-      elapsed = 0
-      When.updateStrip()
-    end
-  end, "When.strip")
+  every(f, STRIP_EVERY, function() When.updateStrip() end, "When.strip")
   Strip.part = { frame = f, refresh = function() end, layout = stripLayout, label = Strip.label }
   return Strip.part
 end
@@ -508,8 +508,8 @@ ns.Bus.on("log.added", function(entry)
   When.updateStrip()
 end)
 
-P.section("when", build)
-P.section("wheel", wheelBuild)
-P.section("justnow", stripBuild)
+Page.section("when", build)
+Page.section("wheel", wheelBuild)
+Page.section("justnow", stripBuild)
 
 ns.When = When

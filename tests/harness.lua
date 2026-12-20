@@ -1,7 +1,9 @@
--- Test harness: test(), eq(), truthy(), fresh(), fire(), advance(), tick(), sent(), printed(), and the frame
--- helpers of tests/frames.lua: click(), typeInto(), press(), key(), drag(), wheel(), focused(), rect(),
--- visible(), within(), overlap(), descendants(), textOf(), findText(), mouseTo().
-local out = print
+-- Test harness, run before every test file: test(), guardedTest(), eq(), truthy(), fresh(),
+-- speakAtOnce(), outdoors(), fire(), advance(), tick(), sent(), printed(), the mocked client as MOCK
+-- (tests/mocks.lua), and the frame helpers of tests/frames.lua: click(), typeInto(), typeKeys(),
+-- paste(), press(), pressKey(), key(), drag(), wheel(), mouseTo(), focused(), rect(), drawnRect(),
+-- visible(), within(), drawnWithin(), overlap(), descendants(), textOf(), findText().
+local realPrint = print   -- the mocks replace print with a recorder
 loadstring = loadstring or load   -- Fengari is Lua 5.3
 unpack = unpack or table.unpack
 local tests, failures = {}, 0
@@ -15,6 +17,17 @@ for name, fn in pairs(FRAMES.helpers) do _G[name] = fn end
 
 function test(name, fn) tests[#tests + 1] = { name = name, fn = fn } end
 
+-- test() for a file whose every test also fails on an error the addon's guard caught and printed
+-- ("Mummer: error in ..."), which would otherwise only show in chat: local test = guardedTest.
+function guardedTest(name, fn)
+  test(name, function()
+    fn()
+    for _, text in ipairs(printed()) do
+      if text:find("error in", 1, true) then error(text) end
+    end
+  end)
+end
+
 function eq(actual, expected, msg)
   if actual ~= expected then
     error((msg and (msg .. ": ") or "") .. "expected " .. tostring(expected) .. ", got " .. tostring(actual), 2)
@@ -25,9 +38,9 @@ function truthy(v, msg)
   if not v then error(msg or "expected a truthy value", 2) end
 end
 
--- Each addon file is read and compiled once per test file and run again for every fresh(): a run of
--- a compiled chunk makes new locals and closures each time, so every namespace is still its own.
--- Compiling all of them for every test was most of the suite's time.
+-- Each addon file is compiled once per test file and run again for every fresh(): each run of a
+-- compiled chunk makes new locals and closures, so every namespace is still its own, and the suite
+-- does not spend most of its time compiling.
 local compiled, tocFiles = {}, nil
 
 local function addonFiles()
@@ -90,12 +103,12 @@ function sent() return MOCK.take("sent") end
 function printed() return MOCK.take("printed") end
 
 function __finish()
-  for _, t in ipairs(tests) do
+  for _, case in ipairs(tests) do
     MOCK.reset()
     realNeedsHardware = {}
-    local ok, err = pcall(t.fn)
-    if not ok then failures = failures + 1; out("FAIL " .. t.name .. ": " .. tostring(err)) end
+    local ok, err = pcall(case.fn)
+    if not ok then failures = failures + 1; realPrint("FAIL " .. case.name .. ": " .. tostring(err)) end
   end
-  if failures == 0 then out("ALL PASSED") else out(failures .. " FAILED") end
+  if failures == 0 then realPrint("ALL PASSED") else realPrint(failures .. " FAILED") end
   return failures == 0
 end

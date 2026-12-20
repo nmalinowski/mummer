@@ -14,6 +14,13 @@ local momentScripts = {}   -- [token] = true for each script a moment started th
 local RESTRICTED = { SAY = true, YELL = true, EMOTE = true }
 -- How a line went, in the debug message.
 local HOW = { aloud = "DEBUG_ALOUD", primed = "DEBUG_PRIMED" }
+local FRAGMENT_GROUPS = { "lead", "speech", "close" }
+local MAX_FRAGMENTS = 20   -- per group
+local MAX_STEPS = 10       -- in a script
+local MAX_STEP_WAIT = 30   -- seconds before a script step
+-- The game's group categories, read when called rather than at load.
+local function instanceCategory() return LE_PARTY_CATEGORY_INSTANCE or 2 end   -- a group the finders made
+local function homeCategory() return LE_PARTY_CATEGORY_HOME or 1 end           -- a group of the player's own
 
 local function inGroup(category)
   if not IsInGroup then return false end
@@ -24,7 +31,7 @@ end
 -- own, the game's Party and Raid channels answer "You aren't in a party": that group's channel is
 -- the instance one.
 local function finderOnly()
-  return inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) and not inGroup(LE_PARTY_CATEGORY_HOME or 1)
+  return inGroup(instanceCategory()) and not inGroup(homeCategory())
 end
 
 function Speaker.channelFor(scene)
@@ -32,7 +39,7 @@ function Speaker.channelFor(scene)
   if (scene.channel == "PARTY" or scene.channel == "RAID") and finderOnly() then return "INSTANCE_CHAT" end
   if scene.channel == "PET" then return "EMOTE" end   -- the pet's lines go out as the player's emote
   if scene.channel ~= "AUTO" then return scene.channel end
-  if inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) then return "INSTANCE_CHAT" end
+  if inGroup(instanceCategory()) then return "INSTANCE_CHAT" end
   if IsInRaid and ns.Client.readable(IsInRaid()) then return "RAID" end
   if inGroup() then return "PARTY" end
   return "SAY"
@@ -42,7 +49,7 @@ end
 local function groupFits(channel)
   if channel == "PARTY" then return inGroup() end
   if channel == "RAID" then return IsInRaid and ns.Client.readable(IsInRaid()) and true or false end
-  if channel == "INSTANCE" then return inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) end
+  if channel == "INSTANCE" then return inGroup(instanceCategory()) end
   return true
 end
 
@@ -133,7 +140,7 @@ local function fragmentText(line, pick)
   local frags = line and line.fragments
   if type(frags) ~= "table" then return line and line.text or "" end
   local parts = {}
-  for _, group in ipairs({ "lead", "speech", "close" }) do
+  for _, group in ipairs(FRAGMENT_GROUPS) do
     local pool = frags[group]
     if type(pool) == "table" and #pool > 0 then
       local chosen = pool[pick(#pool)]
@@ -165,63 +172,67 @@ function Speaker.parseFragments(text)
       frags[group] = frags[group] or {}
     elseif group and ns.Schema.trim(row) ~= "" then
       local frag = clean(row)
-      if #frag > 255 then frag = ns.Schema.cut(frag, 255) end
-      if #frags[group] < 20 then frags[group][#frags[group] + 1] = frag end
+      if #frag > MAX_TEXT then frag = ns.Schema.cut(frag, MAX_TEXT) end
+      if #frags[group] < MAX_FRAGMENTS then frags[group][#frags[group] + 1] = frag end
     end
   end
-  for _, g in ipairs({ "lead", "speech", "close" }) do
-    if frags[g] and #frags[g] == 0 then frags[g] = nil end
+  for _, name in ipairs(FRAGMENT_GROUPS) do
+    if frags[name] and #frags[name] == 0 then frags[name] = nil end
   end
   if not (frags.lead or frags.speech or frags.close) then return nil end
   return frags
 end
 
+-- Whether the person a line is about was met before. A meeting moment carries whether they had met
+-- before this meeting (ctx.metBefore): the meeting is counted before its line is chosen, so a fresh
+-- count would say they had. Otherwise a name the event carried is about that person; the default
+-- unit only when there is none.
+local function metBefore(ctx, unit)
+  if ctx and ctx.metBefore ~= nil then return ctx.metBefore and true or false end
+  local count = 0
+  if ns.Memory then
+    if ctx and ctx.targetName then count = ns.Memory.countForName(ctx.targetName, ctx.targetUnit)
+    else count = ns.Memory.countForName(nil, unit) end
+  end
+  return count > 0
+end
+
+local function combatFits(wanted)
+  local inCombat = ns.Client.readable(UnitAffectingCombat("player"))
+  if inCombat == nil then return false end
+  if wanted == "in" then return inCombat and true or false end
+  if wanted == "out" then return not inCombat end
+  return true
+end
+
+local function targetFits(wanted, unit)
+  if not (unit and UnitExists(unit)) then return false end
+  if wanted == "friend" then return ns.Client.readable(UnitIsFriend("player", unit)) == true end
+  if wanted == "enemy" then return ns.Client.readable(UnitCanAttack("player", unit)) == true end
+  return true
+end
+
 -- Line conditions: when a line may be said. A condition the client cannot read (a hidden level,
 -- say) fails closed: the line is simply not eligible this time.
 local function conditionsFit(line, ctx)
-  local c = line and line.conditions
-  if type(c) ~= "table" then return true end
-  if c.minLevel ~= nil then
+  local conditions = line and line.conditions
+  if type(conditions) ~= "table" then return true end
+  if conditions.minLevel ~= nil then
     -- A level-up carries the new level: UnitLevel can lag behind PLAYER_LEVEL_UP.
     local level = (ctx and ns.Client.readNumber(ctx.level)) or ns.Client.readNumber(UnitLevel("player"))
-    if not level or level < c.minLevel then return false end
+    if not level or level < conditions.minLevel then return false end
   end
-  if c.combat ~= nil then
-    local inCombat = ns.Client.readable(UnitAffectingCombat("player"))
-    if inCombat == nil then return false end
-    if c.combat == "in" and not inCombat then return false end
-    if c.combat == "out" and inCombat then return false end
-  end
+  if conditions.combat ~= nil and not combatFits(conditions.combat) then return false end
   -- The person the moment is about, as the line's variables read them: a token that no longer names
   -- them, or someone the client could not name, is no unit; with no one named, the current target.
   local unit = "target"
   if ctx and (ctx.targetUnit or ctx.targetUnknown) then unit = ns.Variables.targetUnit(ctx) end
-  if c.target ~= nil then
-    if not (unit and UnitExists(unit)) then return false end
-    if c.target == "friend" and ns.Client.readable(UnitIsFriend("player", unit)) ~= true then return false end
-    if c.target == "enemy" and ns.Client.readable(UnitCanAttack("player", unit)) ~= true then return false end
-  end
-  if c.metBefore ~= nil then
-    -- A meeting moment carries whether they had met before this meeting (ctx.metBefore): the
-    -- meeting is counted before its line is chosen, so a fresh count would say they had. Otherwise
-    -- a name the event carried is about that person; the default unit only when there is none.
-    local met
-    if ctx and ctx.metBefore ~= nil then
-      met = ctx.metBefore and true or false
-    else
-      local count = 0
-      if ns.Memory then
-        if ctx and ctx.targetName then count = ns.Memory.countForName(ctx.targetName, ctx.targetUnit)
-        else count = ns.Memory.countForName(nil, unit) end
-      end
-      met = count > 0
-    end
-    if met ~= c.metBefore then return false end
-  end
-  if c.moodMin ~= nil or c.moodMax ~= nil then
+  if conditions.target ~= nil and not targetFits(conditions.target, unit) then return false end
+  if conditions.metBefore ~= nil and metBefore(ctx, unit) ~= conditions.metBefore then return false end
+  if conditions.moodMin ~= nil or conditions.moodMax ~= nil then
     local mood = ns.Mood and ns.Mood.value() or 0
-    if c.moodMin ~= nil and mood < c.moodMin then return false end
-    if c.moodMax ~= nil and mood > c.moodMax then return false end
+    if conditions.moodMin ~= nil and mood < conditions.moodMin then return false end
+    if conditions.moodMax ~= nil and mood > conditions.moodMax then return false end
   end
   return true
 end
@@ -308,18 +319,18 @@ function Speaker.parseScript(text)
   local steps = {}
   for row in (text .. "\n"):gmatch("(.-)\r?\n") do
     local trimmed = ns.Schema.trim(row)
-    if trimmed ~= "" and #steps < 10 then
+    if trimmed ~= "" and #steps < MAX_STEPS then
       local wait, rest = trimmed:match("^(%d+)%s+(.-)$")
-      wait = wait and math.min(30, tonumber(wait)) or 0
+      wait = wait and math.min(MAX_STEP_WAIT, tonumber(wait)) or 0
       rest = rest or trimmed
       local token = rest:match("^/(%w+)$")
       local command = rest:match("^/[%w_]+%s+%S") and rest or (token and Speaker.findCommand(rest) and rest)
       if command then
-        steps[#steps + 1] = { wait = wait, command = ns.Schema.cut(command, 255) }
+        steps[#steps + 1] = { wait = wait, command = ns.Schema.cut(command, MAX_TEXT) }
       elseif token then
         steps[#steps + 1] = { wait = wait, emote = token }
       elseif rest ~= "" then
-        steps[#steps + 1] = { wait = wait, text = ns.Schema.cut(rest, 255) }
+        steps[#steps + 1] = { wait = wait, text = ns.Schema.cut(rest, MAX_TEXT) }
       end
     end
   end
@@ -377,6 +388,11 @@ function Speaker.cooldownLeft(scene)
   return math.max(0, scene.cooldown - (GetTime() - last))
 end
 
+-- A scene with its own Currently text sets it in the RP profile once one of its lines is heard.
+local function noteSaid(scene)
+  if scene.currently then ns.Persona.setCurrently(scene.currently) end
+end
+
 -- A scripted scene: its steps in order, each after its wait, each said on the scene's channel.
 -- Outdoors a step that needs a key press is primed like any line, and the script pauses until it
 -- is sent or expires; the first step of a wheel or /mum play may go straight out on that press.
@@ -387,11 +403,6 @@ end
 -- for a moment kept to in-character play (opts.icOnly), the player paused moments or went out of
 -- character, "locked"/"blocked" as in a single line). Once any step has been sent the script
 -- counts as said, however it ends: its opening must not be repeated as if it had never been heard.
--- A scene with its own Currently text sets it in the RP profile once one of its lines is heard.
-local function noteSaid(scene)
-  if scene.currently then ns.Persona.setCurrently(scene.currently) end
-end
-
 -- A script a moment started (opts.fromMoment) counts as playing (Speaker.momentScriptPlaying)
 -- until it ends.
 local function playScript(scene, ctx, opts)

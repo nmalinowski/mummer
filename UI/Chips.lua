@@ -2,23 +2,24 @@ local _, ns = ...
 
 -- Variables in a line, as the player sees them. A wrapping font string cannot hold real chip frames,
 -- so a chip is the variable's label in the theme's chip ink, in thin brackets, inside the text; a
--- variable the addon does not know stays as typed, in the danger colour. Lua 5.1 only.
+-- variable the addon does not know stays as typed, in the danger colour.
 local Chips = {}
 local L = ns.L
 
+-- A colour token as the six hex digits of a |c colour code.
 local function hex(colorKey)
   local r, g, b = ns.Theme.color(colorKey)
-  local function byte(v)
-    v = math.floor((tonumber(v) or 0) * 255 + 0.5)
-    if v < 0 then v = 0 elseif v > 255 then v = 255 end
-    return v
+  local function byte(channel)
+    local value = math.floor((tonumber(channel) or 0) * 255 + 0.5)
+    if value < 0 then value = 0 elseif value > 255 then value = 255 end
+    return value
   end
   return string.format("%02x%02x%02x", byte(r), byte(g), byte(b))
 end
 
 -- Every "|" doubled, so the client draws it and never reads it as the start of an escape sequence.
-local function inert(s)
-  return (tostring(s):gsub("|", "||"))
+local function inert(text)
+  return (tostring(text):gsub("|", "||"))
 end
 
 -- The line text for showing: each known {key} as its coloured label, each unknown one marked, and

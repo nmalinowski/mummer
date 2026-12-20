@@ -50,12 +50,14 @@ end
 
 function Moments.def(momentType) return defs[momentType] end
 
+-- How many of a moment's filters are set to something other than their default: the more, the more
+-- specific the moment.
 local function nonDefaultCount(def, filters)
   local count = 0
   for key, value in pairs(filters or {}) do
     local default
-    for _, f in ipairs(def and def.filters or {}) do
-      if f.key == key then default = f.default end
+    for _, filter in ipairs(def and def.filters or {}) do
+      if filter.key == key then default = filter.default end
     end
     if key == "where" and value == "any" then value = nil end
     if value ~= nil and value ~= "" and value ~= default then count = count + 1 end
@@ -86,14 +88,9 @@ local function dryRun(moment, scene, ctx, chance)
   return { outcome = "said", text = text, emote = emote, channel = channel, chance = chance }
 end
 
-function Moments.evaluate(moment, ctx, opts)
-  opts = opts or {}
-  local def = defs[moment.type]
-  local chance, cooldown = ns.Pacing.timing(moment, def)
-  local scene = ns.Store.scene(moment.sceneId)
-  if opts.dryRun then return dryRun(moment, scene, ctx, chance) end
-
-  local now = GetTime()
+-- Why the moment may not speak now, before its chance is rolled: a result to return, or nil when
+-- nothing holds it back. Each is logged (the settling window only traced).
+local function heldBack(moment, scene, cooldown, now)
   if ns.Store.settings().muted then
     log(moment, "muted")
     return { outcome = "muted" }
@@ -131,6 +128,19 @@ function Moments.evaluate(moment, ctx, opts)
     log(moment, "global", { wait = FLOOR_SECONDS })
     return { outcome = "global", wait = FLOOR_SECONDS }
   end
+  return nil
+end
+
+function Moments.evaluate(moment, ctx, opts)
+  opts = opts or {}
+  local def = defs[moment.type]
+  local chance, cooldown = ns.Pacing.timing(moment, def)
+  local scene = ns.Store.scene(moment.sceneId)
+  if opts.dryRun then return dryRun(moment, scene, ctx, chance) end
+
+  local now = GetTime()
+  local held = heldBack(moment, scene, cooldown, now)
+  if held then return held end
   -- The chatter budget, checked before the moment's own roll: an empty bucket holds this moment
   -- back without spending its roll, and the next moment (an urgent one, say) still gets its turn.
   -- Failing it starts no cooldown and spends nothing.
@@ -165,8 +175,8 @@ function Moments.evaluate(moment, ctx, opts)
     -- Checked again before a held line or a script's later step is said: the moment is still in
     -- the active voice, switched on and pointed at this scene.
     live = function()
-      for _, m in ipairs(ns.Store.voice().moments) do
-        if m == moment then return m.enabled and m.sceneId == sceneId end
+      for _, candidate in ipairs(ns.Store.voice().moments) do
+        if candidate == moment then return candidate.enabled and candidate.sceneId == sceneId end
       end
       return false
     end,
@@ -363,7 +373,7 @@ end
 -- gives the captured values by their position in the format, or nil when the message does not match.
 function Moments.matcherFor(format)
   if type(format) ~= "string" or format == "" then return nil end
-  local parts, order, pos, count = { "^" }, {}, 1, 0
+  local parts, positions, pos, count = { "^" }, {}, 1, 0
   local function literal(text) parts[#parts + 1] = (text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
   while true do
     local at = format:find("%", pos, true)
@@ -377,7 +387,7 @@ function Moments.matcherFor(format)
       if not stop then literal("%") pos = at + 1
       else
         count = count + 1
-        order[count] = tonumber(number) or count
+        positions[count] = tonumber(number) or count
         parts[#parts + 1] = kind == "d" and "(%d+)" or "(.-)"
         pos = stop + 1
       end
@@ -390,7 +400,7 @@ function Moments.matcherFor(format)
     if #found == 0 then return nil end
     local byPosition = {}
     if count == 0 then return byPosition end   -- no placeholders: a match returns the whole text
-    for i, value in ipairs(found) do byPosition[order[i]] = value end
+    for i, value in ipairs(found) do byPosition[positions[i]] = value end
     return byPosition
   end
 end
@@ -413,8 +423,8 @@ local function activate(def)
   end
 end
 
--- A def is asked about and started once the saved data is loaded: the game builds it remembers
--- forbidding an event in are known only then (Client.closed), and nothing can fire before it.
+-- A def is asked about and started once the saved data is loaded: only then are the builds known on
+-- which the game forbade one of its events (Client.closed), and nothing can fire before it.
 function Moments.define(def)
   -- Every shipped def builds its own sentence; this guard is for a def that does not (a test's).
   local own = def.sentence or function() return ns.L(def.label) end

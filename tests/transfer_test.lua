@@ -1,4 +1,4 @@
--- Task 9: the import and export dialogs, the first-run welcome and /mum export and import.
+-- The import and export dialogs, the first-run welcome and /mum export and import.
 
 local function loaded(db)
   local ns = fresh()
@@ -30,28 +30,28 @@ test("/mum export Greeting opens the window and the export dialog, its text the 
   voice(ns)
   slash("export Greeting")
   truthy(ns.Window.isOpen(), "the window opened")
-  local d = ns.Transfer.export
-  truthy(d and visible(d.frame), "the export dialog")
-  local text = d.area:get()
+  local dialog = ns.Transfer.export
+  truthy(dialog and visible(dialog.frame), "the export dialog")
+  local text = dialog.area:get()
   local data = assert(ns.Pack.decode(text))
   eq(data.kind, "scene"); eq(#data.scenes, 1); eq(data.scenes[1].name, "Greeting")
   eq(data.scenes[1].lines[1].text, "New line")
-  eq(focused(), d.area.edit, "the text has the focus")
-  eq(d.area.edit.highlight[1], 0); eq(d.area.edit.highlight[2], #text, "all of it selected")
-  truthy(findText(d.frame, ns.L.EXPORT_COPY_HINT), "Press Ctrl+C to copy")
-  typeInto(d.area.edit, "changed")
-  eq(d.area:get(), text, "read-only: typing puts the pack back")
-  click(d.close.frame)
-  eq(visible(d.frame), false)
+  eq(focused(), dialog.area.edit, "the text has the focus")
+  eq(dialog.area.edit.highlight[1], 0); eq(dialog.area.edit.highlight[2], #text, "all of it selected")
+  truthy(findText(dialog.frame, ns.L.EXPORT_COPY_HINT), "Press Ctrl+C to copy")
+  typeInto(dialog.area.edit, "changed")
+  eq(dialog.area:get(), text, "read-only: typing puts the pack back")
+  click(dialog.close.frame)
+  eq(visible(dialog.frame), false)
   slash("export")
-  truthy(visible(d.frame))
-  eq(ns.Pack.decode(d.area:get()).kind, "voice", "no name: the whole voice")
+  truthy(visible(dialog.frame))
+  eq(ns.Pack.decode(dialog.area:get()).kind, "voice", "no name: the whole voice")
   ns.Window.close(); ns.Window.open()
-  eq(visible(d.frame), false, "closing the window closed the dialog")
+  eq(visible(dialog.frame), false, "closing the window closed the dialog")
   slash("export")
   key("ESCAPE")   -- the box lets go of the keyboard
   key("ESCAPE")   -- and the dialog closes
-  eq(visible(d.frame), false, "Escape closes it")
+  eq(visible(dialog.frame), false, "Escape closes it")
   truthy(ns.Window.isOpen(), "the window stays")
   slash("export Nope")
   eq(printed()[1], ns.L("NO_SCENE", "Nope"))
@@ -69,17 +69,17 @@ test("a valid voice pack shows the summary and Add as a new voice creates it and
   local before = #ns.Store.voices()
   local home = ns.Store.voice().key
   slash("import")
-  local d = ns.Transfer.import
-  truthy(ns.Window.isOpen()); truthy(visible(d.frame))
-  eq(focused(), d.area.edit, "ready to paste into")
-  eq(shown(d.newVoice) or shown(d.merge) or shown(d.replace), false, "no buttons before a pack")
-  paste(d.area.edit, text)
+  local dialog = ns.Transfer.import
+  truthy(ns.Window.isOpen()); truthy(visible(dialog.frame))
+  eq(focused(), dialog.area.edit, "ready to paste into")
+  eq(shown(dialog.newVoice) or shown(dialog.merge) or shown(dialog.replace), false, "no buttons before a pack")
+  paste(dialog.area.edit, text)
   tick(0.3)
-  eq(d.status.text, "Voice pack: 2 scenes, 1 moment. 2 scene names are already in use.")
-  truthy(shown(d.newVoice)); truthy(shown(d.merge)); truthy(shown(d.replace))
+  eq(dialog.status.text, "Voice pack: 2 scenes, 1 moment. 2 scene names are already in use.")
+  truthy(shown(dialog.newVoice)); truthy(shown(dialog.merge)); truthy(shown(dialog.replace))
   printed()
-  click(d.newVoice.frame)
-  eq(visible(d.frame), false, "closed")
+  click(dialog.newVoice.frame)
+  eq(visible(dialog.frame), false, "closed")
   eq(#ns.Store.voices(), before + 1, "a new voice")
   local made = ns.Store.voice()
   truthy(made.key ~= home, "switched to it")
@@ -96,26 +96,26 @@ test("a damaged paste shows the error and no buttons; Add to this voice adds the
   voice(ns)
   local text = assert(ns.Pack.exportScene(ns.Store.scene("Greeting").id))
   slash("import")
-  local d = ns.Transfer.import
-  paste(d.area.edit, text:sub(1, #text - 6))
+  local dialog = ns.Transfer.import
+  paste(dialog.area.edit, text:sub(1, #text - 6))
   tick(0.3)
-  eq(d.status.text, ns.L("PACK_DAMAGED"))
-  truthy(visible(d.status.frame))
-  eq(shown(d.newVoice) or shown(d.merge) or shown(d.replace), false, "no buttons")
-  d.area:set("")
-  paste(d.area.edit, "hello")
+  eq(dialog.status.text, ns.L("PACK_DAMAGED"))
+  truthy(visible(dialog.status.frame))
+  eq(shown(dialog.newVoice) or shown(dialog.merge) or shown(dialog.replace), false, "no buttons")
+  dialog.area:set("")
+  paste(dialog.area.edit, "hello")
   tick(0.3)
-  eq(d.status.text, ns.L("PACK_NOT_OURS"))
-  eq(shown(d.merge), false)
-  d.area:set("")
-  paste(d.area.edit, text)
+  eq(dialog.status.text, ns.L("PACK_NOT_OURS"))
+  eq(shown(dialog.merge), false)
+  dialog.area:set("")
+  paste(dialog.area.edit, text)
   tick(0.3)
-  eq(d.status.text, "Scene pack: 1 scene, 1 moment. 1 scene name is already in use.")
-  eq(shown(d.newVoice), false, "a scene pack is not a voice")
-  truthy(shown(d.merge)); truthy(shown(d.replace))
+  eq(dialog.status.text, "Scene pack: 1 scene, 1 moment. 1 scene name is already in use.")
+  eq(shown(dialog.newVoice), false, "a scene pack is not a voice")
+  truthy(shown(dialog.merge)); truthy(shown(dialog.replace))
   printed()
-  click(d.merge.frame)
-  eq(visible(d.frame), false)
+  click(dialog.merge.frame)
+  eq(visible(dialog.frame), false)
   local added = ns.Store.scene("Greeting 2")
   truthy(added, "added under a free name")
   eq(ns.ScenePage.sceneId(), added.id, "and shown")
@@ -132,17 +132,17 @@ test("replacing a scene while its page is open asks first, then draws the new li
   local page = ns.ScenePage.frame
   truthy(findText(page, "Old line"))
   slash("import")
-  local d = ns.Transfer.import
-  paste(d.area.edit, text)
+  local dialog = ns.Transfer.import
+  paste(dialog.area.edit, text)
   tick(0.3)
-  truthy(shown(d.replace))
-  click(d.replace.frame)
-  local q = ns.Transfer.lastConfirm
-  truthy(q and visible(q.shade), "a question first")
+  truthy(shown(dialog.replace))
+  click(dialog.replace.frame)
+  local confirm = ns.Transfer.lastConfirm
+  truthy(confirm and visible(confirm.shade), "a question first")
   eq(ns.Store.scene(greet.id).lines[1].text, "Old line", "nothing yet")
   printed()
-  click(q.yes.frame)
-  eq(visible(d.frame), false)
+  click(confirm.yes.frame)
+  eq(visible(dialog.frame), false)
   local now = ns.Store.scene("Greeting")
   eq(now.lines[1].text, "New line")
   eq(ns.ScenePage.sceneId(), now.id, "the page shows the replacement")
@@ -162,18 +162,18 @@ test("pasting 190,000 bytes runs Pack.plan once per pause, not once per piece", 
   local plan = ns.Pack.plan
   ns.Pack.plan = function(...) plans = plans + 1 return plan(...) end
   slash("import")
-  local d = ns.Transfer.import
-  paste(d.area.edit, text:sub(1, 120000), 20)
+  local dialog = ns.Transfer.import
+  paste(dialog.area.edit, text:sub(1, 120000), 20)
   tick(0.2)
   eq(plans, 0, "still arriving")
-  paste(d.area.edit, text:sub(120001), 10)
+  paste(dialog.area.edit, text:sub(120001), 10)
   tick(0.2)
   eq(plans, 0, "the pause starts again with each piece")
   tick(0.15)
   eq(plans, 1, "once, after the pause")
   tick(1); tick(1)
   eq(plans, 1, "and not again while nothing changes")
-  truthy(d.status.text:find("Voice pack", 1, true))
+  truthy(dialog.status.text:find("Voice pack", 1, true))
   ns.Pack.plan = plan
 end)
 
@@ -184,24 +184,24 @@ test("the mode buttons go as soon as the text changes, and apply refuses a mode 
   local sceneText = assert(ns.Pack.exportScene(greet.id))
   local before = #ns.Store.voices()
   slash("import")
-  local d = ns.Transfer.import
-  paste(d.area.edit, voiceText)
+  local dialog = ns.Transfer.import
+  paste(dialog.area.edit, voiceText)
   tick(0.3)
-  truthy(shown(d.newVoice), "a voice pack offers a new voice")
+  truthy(shown(dialog.newVoice), "a voice pack offers a new voice")
   -- Quickly swapped for a scene pack: nothing is offered until it has been checked.
-  typeInto(d.area.edit, sceneText)
-  eq(shown(d.newVoice) or shown(d.merge) or shown(d.replace), false, "the buttons go at once")
+  typeInto(dialog.area.edit, sceneText)
+  eq(shown(dialog.newVoice) or shown(dialog.merge) or shown(dialog.replace), false, "the buttons go at once")
   eq(ns.Transfer.apply("newVoice"), false, "the old plan's mode is refused")
   eq(#ns.Store.voices(), before, "no voice made")
   tick(0.3)
-  eq(shown(d.newVoice), false); truthy(shown(d.merge)); truthy(shown(d.replace))
+  eq(shown(dialog.newVoice), false); truthy(shown(dialog.merge)); truthy(shown(dialog.replace))
   eq(ns.Transfer.apply("newVoice"), false, "a scene pack cannot be a new voice")
   eq(#ns.Store.voices(), before)
-  truthy(visible(d.frame), "still open")
+  truthy(visible(dialog.frame), "still open")
   -- The clashing scene is renamed while the dialog is open: checked again, nothing to replace.
   truthy(ns.Store.updateScene(greet.id, { name = "Hello" }))
-  eq(shown(d.replace), false, "re-planned on store.changed")
-  truthy(shown(d.merge))
+  eq(shown(dialog.replace), false, "re-planned on store.changed")
+  truthy(shown(dialog.merge))
   eq(ns.Transfer.apply("replace"), false, "replace refused when nothing clashes")
   eq(ns.Store.scene(greet.id).name, "Hello", "nothing replaced")
   eq(#ns.Store.voice().scenes, 2)
@@ -301,26 +301,26 @@ test("smallest window, each theme: the dialogs stay on the screen and inside the
   local ns = loaded({ settings = { window = { w = 720, h = 460, scale = 1.5 } } })
   voice(ns)
   local text = assert(ns.Pack.exportVoice(ns.Store.voice().key))
-  local function check(d, label)
-    truthy(within(d.frame, UIParent), label .. ": on the screen")
-    truthy(within(d.frame, ns.Window.frame), label .. ": inside the window")
+  local function check(dialog, label)
+    truthy(within(dialog.frame, UIParent), label .. ": on the screen")
+    truthy(within(dialog.frame, ns.Window.frame), label .. ": inside the window")
     local parts = {}
-    for _, p in ipairs(d.parts()) do if visible(p) then parts[#parts + 1] = p end end
+    for _, p in ipairs(dialog.parts()) do if visible(p) then parts[#parts + 1] = p end end
     truthy(#parts >= 4, label .. ": its parts")
     for i = 1, #parts do
-      truthy(within(parts[i], d.frame), label .. ": part " .. i .. " inside")
+      truthy(within(parts[i], dialog.frame), label .. ": part " .. i .. " inside")
       for j = i + 1, #parts do eq(overlap(parts[i], parts[j]), false, label .. ": parts " .. i .. ", " .. j) end
     end
   end
   for _, theme in ipairs(ns.Theme.list()) do
     truthy(ns.Theme.use(theme.name))
     slash("import")
-    local d = ns.Transfer.import
-    if d.area:get() == "" then paste(d.area.edit, text); tick(0.3) end
-    truthy(shown(d.newVoice) and shown(d.merge) and shown(d.replace), theme.name .. ": three buttons")
-    check(d, theme.name .. " import")
+    local dialog = ns.Transfer.import
+    if dialog.area:get() == "" then paste(dialog.area.edit, text); tick(0.3) end
+    truthy(shown(dialog.newVoice) and shown(dialog.merge) and shown(dialog.replace), theme.name .. ": three buttons")
+    check(dialog, theme.name .. " import")
     slash("export")
-    eq(visible(d.frame), false, "one dialog at a time")
+    eq(visible(dialog.frame), false, "one dialog at a time")
     check(ns.Transfer.export, theme.name .. " export")
   end
   eq(#printed(), 0)

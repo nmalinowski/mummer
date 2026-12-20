@@ -8,6 +8,8 @@ local MAX_TEXT = 255
 local MAX_COOLDOWN = 3600
 local WHEEL_SLOTS = 8
 local WHEEL_PAGES = 10
+local WHEEL_SCALE_MIN, WHEEL_SCALE_MAX = 0.6, 1.5
+local LORE_TALES_MAX = 9   -- tales a zone may have, numbered from 1
 local CHANNELS = { SAY = true, YELL = true, EMOTE = true, PARTY = true, RAID = true, INSTANCE = true, AUTO = true, PET = true }
 
 local db, charDb, charKey
@@ -33,10 +35,20 @@ local function emptyPage()
   return page
 end
 
-local function copyTable(t)
+local function copyTable(source)
   local out = {}
-  for k, v in pairs(t) do out[k] = type(v) == "table" and copyTable(v) or v end
+  for k, v in pairs(source) do out[k] = type(v) == "table" and copyTable(v) or v end
   return out
+end
+
+-- Call visit(page, slotIndex, slot) for every slot on the pages that holds a scene.
+local function forEachSceneSlot(pages, visit)
+  for _, page in ipairs(pages) do
+    for s = 1, WHEEL_SLOTS do
+      local slot = page[s]
+      if slot and slot.kind == "scene" then visit(page, s, slot) end
+    end
+  end
 end
 
 -- Voices ---------------------------------------------------------------
@@ -83,19 +95,25 @@ local function createVoice(name)
   return voice
 end
 
+-- A new character's first voice is named for the character, with the realm added (and then a
+-- number) only when another voice already has that name.
+local function firstVoiceName(key)
+  local name, realm = tostring(key):match("^(.-)%-(.*)$")
+  if not name or name == "" then name = tostring(key) end
+  if voiceNameTaken(name) then
+    name = realm and realm ~= "" and (name .. " - " .. realm) or name
+    name = uniqueVoiceName(name)
+  end
+  return name
+end
+
 function Store.load(rawDb, rawCharDb, key)
   local notes
   db, charDb, notes = ns.Schema.repair(rawDb, rawCharDb)
   charKey = key
   for _, text in ipairs(notes) do print(text) end
   if not db.chars[charKey] then
-    local name, realm = tostring(charKey):match("^(.-)%-(.*)$")
-    if not name or name == "" then name = tostring(charKey) end
-    if voiceNameTaken(name) then
-      name = realm and realm ~= "" and (name .. " - " .. realm) or name
-      name = uniqueVoiceName(name)
-    end
-    local voice = createVoice(name)
+    local voice = createVoice(firstVoiceName(charKey))
     db.chars[charKey] = voice.key
     -- Guarded: an error in the starter set must not stop the saved data from being kept.
     if ns.Premades and ns.Premades.installStarter then
@@ -118,23 +136,24 @@ local WINDOW_LIMITS = { w = { 720, 1400 }, h = { 460, 1000 }, scale = { 0.6, 1.5
 
 -- fields: any of x, y (the window's top left, in its own units), w, h, scale. x and y go together.
 function Store.setWindow(fields)
-  local w = db.settings.window
+  local window = db.settings.window
   for key, range in pairs(WINDOW_LIMITS) do
-    if isNumber(fields[key]) then w[key] = clampNumber(fields[key], range[1], range[2]) end
+    if isNumber(fields[key]) then window[key] = clampNumber(fields[key], range[1], range[2]) end
   end
-  if isNumber(fields.x) and isNumber(fields.y) then w.x, w.y = fields.x, fields.y end
+  if isNumber(fields.x) and isNumber(fields.y) then window.x, window.y = fields.x, fields.y end
 end
 
 -- fields: angle (degrees round the minimap), hidden (boolean).
 function Store.setMinimap(fields)
-  local s = db.settings
-  if isNumber(fields.angle) then s.minimapAngle = fields.angle % 360 end
-  if type(fields.hidden) == "boolean" then s.minimapHidden = fields.hidden end
+  local settings = db.settings
+  if isNumber(fields.angle) then settings.minimapAngle = fields.angle % 360 end
+  if type(fields.hidden) == "boolean" then settings.minimapHidden = fields.hidden end
 end
+
 -- The context wheel's scale (0.6 to 1.5), saved. Announces settings.changed ("wheelScale").
 function Store.setWheelScale(scale)
   if not isNumber(scale) then return false end
-  db.settings.wheelScale = clampNumber(scale, 0.6, 1.5)
+  db.settings.wheelScale = clampNumber(scale, WHEEL_SCALE_MIN, WHEEL_SCALE_MAX)
   ns.Bus.emit("settings.changed", "wheelScale")
   return true
 end
@@ -169,8 +188,6 @@ function Store.setSpeakKey(on)
   ns.Bus.emit("settings.changed", "speakKey")
 end
 
--- Whether the window closes when combat starts (and opens again after), saved. Announces
--- settings.changed ("hideInCombat").
 -- A choice saved in settings and announced as settings.changed (what). Only the keys listed here.
 local SETTING_CHECKS = {
   wheelTap = function(v) return v == "play" or v == "stay" end,
@@ -195,10 +212,12 @@ end
 
 -- A zone tale was heard (the lore journal). zone: the English zone name; n: the tale's number.
 function Store.markLoreHeard(zone, n)
-  if type(zone) ~= "string" or not isNumber(n) or n < 1 or n > 9 or n ~= math.floor(n) then return false end
+  if type(zone) ~= "string" or not isNumber(n) or n < 1 or n > LORE_TALES_MAX or n ~= math.floor(n) then
+    return false
+  end
   local heard = db.settings.loreHeard
   local list = heard[zone] or {}
-  for _, k in ipairs(list) do if k == n then return false end end
+  for _, number in ipairs(list) do if number == n then return false end end
   list[#list + 1] = n
   table.sort(list)
   heard[zone] = list
@@ -208,6 +227,8 @@ end
 
 function Store.loreHeard() return db.settings.loreHeard end
 
+-- Whether the window closes when combat starts (and opens again after), saved. Announces
+-- settings.changed ("hideInCombat").
 function Store.setHideInCombat(on)
   db.settings.hideInCombat = on and true or false
   ns.Bus.emit("settings.changed", "hideInCombat")
@@ -230,8 +251,8 @@ function Store.addDiagnostic(record)
   if type(record) ~= "table" or type(record.event) ~= "string" then return false end
   local clean = { at = isNumber(record.at) and record.at or nil, combat = record.combat == true or nil,
     lasting = record.lasting == true or nil }
-  for _, k in ipairs(DIAGNOSTIC_TEXT) do
-    if type(record[k]) == "string" then clean[k] = ns.Schema.cut(record[k], MAX_TEXT) end
+  for _, field in ipairs(DIAGNOSTIC_TEXT) do
+    if type(record[field]) == "string" then clean[field] = ns.Schema.cut(record[field], MAX_TEXT) end
   end
   table.insert(db.diagnostics, 1, clean)
   for i = #db.diagnostics, MAX_DIAGNOSTICS + 1, -1 do db.diagnostics[i] = nil end
@@ -264,8 +285,8 @@ function Store.voices()
   local list = {}
   for _, voice in pairs(db.voices) do list[#list + 1] = voice end
   table.sort(list, function(a, b)
-    local x, y = a.name:lower(), b.name:lower()
-    if x ~= y then return x < y end
+    local nameA, nameB = a.name:lower(), b.name:lower()
+    if nameA ~= nameB then return nameA < nameB end
     return a.key < b.key
   end)
   return list
@@ -286,18 +307,19 @@ function Store.newVoice(name)
   return voice
 end
 
-function Store.duplicateVoice(key, name)
-  local source = db.voices[key]
-  if not source then return nil, L("VOICE_MISSING") end
-  name = trim(name)
-  if name == "" then name = source.name end
-  local voice = createVoice(uniqueVoiceName(name))
+local function copyVoiceSettings(voice, source)
   voice.fallbackTarget, voice.neutralHonorific = source.fallbackTarget, source.neutralHonorific
-  voice.dialect, voice.dialectCustom, voice.dialectCustomName, voice.dialectAccept, voice.dialectLive = source.dialect, source.dialectCustom, source.dialectCustomName, source.dialectAccept, source.dialectLive
+  voice.dialect, voice.dialectCustom, voice.dialectCustomName = source.dialect, source.dialectCustom, source.dialectCustomName
+  voice.dialectAccept, voice.dialectLive = source.dialectAccept, source.dialectLive
   voice.dialectWords, voice.dialectSounds = copyTable(source.dialectWords or {}), copyTable(source.dialectSounds or {})
   voice.dialectStrength, voice.dialectChannels = source.dialectStrength, copyTable(source.dialectChannels or {})
   voice.speechDrunk, voice.speechHurt = source.speechDrunk == true, source.speechHurt == true
   voice.personality, voice.personalityFromProfile = source.personality, source.personalityFromProfile == true
+end
+
+-- Copies the source's scenes (with their lines) and then its moments under new ids. Returns the map
+-- of source scene id -> copied scene id.
+local function copyScenesAndMoments(voice, source)
   local sceneMap = {}
   for _, scene in ipairs(source.scenes) do
     local copy = copyTable(scene)
@@ -312,17 +334,28 @@ function Store.duplicateVoice(key, name)
     if copy.sceneId and sceneMap[copy.sceneId] then copy.sceneId = sceneMap[copy.sceneId] end
     voice.moments[#voice.moments + 1] = copy
   end
+  return sceneMap
+end
+
+-- The source's wheel with every scene slot pointed at the copied scene.
+local function copyWheel(source, sceneMap)
   local pages = {}
-  for i, page in ipairs(source.wheel.pages) do
-    pages[i] = copyTable(page)
-    for s = 1, WHEEL_SLOTS do
-      local slot = pages[i][s]
-      if slot and slot.kind == "scene" then
-        if sceneMap[slot.id] then slot.id = sceneMap[slot.id] else pages[i][s] = false end   -- no copy: an empty slot
-      end
-    end
-  end
-  voice.wheel = { pages = pages, names = copyTable(source.wheel.names or {}) }
+  for i, page in ipairs(source.wheel.pages) do pages[i] = copyTable(page) end
+  forEachSceneSlot(pages, function(page, s, slot)
+    if sceneMap[slot.id] then slot.id = sceneMap[slot.id] else page[s] = false end   -- no copy: an empty slot
+  end)
+  return { pages = pages, names = copyTable(source.wheel.names or {}) }
+end
+
+function Store.duplicateVoice(key, name)
+  local source = db.voices[key]
+  if not source then return nil, L("VOICE_MISSING") end
+  name = trim(name)
+  if name == "" then name = source.name end
+  local voice = createVoice(uniqueVoiceName(name))
+  copyVoiceSettings(voice, source)
+  local sceneMap = copyScenesAndMoments(voice, source)
+  voice.wheel = copyWheel(source, sceneMap)
   voice.sceneKeys = {}
   for n = 1, ns.Schema.SCENE_KEYS do
     local id = source.sceneKeys and source.sceneKeys[n]
@@ -361,6 +394,9 @@ end
 local VOICE_WORDS = { "fallbackTarget", "neutralHonorific" }
 local MAX_WORD = 32
 local MAX_CUSTOM = 255
+local MAX_CUSTOM_NAME = 32   -- bytes in the custom dialect's name
+-- Bytes in each side of a dialect builder rule: the word or sound, and what it becomes.
+local RULE_FROM_BYTES, RULE_TO_BYTES = 40, 80
 
 function Store.updateVoice(key, fields)
   local voice = db.voices[key]
@@ -387,16 +423,16 @@ function Store.updateVoice(key, fields)
     voice.dialectCustom = trim(custom)
   end
   if fields.dialectCustomName ~= nil then
-    local name = ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.dialectCustomName), 32), "drop")
+    local name = ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.dialectCustomName), MAX_CUSTOM_NAME), "drop")
     voice.dialectCustomName = trim(name)
   end
   -- The builder's rule lists. Rows may be half-typed as they are being edited, so a rule with one
   -- side still empty is kept; the engine only applies rules with both sides.
   if fields.dialectWords ~= nil then
-    voice.dialectWords = (ns.Schema.cleanRules(fields.dialectWords, 40, 80))
+    voice.dialectWords = (ns.Schema.cleanRules(fields.dialectWords, RULE_FROM_BYTES, RULE_TO_BYTES))
   end
   if fields.dialectSounds ~= nil then
-    voice.dialectSounds = (ns.Schema.cleanRules(fields.dialectSounds, 40, 80))
+    voice.dialectSounds = (ns.Schema.cleanRules(fields.dialectSounds, RULE_FROM_BYTES, RULE_TO_BYTES))
   end
   if type(fields.dialectAccept) == "boolean" then voice.dialectAccept = fields.dialectAccept end
   if type(fields.dialectLive) == "boolean" then voice.dialectLive = fields.dialectLive end
@@ -577,12 +613,9 @@ function Store.deleteScene(id)
   local scene, index = findScene(voice, id)
   if not scene then return false end
   table.remove(voice.scenes, index)
-  for _, page in ipairs(voice.wheel.pages) do
-    for s = 1, WHEEL_SLOTS do
-      local slot = page[s]
-      if slot and slot.kind == "scene" and slot.id == id then page[s] = false end
-    end
-  end
+  forEachSceneSlot(voice.wheel.pages, function(page, s, slot)
+    if slot.id == id then page[s] = false end
+  end)
   for n, keyed in ipairs(voice.sceneKeys or {}) do
     if keyed == id then voice.sceneKeys[n] = false end
   end
@@ -596,17 +629,24 @@ end
 
 local function cutText(text) return ns.Schema.cut(text, MAX_TEXT) end
 
+local FRAGMENT_GROUPS = { "lead", "speech", "close" }
+local MAX_FRAGMENTS = 20   -- per group
+local MAX_STEPS = 10       -- in a script
+local MAX_STEP_WAIT = 30   -- seconds before a script step
+-- The numeric line conditions, each with its { lowest, highest } value.
+local CONDITION_RANGES = { minLevel = { 1, 1000 }, moodMin = { -100, 100 }, moodMax = { -100, 100 } }
+
 -- Fragments and conditions arriving from outside (the line editor, a pack): plain copies, cut to
 -- a chat line each, or nil when nothing usable is there.
 cleanFragments = function(frags)
   if type(frags) ~= "table" then return nil end
   local kept = {}
-  for _, group in ipairs({ "lead", "speech", "close" }) do
+  for _, group in ipairs(FRAGMENT_GROUPS) do
     local pool = frags[group]
     if type(pool) == "table" then
       local clean = {}
       for _, frag in ipairs(pool) do
-        if type(frag) == "string" and frag ~= "" and #clean < 20 then clean[#clean + 1] = cutText(trim(frag)) end
+        if type(frag) == "string" and frag ~= "" and #clean < MAX_FRAGMENTS then clean[#clean + 1] = cutText(trim(frag)) end
       end
       if #clean > 0 then kept[group] = clean end
     end
@@ -617,9 +657,9 @@ end
 cleanConditions = function(conditions)
   if type(conditions) ~= "table" then return nil end
   local kept = {}
-  for key, lo, hi in pairs({ minLevel = { 1, 1000 }, moodMin = { -100, 100 }, moodMax = { -100, 100 } }) do
-    local v = conditions[key]
-    if isNumber(v) then kept[key] = clampNumber(math.floor(v), lo[1], lo[2]) end
+  for key, range in pairs(CONDITION_RANGES) do
+    local value = conditions[key]
+    if isNumber(value) then kept[key] = clampNumber(math.floor(value), range[1], range[2]) end
   end
   if conditions.combat == "in" or conditions.combat == "out" then kept.combat = conditions.combat end
   if conditions.target == "friend" or conditions.target == "enemy" then kept.target = conditions.target end
@@ -631,8 +671,8 @@ cleanScript = function(script)
   if type(script) ~= "table" then return nil end
   local kept = {}
   for _, step in ipairs(script) do
-    if type(step) == "table" and #kept < 10 then
-      local clean = { wait = isNumber(step.wait) and clampNumber(math.floor(step.wait), 0, 30) or 0 }
+    if type(step) == "table" and #kept < MAX_STEPS then
+      local clean = { wait = isNumber(step.wait) and clampNumber(math.floor(step.wait), 0, MAX_STEP_WAIT) or 0 }
       if type(step.text) == "string" and step.text ~= "" then clean.text = cutText(trim(step.text)) end
       if type(step.emote) == "string" and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
       if ns.Schema.isCommand(step.command) then clean.command = cutText(trim(step.command)) end
@@ -815,55 +855,56 @@ local function freeSceneName(names, name)
   return name
 end
 
--- Adds a checked pack (see Pack.plan) to a voice with fresh ids throughout. mode is "newVoice"
--- (a new voice, not switched to), "merge" (a clashing name becomes "Name 2") or "replace" (a clashing
--- scene is overwritten and the wheel and moments that used it follow the replacement).
-function Store.importPack(data, mode)
-  local voice
-  if mode == "newVoice" then
-    local name = trim(data.name)
-    if name == "" and data.scenes[1] then name = data.scenes[1].name end
-    if name == "" then name = L("VOICE_NEW_NAME") end
-    voice = createVoice(uniqueVoiceName(name))
-    voice.fallbackTarget = data.fallbackTarget or voice.fallbackTarget
-    voice.neutralHonorific = data.neutralHonorific or voice.neutralHonorific
-    voice.dialect = data.dialect or voice.dialect
-    voice.dialectCustom = data.dialectCustom or voice.dialectCustom
-    voice.dialectCustomName = data.dialectCustomName or voice.dialectCustomName
-    voice.dialectAccept = data.dialectAccept == true
-    voice.dialectLive = data.dialectLive == true
-    voice.dialectWords = copyTable(data.dialectWords or {})
-    voice.dialectSounds = copyTable(data.dialectSounds or {})
-    voice.dialectStrength = data.dialectStrength or voice.dialectStrength
-    voice.dialectChannels = data.dialectChannels or voice.dialectChannels
-    voice.speechDrunk, voice.speechHurt = data.speechDrunk == true, data.speechHurt == true
-    voice.personality = data.personality or "none"
-    voice.personalityFromProfile = data.personalityFromProfile == true
-  elseif mode == "merge" or mode == "replace" then
-    voice = Store.voice()
-  else
-    return nil
-  end
+-- A new voice holding a voice pack's own settings.
+local function voiceFromPack(data)
+  local name = trim(data.name)
+  if name == "" and data.scenes[1] then name = data.scenes[1].name end
+  if name == "" then name = L("VOICE_NEW_NAME") end
+  local voice = createVoice(uniqueVoiceName(name))
+  voice.fallbackTarget = data.fallbackTarget or voice.fallbackTarget
+  voice.neutralHonorific = data.neutralHonorific or voice.neutralHonorific
+  voice.dialect = data.dialect or voice.dialect
+  voice.dialectCustom = data.dialectCustom or voice.dialectCustom
+  voice.dialectCustomName = data.dialectCustomName or voice.dialectCustomName
+  voice.dialectAccept = data.dialectAccept == true
+  voice.dialectLive = data.dialectLive == true
+  voice.dialectWords = copyTable(data.dialectWords or {})
+  voice.dialectSounds = copyTable(data.dialectSounds or {})
+  voice.dialectStrength = data.dialectStrength or voice.dialectStrength
+  voice.dialectChannels = data.dialectChannels and copyTable(data.dialectChannels) or voice.dialectChannels
+  voice.speechDrunk, voice.speechHurt = data.speechDrunk == true, data.speechHurt == true
+  voice.personality = data.personality or "none"
+  voice.personalityFromProfile = data.personalityFromProfile == true
+  return voice
+end
 
+local function sceneFromPack(packed)
+  local scene = {
+    id = newId(), name = packed.name, channel = packed.channel, emote = packed.emote,
+    cooldown = packed.cooldown, enabled = packed.enabled, tags = copyTable(packed.tags),
+    script = packed.script and copyTable(packed.script) or nil, lines = {},
+    icon = packed.icon, currently = packed.currently,
+  }
+  for i, line in ipairs(packed.lines) do
+    scene.lines[i] = { id = newId(), text = line.text, emote = line.emote, enabled = line.enabled,
+                       fragments = line.fragments and copyTable(line.fragments) or nil,
+                       conditions = line.conditions and copyTable(line.conditions) or nil }
+  end
+  return scene
+end
+
+-- Adds the pack's scenes to the voice. Returns the pack's lowercased scene name -> new scene id,
+-- and, under "replace", each overwritten scene's old id -> its replacement's id.
+local function addPackScenes(voice, data, mode)
   local names = nameIndex(voice)
-  local byName, replaced = {}, {}   -- the pack's lowercased scene name -> new scene id; old id -> new id
+  local byName, replaced = {}, {}
   for _, packed in ipairs(data.scenes) do
-    local scene = {
-      id = newId(), name = packed.name, channel = packed.channel, emote = packed.emote,
-      cooldown = packed.cooldown, enabled = packed.enabled, tags = copyTable(packed.tags),
-      script = packed.script and copyTable(packed.script) or nil, lines = {},
-      icon = packed.icon, currently = packed.currently,
-    }
-    for i, line in ipairs(packed.lines) do
-      scene.lines[i] = { id = newId(), text = line.text, emote = line.emote, enabled = line.enabled,
-                         fragments = line.fragments and copyTable(line.fragments) or nil,
-                         conditions = line.conditions and copyTable(line.conditions) or nil }
-    end
+    local scene = sceneFromPack(packed)
     local at = mode == "replace" and names.at[packed.name:lower()]
     if at then
       local old = voice.scenes[at]
       replaced[old.id] = scene.id
-      -- A pack from before 2.4.3 carries no icon or Currently text: the scene keeps its own.
+      -- An older pack carries no icon or Currently text: the scene keeps its own.
       if scene.icon == nil then scene.icon = old.icon end
       if scene.currently == nil then scene.currently = old.currently end
       voice.scenes[at] = scene
@@ -873,41 +914,42 @@ function Store.importPack(data, mode)
     end
     byName[packed.name:lower()] = scene.id
   end
+  return byName, replaced
+end
 
+-- Points everything that used a replaced scene at its replacement: its moments (dropped instead
+-- where the pack brings moments of its own for that scene), wheel slots, favourite keys and use counts.
+local function followReplacements(voice, data, byName, replaced)
   local supplied, oldFor = {}, {}   -- old scene ids whose moments the pack brings its own of; new id -> old id
   for oldId, newSceneId in pairs(replaced) do oldFor[newSceneId] = oldId end
   for _, packed in ipairs(data.moments) do
     local id = packed.scene and byName[packed.scene:lower()]
     if id and oldFor[id] then supplied[oldFor[id]] = true end
   end
-  if next(replaced) then
-    local kept = {}
-    for _, moment in ipairs(voice.moments) do
-      if moment.sceneId and supplied[moment.sceneId] then
-        -- replaced by the pack's own
-      else
-        if moment.sceneId and replaced[moment.sceneId] then moment.sceneId = replaced[moment.sceneId] end
-        kept[#kept + 1] = moment
-      end
-    end
-    voice.moments = kept
-    for _, page in ipairs(voice.wheel.pages) do
-      for s = 1, WHEEL_SLOTS do
-        local slot = page[s]
-        if slot and slot.kind == "scene" and replaced[slot.id] then slot.id = replaced[slot.id] end
-      end
-    end
-    -- The favourite scene keys and the Most used counts follow the replacement too.
-    for n, id in ipairs(voice.sceneKeys or {}) do
-      if id and replaced[id] then voice.sceneKeys[n] = replaced[id] end
-    end
-    local used = voice.usage and voice.usage.scenes
-    if used then
-      for oldId, newSceneId in pairs(replaced) do
-        if used[oldId] then used[newSceneId], used[oldId] = used[oldId], nil end
-      end
+  if not next(replaced) then return end
+  local kept = {}
+  for _, moment in ipairs(voice.moments) do
+    if not (moment.sceneId and supplied[moment.sceneId]) then
+      if moment.sceneId and replaced[moment.sceneId] then moment.sceneId = replaced[moment.sceneId] end
+      kept[#kept + 1] = moment
     end
   end
+  voice.moments = kept
+  forEachSceneSlot(voice.wheel.pages, function(_, _, slot)
+    if replaced[slot.id] then slot.id = replaced[slot.id] end
+  end)
+  for n, id in ipairs(voice.sceneKeys or {}) do
+    if id and replaced[id] then voice.sceneKeys[n] = replaced[id] end
+  end
+  local used = voice.usage and voice.usage.scenes
+  if used then
+    for oldId, newSceneId in pairs(replaced) do
+      if used[oldId] then used[newSceneId], used[oldId] = used[oldId], nil end
+    end
+  end
+end
+
+local function addPackMoments(voice, data, byName)
   for _, packed in ipairs(data.moments) do
     local moment = {
       id = newId(), type = packed.type, sceneId = packed.scene and byName[packed.scene:lower()] or nil,
@@ -916,28 +958,48 @@ function Store.importPack(data, mode)
     }
     voice.moments[#voice.moments + 1] = moment
   end
+end
 
-  if mode == "newVoice" and data.wheel and #data.wheel.pages > 0 then
-    local pages = {}
-    for p, packedPage in ipairs(data.wheel.pages) do
-      pages[p] = emptyPage()
-      for s = 1, WHEEL_SLOTS do
-        local slot = packedPage[s]
-        if slot and slot.kind == "emote" then pages[p][s] = { kind = "emote", token = slot.token }
-        elseif slot and slot.kind == "scene" and byName[slot.scene:lower()] then
-          pages[p][s] = { kind = "scene", id = byName[slot.scene:lower()] }
-        end
-        if pages[p][s] and slot.icon ~= nil then pages[p][s].icon = slot.icon end
+-- A voice pack's wheel, its scene slots pointed at the scenes just added.
+local function wheelFromPack(packedWheel, byName)
+  local pages = {}
+  for p, packedPage in ipairs(packedWheel.pages) do
+    pages[p] = emptyPage()
+    for s = 1, WHEEL_SLOTS do
+      local slot = packedPage[s]
+      if slot and slot.kind == "emote" then pages[p][s] = { kind = "emote", token = slot.token }
+      elseif slot and slot.kind == "scene" and byName[slot.scene:lower()] then
+        pages[p][s] = { kind = "scene", id = byName[slot.scene:lower()] }
       end
+      if pages[p][s] and slot.icon ~= nil then pages[p][s].icon = slot.icon end
     end
-    local names = {}
-    for p = 1, #pages do
-      local name = data.wheel.names and data.wheel.names[p]
-      names[p] = type(name) == "string" and name or false
-    end
-    voice.wheel = { pages = pages, names = names }
   end
+  local pageNames = {}
+  for p = 1, #pages do
+    local name = packedWheel.names and packedWheel.names[p]
+    pageNames[p] = type(name) == "string" and name or false
+  end
+  return { pages = pages, names = pageNames }
+end
 
+-- Adds a checked pack (see Pack.plan) to a voice with fresh ids throughout. mode is "newVoice"
+-- (a new voice, not switched to), "merge" (a clashing name becomes "Name 2") or "replace" (a clashing
+-- scene is overwritten and the wheel and moments that used it follow the replacement).
+function Store.importPack(data, mode)
+  local voice
+  if mode == "newVoice" then
+    voice = voiceFromPack(data)
+  elseif mode == "merge" or mode == "replace" then
+    voice = Store.voice()
+  else
+    return nil
+  end
+  local byName, replaced = addPackScenes(voice, data, mode)
+  followReplacements(voice, data, byName, replaced)
+  addPackMoments(voice, data, byName)
+  if mode == "newVoice" and data.wheel and #data.wheel.pages > 0 then
+    voice.wheel = wheelFromPack(data.wheel, byName)
+  end
   emit("voice", voice.key)
   return voice
 end

@@ -6,7 +6,7 @@ local Client, Moments = ns.Client, ns.Moments
 
 -- Gathering cast spell ids by skill, every rank and expansion, from the game's public spell data.
 -- The name fallback below catches any id this list misses.
-local IDS = {
+local GATHER_SPELL_IDS = {
   herbalism = { 2366, 2368, 3570, 11993, 28695, 50300, 74519, 110413, 158745, 195114, 265819, 309780, 366252, 423395 },
   mining    = { 2575, 2576, 3564, 10248, 29354, 50310, 74517, 102161, 158754, 195122, 265837, 309835, 366260, 423341 },
   skinning  = { 8613, 8617, 8618, 10768, 32678, 50305, 74522, 102216, 158756, 194174, 265861, 308564, 366259, 423342 },
@@ -14,15 +14,15 @@ local IDS = {
 }
 
 local skillById = {}
-for skill, list in pairs(IDS) do
+for skill, list in pairs(GATHER_SPELL_IDS) do
   for _, id in ipairs(list) do skillById[id] = skill end
 end
 
-local KEEP_SECONDS = 60
+local KEEP_SECONDS = 60    -- how long a fired cast is remembered, so its second event is not heard again
 local skillByName          -- [lower case localized name] = skill, built when first needed
 local counted = {}         -- [castGUID] = GetTime() of the cast already fired
 
-local function names()
+local function skillsByName()
   if skillByName then return skillByName end
   local built, any = {}, false
   for id, skill in pairs(skillById) do
@@ -35,7 +35,7 @@ end
 
 local function skillOf(spellID, name)
   if skillById[spellID] then return skillById[spellID] end
-  return name and names()[name:lower()] or nil
+  return name and skillsByName()[name:lower()] or nil
 end
 
 Moments.define({

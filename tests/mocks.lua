@@ -1,6 +1,6 @@
--- Mocked WoW environment. Returns the MOCK table; MOCK.install() (re)creates the globals.
+-- Mocked WoW client API. Returns the MOCK table; MOCK.install() (re)creates the globals, and
+-- MOCK.reset() also puts every test switch on MOCK back to its default before installing.
 local MOCK = { flavor = "retail" }
-local realprint = print
 local installed = {}
 -- Events the mocked client refuses to register (RegisterEvent raises, as the real one does).
 local REJECTED = { NOT_AN_EVENT = true }
@@ -106,9 +106,9 @@ function MOCK.install()
     local out, pos = {}, 1
     while true do
       if n and #out == n - 1 then break end
-      local a, b = s:find(sep, pos, true)
-      if not a then break end
-      out[#out + 1] = s:sub(pos, a - 1); pos = b + 1
+      local sepStart, sepEnd = s:find(sep, pos, true)
+      if not sepStart then break end
+      out[#out + 1] = s:sub(pos, sepStart - 1); pos = sepEnd + 1
     end
     out[#out + 1] = s:sub(pos)
     return unpack(out)
@@ -157,9 +157,10 @@ function MOCK.install()
   -- hook it with hooksecurefunc, which runs the hook after the original with the same arguments.
   MOCK.itemRefs = {}
   set("SetItemRef", function(link) MOCK.itemRefs[#MOCK.itemRefs + 1] = link end)
-  set("hooksecurefunc", function(a, b, c)
-    local owner, name, hook = _G, a, b
-    if type(a) == "table" then owner, name, hook = a, b, c end
+  -- hooksecurefunc([owner,] name, hook): owner defaults to the globals.
+  set("hooksecurefunc", function(first, second, third)
+    local owner, name, hook = _G, first, second
+    if type(first) == "table" then owner, name, hook = first, second, third end
     local original = owner[name]
     if type(original) ~= "function" or type(hook) ~= "function" then error("hooksecurefunc: bad arguments", 2) end
     owner[name] = function(...)
@@ -169,7 +170,6 @@ function MOCK.install()
     end
   end)
 
-  -- frames
   -- frames. The event half is here; geometry, visibility, text and the widget types come from
   -- tests/frames.lua (MOCK.frameModel, set by the harness).
   set("CreateFrame", function(frameType, name, parent, template)
@@ -285,31 +285,38 @@ function MOCK.install()
   -- timers, driven by advance() (tick() is the same call)
   local function addTimer(delay, fn, iterations)
     timerSeq = timerSeq + 1
-    local t = { due = now + delay, delay = delay, fn = fn, left = iterations, seq = timerSeq }
-    function t:Cancel() self.cancelled = true end
-    function t:IsCancelled() return self.cancelled == true end
-    timers[#timers + 1] = t
-    return t
+    local timer = { due = now + delay, delay = delay, fn = fn, left = iterations, seq = timerSeq }
+    function timer:Cancel() self.cancelled = true end
+    function timer:IsCancelled() return self.cancelled == true end
+    timers[#timers + 1] = timer
+    return timer
   end
   set("C_Timer", {
     After = function(delay, fn) addTimer(delay, fn, 1) end,
     NewTicker = function(delay, fn, iterations) return addTimer(delay, fn, iterations or math.huge) end,
   })
 
+  -- The live timer due first by target (ties in the order they were made), or nil.
+  local function nextDue(target)
+    local first
+    for _, timer in ipairs(timers) do
+      if not timer.cancelled and timer.due <= target
+          and (not first or timer.due < first.due or (timer.due == first.due and timer.seq < first.seq)) then
+        first = timer
+      end
+    end
+    return first
+  end
+
   function MOCK.advance(seconds)
     local target = now + seconds
     while true do
-      local nextT
-      for _, t in ipairs(timers) do
-        if not t.cancelled and t.due <= target and (not nextT or t.due < nextT.due or (t.due == nextT.due and t.seq < nextT.seq)) then
-          nextT = t
-        end
-      end
-      if not nextT then break end
-      now = math.max(now, nextT.due)
-      nextT.left = nextT.left - 1
-      if nextT.left <= 0 then nextT.cancelled = true else nextT.due = nextT.due + nextT.delay end
-      nextT.fn(nextT)
+      local timer = nextDue(target)
+      if not timer then break end
+      now = math.max(now, timer.due)
+      timer.left = timer.left - 1
+      if timer.left <= 0 then timer.cancelled = true else timer.due = timer.due + timer.delay end
+      timer.fn(timer)
     end
     now = target
     for i = #timers, 1, -1 do if timers[i].cancelled then table.remove(timers, i) end end
@@ -337,30 +344,30 @@ function MOCK.install()
     return copy
   end
 
-  -- world and unit API
+  -- world and unit API. A unit token ("player", "target") is a table on WORLD; no table, no unit.
   set("WORLD", WORLD)
   local function unit(u) return WORLD[u] end
   set("UnitExists", function(u) return unit(u) ~= nil end)
-  set("UnitName", function(u) local d = unit(u); if d then return d.name, nil end end)
-  set("UnitSex", function(u) local d = unit(u); return d and d.sex or 1 end)
-  set("UnitClass", function(u) local d = unit(u); if d then return d.classLocal, d.class end end)
-  set("UnitRace", function(u) local d = unit(u); if d then return d.raceLocal, d.race end end)
-  set("UnitLevel", function(u) local d = unit(u); return d and d.level or 0 end)
-  set("UnitGUID", function(u) local d = unit(u); return d and d.guid end)
-  set("UnitIsPlayer", function(u) local d = unit(u); return d ~= nil and type(d.guid) == "string" and d.guid:find("^Player") ~= nil end)
-  set("UnitIsDead", function(u) local d = unit(u); return d ~= nil and d.dead == true end)
+  set("UnitName", function(u) local info = unit(u); if info then return info.name, nil end end)
+  set("UnitSex", function(u) local info = unit(u); return info and info.sex or 1 end)
+  set("UnitClass", function(u) local info = unit(u); if info then return info.classLocal, info.class end end)
+  set("UnitRace", function(u) local info = unit(u); if info then return info.raceLocal, info.race end end)
+  set("UnitLevel", function(u) local info = unit(u); return info and info.level or 0 end)
+  set("UnitGUID", function(u) local info = unit(u); return info and info.guid end)
+  set("UnitIsPlayer", function(u) local info = unit(u); return info ~= nil and type(info.guid) == "string" and info.guid:find("^Player") ~= nil end)
+  set("UnitIsDead", function(u) local info = unit(u); return info ~= nil and info.dead == true end)
   set("UnitAffectingCombat", function() return WORLD.combat end)
   set("UnitIsUnit", function(a, b) return unit(a) ~= nil and unit(a) == unit(b) end)
-  set("UnitHealth", function(u) local d = unit(u); return d and d.health or 0 end)
-  set("UnitHealthMax", function(u) local d = unit(u); return d and d.healthMax or 0 end)
+  set("UnitHealth", function(u) local info = unit(u); return info and info.health or 0 end)
+  set("UnitHealthMax", function(u) local info = unit(u); return info and info.healthMax or 0 end)
   -- Bags: WORLD.bagFree[bag] free slots (16 when unset), all ordinary bags.
   set("C_Container", { GetContainerNumFreeSlots = function(bag)
     return (WORLD.bagFree and WORLD.bagFree[bag]) or 16, 0
   end })
-  set("UnitPower", function(u) local d = unit(u); return d and d.mana or 0 end)
-  set("UnitPowerMax", function(u) local d = unit(u); return d and d.manaMax or 0 end)
+  set("UnitPower", function(u) local info = unit(u); return info and info.mana or 0 end)
+  set("UnitPowerMax", function(u) local info = unit(u); return info and info.manaMax or 0 end)
   set("GetMoney", function() return WORLD.money or 0 end)
-  set("GetGuildInfo", function(u) local d = unit(u); if d and d.guild then return d.guild, "Member", 1 end end)
+  set("GetGuildInfo", function(u) local info = unit(u); if info and info.guild then return info.guild, "Member", 1 end end)
   set("GetGameTime", function() return WORLD.hour or 12, WORLD.minute or 0 end)
   set("GetRealZoneText", function() return WORLD.zone end)
   set("GetZoneText", function() return WORLD.zone end)
@@ -406,30 +413,30 @@ function MOCK.install()
   set("GetUnitSpeed", function() return WORLD.speed or 0, 7, 7, 4.7 end)
   set("GetBindLocation", function() return WORLD.bind or "Stormwind City" end)
   -- Range: a unit table's distance field is yards; no field means the client cannot say.
-  set("UnitDistanceSquared", function(u) local d = unit(u); if d and d.distance then return d.distance * d.distance, true end return 0, false end)
+  set("UnitDistanceSquared", function(u) local info = unit(u); if info and info.distance then return info.distance * info.distance, true end return 0, false end)
   -- CheckInteractDistance answers for anyone: a unit's interactYards field is its distance for it.
   local INTERACT_YARDS = { [1] = 28, [2] = 11, [3] = 10, [4] = 28 }
   set("CheckInteractDistance", function(u, i)
-    local d = unit(u)
-    return d ~= nil and d.interactYards ~= nil and d.interactYards <= INTERACT_YARDS[i]
+    local info = unit(u)
+    return info ~= nil and info.interactYards ~= nil and info.interactYards <= INTERACT_YARDS[i]
   end)
   set("IsResting", function() return WORLD.resting end)
   -- Self state a test sets on WORLD or WORLD.player: afk, ghost, stealthed, form, forms, pet, auras.
-  set("UnitIsAFK", function(u) local d = unit(u); return d ~= nil and d.afk == true end)
-  set("UnitIsGhost", function(u) local d = unit(u); return d ~= nil and d.ghost == true end)
+  set("UnitIsAFK", function(u) local info = unit(u); return info ~= nil and info.afk == true end)
+  set("UnitIsGhost", function(u) local info = unit(u); return info ~= nil and info.ghost == true end)
   set("IsStealthed", function() return WORLD.stealthed == true end)
   set("GetShapeshiftForm", function() return WORLD.form or 0 end)
   -- WORLD.forms[i] = { name, spell }: retail answers the spell id, the other clients the name.
   set("GetShapeshiftFormInfo", function(i)
-    local f = WORLD.forms and WORLD.forms[i]
-    if not f then return nil end
-    if MOCK.flavor == "retail" or MOCK.flavor == "forever" then return "icon", false, true, f.spell end
-    return "icon", f.name, false, true
+    local form = WORLD.forms and WORLD.forms[i]
+    if not form then return nil end
+    if MOCK.flavor == "retail" or MOCK.flavor == "forever" then return "icon", false, true, form.spell end
+    return "icon", form.name, false, true
   end)
   -- WORLD.auras = { { name, icon }, ... }, helpful auras on the player.
   set("UnitAura", function(u, i)
-    local a = u == "player" and WORLD.auras and WORLD.auras[i]
-    if a then return a.name, a.icon end
+    local aura = u == "player" and WORLD.auras and WORLD.auras[i]
+    if aura then return aura.name, aura.icon end
   end)
   set("C_UnitAuras", {
     GetAuraDataByIndex = function(u, i) return u == "player" and WORLD.auras and WORLD.auras[i] or nil end,
@@ -450,8 +457,8 @@ function MOCK.install()
   -- WORLD.itemQuality[link] = quality, for a link whose colour code says nothing.
   -- WORLD.items[itemID] = name: an item the client knows by id.
   set("GetItemInfo", function(link)
-    local q = WORLD.itemQuality and WORLD.itemQuality[link]
-    if q then return "Item", link, q end
+    local quality = WORLD.itemQuality and WORLD.itemQuality[link]
+    if quality then return "Item", link, quality end
     local name = WORLD.items and WORLD.items[link]
     if name then return name, "[" .. name .. "]", 1 end
   end)
@@ -479,16 +486,15 @@ function MOCK.install()
   set("GetSpecialization", function() return 1 end)
   local function spell(id) return WORLD.spells[id] end
   local function spellFlag(name, flag)
-    for _, s in pairs(WORLD.spells) do if s.name == name then return s[flag] == true end end
+    for _, known in pairs(WORLD.spells) do if known.name == name then return known[flag] == true end end
     return false
   end
-  set("UnitClassification", function(u) local d = unit(u); return d and d.classification or "normal" end)
+  set("UnitClassification", function(u) local info = unit(u); return info and info.classification or "normal" end)
   -- The creature type in the client's words ("Critter", "Beast"): a unit's creatureType, or nil.
-  set("UnitCreatureType", function(u) local d = unit(u); return d and d.creatureType end)
-  set("UnitCanAttack", function(_, u) local d = unit(u); return d ~= nil and d.hostile == true end)
-  set("UnitIsFriend", function(_, u) local d = unit(u); return d ~= nil and d.hostile ~= true end)
-  -- A hidden (secret) value: MOCK.secret() makes one; issecretvalue tells it apart. Arithmetic,
-  -- string methods and ordering on it raise, as on the real clients.
+  set("UnitCreatureType", function(u) local info = unit(u); return info and info.creatureType end)
+  set("UnitCanAttack", function(_, u) local info = unit(u); return info ~= nil and info.hostile == true end)
+  set("UnitIsFriend", function(_, u) local info = unit(u); return info ~= nil and info.hostile ~= true end)
+  -- issecretvalue tells a MOCK.secret() value apart (see SECRET_MT above).
   set("issecretvalue", function(v)
     if MOCK.isSecret(v) then MOCK.secretChecks = (MOCK.secretChecks or 0) + 1 return true end
     return false
@@ -563,8 +569,8 @@ function MOCK.install()
   -- The client's version, build, build date and interface: MOCK.buildInfo = { version, build, date,
   -- interface } replaces the default, a Retail 12 client.
   set("GetBuildInfo", function()
-    local b = MOCK.buildInfo or { "12.0.7", "65000", "Dec 1 2026", 120007 }
-    return b[1], b[2], b[3], b[4]
+    local build = MOCK.buildInfo or { "12.0.7", "65000", "Dec 1 2026", 120007 }
+    return build[1], build[2], build[3], build[4]
   end)
   -- The game's date(): os.date.
   set("date", function(fmt, t) return os.date(fmt, t) end)
@@ -581,8 +587,8 @@ function MOCK.install()
   end
 
   -- flavour
-  local id = PROJECT[MOCK.flavor] or error("unknown flavor " .. tostring(MOCK.flavor))
-  set("WOW_PROJECT_ID", id)
+  local projectId = PROJECT[MOCK.flavor] or error("unknown flavor " .. tostring(MOCK.flavor))
+  set("WOW_PROJECT_ID", projectId)
   if MOCK.flavor == "forever" then set("WOW_PROJECT_CAMELOT", 18) end
   set("WOW_PROJECT_MAINLINE", 1); set("WOW_PROJECT_CLASSIC", 2)
   set("WOW_PROJECT_BURNING_CRUSADE_CLASSIC", 5); set("WOW_PROJECT_WRATH_CLASSIC", 11)

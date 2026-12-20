@@ -3,7 +3,7 @@ local _, ns = ...
 -- Menu (one shared popup, with submenus), Dropdown (a button that opens a menu of options) and
 -- Confirm (one shared modal question). All three sit at the FULLSCREEN_DIALOG strata under
 -- UIParent, are built on first use and used again after, and take the Escape key before the game
--- does. Plain frames, textures and font strings only. Lua 5.1 only.
+-- does. Plain frames, textures and font strings only.
 local UI = ns.UI
 local Theme = ns.Theme
 local Guard = ns.Guard
@@ -11,10 +11,13 @@ local L = ns.L
 
 local STRATA = "FULLSCREEN_DIALOG"
 local CATCHER_LEVEL, MENU_LEVEL, CONFIRM_LEVEL = 5, 10, 200
+local LEVEL_STEP = 10          -- frame levels between a popup and the one stacked over it
 local MAX_ROWS = 16            -- a longer menu scrolls
 local PAD = 4                  -- around a menu's rows, and inside a row
 local RULE_H = 7               -- a divider's row
 local MARK = 8                 -- the check mark's side
+local MARK_LEFT = PAD + 2      -- from a row's left edge to its check mark, or to its text with no marks
+local SUBMENU_ARROW_ROOM = 8   -- extra width a row with a submenu needs for its arrow
 local MIN_W, MAX_W = 120, 320
 local BAR_ROOM = 8             -- the list keeps this much on the right for its scrollbar
 local DROPDOWN_WIDTH = 160
@@ -33,8 +36,8 @@ end
 
 -- Let go of the keyboard focus an edit box holds, so Escape and the keys reach what opens next.
 local function dropFocus()
-  local f = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
-  if f and f.ClearFocus then f:ClearFocus() end
+  local focused = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+  if focused and focused.ClearFocus then focused:ClearFocus() end
 end
 
 -- A frame that takes the mouse wheel and does nothing with it, so what lies behind never scrolls.
@@ -51,6 +54,19 @@ end
 -- Escape
 ----------------------------------------------------------------------------------------------------
 
+local gameCloses = {}   -- the frames given to UI.escapePopup
+
+local function isSpecialFrame(name)
+  for _, other in ipairs(UISpecialFrames) do if other == name then return true end end
+  return false
+end
+
+-- Whether the game's own Escape will hide frame now: given to escapePopup, named, listed, shown.
+local function gameWillClose(frame)
+  if not gameCloses[frame] or type(UISpecialFrames) ~= "table" or not frame:IsShown() then return false end
+  return isSpecialFrame(frame:GetName())
+end
+
 -- While frame is shown, the Escape key calls fn and goes no further (the game's own Escape, which
 -- would close windows or open the game menu, does not see it); every other key passes through
 -- untouched. Whether a key passes is said with SetPropagateKeyboardInput, which the game forbids
@@ -62,16 +78,6 @@ end
 -- combat, or shown in combat straight after it kept an Escape, takes no keys at all until it is
 -- next shown out of combat: better no Escape than a player whose keys are eaten in a fight.
 -- Returns false on a client whose frames have no keyboard calls (nothing is hooked).
-local gameCloses = {}   -- the frames given to UI.escapePopup
-
--- Whether the game's own Escape will hide frame now: given to escapePopup, named, listed, shown.
-local function gameWillClose(frame)
-  if not gameCloses[frame] or type(UISpecialFrames) ~= "table" or not frame:IsShown() then return false end
-  local name = frame:GetName()
-  for _, other in ipairs(UISpecialFrames) do if other == name then return true end end
-  return false
-end
-
 function UI.onEscape(frame, fn, closedBy)
   if not (frame.EnableKeyboard and frame.SetPropagateKeyboardInput) then return false end
   local passing   -- what SetPropagateKeyboardInput was last told; nil: nothing yet
@@ -111,10 +117,8 @@ function UI.popupOpen() return next(popupsOpen) ~= nil end
 function UI.escapePopup(frame, close)
   gameCloses[frame] = true
   local name = frame:GetName()
-  if name and type(UISpecialFrames) == "table" then
-    local listed = false
-    for _, other in ipairs(UISpecialFrames) do if other == name then listed = true end end
-    if not listed then table.insert(UISpecialFrames, name) end
+  if name and type(UISpecialFrames) == "table" and not isSpecialFrame(name) then
+    table.insert(UISpecialFrames, name)
   end
   frame:HookScript("OnShow", Guard.wrap(function()
     popupsOpen[frame] = true
@@ -172,34 +176,34 @@ local function screenSize(scale)
 end
 
 -- x, y of a popup's top left kept on the screen.
-local function onScreen(x, y, w, h, sw, sh)
-  if x + w > sw then x = sw - w end
+local function onScreen(x, y, width, height, screenW, screenH)
+  if x + width > screenW then x = screenW - width end
   if x < 0 then x = 0 end
-  if y > sh then y = sh end
-  if y - h < 0 then y = h end
+  if y > screenH then y = screenH end
+  if y - height < 0 then y = height end
   return x, y
 end
 
--- Where a menu of w by h goes for its anchor: under it with left edges in line; above it when
--- there is no room below; right edges in line when it would leave the screen on the right.
-local function placeByAnchor(frame, w, h, sw, sh)
-  local l, b, r, t
-  if frame then l, b, r, t = frame:GetLeft(), frame:GetBottom(), frame:GetRight(), frame:GetTop() end
-  if not (l and b and r and t) then return (sw - w) / 2, (sh + h) / 2 end
-  local x, y = l, b
-  if y - h < 0 and t + h <= sh then y = t + h end
-  if x + w > sw and r - w >= 0 then x = r - w end
-  return onScreen(x, y, w, h, sw, sh)
+-- Where a menu of width by height goes for its anchor: under it with left edges in line; above it
+-- when there is no room below; right edges in line when it would leave the screen on the right.
+local function placeByAnchor(frame, width, height, screenW, screenH)
+  local left, bottom, right, top
+  if frame then left, bottom, right, top = frame:GetLeft(), frame:GetBottom(), frame:GetRight(), frame:GetTop() end
+  if not (left and bottom and right and top) then return (screenW - width) / 2, (screenH + height) / 2 end
+  local x, y = left, bottom
+  if y - height < 0 and top + height <= screenH then y = top + height end
+  if x + width > screenW and right - width >= 0 then x = right - width end
+  return onScreen(x, y, width, height, screenW, screenH)
 end
 
 -- Where a submenu goes: beside its parent popup, level with the row that opened it; on the
 -- left when there is no room on the right.
-local function placeBySide(parentFrame, row, w, h, sw, sh)
-  local l, r, t = parentFrame:GetLeft(), parentFrame:GetRight(), row:GetTop()
-  if not (l and r and t) then return (sw - w) / 2, (sh + h) / 2 end
-  local x, y = r, t + PAD
-  if x + w > sw and l - w >= 0 then x = l - w end
-  return onScreen(x, y, w, h, sw, sh)
+local function placeBySide(parentFrame, row, width, height, screenW, screenH)
+  local left, right, top = parentFrame:GetLeft(), parentFrame:GetRight(), row:GetTop()
+  if not (left and right and top) then return (screenW - width) / 2, (screenH + height) / 2 end
+  local x, y = right, top + PAD
+  if x + width > screenW and left - width >= 0 then x = left - width end
+  return onScreen(x, y, width, height, screenW, screenH)
 end
 
 local function paintRow(level, row)
@@ -297,7 +301,7 @@ local function createRow(level, row)
   row.hl:Hide()
   row.mark = row:CreateTexture(nil, "ARTWORK")
   row.mark:SetSize(MARK, MARK)
-  row.mark:SetPoint("LEFT", row, "LEFT", PAD + 2, 0)
+  row.mark:SetPoint("LEFT", row, "LEFT", MARK_LEFT, 0)
   row.mark:Hide()
   row.rule = row:CreateTexture(nil, "ARTWORK")
   row.rule:SetPoint("LEFT", row, "LEFT", PAD, 0)
@@ -310,8 +314,8 @@ local function createRow(level, row)
   row.text:SetJustifyV("MIDDLE")
   row.arrow = row:CreateFontString(nil, "OVERLAY")
   row.arrow:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
-  script(row, "OnEnter", function(r) enterRow(level, r) end, "Menu.enter")
-  script(row, "OnLeave", function(r) leaveRow(level, r) end, "Menu.leave")
+  script(row, "OnEnter", function(entered) enterRow(level, entered) end, "Menu.enter")
+  script(row, "OnLeave", function(left) leaveRow(level, left) end, "Menu.leave")
 end
 
 local function ensureCatcher()
@@ -337,11 +341,11 @@ local function ensureCatcher()
 end
 
 local function newLevel(depth)
-  local level = { depth = depth, gutter = PAD + 2 }
+  local level = { depth = depth, gutter = MARK_LEFT }
   local panel = UI.Panel(UIParent, { kind = "popup" })
   local frame = panel.frame
   frame:SetFrameStrata(STRATA)
-  frame:SetFrameLevel(MENU_LEVEL + depth * 10)
+  frame:SetFrameLevel(MENU_LEVEL + depth * LEVEL_STEP)
   if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
   frame:Hide()
   level.frame, level.panel = frame, panel
@@ -357,6 +361,47 @@ local function newLevel(depth)
   return level
 end
 
+-- Set level's text gutter for items and return the width they want, inside MIN_W..MAX_W and at
+-- least minWidth.
+local function fitWidth(level, items, minWidth)
+  local marks, widest = false, 0
+  UI.font(measure, "body")
+  for _, item in ipairs(items) do
+    if item.checked ~= nil then marks = true end
+    if not item.divider then
+      measure:SetText(item.text == nil and "" or tostring(item.text))
+      local itemWidth = textWidth(measure)
+      if type(item.submenu) == "table" then itemWidth = itemWidth + 2 * PAD + SUBMENU_ARROW_ROOM end
+      if itemWidth > widest then widest = itemWidth end
+    end
+  end
+  level.gutter = marks and (MARK_LEFT + MARK + PAD) or MARK_LEFT
+  local width = 2 * PAD + level.gutter + widest + PAD + BAR_ROOM
+  if width > MAX_W then width = MAX_W end
+  if width < MIN_W then width = MIN_W end
+  if minWidth and width < minWidth then width = minWidth end
+  return width
+end
+
+-- The height of the first MAX_ROWS items; the rest scroll.
+local function fitHeight(items)
+  local row, height = Theme.metric("row"), 2 * PAD
+  for i = 1, math.min(#items, MAX_ROWS) do height = height + (items[i].divider and RULE_H or row) end
+  return height
+end
+
+-- The menu is drawn at its anchor's scale, so it matches the window it belongs to. A submenu
+-- takes its parent's.
+local function popupScale(parentLevel)
+  local uiScale = UIParent:GetEffectiveScale()
+  if parentLevel then return parentLevel.frame:GetScale() end
+  if anchor and uiScale > 0 then
+    local anchorScale = anchor:GetEffectiveScale() / uiScale
+    if anchorScale > 0 then return anchorScale end
+  end
+  return 1
+end
+
 -- Show items in the popup at depth: sized to them, placed by the anchor (depth 1) or beside the
 -- parent level's row.
 show = function(depth, items, parentLevel, parentRow, minWidth)
@@ -364,47 +409,22 @@ show = function(depth, items, parentLevel, parentRow, minWidth)
   local frame = level.frame
   level.openIndex, level.hotIndex = nil, nil
 
-  local marks, widest = false, 0
-  UI.font(measure, "body")
-  for _, item in ipairs(items) do
-    if item.checked ~= nil then marks = true end
-    if not item.divider then
-      measure:SetText(item.text == nil and "" or tostring(item.text))
-      local w = textWidth(measure)
-      if type(item.submenu) == "table" then w = w + 2 * PAD + 8 end
-      if w > widest then widest = w end
-    end
-  end
-  level.gutter = marks and (PAD + 2 + MARK + PAD) or (PAD + 2)
-  local width = 2 * PAD + level.gutter + widest + PAD + BAR_ROOM
-  if width > MAX_W then width = MAX_W end
-  if width < MIN_W then width = MIN_W end
-  if minWidth and width < minWidth then width = minWidth end
-  local row, height = Theme.metric("row"), 2 * PAD
-  for i = 1, math.min(#items, MAX_ROWS) do height = height + (items[i].divider and RULE_H or row) end
-
-  -- The menu is drawn at its anchor's scale, so it matches the window it belongs to.
-  local scale = 1
-  local uiScale = UIParent:GetEffectiveScale()
-  if parentLevel then
-    scale = parentLevel.frame:GetScale()
-  elseif anchor and uiScale > 0 then
-    local s = anchor:GetEffectiveScale() / uiScale
-    if s > 0 then scale = s end
-  end
+  local width = fitWidth(level, items, minWidth)
+  local height = fitHeight(items)
+  local scale = popupScale(parentLevel)
   if frame:GetScale() ~= scale then
     frame:SetScale(scale)
     level.panel.border:paint()   -- its edges are snapped to pixels for the scale
   end
-  local sw, sh = screenSize(scale)
-  if width > sw then width = sw end
-  if height > sh then height = sh end
+  local screenW, screenH = screenSize(scale)
+  if width > screenW then width = screenW end
+  if height > screenH then height = screenH end
   frame:SetSize(width, height)
   local x, y
   if parentLevel then
-    x, y = placeBySide(parentLevel.frame, parentRow, width, height, sw, sh)
+    x, y = placeBySide(parentLevel.frame, parentRow, width, height, screenW, screenH)
   else
-    x, y = placeByAnchor(anchor, width, height, sw, sh)
+    x, y = placeByAnchor(anchor, width, height, screenW, screenH)
   end
   frame:ClearAllPoints()
   frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
@@ -602,7 +622,7 @@ local function buildDialog()
   local panel = UI.Panel(shade, { kind = "popup" })
   dialog.panel, dialog.frame = panel, panel.frame
   panel.frame:SetFrameStrata(STRATA)
-  panel.frame:SetFrameLevel(CONFIRM_LEVEL + 10)
+  panel.frame:SetFrameLevel(CONFIRM_LEVEL + LEVEL_STEP)
   panel.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   dialog.text = UI.Label(panel.frame, { wrap = true, width = CONFIRM_WIDTH - 2 * Theme.metric("pad") })
   dialog.yes = UI.Button(panel.frame, { kind = "danger", onClick = function()

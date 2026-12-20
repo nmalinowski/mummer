@@ -9,6 +9,9 @@ local Macro = {}
 local L = ns.L
 
 local NAME_MAX = 16        -- the game's longest macro name
+local BODY_MAX = 255       -- the game's longest macro text
+local CHARACTER_MACROS = 18   -- per-character macro slots, where the client does not say
+local MAX_NUMBERED = 9     -- the highest number a clashing macro name is given
 local DEFAULT_ICON = "INV_Misc_QuestionMark"
 local PREFIX = "/mum "
 
@@ -30,11 +33,11 @@ end
 
 -- How many per-character macros there are room for, and how many there are.
 local function characterRoom()
-  local most = tonumber(_G.MAX_CHARACTER_MACROS) or 18
-  local _, numChar = 0, 0
+  local most = tonumber(_G.MAX_CHARACTER_MACROS) or CHARACTER_MACROS
+  local characterCount = 0
   local count = api("GetNumMacros")
-  if count then _, numChar = count() end
-  return most, numChar or 0
+  if count then characterCount = select(2, count()) end
+  return most, characterCount or 0
 end
 
 -- Make or update the scene's macro and put it on the cursor. Returns true, or nil and a message
@@ -46,7 +49,7 @@ function Macro.pickUp(sceneId)
   if not (create and edit and pickup and find) then return nil, L.MACRO_UNSUPPORTED end
   if inCombat() then return nil, L.MACRO_COMBAT end
   local name, body = Macro.nameFor(scene), Macro.bodyFor(scene)
-  if #body > 255 then return nil, L.MACRO_TOO_LONG end
+  if #body > BODY_MAX then return nil, L.MACRO_TOO_LONG end
   local icon = scene.icon or DEFAULT_ICON
   local info = api("GetMacroInfo")
   local function bodyAt(i)
@@ -62,7 +65,7 @@ function Macro.pickUp(sceneId)
   end
   local index = find(name)
   local n = 1
-  while index and index > 0 and anotherScenes(bodyAt(index)) and n < 9 do
+  while index and index > 0 and anotherScenes(bodyAt(index)) and n < MAX_NUMBERED do
     n = n + 1
     local suffix = " " .. n
     name = ns.Schema.cut(scene.name, NAME_MAX - #suffix):gsub("%s+$", "") .. suffix

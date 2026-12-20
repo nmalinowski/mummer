@@ -509,3 +509,23 @@ test("a 2.0.0 voice that spoke its builder words with no dialect chosen keeps sp
   v.dialect = "none"
   eq(ns.Schema.repair(out).voices.v1.dialect, "none")
 end)
+
+test("repair says so when it shortens a script's command or removes script steps", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(voice)
+    voice.scenes[1].script = { { wait = 0, command = "/" .. string.rep("a", 300) } }
+  end)
+  local repaired, _, notes = ns.Schema.repair(db, nil)
+  eq(#repaired.voices.v1.scenes[1].script[1].command, 255, "the command is cut to a chat line")
+  eq(#notes, 1); eq(notes[1], ns.L("SCHEMA_CUT", 1))
+
+  db = voiceWith(nil, function(voice)
+    local script = { "not a step" }
+    for i = 1, 12 do script[#script + 1] = { wait = 0, text = "Step " .. i } end
+    voice.scenes[1].script = script
+  end)
+  repaired, _, notes = ns.Schema.repair(db, nil)
+  eq(#repaired.voices.v1.scenes[1].script, 10, "a script keeps its first ten steps")
+  eq(repaired.voices.v1.scenes[1].script[1].text, "Step 1")
+  eq(#notes, 1); eq(notes[1], ns.L("SCHEMA_DROPPED", 3), "the step that is not one and the two past ten")
+end)

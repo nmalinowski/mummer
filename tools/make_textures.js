@@ -8,9 +8,11 @@ const path = require("path");
 const root = path.resolve(__dirname, "..");
 const out = path.join(root, "Media");
 
-// pixels: Float64Array or array of straight (not premultiplied) RGBA in 0..1, row 0 at the top.
+const TGA_HEADER_BYTES = 18;
+
+// pixel(x, y) gives the colour at x, y (row 0 at the top) as straight (not premultiplied) RGBA in 0..1.
 function writeTga(name, size, pixel) {
-  const buf = Buffer.alloc(18 + size * size * 4);
+  const buf = Buffer.alloc(TGA_HEADER_BYTES + size * size * 4);
   buf[2] = 2;                    // uncompressed true colour
   buf.writeUInt16LE(size, 12);
   buf.writeUInt16LE(size, 14);
@@ -21,7 +23,7 @@ function writeTga(name, size, pixel) {
     const y = size - 1 - row;    // TGA rows run bottom to top
     for (let x = 0; x < size; x++) {
       const [r, g, b, a] = pixel(x, y);
-      const at = 18 + (row * size + x) * 4;
+      const at = TGA_HEADER_BYTES + (row * size + x) * 4;
       buf[at] = byte(b); buf[at + 1] = byte(g); buf[at + 2] = byte(r); buf[at + 3] = byte(a);
     }
   }
@@ -29,6 +31,7 @@ function writeTga(name, size, pixel) {
   console.log("wrote Media/" + name + " (" + size + "x" + size + ")");
 }
 
+// A small seeded random number generator (Mulberry32), so every run draws the same noise.
 function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -131,12 +134,12 @@ function logo() {
       }
     }
   }
-  const cw = maxX - minX + 1, ch = maxY - minY + 1, side = Math.max(cw, ch);
-  const ox = Math.floor((side - cw) / 2), oy = Math.floor((side - ch) / 2);
+  const cropWidth = maxX - minX + 1, cropHeight = maxY - minY + 1, side = Math.max(cropWidth, cropHeight);
+  const offsetX = Math.floor((side - cropWidth) / 2), offsetY = Math.floor((side - cropHeight) / 2);
   const png = new PNG({ width: side, height: side });   // starts fully transparent
-  for (let y = 0; y < ch; y++) {
-    for (let x = 0; x < cw; x++) {
-      const from = ((y + minY) * src.width + x + minX) * 4, to = ((y + oy) * side + x + ox) * 4;
+  for (let y = 0; y < cropHeight; y++) {
+    for (let x = 0; x < cropWidth; x++) {
+      const from = ((y + minY) * src.width + x + minX) * 4, to = ((y + offsetY) * side + x + offsetX) * 4;
       const a = snap(src.data[from + 3]);
       if (a === 0) continue;
       png.data[to] = src.data[from]; png.data[to + 1] = src.data[from + 1]; png.data[to + 2] = src.data[from + 2];
@@ -144,19 +147,20 @@ function logo() {
     }
   }
   fs.writeFileSync(path.join(root, "assets", "logo-ingame.png"), PNG.sync.write(png));
-  console.log("wrote assets/logo-ingame.png (" + side + "x" + side + "); drawn rows " + (oy / side).toFixed(4)
-    + " to " + ((oy + ch) / side).toFixed(4) + " (UI/Window.lua LOGO_TOP and LOGO_BOTTOM)");
-  const sw = png.width, sh = png.height, data = png.data;
+  console.log("wrote assets/logo-ingame.png (" + side + "x" + side + "); drawn rows " + (offsetY / side).toFixed(4)
+    + " to " + ((offsetY + cropHeight) / side).toFixed(4) + " (UI/Window.lua LOGO_TOP and LOGO_BOTTOM)");
+  const sourceWidth = png.width, sourceHeight = png.height, data = png.data;
+  // Each target pixel averages the source pixels it covers, weighted by how much of each it covers.
   const scaled = (name, size) => {
-    const rx = sw / size, ry = sh / size;
+    const ratioX = sourceWidth / size, ratioY = sourceHeight / size;
     writeTga(name, size, (x, y) => {
-      const x0 = x * rx, x1 = (x + 1) * rx, y0 = y * ry, y1 = (y + 1) * ry;
+      const x0 = x * ratioX, x1 = (x + 1) * ratioX, y0 = y * ratioY, y1 = (y + 1) * ratioY;
       let r = 0, g = 0, b = 0, a = 0, area = 0;
-      for (let sy = Math.floor(y0); sy < Math.min(sh, Math.ceil(y1)); sy++) {
-        const wy = Math.min(y1, sy + 1) - Math.max(y0, sy);
-        for (let sx = Math.floor(x0); sx < Math.min(sw, Math.ceil(x1)); sx++) {
-          const w = wy * (Math.min(x1, sx + 1) - Math.max(x0, sx));
-          const at = (sy * sw + sx) * 4;
+      for (let sy = Math.floor(y0); sy < Math.min(sourceHeight, Math.ceil(y1)); sy++) {
+        const coverY = Math.min(y1, sy + 1) - Math.max(y0, sy);
+        for (let sx = Math.floor(x0); sx < Math.min(sourceWidth, Math.ceil(x1)); sx++) {
+          const w = coverY * (Math.min(x1, sx + 1) - Math.max(x0, sx));
+          const at = (sy * sourceWidth + sx) * 4;
           const alpha = data[at + 3] / 255;
           r += data[at] / 255 * alpha * w; g += data[at + 1] / 255 * alpha * w; b += data[at + 2] / 255 * alpha * w;
           a += alpha * w; area += w;

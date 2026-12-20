@@ -154,6 +154,12 @@ function Schema.cleanDialectChannels(channels)
   return kept
 end
 
+local LORE_TALES_MAX = 9   -- tales a zone may have, numbered from 1
+local FRAGMENT_GROUPS = { "lead", "speech", "close" }
+-- Bytes in each side of a dialect builder rule: the word or sound, and what it becomes.
+local RULE_FROM_BYTES, RULE_TO_BYTES = 40, 80
+local MAX_CUSTOM_NAME = 32   -- bytes in the custom dialect's name
+
 -- A finite number: not NaN and not infinite.
 local function isNumber(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 local function isString(v) return type(v) == "string" end
@@ -165,50 +171,71 @@ end
 
 local function note(ctx, kind) ctx.counts[kind] = (ctx.counts[kind] or 0) + 1 end
 
--- Fill t[k]: a missing value takes the default silently, a wrong-typed one is noted.
-local function field(ctx, t, k, check, default)
-  local v = t[k]
-  if v == nil then
+-- Fill record[key]: a missing value takes the default silently, a wrong-typed one is noted. A table
+-- default stands for a fresh empty table each time.
+local function field(ctx, record, key, check, default)
+  local value = record[key]
+  if value == nil then
     if type(default) == "table" then default = {} end
-    t[k] = default
-  elseif not check(v) then
+    record[key] = default
+  elseif not check(value) then
     if type(default) == "table" then default = {} end
-    t[k] = default
+    record[key] = default
     note(ctx, "type")
   end
 end
 
-local function clamp(ctx, t, k, lo, hi)
-  local v = t[k]
-  if v < lo then t[k] = lo; note(ctx, "range")
-  elseif v > hi then t[k] = hi; note(ctx, "range") end
+local function clamp(ctx, record, key, lo, hi)
+  local value = record[key]
+  if value < lo then record[key] = lo; note(ctx, "range")
+  elseif value > hi then record[key] = hi; note(ctx, "range") end
 end
 
--- The values of the positive-integer keys of t, in key order (tolerates holes).
-local function array(t)
+-- The values of the positive-integer keys of a table, in key order (tolerates holes).
+local function array(source)
   local keys = {}
-  for k in pairs(t) do
+  for k in pairs(source) do
     if type(k) == "number" and k == math.floor(k) and k >= 1 then keys[#keys + 1] = k end
   end
   table.sort(keys)
   local out = {}
-  for _, k in ipairs(keys) do out[#out + 1] = t[k] end
+  for _, k in ipairs(keys) do out[#out + 1] = source[k] end
   return out
 end
 
-local function sortedStringKeys(t)
+local function sortedStringKeys(source)
   local keys = {}
-  for k in pairs(t) do if isString(k) then keys[#keys + 1] = k end end
+  for k in pairs(source) do if isString(k) then keys[#keys + 1] = k end end
   table.sort(keys)
   return keys
 end
 
 -- A list field: missing or wrong-typed becomes {} (wrong-typed is noted), otherwise a clean array.
-local function list(ctx, t, k)
-  local v = t[k]
-  if v ~= nil and not isTable(v) then note(ctx, "type") end
-  t[k] = isTable(v) and array(v) or {}
-  return t[k]
+local function list(ctx, record, key)
+  local value = record[key]
+  if value ~= nil and not isTable(value) then note(ctx, "type") end
+  record[key] = isTable(value) and array(value) or {}
+  return record[key]
+end
+
+-- Each item of items repaired by repair(ctx, item); an unusable one (repair gives nil) is dropped
+-- and noted.
+local function repairEach(ctx, items, repair)
+  local kept = {}
+  for _, item in ipairs(items) do
+    local fixed = repair(ctx, item)
+    if fixed then kept[#kept + 1] = fixed else note(ctx, "dropped") end
+  end
+  return kept
+end
+
+-- The set of valid scene ids in a voice.
+local function sceneIdSet(voice)
+  local ids = {}
+  for _, scene in ipairs(voice.scenes) do
+    if isId(scene.id) then ids[scene.id] = true end
+  end
+  return ids
 end
 
 local MAX_FRAGMENTS = 20
@@ -265,7 +292,7 @@ local function repairLine(ctx, line)
       line.fragments = nil; note(ctx, "type")
     else
       local frags = {}
-      for _, group in ipairs({ "lead", "speech", "close" }) do
+      for _, group in ipairs(FRAGMENT_GROUPS) do
         if line.fragments[group] ~= nil then
           local pool = repairPool(ctx, line.fragments[group])
           if #pool > 0 then frags[group] = pool end
@@ -278,27 +305,34 @@ local function repairLine(ctx, line)
   return line
 end
 
--- A scene's script: timed steps, each a chat text, an emote token, or both.
 -- A scripted step's slash command: "/word" and its arguments, on one line.
 function Schema.isCommand(v)
   return type(v) == "string" and v:match("^/[%w_]+") ~= nil and not v:find("[\r\n|]")
 end
 
+local MAX_STEP_WAIT = 30   -- seconds before a script step
+
+-- A scene's script: timed steps, each a chat text, an emote token or a slash command, or several.
 local function repairScript(ctx, script)
   if script == nil then return nil end
   if not isTable(script) then note(ctx, "type") return nil end
   local kept = {}
   for _, step in ipairs(script) do
-    if isTable(step) and #kept < MAX_STEPS then
+    if not isTable(step) or #kept >= MAX_STEPS then
+      note(ctx, "dropped")
+    else
       local clean = {}
       local wait = isNumber(step.wait) and step.wait or 0
-      clean.wait = math.max(0, math.min(30, math.floor(wait)))
+      clean.wait = math.max(0, math.min(MAX_STEP_WAIT, math.floor(wait)))
       if isString(step.text) and step.text ~= "" then
         clean.text = #step.text > MAX_TEXT and Schema.cut(step.text, MAX_TEXT) or step.text
         if #step.text > MAX_TEXT then note(ctx, "cut") end
       end
       if isString(step.emote) and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
-      if Schema.isCommand(step.command) then clean.command = Schema.cut(step.command, MAX_TEXT) end
+      if Schema.isCommand(step.command) then
+        clean.command = Schema.cut(step.command, MAX_TEXT)
+        if #step.command > MAX_TEXT then note(ctx, "cut") end
+      end
       if clean.text or clean.emote or clean.command then kept[#kept + 1] = clean else note(ctx, "dropped") end
     end
   end
@@ -326,13 +360,7 @@ local function repairScene(ctx, scene)
   end
   if scene.premade ~= nil and not PREMADES[scene.premade] then scene.premade = nil; note(ctx, "type") end
   scene.script = repairScript(ctx, scene.script)
-  local lines = list(ctx, scene, "lines")
-  local kept = {}
-  for _, line in ipairs(lines) do
-    local fixed = repairLine(ctx, line)
-    if fixed then kept[#kept + 1] = fixed else note(ctx, "dropped") end
-  end
-  scene.lines = kept
+  scene.lines = repairEach(ctx, list(ctx, scene, "lines"), repairLine)
   return scene
 end
 
@@ -421,10 +449,7 @@ local function repairSlot(ctx, slot, sceneIds)
 end
 
 local function repairWheel(ctx, voice)
-  local sceneIds = {}
-  for _, scene in ipairs(voice.scenes) do
-    if isId(scene.id) then sceneIds[scene.id] = true end
-  end
+  local sceneIds = sceneIdSet(voice)
   if voice.wheel ~= nil and not isTable(voice.wheel) then note(ctx, "type"); voice.wheel = nil end
   if voice.wheel == nil then voice.wheel = {} end
   local wheel = voice.wheel
@@ -472,8 +497,7 @@ end
 -- The voice's favourite scenes (sceneKeys[1..10]: a scene id or false), played by the favourite
 -- scene keys and listed in the minimap button's menu; and how often each scene and emote was used.
 local function repairFavourites(ctx, voice)
-  local sceneIds = {}
-  for _, scene in ipairs(voice.scenes) do if isId(scene.id) then sceneIds[scene.id] = true end end
+  local sceneIds = sceneIdSet(voice)
   if voice.sceneKeys ~= nil and not isTable(voice.sceneKeys) then note(ctx, "type") end
   local keys = {}
   for n = 1, Schema.SCENE_KEYS do
@@ -497,49 +521,62 @@ local function repairFavourites(ctx, voice)
   voice.usage = { scenes = scenes, emotes = emotes }
 end
 
-local function repairVoice(ctx, key, voice)
-  if not isTable(voice) then return nil end
-  voice.key = key
-  field(ctx, voice, "name", isString, key)
-  field(ctx, voice, "fallbackTarget", isString, "friend")
-  field(ctx, voice, "neutralHonorific", isString, "friend")
+local DEFAULT_DIALECT_CHANNELS = { say = true, emote = true, group = true, guild = true }
+
+local function defaultDialectChannels()
+  local channels = {}
+  for group, on in pairs(DEFAULT_DIALECT_CHANNELS) do channels[group] = on end
+  return channels
+end
+
+-- Words written in the old single box become builder rows once, so nothing is lost; the old text
+-- is then cleared, or deleting those rows would bring them back on the next login. Under a chosen
+-- built-in dialect they stay in the old box, which is still read there, because builder rows
+-- apply only under the voice's own dialect; for the same reason a voice with no dialect chosen
+-- takes these rows as its own dialect, so it keeps speaking them.
+local function moveOldWordsToRules(voice)
+  local builtIn = voice.dialect ~= "none" and voice.dialect ~= "custom"
+  if builtIn or #voice.dialectWords > 0 or voice.dialectCustom == "" then return end
+  if not (ns.Dialect and ns.Dialect.parseRules) then return end
+  local old = ns.Dialect.parseRules(Schema.cut(voice.dialectCustom, 3000))
+  voice.dialectWords = (Schema.cleanRules(old, RULE_FROM_BYTES, RULE_TO_BYTES))
+  if #voice.dialectWords == 0 then return end
+  voice.dialectCustom = ""
+  if voice.dialect == "none" then
+    voice.dialect = "custom"
+    if voice.dialectCustomName == "" then voice.dialectCustomName = ns.L.SETTINGS_DIALECT_DEFAULT_NAME end
+  end
+end
+
+local function repairDialect(ctx, voice)
   local validDialect = function(v)
     return isString(v) and (v == "none" or (ns.Dialect and ns.Dialect.known(v))) and true or false
   end
   field(ctx, voice, "dialect", validDialect, "none")
   field(ctx, voice, "dialectCustom", isString, "")
   field(ctx, voice, "dialectCustomName", isString, "")
-  if #voice.dialectCustomName > 32 then voice.dialectCustomName = Schema.cut(voice.dialectCustomName, 32); note(ctx, "cut") end
+  if #voice.dialectCustomName > MAX_CUSTOM_NAME then
+    voice.dialectCustomName = Schema.cut(voice.dialectCustomName, MAX_CUSTOM_NAME); note(ctx, "cut")
+  end
   -- The dialect builder's rules. A rule with one side still empty is kept (a half-typed row), but
   -- only rules with both sides set are applied by the engine.
-  local FROM_BYTES, TO_BYTES = 40, 80
-  local function repairRules(key, fromBytes, toBytes)
-    local kept, dropped = Schema.cleanRules(voice[key], fromBytes, toBytes)
+  for _, key in ipairs({ "dialectWords", "dialectSounds" }) do
+    local kept, dropped = Schema.cleanRules(voice[key], RULE_FROM_BYTES, RULE_TO_BYTES)
     for _ = 1, dropped do note(ctx, "dropped") end
     voice[key] = kept
   end
-  repairRules("dialectWords", FROM_BYTES, TO_BYTES)
-  repairRules("dialectSounds", FROM_BYTES, TO_BYTES)
-  -- Words written in the old single box become builder rows once, so nothing is lost; the old text
-  -- is then cleared, or deleting those rows would bring them back on the next login. Under a chosen
-  -- built-in dialect they stay in the old box, which is still read there, because builder rows
-  -- apply only under the voice's own dialect.
-  local builtIn = voice.dialect ~= "none" and voice.dialect ~= "custom"
-  if not builtIn and #voice.dialectWords == 0 and voice.dialectCustom ~= "" and ns.Dialect and ns.Dialect.parseRules then
-    local old = ns.Dialect.parseRules(Schema.cut(voice.dialectCustom, 3000))
-    voice.dialectWords = (Schema.cleanRules(old, FROM_BYTES, TO_BYTES))
-    if #voice.dialectWords > 0 then
-      voice.dialectCustom = ""
-      -- Builder rules apply only under the voice's own dialect, so a voice that spoke these words
-      -- with no built-in dialect chosen keeps speaking them as its own dialect.
-      if voice.dialect == "none" then
-        voice.dialect = "custom"
-        if voice.dialectCustomName == "" then voice.dialectCustomName = ns.L.SETTINGS_DIALECT_DEFAULT_NAME end
-      end
-    end
-  end
+  moveOldWordsToRules(voice)
   field(ctx, voice, "dialectAccept", isBoolean, false)
   field(ctx, voice, "dialectLive", isBoolean, false)
+end
+
+local function repairVoice(ctx, key, voice)
+  if not isTable(voice) then return nil end
+  voice.key = key
+  field(ctx, voice, "name", isString, key)
+  field(ctx, voice, "fallbackTarget", isString, "friend")
+  field(ctx, voice, "neutralHonorific", isString, "friend")
+  repairDialect(ctx, voice)
   field(ctx, voice, "speechDrunk", isBoolean, false)
   field(ctx, voice, "speechHurt", isBoolean, false)
   field(ctx, voice, "personality", function(v) return v == "none" or (isString(v) and ns.Personality ~= nil and ns.Personality.known(v)) end, "none")
@@ -548,69 +585,55 @@ local function repairVoice(ctx, key, voice)
   clamp(ctx, voice, "dialectStrength", 0, 100)
   voice.dialectStrength = math.floor(voice.dialectStrength)
   if voice.dialectChannels == nil then
-    voice.dialectChannels = { say = true, emote = true, group = true, guild = true }
+    voice.dialectChannels = defaultDialectChannels()
   elseif not isTable(voice.dialectChannels) then
-    voice.dialectChannels = { say = true, emote = true, group = true, guild = true }
+    voice.dialectChannels = defaultDialectChannels()
     note(ctx, "type")
   else
     voice.dialectChannels = Schema.cleanDialectChannels(voice.dialectChannels)
   end
   local profiles = list(ctx, voice, "rpProfiles")
   local names = {}
-  for _, p in ipairs(profiles) do
-    if isString(p) then names[#names + 1] = p else note(ctx, "dropped") end
+  for _, profile in ipairs(profiles) do
+    if isString(profile) then names[#names + 1] = profile else note(ctx, "dropped") end
   end
   voice.rpProfiles = names
-
-  local scenes, kept = list(ctx, voice, "scenes"), {}
-  for _, scene in ipairs(scenes) do
-    local fixed = repairScene(ctx, scene)
-    if fixed then kept[#kept + 1] = fixed else note(ctx, "dropped") end
-  end
-  voice.scenes = kept
-
-  local moments, keptMoments = list(ctx, voice, "moments"), {}
-  for _, moment in ipairs(moments) do
-    local fixed = repairMoment(ctx, moment)
-    if fixed then keptMoments[#keptMoments + 1] = fixed else note(ctx, "dropped") end
-  end
-  voice.moments = keptMoments
+  voice.scenes = repairEach(ctx, list(ctx, voice, "scenes"), repairScene)
+  voice.moments = repairEach(ctx, list(ctx, voice, "moments"), repairMoment)
   return voice
+end
+
+-- Call visit(item) for every scene, line and moment of every voice, in a fixed order: voices by
+-- key, each scene followed by its lines, then the voice's moments.
+local function forEachRecord(db, visit)
+  for _, key in ipairs(sortedStringKeys(db.voices)) do
+    local voice = db.voices[key]
+    for _, scene in ipairs(voice.scenes) do
+      visit(scene)
+      for _, line in ipairs(scene.lines) do visit(line) end
+    end
+    for _, moment in ipairs(voice.moments) do visit(moment) end
+  end
 end
 
 -- Every id valid and unique across the database; nextId above the highest id.
 local function repairIds(ctx, db)
   local settings = db.settings
-  local keys = sortedStringKeys(db.voices)
   local highest = 0
-  local function scan(item) if isId(item.id) and item.id > highest then highest = item.id end end
-  for _, key in ipairs(keys) do
-    local voice = db.voices[key]
-    for _, scene in ipairs(voice.scenes) do
-      scan(scene)
-      for _, line in ipairs(scene.lines) do scan(line) end
-    end
-    for _, moment in ipairs(voice.moments) do scan(moment) end
-  end
+  forEachRecord(db, function(item)
+    if isId(item.id) and item.id > highest then highest = item.id end
+  end)
   if settings.nextId <= highest then settings.nextId = highest + 1 end
 
   local seen = {}
-  local function check(item)
+  forEachRecord(db, function(item)
     if not isId(item.id) or seen[item.id] then
       item.id = settings.nextId
       settings.nextId = settings.nextId + 1
       note(ctx, "ids")
     end
     seen[item.id] = true
-  end
-  for _, key in ipairs(keys) do
-    local voice = db.voices[key]
-    for _, scene in ipairs(voice.scenes) do
-      check(scene)
-      for _, line in ipairs(scene.lines) do check(line) end
-    end
-    for _, moment in ipairs(voice.moments) do check(moment) end
-  end
+  end)
 end
 
 -- The theme names a saved choice may hold. "ellesmere" is only drawn where EllesmereUI is present
@@ -621,43 +644,74 @@ local FAR = 100000   -- no screen is this wide; a position beyond it is not one
 
 -- settings.window = { x, y, w, h, scale }: x and y are the saved position (both or neither; neither
 -- means centred), w and h the size, scale the window's own scale.
-local function repairWindow(ctx, s)
-  field(ctx, s, "window", isTable, {})
-  local w = s.window
-  for k in pairs(w) do if not WINDOW_FIELDS[k] then w[k] = nil end end
-  field(ctx, w, "w", isNumber, 820); clamp(ctx, w, "w", 720, 1400)
-  field(ctx, w, "h", isNumber, 520); clamp(ctx, w, "h", 460, 1000)
-  field(ctx, w, "scale", isNumber, 1); clamp(ctx, w, "scale", 0.6, 1.5)
+local function repairWindow(ctx, settings)
+  field(ctx, settings, "window", isTable, {})
+  local window = settings.window
+  for k in pairs(window) do if not WINDOW_FIELDS[k] then window[k] = nil end end
+  field(ctx, window, "w", isNumber, 820); clamp(ctx, window, "w", 720, 1400)
+  field(ctx, window, "h", isNumber, 520); clamp(ctx, window, "h", 460, 1000)
+  field(ctx, window, "scale", isNumber, 1); clamp(ctx, window, "scale", 0.6, 1.5)
   local function placed(v) return isNumber(v) and v > -FAR and v < FAR end
-  if not (placed(w.x) and placed(w.y)) then
-    if w.x ~= nil or w.y ~= nil then note(ctx, "type") end
-    w.x, w.y = nil, nil
+  if not (placed(window.x) and placed(window.y)) then
+    if window.x ~= nil or window.y ~= nil then note(ctx, "type") end
+    window.x, window.y = nil, nil
   end
 end
 
 -- A list of emote tokens kept in settings, at most max long, with no duplicates.
-local function repairTokens(ctx, s, key, max)
-  field(ctx, s, key, isTable, {})
+local function repairTokens(ctx, settings, key, max)
+  field(ctx, settings, key, isTable, {})
   local kept, seen = {}, {}
-  for _, t in ipairs(s[key]) do
-    if isString(t) and t:match("^[%w_]+$") and not seen[t] and #kept < max then
-      kept[#kept + 1] = t; seen[t] = true
+  for _, token in ipairs(settings[key]) do
+    if isString(token) and token:match("^[%w_]+$") and not seen[token] and #kept < max then
+      kept[#kept + 1] = token; seen[token] = true
     else
       note(ctx, "dropped")
     end
   end
-  s[key] = kept
+  settings[key] = kept
 end
+
+-- The zone tales heard, for the lore journal: loreHeard[zone] = a sorted list of tale numbers.
+local function repairLoreHeard(ctx, settings)
+  field(ctx, settings, "loreHeard", isTable, {})
+  local heard = {}
+  for zone, numbers in pairs(settings.loreHeard) do
+    if isString(zone) and isTable(numbers) then
+      local kept, seen = {}, {}
+      for _, n in ipairs(numbers) do
+        if isNumber(n) and n >= 1 and n <= LORE_TALES_MAX and n == math.floor(n) and not seen[n] then
+          kept[#kept + 1] = n; seen[n] = true
+        end
+      end
+      if #kept > 0 then table.sort(kept); heard[zone] = kept end
+    else
+      note(ctx, "dropped")
+    end
+  end
+  settings.loreHeard = heard
+end
+
+-- Where the waiting line's card was dragged to: { x, y } near the screen, or nil.
+local function repairPrimeCardAt(ctx, settings)
+  local at = settings.primeCardAt
+  if at ~= nil and not (isTable(at) and isNumber(at.x) and isNumber(at.y)
+      and math.abs(at.x) < FAR and math.abs(at.y) < FAR) then
+    settings.primeCardAt = nil; note(ctx, "type")
+  end
+  if settings.primeCardAt then settings.primeCardAt = { x = settings.primeCardAt.x, y = settings.primeCardAt.y } end
+end
+
+local function isPacing(v) return PACINGS[v] == true end
+local function isTheme(v) return THEMES[v] == true end
+local function isWheelTap(v) return v == "play" or v == "stay" end
 
 local function repairSettings(ctx, db)
   local fresh = db.settings == nil   -- a first install: nothing saved yet
   field(ctx, db, "settings", isTable, {})
   local s = db.settings
   field(ctx, s, "muted", isBoolean, false)
-  if not PACINGS[s.pacing] then
-    if s.pacing ~= nil then note(ctx, "type") end
-    s.pacing = "moderate"
-  end
+  field(ctx, s, "pacing", isPacing, "moderate")
   -- The player's overall chance under Custom pacing; the presets carry their own (Core/Pacing.lua).
   field(ctx, s, "globalChance", isNumber, 100)
   clamp(ctx, s, "globalChance", 0, 100)
@@ -666,18 +720,9 @@ local function repairSettings(ctx, db)
   clamp(ctx, s, "primeExpiry", 1, PRIME_EXPIRY_MAX)
   field(ctx, s, "speakKey", isBoolean, false)
   s.outdoorWait = nil   -- the outdoor wait is no longer a choice: outdoors a line always waits
-  if not isId(s.nextId) then
-    if s.nextId ~= nil then note(ctx, "type") end
-    s.nextId = 1
-  end
-  if not isId(s.nextVoice) then
-    if s.nextVoice ~= nil then note(ctx, "type") end
-    s.nextVoice = 1
-  end
-  if not THEMES[s.theme] then
-    if s.theme ~= nil then note(ctx, "type") end
-    s.theme = "auto"
-  end
+  field(ctx, s, "nextId", isId, 1)
+  field(ctx, s, "nextVoice", isId, 1)
+  field(ctx, s, "theme", isTheme, "auto")
   repairWindow(ctx, s)
   -- The minimap button: its angle round the minimap in degrees (0 is east, 90 north), and hidden.
   field(ctx, s, "minimapAngle", isNumber, 225)
@@ -688,7 +733,6 @@ local function repairSettings(ctx, db)
   field(ctx, s, "minimapHidden", isBoolean, false)
   -- The first-run welcome on the scene page has been shown on this account.
   field(ctx, s, "seenWelcome", isBoolean, false)
-  -- The context wheel's own scale.
   field(ctx, s, "wheelScale", isNumber, 1); clamp(ctx, s, "wheelScale", 0.6, 1.5)
   -- Debug messages in chat (Core/Debug.lua).
   field(ctx, s, "debug", isBoolean, false)
@@ -698,38 +742,17 @@ local function repairSettings(ctx, db)
   repairTokens(ctx, s, "emoteFavourites", 40)
   repairTokens(ctx, s, "emoteRecent", 8)
   -- A quick tap of the wheel key: "play" plays the suggestion, "stay" keeps the wheel open for a click.
-  if s.wheelTap ~= "play" and s.wheelTap ~= "stay" then
-    if s.wheelTap ~= nil then note(ctx, "type") end
-    s.wheelTap = "play"
-  end
+  field(ctx, s, "wheelTap", isWheelTap, "play")
   -- The ring of page names inside the wheel, where a voice's wheel has more than one page.
   field(ctx, s, "wheelPageRing", isBoolean, true)
   -- The card that shows a line waiting for a key press (UI/PrimeCard.lua), and where it was dragged.
   field(ctx, s, "primeCard", isBoolean, true)
-  if s.primeCardAt ~= nil and not (isTable(s.primeCardAt) and isNumber(s.primeCardAt.x) and isNumber(s.primeCardAt.y)
-      and math.abs(s.primeCardAt.x) < FAR and math.abs(s.primeCardAt.y) < FAR) then
-    s.primeCardAt = nil; note(ctx, "type")
-  end
-  if s.primeCardAt then s.primeCardAt = { x = s.primeCardAt.x, y = s.primeCardAt.y } end
-  -- The version whose "What's new" note was last shown (UI/News.lua), and the first-run setup.
+  repairPrimeCardAt(ctx, s)
+  -- The version whose "What's new" note was last shown (UI/News.lua).
   field(ctx, s, "newsSeen", isString, "")
   -- Only a first install is offered the setup; data saved by an earlier version counts as set up.
   field(ctx, s, "setupDone", isBoolean, not fresh)
-  -- The zone tales heard, for the lore journal: loreHeard[zone] = a list of tale numbers.
-  field(ctx, s, "loreHeard", isTable, {})
-  local heard = {}
-  for zone, list in pairs(s.loreHeard) do
-    if isString(zone) and isTable(list) then
-      local kept, seen = {}, {}
-      for _, n in ipairs(list) do
-        if isNumber(n) and n >= 1 and n <= 9 and n == math.floor(n) and not seen[n] then kept[#kept + 1] = n; seen[n] = true end
-      end
-      if #kept > 0 then table.sort(kept); heard[zone] = kept end
-    else
-      note(ctx, "dropped")
-    end
-  end
-  s.loreHeard = heard
+  repairLoreHeard(ctx, s)
 end
 
 -- What the game blocked (Core/Debug.lua): diagnostics, the newest first, at most MAX_DIAGNOSTICS,
@@ -741,12 +764,13 @@ local DIAGNOSTIC_TEXT = { "event", "func", "during", "date", "build", "flavor" }
 local function repairDiagnostics(ctx, db)
   field(ctx, db, "diagnostics", isTable, {})
   local kept = {}
-  for _, r in ipairs(db.diagnostics) do
-    if isTable(r) and isString(r.event) then
+  for _, record in ipairs(db.diagnostics) do
+    if isTable(record) and isString(record.event) then
       if #kept < MAX_DIAGNOSTICS then
-        local clean = { at = isNumber(r.at) and r.at or nil, combat = r.combat == true or nil, lasting = r.lasting == true or nil }
-        for _, k in ipairs(DIAGNOSTIC_TEXT) do
-          if isString(r[k]) then clean[k] = Schema.cut(r[k], MAX_TEXT) end
+        local clean = { at = isNumber(record.at) and record.at or nil, combat = record.combat == true or nil,
+          lasting = record.lasting == true or nil }
+        for _, key in ipairs(DIAGNOSTIC_TEXT) do
+          if isString(record[key]) then clean[key] = Schema.cut(record[key], MAX_TEXT) end
         end
         kept[#kept + 1] = clean
       end
@@ -771,14 +795,13 @@ local function repairDiagnostics(ctx, db)
   db.blocked = blocked
 end
 
--- The saved data's version. 2: builder rules apply only under the voice's own dialect (2.0.1).
--- 3: a line waits 20 seconds by default, not 8 (after 2.4.0).
+-- The saved data's version, which says which one-off migrations it has had. 2: builder rules apply
+-- only under the voice's own dialect. 3: a line waits 20 seconds by default, not 8.
 local DATA_VERSION = 3
 
--- Once, from version 1 (2.0.0 and before): in 2.0.0 builder rules were spoken whatever the dialect,
--- so a voice with usable rules and no dialect chosen (its old one-box words moved to the builder by
--- 2.0.0, say) spoke them. It keeps speaking them as its own dialect. Only once, so a voice switched
--- off since stays off.
+-- Once, from version 1: builder rules were then spoken whatever the dialect, so a voice with usable
+-- rules and no dialect chosen spoke them. It keeps speaking them as its own dialect. Only once, so
+-- a voice switched off since stays off.
 local function rulesAsOwnDialect(voice)
   if voice.dialect ~= "none" then return end
   local usable = false

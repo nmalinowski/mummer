@@ -6,12 +6,13 @@ local _, ns = ...
 -- fires for a target that was already held when the world was entered.
 local Client, Moments = ns.Client, ns.Moments
 
--- One 0.5 second ticker serves every poll in this file.
+-- One ticker serves every poll in this file.
+local POLL_SECONDS = 0.5
 local pollers, ticker = {}, nil
 local function poll(fn)
   pollers[#pollers + 1] = ns.Guard.wrap(fn, "Target.poll")
   if not ticker then
-    ticker = Client.every(0.5, function()
+    ticker = Client.every(POLL_SECONDS, function()
       for i = 1, #pollers do pollers[i]() end
     end)
   end
@@ -31,7 +32,8 @@ local hasSquared, hasInteract = Client.has("UnitDistanceSquared"), Client.has("C
 local bandsAvailable = hasSquared or hasInteract
 
 -- CheckInteractDistance indexes, nearest first, with the yards each reaches.
-local INTERACT = { { 3, 10 }, { 2, 11 }, { 4, 28 } }
+local INTERACT = { { index = 3, yards = 10 }, { index = 2, yards = 11 }, { index = 4, yards = 28 } }
+local MAX_BAND_YARDS = 100
 
 -- The distance to the target as low, high yards (equal when exact), or nil when unknown.
 local function rangeToTarget()
@@ -49,10 +51,11 @@ local function rangeToTarget()
   if not hasInteract then return nil end
   local low = 0
   for i = 1, #INTERACT do
-    local ok, near = pcall(CheckInteractDistance, "target", INTERACT[i][1])
+    local bracket = INTERACT[i]
+    local ok, near = pcall(CheckInteractDistance, "target", bracket.index)
     if not ok or Client.isSecret(near) then return nil end
-    if near then return low, INTERACT[i][2] end
-    low = INTERACT[i][2]
+    if near then return low, bracket.yards end
+    low = bracket.yards
   end
   return low, math.huge
 end
@@ -128,8 +131,8 @@ local npcFilters = {
   { key = "kind", kind = "choice", default = "any", choices = { "any", "friendly", "hostile", "critter", "dead" }, label = "FILTER_npcKind" },
 }
 if bandsAvailable then
-  npcFilters[#npcFilters + 1] = { key = "minYards", kind = "number", min = 0, max = 100, default = 0, label = "FILTER_minYards" }
-  npcFilters[#npcFilters + 1] = { key = "maxYards", kind = "number", min = 0, max = 100, default = 0, label = "FILTER_maxYards" }
+  npcFilters[#npcFilters + 1] = { key = "minYards", kind = "number", min = 0, max = MAX_BAND_YARDS, default = 0, label = "FILTER_minYards" }
+  npcFilters[#npcFilters + 1] = { key = "maxYards", kind = "number", min = 0, max = MAX_BAND_YARDS, default = 0, label = "FILTER_maxYards" }
 end
 
 Moments.define({

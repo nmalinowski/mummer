@@ -1,4 +1,3 @@
-
 -- Travel and target moments. Each test drives the mocked client events and polls, and checks what
 -- the detector handed to Moments.fire.
 
@@ -929,7 +928,7 @@ local function profiles(known)
   end }
 end
 
--- 2.4.4: a roleplayer is met by an emote or words between us, as a meeting is, never by a target alone.
+-- A roleplayer is met by an emote or words between us, as a meeting is, never by a target alone.
 local function waveAtMe(name) fire("CHAT_MSG_TEXT_EMOTE", name .. " waves at you.", name) end
 
 test("target.rpFirst: targeting a roleplayer says nothing; their emote or mine at them does, once a session", function()
@@ -1156,4 +1155,19 @@ test("the target polls read nothing while no target moment is switched on", func
   fire("CHAT_MSG_TEXT_EMOTE", "Brother waves at you.", "Brother")
   truthy(asked > 0, "the profile is asked about when they emote at me")
   UnitClassification = real
+end)
+
+test("the campfire is found behind more than 64 other buffs", function()
+  MOCK.flavor = "forever"
+  local ns, scene, calls = setup("travel.campfire")
+  WORLD.auras = {}
+  add(ns, scene, "travel.campfire", { every = 5 })
+  enter(true)
+  local auras = {}
+  for i = 1, 80 do auras[i] = { spellId = 100000 + i, name = "Buff " .. i } end
+  auras[81] = { spellId = 1229739, name = "Welcoming Campfire" }
+  WORLD.auras = auras
+  advance(1)
+  eq(#calls, 1, "sitting down by the fire")
+  eq(#printed(), 0)
 end)

@@ -18,9 +18,14 @@ local function hasLine(scene)
   return #(scene.script or {}) > 0
 end
 
+-- Logs how a scene's waiting line went, once it is said or expires.
+local function logResultOf(scene)
+  return function(result, sentText) ns.Log.add({ outcome = result, sceneId = scene.id, text = sentText }) end
+end
+
 local function play(scene)
   local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true, ignoreCooldown = true,
-    onResult = function(result, sentText) ns.Log.add({ outcome = result, sceneId = scene.id, text = sentText }) end })
+    onResult = logResultOf(scene) })
   if outcome == "primed" then return outcome end
   ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text })
   return outcome
@@ -68,8 +73,7 @@ function Keys.favourite(n)
   local scene = id and ns.Store.scene(id)
   if not scene then print(ns.L("KEYS_NO_FAVOURITE", n)); return nil end
   ns.Store.countUse("scene", scene.id)
-  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true,
-    onResult = function(result, sentText) ns.Log.add({ outcome = result, sceneId = scene.id, text = sentText }) end })
+  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true, onResult = logResultOf(scene) })
   if outcome == "primed" then return outcome end
   local wait = outcome == "cooldown" and ns.Speaker.cooldownLeft(scene) or nil
   ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text, wait = wait })

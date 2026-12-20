@@ -1,20 +1,40 @@
 local _, ns = ...
 
 -- Social memory: the people this character has met, kept on the character (charDb.memory) so lines
--- can speak to familiarity — first meetings differently from old friends. A meeting takes a roleplay
--- signal, never a target change alone: Moments/Social.lua calls Memory.meet when someone aims an emote
--- at me or speaks my name, or when I aim an emote at someone or speak with them targeted. Nobody is
--- met inside an instance or while grouped with them, so dungeon and quest parties stay quiet. Signals
--- from one person less than RECOUNT_SECONDS apart are one encounter. Joining a party or raid is one
--- meeting with each member, counted once for as long as they stay in it: someone who leaves and
--- joins again, or a new group, counts again (charDb.grouped holds who was counted). Battleground
--- and arena teams are no group of the player's choosing and are not counted. Lua 5.1 only.
+-- can tell a first meeting from an old friend.
+-- A meeting takes a roleplay signal, never a target change alone: Moments/Social.lua calls
+-- Memory.meet when someone aims an emote at me or speaks my name, or when I aim an emote at someone
+-- or speak with them targeted. Nobody is met inside an instance or while grouped with them, so
+-- dungeon and quest parties stay quiet. Signals from one person less than RECOUNT_SECONDS apart are
+-- one encounter.
+-- Joining a party or raid is one meeting with each member, counted once for as long as they stay
+-- in it: someone who leaves and joins again, or a new group, counts again (charDb.grouped holds who
+-- was counted). Battleground and arena teams are no group of the player's choosing and are not
+-- counted. Lua 5.1 only.
 local Memory = {}
 
 local MAX_ENTRIES = 1000
 local RECOUNT_SECONDS = 300
+local PARTY_SIZE, RAID_SIZE = 4, 40   -- the unit tokens party1..4 and raid1..40
 
 local function isNumber(v) return type(v) == "number" and v == v end
+
+-- A realm name as GetNormalizedRealmName writes it: no spaces, dots or hyphens.
+local function normalRealm(realm) return (realm:gsub("[%s%.%-]", "")) end
+
+local function myRealm()
+  return GetNormalizedRealmName and ns.Client.readString(GetNormalizedRealmName()) or nil
+end
+
+-- Adds the unit tokens prefix1..prefixN to units.
+local function addUnits(units, prefix, count)
+  for i = 1, count do units[#units + 1] = prefix .. i end
+  return units
+end
+
+local function inRaid()
+  return type(IsInRaid) == "function" and ns.Client.readable(IsInRaid())
+end
 
 local function bare(name)
   name = ns.Client.readString(name)
@@ -26,11 +46,9 @@ local function qualified(unit)
   local name, realm = UnitName(unit)
   name, realm = ns.Client.readString(name), ns.Client.readString(realm)
   if not name or name == "" then return nil end
-  if not realm or realm == "" then
-    realm = GetNormalizedRealmName and ns.Client.readString(GetNormalizedRealmName()) or nil
-  end
+  if not realm or realm == "" then realm = myRealm() end
   local bareName = bare(name)
-  if realm and realm ~= "" then realm = realm:gsub("[%s%.%-]", "") end
+  if realm and realm ~= "" then realm = normalRealm(realm) end
   return bareName, (realm and realm ~= "" and (bareName .. "-" .. realm) or name)
 end
 
@@ -68,7 +86,7 @@ end
 local function keyOf(name)
   local bareName, realm = name:match("^([^%-]+)%-(.+)$")
   if not bareName then return nil end
-  realm = realm:gsub("[%s%.%-]", "")
+  realm = normalRealm(realm)
   if realm == "" then return nil end
   return bareName .. "-" .. realm
 end
@@ -77,8 +95,8 @@ end
 -- lower key, so the same data always gives the same answer.
 local function newer(entry, key, best, bestKey)
   if not best then return true end
-  local a, b = tonumber(entry.last) or 0, tonumber(best.last) or 0
-  if a ~= b then return a > b end
+  local last, bestLast = tonumber(entry.last) or 0, tonumber(best.last) or 0
+  if last ~= bestLast then return last > bestLast end
   return tostring(key) < tostring(bestKey)
 end
 
@@ -132,13 +150,10 @@ function Memory.inMyGroup(name, unit)
   local wanted = bare(name)
   if not wanted and type(unit) == "string" and UnitExists(unit) then wanted = bare((UnitName(unit))) end
   if not wanted then return false end
-  local units = {}
-  for i = 1, 4 do units[#units + 1] = "party" .. i end
-  if type(IsInRaid) == "function" and ns.Client.readable(IsInRaid()) then
-    for i = 1, 40 do units[#units + 1] = "raid" .. i end
-  end
-  for _, u in ipairs(units) do
-    if UnitExists(u) and bare((UnitName(u))) == wanted then return true end
+  local units = addUnits({}, "party", PARTY_SIZE)
+  if inRaid() then addUnits(units, "raid", RAID_SIZE) end
+  for _, unitToken in ipairs(units) do
+    if UnitExists(unitToken) and bare((UnitName(unitToken))) == wanted then return true end
   end
   return false
 end
@@ -161,16 +176,17 @@ local function identify(name, unit)
   name = ns.Client.readString(name)
   local key = keyOf(name)
   if not key then
-    local realm = GetNormalizedRealmName and ns.Client.readString(GetNormalizedRealmName()) or nil
+    local realm = myRealm()
     if not realm or realm == "" then return nil end
-    key = wanted .. "-" .. realm:gsub("[%s%.%-]", "")
+    key = wanted .. "-" .. normalRealm(realm)
   end
   return wanted, key, nil
 end
 
--- Record an encounter. Returns the entry and whether it is a first meeting, or nil when there is no
--- readable name. A signal less than RECOUNT_SECONDS after the last one from the same person is the
--- same encounter still: the entry with false, and nothing counted.
+-- Record an encounter. Returns the entry, whether it is a first meeting, whether it is the same
+-- encounter still (a signal less than RECOUNT_SECONDS after the last one from the same person:
+-- nothing is counted then), and when they last met before (nil for a first meeting); or nil when
+-- the character's memory is not there.
 local recent = {}   -- [key] = GetTime() of the latest signal from that person
 local function record(bareName, key)
   local memory = entries()
@@ -242,20 +258,16 @@ end
 -- name the client hasn't loaded yet (UNKNOWNOBJECT) is left for the next roster update.
 local function roster()
   local out, seen = {}, {}
-  local units = {}
-  if type(IsInRaid) == "function" and ns.Client.readable(IsInRaid()) then
-    for i = 1, 40 do units[#units + 1] = "raid" .. i end
-  else
-    for i = 1, 4 do units[#units + 1] = "party" .. i end
-  end
+  local units
+  if inRaid() then units = addUnits({}, "raid", RAID_SIZE) else units = addUnits({}, "party", PARTY_SIZE) end
   local unknown = ns.Client.readString(_G.UNKNOWNOBJECT)
-  for _, u in ipairs(units) do
-    if UnitExists(u) and ns.Client.readBool(UnitIsUnit(u, "player")) ~= true
-        and ns.Client.readBool(UnitIsPlayer(u)) == true then
-      local bareName, key = qualified(u)
+  for _, unitToken in ipairs(units) do
+    if UnitExists(unitToken) and ns.Client.readBool(UnitIsUnit(unitToken, "player")) ~= true
+        and ns.Client.readBool(UnitIsPlayer(unitToken)) == true then
+      local bareName, key = qualified(unitToken)
       if bareName and bareName ~= unknown and key and not seen[key] then
         seen[key] = true
-        out[#out + 1] = { bareName = bareName, key = key, unit = u }
+        out[#out + 1] = { bareName = bareName, key = key, unit = unitToken }
       end
     end
   end
@@ -281,17 +293,17 @@ local function rosterChanged(silent)
   if ns.Moments.whereNow() == "pvp" then return end   -- a battleground or arena team
   local members = roster()
   local present = {}
-  for _, m in ipairs(members) do present[m.key] = true end
+  for _, member in ipairs(members) do present[member.key] = true end
   for key in pairs(counted) do
     if not present[key] then counted[key] = nil end
   end
   local first, again
-  for _, m in ipairs(members) do
-    if not counted[m.key] then
-      counted[m.key] = true
-      local entry, isNew, same, before = record(m.bareName, m.key)
+  for _, member in ipairs(members) do
+    if not counted[member.key] then
+      counted[member.key] = true
+      local entry, isNew, same, before = record(member.bareName, member.key)
       if entry and not same then
-        local met = { entry = entry, unit = m.unit, isNew = isNew, before = before }
+        local met = { entry = entry, unit = member.unit, isNew = isNew, before = before }
         if isNew and not first then first = met end
         if not again then again = met end
       end

@@ -144,7 +144,7 @@ test("every def without filters has its own sentence string", function()
   end
 end)
 
--- Task 13 defs ----------------------------------------------------------------------------------------
+-- Which clients have the world and progress moments ---------------------------------------------------
 
 test("every world and progress def is available on every flavour but achievements on era and tbc", function()
   for _, flavor in ipairs(FLAVORS) do

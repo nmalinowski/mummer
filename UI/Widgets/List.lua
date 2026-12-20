@@ -3,7 +3,7 @@ local _, ns = ...
 -- A scrolling list that makes only the rows that fit and uses them again for whatever items are
 -- in view. It scrolls by whole items: the item at the top always starts at the top, and a row
 -- that would not fit whole at the bottom is not shown, so nothing needs clipping. Rows may differ
--- in height. Plain frames and textures only. Lua 5.1 only.
+-- in height. Plain frames and textures only.
 local UI = ns.UI
 local Theme = ns.Theme
 local Guard = ns.Guard
@@ -18,10 +18,10 @@ List.__index = List
 
 -- How high item index's row is.
 local function heightOf(self, index)
-  local h = self.rowHeight
-  if type(h) == "function" then h = h(self.items[index], index, self.rowWidth) end
-  if type(h) ~= "number" or h < 1 then h = Theme.metric("row") end
-  return h
+  local height = self.rowHeight
+  if type(height) == "function" then height = height(self.items[index], index, self.rowWidth) end
+  if type(height) ~= "number" or height < 1 then height = Theme.metric("row") end
+  return height
 end
 
 -- Row frame i, made on first use.
@@ -31,26 +31,43 @@ local function rowAt(self, i)
   row = CreateFrame("Button", nil, self.frame)
   row:Hide()
   row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  row:SetScript("OnClick", Guard.wrap(function(r, button)
-    if self.onClick and r.index then self.onClick(r.item, r.index, r, button) end
+  row:SetScript("OnClick", Guard.wrap(function(clicked, button)
+    if self.onClick and clicked.index then self.onClick(clicked.item, clicked.index, clicked, button) end
   end, "List.click"))
   self.rows[i] = row
   if self.create then self.create(row) end
   return row
 end
 
--- The first item that can be at the top with the last item still in view: from it to the end
--- everything fits.
-local function lastTop(self, viewH)
-  local n = #self.items
-  local used, top = 0, n + 1
+-- The first item that can be at the top with item last still in view: from it to last everything
+-- fits. When not even last fits on its own it is the top all the same.
+local function topEndingAt(self, last, viewH)
+  local used, top = 0, last + 1
   while top > 1 do
-    local h = heightOf(self, top - 1)
-    if used + h > viewH + SLACK then break end
-    used, top = used + h, top - 1
+    local height = heightOf(self, top - 1)
+    if used + height > viewH + SLACK then break end
+    used, top = used + height, top - 1
   end
-  if top > n then top = n end   -- not even the last one fits: it is shown all the same
+  if top > last then top = last end
   return top
+end
+
+-- Hide row frames first and on, and let go of the items they showed.
+local function hideRowsFrom(rows, first)
+  for i = first, #rows do rows[i]:Hide(); rows[i].item, rows[i].index = nil, nil end
+end
+
+-- Size and place the scrollbar's thumb for count of n items in view, top at self.top.
+local function placeThumb(self, count, n, viewH, maxTop)
+  local bar, thumb = self.bar, self.thumb
+  local thumbH = viewH * count / n
+  if thumbH < THUMB_MIN then thumbH = THUMB_MIN end
+  if thumbH > viewH then thumbH = viewH end
+  local offset = (self.top - 1) / (maxTop - 1) * (viewH - thumbH)
+  thumb:ClearAllPoints()
+  thumb:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -offset)
+  thumb:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -offset)
+  thumb:SetHeight(thumbH)
 end
 
 -- Place and render the rows for the items in view, and the scrollbar.
@@ -61,48 +78,40 @@ function List:layout()
   self.rowWidth = math.max(1, viewW - BAR_W - BAR_GAP)
   self.emptyLabel.frame:SetShown(n == 0 and self.emptyText ~= "")
   if n == 0 or viewH <= 0 then
-    for i = 1, #rows do rows[i]:Hide(); rows[i].item, rows[i].index = nil, nil end
+    hideRowsFrom(rows, 1)
     self.shown, self.maxTop = 0, 1
     self.bar:Hide()
     return
   end
-  local maxTop = lastTop(self, viewH)
+  local maxTop = topEndingAt(self, n, viewH)
   self.maxTop = maxTop
   if self.top > maxTop then self.top = maxTop end
   if self.top < 1 then self.top = 1 end
 
   local y, count, index = 0, 0, self.top
   while index <= n do
-    local h = heightOf(self, index)
-    if count > 0 and y + h > viewH + SLACK then break end
+    local height = heightOf(self, index)
+    if count > 0 and y + height > viewH + SLACK then break end
     count = count + 1
     local row = rowAt(self, count)
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
     row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(BAR_W + BAR_GAP), -y)
-    row:SetHeight(h)
+    row:SetHeight(height)
     row.item, row.index = items[index], index
     row:Show()
     if self.render then self.render(row, items[index], index) end
-    y, index = y + h, index + 1
+    y, index = y + height, index + 1
   end
-  for i = count + 1, #rows do rows[i]:Hide(); rows[i].item, rows[i].index = nil, nil end
+  hideRowsFrom(rows, count + 1)
   self.shown = count
 
-  local bar, thumb = self.bar, self.thumb
   if maxTop <= 1 then
-    bar:Hide()
+    self.bar:Hide()
     return
   end
-  local thumbH = viewH * count / n
-  if thumbH < THUMB_MIN then thumbH = THUMB_MIN end
-  if thumbH > viewH then thumbH = viewH end
-  local offset = (self.top - 1) / (maxTop - 1) * (viewH - thumbH)
-  thumb:ClearAllPoints()
-  thumb:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -offset)
-  thumb:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -offset)
-  thumb:SetHeight(thumbH)
-  bar:Show()
+  placeThumb(self, count, n, viewH, maxTop)
+  self.bar:Show()
 end
 
 -- Show these items (an array; nil is none). The list keeps the table, not a copy: change it and
@@ -127,16 +136,7 @@ function List:scrollTo(index)
   if index < self.top then
     self.top = index
   elseif index > self.top + math.max(self.shown, 1) - 1 then
-    -- The top that puts index last in view.
-    local viewH = self.frame:GetHeight()
-    local used, top = 0, index + 1
-    while top > 1 do
-      local h = heightOf(self, top - 1)
-      if used + h > viewH + SLACK then break end
-      used, top = used + h, top - 1
-    end
-    if top > index then top = index end
-    self.top = top
+    self.top = topEndingAt(self, index, self.frame:GetHeight())
   else
     return
   end

@@ -25,6 +25,8 @@ local MAX_LINES = 200    -- per scene
 local MAX_MOMENTS = 2000
 local MAX_TYPE = 64      -- bytes in a moment type
 local MAX_CUSTOM_NAME = 32   -- bytes in the custom dictionary's name, as the saved data holds it
+-- Bytes in each side of a dialect builder rule: the word or sound, and what it becomes.
+local RULE_FROM_BYTES, RULE_TO_BYTES = 40, 80
 
 local function L(key) return ns.L(key) end
 
@@ -52,37 +54,44 @@ local function keyLess(a, b)
   return a < b
 end
 
-local function encodeValue(v, depth, out)
-  local t = type(v)
-  if t == "string" then out[#out + 1] = encodeString(v)
-  elseif t == "number" then out[#out + 1] = encodeNumber(v)
-  elseif t == "boolean" then out[#out + 1] = v and "true" or "false"
-  elseif t == "table" then
-    if depth >= MAX_DEPTH then error("depth", 0) end
-    local run = 0
-    while v[run + 1] ~= nil do run = run + 1 end
-    local keys = {}
-    for k in pairs(v) do
-      local kt = type(k)
-      if kt ~= "string" and kt ~= "number" then error("key", 0) end
-      if not (kt == "number" and k == math.floor(k) and k >= 1 and k <= run) then keys[#keys + 1] = k end
-    end
-    table.sort(keys, keyLess)
-    out[#out + 1] = "{"
-    local first = true
-    for i = 1, run do
-      if not first then out[#out + 1] = "," end
-      first = false
-      encodeValue(v[i], depth + 1, out)
-    end
-    for _, k in ipairs(keys) do
-      if not first then out[#out + 1] = "," end
-      first = false
-      out[#out + 1] = type(k) == "string" and encodeString(k) or encodeNumber(k)
-      out[#out + 1] = "="
-      encodeValue(v[k], depth + 1, out)
-    end
-    out[#out + 1] = "}"
+local encodeValue
+
+-- A table's positional run 1..n is written bare; every other key is written "key=value", sorted so
+-- the same table always encodes the same way.
+local function encodeTable(value, depth, out)
+  if depth >= MAX_DEPTH then error("depth", 0) end
+  local run = 0
+  while value[run + 1] ~= nil do run = run + 1 end
+  local keys = {}
+  for k in pairs(value) do
+    local keyType = type(k)
+    if keyType ~= "string" and keyType ~= "number" then error("key", 0) end
+    if not (keyType == "number" and k == math.floor(k) and k >= 1 and k <= run) then keys[#keys + 1] = k end
+  end
+  table.sort(keys, keyLess)
+  out[#out + 1] = "{"
+  local first = true
+  for i = 1, run do
+    if not first then out[#out + 1] = "," end
+    first = false
+    encodeValue(value[i], depth + 1, out)
+  end
+  for _, k in ipairs(keys) do
+    if not first then out[#out + 1] = "," end
+    first = false
+    out[#out + 1] = type(k) == "string" and encodeString(k) or encodeNumber(k)
+    out[#out + 1] = "="
+    encodeValue(value[k], depth + 1, out)
+  end
+  out[#out + 1] = "}"
+end
+
+encodeValue = function(value, depth, out)
+  local valueType = type(value)
+  if valueType == "string" then out[#out + 1] = encodeString(value)
+  elseif valueType == "number" then out[#out + 1] = encodeNumber(value)
+  elseif valueType == "boolean" then out[#out + 1] = value and "true" or "false"
+  elseif valueType == "table" then encodeTable(value, depth, out)
   else
     error("type", 0)
   end
@@ -100,6 +109,9 @@ end
 
 local DAMAGED = {}   -- thrown by the parser; never leaves Pack.decode
 
+local BYTE_QUOTE, BYTE_COMMA, BYTE_EQUALS = 34, 44, 61          -- " , =
+local BYTE_OPEN_BRACE, BYTE_CLOSE_BRACE = 123, 125              -- { }
+
 local function parseBody(s)
   local pos = 1
   local function fail() error(DAMAGED, 0) end
@@ -111,7 +123,7 @@ local function parseBody(s)
       local i = s:find('["\\]', start)
       if not i then fail() end
       parts[#parts + 1] = s:sub(start, i - 1)
-      if s:byte(i) == 34 then
+      if s:byte(i) == BYTE_QUOTE then
         pos = i + 1
         return table.concat(parts)
       end
@@ -145,38 +157,38 @@ local function parseBody(s)
   local function parseTable(depth)
     if depth > MAX_DEPTH then fail() end
     pos = pos + 1
-    local t, count = {}, 0
+    local result, count = {}, 0
     skip()
-    if s:byte(pos) == 125 then pos = pos + 1; return t end
+    if s:byte(pos) == BYTE_CLOSE_BRACE then pos = pos + 1; return result end
     while true do
       skip()
-      local v = parseValue(depth)
+      local item = parseValue(depth)
       skip()
-      if s:byte(pos) == 61 then
-        local kt = type(v)
-        if kt ~= "string" and kt ~= "number" then fail() end
+      if s:byte(pos) == BYTE_EQUALS then
+        local keyType = type(item)
+        if keyType ~= "string" and keyType ~= "number" then fail() end
         pos = pos + 1
         skip()
         local value = parseValue(depth)
-        if t[v] ~= nil then fail() end
-        t[v] = value
+        if result[item] ~= nil then fail() end
+        result[item] = value
         skip()
       else
         count = count + 1
-        if t[count] ~= nil then fail() end
-        t[count] = v
+        if result[count] ~= nil then fail() end
+        result[count] = item
       end
       local c = s:byte(pos)
-      if c == 44 then pos = pos + 1
-      elseif c == 125 then pos = pos + 1; return t
+      if c == BYTE_COMMA then pos = pos + 1
+      elseif c == BYTE_CLOSE_BRACE then pos = pos + 1; return result
       else fail() end
     end
   end
 
   parseValue = function(depth)
     local c = s:byte(pos)
-    if c == 123 then return parseTable(depth + 1)
-    elseif c == 34 then return parseString()
+    if c == BYTE_OPEN_BRACE then return parseTable(depth + 1)
+    elseif c == BYTE_QUOTE then return parseString()
     elseif s:sub(pos, pos + 3) == "true" then pos = pos + 4; return true
     elseif s:sub(pos, pos + 4) == "false" then pos = pos + 5; return false
     elseif c then return parseNumber() end
@@ -184,7 +196,7 @@ local function parseBody(s)
   end
 
   skip()
-  if s:byte(pos) ~= 123 then fail() end
+  if s:byte(pos) ~= BYTE_OPEN_BRACE then fail() end
   local value = parseValue(0)
   skip()
   if pos <= #s then fail() end
@@ -319,11 +331,11 @@ local function copyPlain(v, depth)
   if type(v) ~= "table" or depth > MAX_DEPTH then return {} end
   local out = {}
   for k, item in pairs(v) do
-    local kt, it = type(k), type(item)
-    if kt == "string" or kt == "number" then
-      if it == "table" then out[k] = copyPlain(item, depth + 1)
-      elseif it == "string" then out[k] = ns.Schema.cut(item, MAX_FILTER)
-      elseif it == "number" or it == "boolean" then out[k] = item end
+    local keyType, itemType = type(k), type(item)
+    if keyType == "string" or keyType == "number" then
+      if itemType == "table" then out[k] = copyPlain(item, depth + 1)
+      elseif itemType == "string" then out[k] = ns.Schema.cut(item, MAX_FILTER)
+      elseif itemType == "number" or itemType == "boolean" then out[k] = item end
     end
   end
   return out
@@ -382,8 +394,8 @@ local function cleanScene(raw)
     enabled = raw.enabled, tags = cleanTags(raw.tags), script = noCommands(copyPlain(raw.script, 1)), lines = cleanLines(raw.lines),
   }
   if scene.emote == "" then scene.emote = nil end
-  -- The scene's icon and its RP Currently text (2.4.0): an icon is a texture path or a file id, and
-  -- the Currently text is cleaned as a line is, as it goes to the player's roleplay profile.
+  -- An icon is a texture path or a file id; the RP Currently text is cleaned as a line is, as it
+  -- goes to the player's roleplay profile.
   if ns.Schema.isIcon(raw.icon) then scene.icon = raw.icon end
   scene.currently = cleanWord(raw.currently)
   scene = ns.Schema.cleanScene(scene)
@@ -454,6 +466,46 @@ local function cleanWheel(raw, finalNames)
   return { pages = pages, names = names }
 end
 
+-- Size caps: a pack bigger than any real voice is refused whole, not cut. Returns the message to
+-- refuse it with, or nil when it fits.
+local function oversized(raw)
+  if #raw.scenes > MAX_SCENES then return L("PACK_TOO_MANY") end
+  for _, item in ipairs(raw.scenes) do
+    if type(item) == "table" and type(item.lines) == "table" and #item.lines > MAX_LINES then return L("PACK_TOO_MANY") end
+  end
+  if type(raw.moments) == "table" then
+    if #raw.moments > MAX_MOMENTS then return L("PACK_TOO_MANY") end
+    for _, item in ipairs(raw.moments) do
+      if type(item) == "table" and type(item.type) == "string" and #item.type > MAX_TYPE then return L("PACK_DAMAGED") end
+    end
+  end
+  return nil
+end
+
+local function cleanStrength(raw)
+  local n = tonumber(raw)
+  return n and math.max(0, math.min(100, math.floor(n))) or 100
+end
+
+-- The pack's voice settings, checked, with empty lists for its scenes and moments to come.
+local function packData(raw)
+  return {
+    kind = raw.kind, name = cleanText(raw.name),
+    fallbackTarget = cleanWord(raw.fallbackTarget), neutralHonorific = cleanWord(raw.neutralHonorific),
+    dialect = (type(raw.dialect) == "string" and ns.Dialect.known(raw.dialect)) and raw.dialect or "none",
+    dialectCustom = cleanCustom(raw.dialectCustom), dialectCustomName = cleanWord(raw.dialectCustomName, MAX_CUSTOM_NAME) or "",
+    dialectAccept = raw.dialectAccept == true, dialectLive = raw.dialectLive == true,
+    dialectWords = (ns.Schema.cleanRules(raw.dialectWords, RULE_FROM_BYTES, RULE_TO_BYTES)),
+    dialectSounds = (ns.Schema.cleanRules(raw.dialectSounds, RULE_FROM_BYTES, RULE_TO_BYTES)),
+    dialectStrength = cleanStrength(raw.dialectStrength),
+    dialectChannels = ns.Schema.cleanDialectChannels(raw.dialectChannels),
+    speechDrunk = raw.speechDrunk == true, speechHurt = raw.speechHurt == true,
+    personality = (ns.Personality and ns.Personality.known(raw.personality)) and raw.personality or "none",
+    personalityFromProfile = raw.personalityFromProfile == true,
+    scenes = {}, moments = {},
+  }
+end
+
 -- Checks a pack's text and says what applying it would do, without changing anything.
 -- plan.data is the checked pack that Pack.apply needs.
 function Pack.plan(text)
@@ -461,37 +513,10 @@ function Pack.plan(text)
   if not raw then return nil, err end
   local damaged = L("PACK_DAMAGED")
   if (raw.kind ~= "scene" and raw.kind ~= "voice") or type(raw.scenes) ~= "table" then return nil, damaged end
+  local refusal = oversized(raw)
+  if refusal then return nil, refusal end
 
-  -- Size caps: a pack bigger than any real voice is refused whole, not cut.
-  if #raw.scenes > MAX_SCENES then return nil, L("PACK_TOO_MANY") end
-  for _, item in ipairs(raw.scenes) do
-    if type(item) == "table" and type(item.lines) == "table" and #item.lines > MAX_LINES then return nil, L("PACK_TOO_MANY") end
-  end
-  if type(raw.moments) == "table" then
-    if #raw.moments > MAX_MOMENTS then return nil, L("PACK_TOO_MANY") end
-    for _, item in ipairs(raw.moments) do
-      if type(item) == "table" and type(item.type) == "string" and #item.type > MAX_TYPE then return nil, damaged end
-    end
-  end
-
-  local data = {
-    kind = raw.kind, name = cleanText(raw.name),
-    fallbackTarget = cleanWord(raw.fallbackTarget), neutralHonorific = cleanWord(raw.neutralHonorific),
-    dialect = (type(raw.dialect) == "string" and ns.Dialect.known(raw.dialect)) and raw.dialect or "none",
-    dialectCustom = cleanCustom(raw.dialectCustom), dialectCustomName = cleanWord(raw.dialectCustomName, MAX_CUSTOM_NAME) or "",
-    dialectAccept = raw.dialectAccept == true, dialectLive = raw.dialectLive == true,
-    dialectWords = (ns.Schema.cleanRules(raw.dialectWords, 40, 80)),
-    dialectSounds = (ns.Schema.cleanRules(raw.dialectSounds, 40, 80)),
-    dialectStrength = (function()
-      local n = tonumber(raw.dialectStrength)
-      return n and math.max(0, math.min(100, math.floor(n))) or 100
-    end)(),
-    dialectChannels = ns.Schema.cleanDialectChannels(raw.dialectChannels),
-    speechDrunk = raw.speechDrunk == true, speechHurt = raw.speechHurt == true,
-    personality = (ns.Personality and ns.Personality.known(raw.personality)) and raw.personality or "none",
-    personalityFromProfile = raw.personalityFromProfile == true,
-    scenes = {}, moments = {},
-  }
+  local data = packData(raw)
   local existing = {}
   for _, scene in ipairs(ns.Store.voice().scenes) do existing[scene.name:lower()] = true end
   local names, finalNames = { taken = {}, nextNumber = {} }, {}   -- finalNames: the pack's name -> the name it was given

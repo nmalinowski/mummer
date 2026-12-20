@@ -1,12 +1,13 @@
 local _, ns = ...
 
--- The Wheel view: the wheel editor. A picture of the ring, laid out like the wheel itself: eight
--- slots round a hub, slot 1 at the top and on clockwise, the page dots under it. A click on a slot
--- opens a menu (a scene, an emote, or Clear); a slot dragged onto another swaps the two. Under the
--- ring the page controls: back and on, "+ Page" (up to 10) and "Remove page" (a question first
--- when the page holds anything; the last page stays). Beside the ring the wheel's key: the key
--- bound now, "Set key" (the next key pressed, with its modifiers, out of combat only), "Clear key",
--- how suggestions work and how to try it. Built on the window's first use of the view. Lua 5.1 only.
+-- The Wheel view: the wheel editor. A picture of the ring laid out like the wheel itself (eight
+-- slots round a hub, slot 1 at the top and on clockwise, the page dots under it). A click on a slot
+-- opens a menu (a scene, an emote, an icon, or Clear); a slot dragged onto another swaps the two.
+-- Under the ring the page controls: back and on, the page's name, "+ Page" and "Remove page" (a
+-- question first when the page holds anything; the last page stays). Beside the ring the wheel's
+-- key: the key bound now, "Set key" (the next key pressed, with its modifiers, out of combat only),
+-- "Clear key", how suggestions work and how to try it. Built on the window's first use of the view.
+-- Lua 5.1 only.
 local View = {}
 local V = View
 local UI = ns.UI
@@ -27,6 +28,7 @@ local RING_H = 2 * (RING_R + SLOT_H / 2)
 local DOT, DOT_HIT, DOT_GAP = 8, 12, 4   -- a page dot, the button round it, the room between
 local PANEL_MAX = 340            -- the key panel grows no wider than this
 local DIM = 0.45                 -- a switched-off scene, and the slot being dragged
+local MAX_PAGES = 10
 local MEDIA = "Interface\\AddOns\\Mummer\\Media\\"
 local RING_TEX, DISC_TEX = MEDIA .. "ring", MEDIA .. "disc"
 local RING_SPAN = 240 / 256      -- the circle drawn in ring.tga and disc.tga spans this much of it
@@ -63,6 +65,7 @@ local function forVoice(fn)
     return fn(...)
   end
 end
+
 local function currentPage() return pages()[V.page] end
 
 local function countText(n, oneKey, manyKey)
@@ -79,8 +82,9 @@ local function emoteName(token)
   return L("WHEEL_EMOTE_NAME", label or tostring(token):lower())
 end
 
--- What a saved slot holds: { kind, id, token, name, live }, or nil for an empty slot (and for one
--- whose scene is no longer there).
+-- What a saved slot holds: { kind, id, token, name, live, icon (the slot's own), shown (the icon
+-- drawn: the slot's own, else its scene's) }, or nil for an empty slot (and for one whose scene is
+-- no longer there).
 local function describe(slot)
   if type(slot) ~= "table" then return nil end
   if slot.kind == "scene" then
@@ -113,25 +117,25 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function paintSlot(i)
-  local s = V.slots[i]
-  local info = s.info
+  local slot = V.slots[i]
+  local info = slot.info
   local target = dropOn == i and dragFrom ~= i
-  s.border.thickness = target and 2 or 1
-  s.border:setColors((target or s.hover) and "accent" or "line", info and "side" or "page")
+  slot.border.thickness = target and 2 or 1
+  slot.border:setColors((target or slot.hover) and "accent" or "line", info and "side" or "page")
   local icon = info and info.shown
-  s.icon:SetShown(icon ~= nil)
-  if icon then s.icon:SetTexture(icon) end
-  s.label:SetPoint("TOPLEFT", s.frame, "TOPLEFT", LABEL_INSET + (icon and ICON + 2 or 0), -LABEL_INSET)
+  slot.icon:SetShown(icon ~= nil)
+  if icon then slot.icon:SetTexture(icon) end
+  slot.label:SetPoint("TOPLEFT", slot.frame, "TOPLEFT", LABEL_INSET + (icon and ICON + 2 or 0), -LABEL_INSET)
   if info then
-    s.label:SetText(ns.ScenePage.inert(info.name))
-    s.label:SetTextColor(Theme.color("ink"))
+    slot.label:SetText(ns.ScenePage.inert(info.name))
+    slot.label:SetTextColor(Theme.color("ink"))
   else
-    s.label:SetText(L.WHEELVIEW_EMPTY)
-    s.label:SetTextColor(Theme.color("muted"))
+    slot.label:SetText(L.WHEELVIEW_EMPTY)
+    slot.label:SetTextColor(Theme.color("muted"))
   end
   local alpha = 1
   if dragFrom == i or (info and not info.live) then alpha = DIM end
-  s.frame:SetAlpha(alpha)
+  slot.frame:SetAlpha(alpha)
 end
 
 local function paintSlots()
@@ -147,7 +151,7 @@ local function paintPages()
   V.pageLabel:setText(L("WHEELVIEW_PAGE", V.page, n))
   V.prev:setEnabled(V.page > 1)
   V.next:setEnabled(V.page < n)
-  V.addPage:setEnabled(n < 10)
+  V.addPage:setEnabled(n < MAX_PAGES)
   V.removePage:setEnabled(n > 1)
   if not V.pageName.focused then V.pageName:set(ns.Store.pageName(V.page) or "") end
   for k, dot in ipairs(V.dots) do
@@ -165,15 +169,15 @@ end
 
 local function paintKey()
   local key = ns.Client.bindingText(COMMAND)
-  local K = V.keyText
+  local keyLabel = V.keyText
   if key then
-    K.font, K.color, K.text = "body", "ink", L("WHEELVIEW_KEY", key)
+    keyLabel.font, keyLabel.color, keyLabel.text = "body", "ink", L("WHEELVIEW_KEY", key)
     V.try:setText(L("WHEELVIEW_TRY", key))
   else
-    K.font, K.color, K.text = "head", "accent", L.WHEELVIEW_UNBOUND
+    keyLabel.font, keyLabel.color, keyLabel.text = "head", "accent", L.WHEELVIEW_UNBOUND
     V.try:setText(L.WHEELVIEW_TRY_UNBOUND)
   end
-  K:paint()
+  keyLabel:paint()
   V.setKey:setText(capturing and L.WHEELVIEW_PRESS or L.WHEELVIEW_SET_KEY)
   V.clearKey:setEnabled(key ~= nil and not capturing)
 end
@@ -182,9 +186,14 @@ end
 -- Layout
 ----------------------------------------------------------------------------------------------------
 
+-- The page controls under the ring, left to right.
+local function pageControls()
+  return { V.prev.frame, V.pageHolder, V.next.frame, V.pageName.frame, V.addPage.frame, V.removePage.frame }
+end
+
 -- Every page control the player sees, and every part of the key panel (for the layout checks).
 function View.pageParts()
-  local out = { V.prev.frame, V.pageHolder, V.next.frame, V.pageName.frame, V.addPage.frame, V.removePage.frame }
+  local out = pageControls()
   for _, dot in ipairs(V.dots) do out[#out + 1] = dot end
   return out
 end
@@ -231,16 +240,14 @@ function View.layout()
   V.controls:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
   V.controls:SetWidth(RING_W)
   local items = {}
-  for _, part in ipairs({ V.prev.frame, V.pageHolder, V.next.frame, V.pageName.frame, V.addPage.frame, V.removePage.frame }) do
-    items[#items + 1] = { frame = part }
-  end
+  for _, part in ipairs(pageControls()) do items[#items + 1] = { frame = part } end
   V.controls:SetHeight(math.max(1, ns.ScenePage.flow(V.controls, items, RING_W, 0, gap)))
 
   -- The key panel.
   local x = pad + RING_W + 2 * pad
   local colW = math.max(1, math.min(PANEL_MAX, width - x - pad))
   y = pad
-  local function place(frame, w)
+  local function place(frame)
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
     y = y + frame:GetHeight() + gap
@@ -314,14 +321,14 @@ local function endDrag()
   if V.frame then V.frame:SetScript("OnUpdate", nil) end
 end
 
--- Swap slots a and b of the page shown (an empty one included: the other moves there).
-local function swap(a, b)
+-- Swap two slots of the page shown (an empty one included: the other moves there).
+local function swap(slotA, slotB)
   local page = currentPage()
   if not page then return end
-  local first, second = describe(page[a]), describe(page[b])
+  local first, second = describe(page[slotA]), describe(page[slotB])
   if not first and not second then return end
-  ns.Store.setSlot(V.page, a, asSlot(second))
-  ns.Store.setSlot(V.page, b, asSlot(first))
+  ns.Store.setSlot(V.page, slotA, asSlot(second))
+  ns.Store.setSlot(V.page, slotB, asSlot(first))
 end
 
 local following = Guard.wrap(function()
@@ -333,26 +340,26 @@ local following = Guard.wrap(function()
 end, "WheelView.drag")
 
 local function buildSlot(i)
-  local s = {}
+  local slot = {}
   local f = CreateFrame("Button", nil, V.ring)
-  s.frame = f
+  slot.frame = f
   f:SetSize(SLOT_W, SLOT_H)
-  local a = math.rad((i - 1) * STEP)
-  f:SetPoint("CENTER", V.ring, "CENTER", math.sin(a) * RING_R, math.cos(a) * RING_R)
-  s.border = UI.border(f, "line", "page", nil, 1)
-  s.icon = f:CreateTexture(nil, "ARTWORK")
-  s.icon:SetSize(ICON, ICON)
-  s.icon:SetPoint("LEFT", f, "LEFT", LABEL_INSET, 0)
-  s.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  s.icon:Hide()
-  s.label = f:CreateFontString(nil, "OVERLAY")
-  s.label:SetPoint("TOPLEFT", f, "TOPLEFT", LABEL_INSET, -LABEL_INSET)
-  s.label:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -LABEL_INSET, LABEL_INSET)
-  s.label:SetWordWrap(true)
-  s.label:SetJustifyH("CENTER")
-  s.label:SetJustifyV("MIDDLE")
-  if s.label.SetMaxLines then s.label:SetMaxLines(2) end
-  UI.font(s.label, "body")
+  local angle = math.rad((i - 1) * STEP)
+  f:SetPoint("CENTER", V.ring, "CENTER", math.sin(angle) * RING_R, math.cos(angle) * RING_R)
+  slot.border = UI.border(f, "line", "page", nil, 1)
+  slot.icon = f:CreateTexture(nil, "ARTWORK")
+  slot.icon:SetSize(ICON, ICON)
+  slot.icon:SetPoint("LEFT", f, "LEFT", LABEL_INSET, 0)
+  slot.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  slot.icon:Hide()
+  slot.label = f:CreateFontString(nil, "OVERLAY")
+  slot.label:SetPoint("TOPLEFT", f, "TOPLEFT", LABEL_INSET, -LABEL_INSET)
+  slot.label:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -LABEL_INSET, LABEL_INSET)
+  slot.label:SetWordWrap(true)
+  slot.label:SetJustifyH("CENTER")
+  slot.label:SetJustifyV("MIDDLE")
+  if slot.label.SetMaxLines then slot.label:SetMaxLines(2) end
+  UI.font(slot.label, "body")
   f:RegisterForDrag("LeftButton")
   script(f, "OnClick", function() openMenu(i) end, "WheelView.slot")
   script(f, "OnDragStart", function()
@@ -372,18 +379,18 @@ local function buildSlot(i)
     paintSlots()
   end, "WheelView.dragStop")
   UI.Tooltip.attach(f, L.WHEELVIEW_SLOT_TIP)
-  f:HookScript("OnEnter", Guard.wrap(function() s.hover = true; paintSlot(i) end, "WheelView.enter"))
-  f:HookScript("OnLeave", Guard.wrap(function() s.hover = false; paintSlot(i) end, "WheelView.leave"))
-  V.slots[i] = s
+  f:HookScript("OnEnter", Guard.wrap(function() slot.hover = true; paintSlot(i) end, "WheelView.enter"))
+  f:HookScript("OnLeave", Guard.wrap(function() slot.hover = false; paintSlot(i) end, "WheelView.leave"))
+  V.slots[i] = slot
 end
 
 local function circle(parent, path, layer, sublevel, radius, span)
-  local t = parent:CreateTexture(nil, layer, nil, sublevel)
-  t:SetTexture(path)
+  local texture = parent:CreateTexture(nil, layer, nil, sublevel)
+  texture:SetTexture(path)
   local size = 2 * radius / span
-  t:SetSize(size, size)
-  t:SetPoint("CENTER", parent, "CENTER", 0, 0)
-  return t
+  texture:SetSize(size, size)
+  texture:SetPoint("CENTER", parent, "CENTER", 0, 0)
+  return texture
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -431,7 +438,7 @@ local function setBinding(key, command)
   return ns.Debug.run("SetBinding", SetBinding, key, command)
 end
 
-local function save()
+local function saveBindings()
   local set = type(GetCurrentBindingSet) == "function" and GetCurrentBindingSet() or nil
   ns.Debug.run("SaveBindings", SaveBindings, set or 2)   -- 2: the character's own bindings, where the client cannot say
 end
@@ -447,10 +454,10 @@ end
 
 local function stopCapture()
   capturing = false
-  local c = V.catcher
-  if c then
-    c:EnableKeyboard(false)
-    c:Hide()
+  local catcher = V.catcher
+  if catcher then
+    catcher:EnableKeyboard(false)
+    catcher:Hide()
   end
 end
 
@@ -466,15 +473,15 @@ local function bind(key)
   for _, old in ipairs(keysNow()) do
     if old ~= key then setBinding(old) end
   end
-  save()
+  saveBindings()
   setStatus(before and L("WHEELVIEW_REPLACED", ns.Client.bindingText(COMMAND) or key, before) or nil)
 end
 
 local function startCapture()
   if capturing then return end
   if inCombat() then setStatus(L.WHEELVIEW_COMBAT); paintAll() return end
-  local c = V.catcher
-  if not (canBind() and c.EnableKeyboard and c.SetPropagateKeyboardInput)
+  local catcher = V.catcher
+  if not (canBind() and catcher.EnableKeyboard and catcher.SetPropagateKeyboardInput)
       or ns.Debug.isBlocked("SetPropagateKeyboardInput") then
     setStatus(L.WHEELVIEW_BIND_FAILED); paintAll() return
   end
@@ -482,10 +489,10 @@ local function startCapture()
   local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
   if focus and focus.ClearFocus then focus:ClearFocus() end
   capturing = true
-  c:Show()
+  catcher:Show()
   -- Out of combat only: every key stops here, none goes on.
-  ns.Debug.run("SetPropagateKeyboardInput", c.SetPropagateKeyboardInput, c, false)
-  c:EnableKeyboard(true)
+  ns.Debug.run("SetPropagateKeyboardInput", catcher.SetPropagateKeyboardInput, catcher, false)
+  catcher:EnableKeyboard(true)
   setStatus(L.WHEELVIEW_CAPTURE)
   paintAll()
 end
@@ -517,7 +524,7 @@ local function clearKey()
   local keys = keysNow()
   if #keys == 0 then return end
   for _, key in ipairs(keys) do setBinding(key) end
-  save()
+  saveBindings()
   setStatus(nil)
   paintAll()
 end
@@ -565,7 +572,7 @@ function View.build(parent)
   V.hubText:SetText(L.WHEELVIEW_HUB)
   for i = 1, SLOTS do buildSlot(i) end
 
-  for k = 1, 10 do
+  for k = 1, MAX_PAGES do
     local dot = CreateFrame("Button", nil, f)
     dot:SetSize(DOT_HIT, DOT_HIT)
     dot.disc = dot:CreateTexture(nil, "ARTWORK")
