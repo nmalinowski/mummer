@@ -87,7 +87,7 @@ test("repairing a valid db returns zero notes and an equal table", function()
   local db, charDb, notes = ns.Schema.repair(validDb(), { steps = 5, classPremades = true, metRP = { a = true } })
   eq(#notes, 0)
   truthy(deepeq(db, validDb()))
-  truthy(deepeq(charDb, { steps = 5, kills = 0, sessionKills = 0, memory = {}, classPremades = true, metRP = { a = true } }))
+  truthy(deepeq(charDb, { steps = 5, kills = 0, sessionKills = 0, memory = {}, classPremades = true, metRP = { a = true }, grouped = {} }))
 end)
 
 test("scenes that is not a table becomes empty with one note", function()

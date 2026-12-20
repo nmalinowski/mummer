@@ -845,6 +845,7 @@ local function repairCharDb(ctx, charDb)
   field(ctx, charDb, "sessionKills", isNumber, 0)   -- this login's kills; reset at login (Combat)
   field(ctx, charDb, "memory", isTable, {})         -- people met, by qualified name (Core/Memory)
   field(ctx, charDb, "metRP", isTable, {})
+  field(ctx, charDb, "grouped", isTable, {})        -- party or raid members already counted as met (Core/Memory)
   return charDb
 end
 

@@ -5,7 +5,10 @@ local _, ns = ...
 -- signal, never a target change alone: Moments/Social.lua calls Memory.meet when someone aims an emote
 -- at me or speaks my name, or when I aim an emote at someone or speak with them targeted. Nobody is
 -- met inside an instance or while grouped with them, so dungeon and quest parties stay quiet. Signals
--- from one person less than RECOUNT_SECONDS apart are one encounter. Lua 5.1 only.
+-- from one person less than RECOUNT_SECONDS apart are one encounter. Joining a party or raid is one
+-- meeting with each member, counted once for as long as they stay in it: someone who leaves and
+-- joins again, or a new group, counts again (charDb.grouped holds who was counted). Battleground
+-- and arena teams are no group of the player's choosing and are not counted. Lua 5.1 only.
 local Memory = {}
 
 local MAX_ENTRIES = 200
@@ -200,6 +203,12 @@ end
 meetMoment("social.firstMeet")
 meetMoment("social.meetAgain")
 
+-- Listeners told of every roleplay signal that would make a meeting (an emote or words between me
+-- and someone out in the world, outside my group), counted or not: fn(bareName, key, unit), unit
+-- nil when no token names them. "I meet a roleplayer" (Moments/Target.lua) listens.
+local signalListeners = {}
+function Memory.onSignal(fn) signalListeners[#signalListeners + 1] = ns.Guard.wrap(fn, "Memory.onSignal") end
+
 -- A meeting with the player called name (unit, when known, is a token for them). Nothing happens
 -- inside an instance, with myself, or with someone in my group. Returns whether a new encounter
 -- was counted.
@@ -210,6 +219,7 @@ function Memory.meet(name, unit)
   local mine = bare((UnitName("player")))
   if mine and bareName == mine then return false end   -- myself is nobody met
   if Memory.inMyGroup(bareName, known) then return false end
+  for i = 1, #signalListeners do signalListeners[i](bareName, key, known) end
   local entry, isNew, same = record(bareName, key)
   if not entry or same then return false end
   local fire = meetFires[isNew and "social.firstMeet" or "social.meetAgain"]
@@ -217,6 +227,83 @@ function Memory.meet(name, unit)
     fire({ targetName = entry.name, targetUnit = known, memoryCount = entry.count, metBefore = not isNew })
   end
   return true
+end
+
+-- Groups ------------------------------------------------------------------------------------------
+
+-- The other members of my party or raid: { bareName, key, unit }, in roster order. A member whose
+-- name the client hasn't loaded yet (UNKNOWNOBJECT) is left for the next roster update.
+local function roster()
+  local out, seen = {}, {}
+  local units = {}
+  if type(IsInRaid) == "function" and ns.Client.readable(IsInRaid()) then
+    for i = 1, 40 do units[#units + 1] = "raid" .. i end
+  else
+    for i = 1, 4 do units[#units + 1] = "party" .. i end
+  end
+  local unknown = ns.Client.readString(_G.UNKNOWNOBJECT)
+  for _, u in ipairs(units) do
+    if UnitExists(u) and ns.Client.readBool(UnitIsUnit(u, "player")) ~= true
+        and ns.Client.readBool(UnitIsPlayer(u)) == true then
+      local bareName, key = qualified(u)
+      if bareName and bareName ~= unknown and key and not seen[key] then
+        seen[key] = true
+        out[#out + 1] = { bareName = bareName, key = key, unit = u }
+      end
+    end
+  end
+  return out
+end
+
+local function inGroup()
+  return type(IsInGroup) == "function" and ns.Client.readable(IsInGroup()) and true or false
+end
+
+-- Count the members who joined since the last look; forget the ones who left, so they count again
+-- if they come back. One line speaks for the whole join (the first member met for the first time,
+-- else the first new member), out in the world only; silent counts at world entry say nothing.
+local function rosterChanged(silent)
+  local char = ns.Store.char()
+  if not char then return end
+  if type(char.grouped) ~= "table" then char.grouped = {} end
+  local counted = char.grouped
+  if not inGroup() then
+    for key in pairs(counted) do counted[key] = nil end
+    return
+  end
+  if ns.Moments.whereNow() == "pvp" then return end   -- a battleground or arena team
+  local members = roster()
+  local present = {}
+  for _, m in ipairs(members) do present[m.key] = true end
+  for key in pairs(counted) do
+    if not present[key] then counted[key] = nil end
+  end
+  local first, again
+  for _, m in ipairs(members) do
+    if not counted[m.key] then
+      counted[m.key] = true
+      local entry, isNew, same = record(m.bareName, m.key)
+      if entry and not same then
+        local met = { entry = entry, unit = m.unit, isNew = isNew }
+        if isNew and not first then first = met end
+        if not again then again = met end
+      end
+    end
+  end
+  local pick = first or again
+  if not pick or silent or not Memory.meetingsHere() then return end
+  local fire = meetFires[pick.isNew and "social.firstMeet" or "social.meetAgain"]
+  if fire then
+    fire({ targetName = pick.entry.name, targetUnit = pick.unit, memoryCount = pick.entry.count,
+           metBefore = not pick.isNew, group = true })
+  end
+end
+
+if ns.Client.supports("GROUP_ROSTER_UPDATE") then
+  ns.Client.listen("GROUP_ROSTER_UPDATE", function() rosterChanged(false) end)
+  -- Logging in or reloading in a group is no new meeting: whoever was counted stays counted, and
+  -- anyone new by then is counted without a word.
+  ns.Client.listen("PLAYER_ENTERING_WORLD", function() rosterChanged(true) end)
 end
 
 ns.Memory = Memory
