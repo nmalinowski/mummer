@@ -353,7 +353,7 @@ Moments.define({
 -- Bag at the same fire carries Well-Rested instead, and is not sitting by the fire for a story.
 local CAMPFIRE_SPELLS = { [1229739] = true, [1289723] = true }   -- Welcoming Campfire
 local WELL_RESTED = 429959   -- Cozy Sleeping Bag's Well-Rested; its name comes from the client
-local CAMPFIRE_AURA_LIMIT = 64
+local MAX_AURAS = 255   -- a safe upper bound: the scan stops at the last aura
 local CAMPFIRE_MINUTES_DEFAULT, CAMPFIRE_MINUTES_MIN, CAMPFIRE_MINUTES_MAX = 5, 1, 60
 
 local wellRestedName   -- the client's name for it, looked up once
@@ -370,7 +370,7 @@ local function byCampfire()
   local get = type(auras) == "table" and rawget(auras, "GetAuraDataByIndex")
   if type(get) ~= "function" then return false end
   local seated = false
-  for i = 1, CAMPFIRE_AURA_LIMIT do
+  for i = 1, MAX_AURAS do
     local ok, data = pcall(get, "player", i, "HELPFUL")
     if not ok or type(data) ~= "table" then break end
     if wellRested(data) then return false end   -- in the sleeping bag

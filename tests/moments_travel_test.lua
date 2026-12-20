@@ -1156,3 +1156,18 @@ test("the target polls read nothing while no target moment is switched on", func
   truthy(asked > 0, "the profile is asked about when they emote at me")
   UnitClassification = real
 end)
+
+test("the campfire is found behind more than 64 other buffs", function()
+  MOCK.flavor = "forever"
+  local ns, scene, calls = setup("travel.campfire")
+  WORLD.auras = {}
+  add(ns, scene, "travel.campfire", { every = 5 })
+  enter(true)
+  local auras = {}
+  for i = 1, 80 do auras[i] = { spellId = 100000 + i, name = "Buff " .. i } end
+  auras[81] = { spellId = 1229739, name = "Welcoming Campfire" }
+  WORLD.auras = auras
+  advance(1)
+  eq(#calls, 1, "sitting down by the fire")
+  eq(#printed(), 0)
+end)

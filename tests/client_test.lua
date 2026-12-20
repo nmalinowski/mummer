@@ -266,3 +266,15 @@ test("mapName reads the map's own name by the numbering this client uses", funct
   eq(ns.Client.mapName({ modern = 1 }), nil, "no C_Map")
   eq(#printed(), 0)
 end)
+
+test("listenUnit makes no new frame for each listener that falls back to a plain registration", function()
+  for _, noUnitEvents in ipairs({ true, false }) do
+    MOCK.noUnitEvents = noUnitEvents or nil
+    local ns = fresh()
+    local event = noUnitEvents and "UNIT_HEALTH" or "NOT_AN_EVENT"
+    ns.Client.listenUnit(event, "player", function() end)
+    local made = #MOCK.frames
+    for _ = 1, 5 do ns.Client.listenUnit(event, "player", function() end) end
+    eq(#MOCK.frames, made, noUnitEvents and "without RegisterUnitEvent" or "for an event the client rejects")
+  end
+end)

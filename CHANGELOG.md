@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.6
+
+Three small fixes found while tidying the code.
+
+- **Campfire stories with many buffs:** on the Forever client, sitting by a campfire is now noticed even when you carry more than 64 other buffs.
+- **Saved data notes:** when Mummer repairs saved data, it now says so if it shortened a script's slash command or removed script steps (a script keeps its first ten).
+- **No leftover frames:** where the game won't register an event for one unit alone, Mummer no longer makes a new, unused frame each time it starts listening for it.
+
 ## 2.4.5
 
 More from the second review: words for your own pronouns, capitals where a sentence starts, the right channel in finder groups, and less work in busy towns.

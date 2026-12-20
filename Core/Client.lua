@@ -96,15 +96,19 @@ end
 -- never reach it. fn gets the same arguments as with listen, the unit first. Uses RegisterUnitEvent
 -- where the frame has it; elsewhere a plain registration with the unit checked first.
 local unitLists = {}   -- [event .. "|" .. unit] = handlers
+-- A frame whose unit registration failed, kept for the next try: the game never frees a frame.
+local spareFrame
 
 function Client.listenUnit(event, unit, fn)
   if Client.closed(event) then return false end
   local key = event .. "|" .. unit
   local list = unitLists[key]
   if not list then
-    local unitFrame = CreateFrame("Frame")
+    local unitFrame = spareFrame or CreateFrame("Frame")
+    spareFrame = nil
     if not (unitFrame.RegisterUnitEvent
         and pcall(ns.Debug.run, "RegisterEvent " .. event, unitFrame.RegisterUnitEvent, unitFrame, event, unit)) then
+      spareFrame = unitFrame
       return Client.listen(event, function(eventUnit, ...)
         if eventUnit == unit then return fn(eventUnit, ...) end
       end)

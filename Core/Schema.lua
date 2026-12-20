@@ -318,7 +318,9 @@ local function repairScript(ctx, script)
   if not isTable(script) then note(ctx, "type") return nil end
   local kept = {}
   for _, step in ipairs(script) do
-    if isTable(step) and #kept < MAX_STEPS then
+    if not isTable(step) or #kept >= MAX_STEPS then
+      note(ctx, "dropped")
+    else
       local clean = {}
       local wait = isNumber(step.wait) and step.wait or 0
       clean.wait = math.max(0, math.min(MAX_STEP_WAIT, math.floor(wait)))
@@ -327,7 +329,10 @@ local function repairScript(ctx, script)
         if #step.text > MAX_TEXT then note(ctx, "cut") end
       end
       if isString(step.emote) and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
-      if Schema.isCommand(step.command) then clean.command = Schema.cut(step.command, MAX_TEXT) end
+      if Schema.isCommand(step.command) then
+        clean.command = Schema.cut(step.command, MAX_TEXT)
+        if #step.command > MAX_TEXT then note(ctx, "cut") end
+      end
       if clean.text or clean.emote or clean.command then kept[#kept + 1] = clean else note(ctx, "dropped") end
     end
   end

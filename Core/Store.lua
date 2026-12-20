@@ -871,7 +871,7 @@ local function voiceFromPack(data)
   voice.dialectWords = copyTable(data.dialectWords or {})
   voice.dialectSounds = copyTable(data.dialectSounds or {})
   voice.dialectStrength = data.dialectStrength or voice.dialectStrength
-  voice.dialectChannels = data.dialectChannels or voice.dialectChannels
+  voice.dialectChannels = data.dialectChannels and copyTable(data.dialectChannels) or voice.dialectChannels
   voice.speechDrunk, voice.speechHurt = data.speechDrunk == true, data.speechHurt == true
   voice.personality = data.personality or "none"
   voice.personalityFromProfile = data.personalityFromProfile == true
