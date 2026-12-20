@@ -11,7 +11,7 @@ local _, ns = ...
 -- and arena teams are no group of the player's choosing and are not counted. Lua 5.1 only.
 local Memory = {}
 
-local MAX_ENTRIES = 200
+local MAX_ENTRIES = 1000
 local RECOUNT_SECONDS = 300
 
 local function isNumber(v) return type(v) == "number" and v == v end
@@ -39,20 +39,22 @@ local function entries()
   return char and type(char.memory) == "table" and char.memory or nil
 end
 
+-- Keep at most MAX_ENTRIES people: the ones seen longest ago go first (a tie goes by key, so the same
+-- data always keeps the same people). One sort for however many go, so a raid joined at the limit
+-- costs one pass, not one scan of everyone for each person dropped.
 local function prune(memory)
-  local count = 0
+  local count, list = 0, nil
   for _ in pairs(memory) do count = count + 1 end
-  while count > MAX_ENTRIES do
-    local oldestKey, oldestLast
-    for key, entry in pairs(memory) do
-      if type(entry) == "table" and (not oldestLast or (tonumber(entry.last) or 0) < oldestLast) then
-        oldestKey, oldestLast = key, tonumber(entry.last) or 0
-      end
-    end
-    if not oldestKey then break end
-    memory[oldestKey] = nil
-    count = count - 1
+  if count <= MAX_ENTRIES then return end
+  list = {}
+  for key, entry in pairs(memory) do
+    if type(entry) == "table" then list[#list + 1] = { key = key, last = tonumber(entry.last) or 0 } end
   end
+  table.sort(list, function(a, b)
+    if a.last ~= b.last then return a.last < b.last end
+    return tostring(a.key) < tostring(b.key)
+  end)
+  for n = 1, math.min(count - MAX_ENTRIES, #list) do memory[list[n].key] = nil end
 end
 
 function Memory.entryForKey(key)

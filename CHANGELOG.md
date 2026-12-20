@@ -6,6 +6,7 @@ Meetings come from roleplay, and a group you join counts as meeting its members.
 
 - **I meet a roleplayer:** no longer fires when you target someone with a roleplay profile. Like the other meetings, it now needs an emote or words between you: they aim an emote at you or say your name in /say or /e, or you aim an emote at them or speak with them targeted. It still fires once per person per login, out in the world and outside your group. When one wave is both, Mummer says the roleplayer line, not the meeting line too.
 - **Joining a group is meeting its members:** when you join a party or raid, or someone joins yours, each member counts once as met, and a meeting line ("I meet someone for the first time" or "I meet someone again") speaks once for the join, out in the world. Staying in the group never counts again. A member who leaves and rejoins, or a new group with old friends, counts again. A reload keeps the count, and battleground and arena teams don't count. A dungeon group formed inside is counted without a line.
+- **Room for more people:** Mummer now remembers up to 1,000 people per character, up from 200, so a few raids don't push out the friends you meet in town. When it is full, the people seen longest ago are forgotten first, as before.
 
 ## 2.4.3
 

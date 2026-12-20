@@ -1433,3 +1433,21 @@ test("waving at a roleplayer met for the first time says one line, the roleplaye
   eq(list[1].text, "A fellow storyteller!")
   eq(ns.Memory.countForName("Vex"), 1, "the meeting is still counted")
 end)
+
+test("memory keeps 1,000 people, forgetting the ones seen longest ago, in one pass", function()
+  local ns = setup()
+  meetings(ns)
+  enter()
+  local memory = ns.Store.char().memory
+  local now = time()
+  for i = 1, 1000 do memory["Old" .. i .. "-TestRealm"] = { name = "Old" .. i, count = 1, last = now - 100000 + i } end
+  party("Vex", "Bob", "Kira")
+  local count = 0
+  for _ in pairs(memory) do count = count + 1 end
+  eq(count, 1000, "still 1,000")
+  eq(memory["Old1-TestRealm"], nil); eq(memory["Old2-TestRealm"], nil); eq(memory["Old3-TestRealm"], nil)
+  truthy(memory["Old4-TestRealm"], "only as many as joined are forgotten")
+  eq(ns.Memory.countForName("Kira"), 1, "the newcomers are kept")
+  for i = 1, 4 do WORLD["party" .. i] = nil end
+  WORLD.group = false
+end)
