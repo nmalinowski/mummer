@@ -1,7 +1,7 @@
 local _, ns = ...
 
--- Target moments: an NPC targeted, and the first roleplayer met this session (out in the world and
--- outside my group). Lua 5.1 only.
+-- Target moments: an NPC targeted, and the first roleplayer met this session (by an emote or words,
+-- out in the world and outside my group). Lua 5.1 only.
 -- Detector state is run-time only and is set silently on PLAYER_ENTERING_WORLD, so nothing
 -- fires for a target that was already held when the world was entered.
 local Client, Moments = ns.Client, ns.Moments
@@ -190,40 +190,26 @@ Moments.define({
 
 -- target.rpFirst --------------------------------------------------------------------------------------
 
-local function playerTarget()
-  if not UnitExists("target") or Client.readBool(UnitIsPlayer("target")) ~= true
-    or Client.readBool(UnitIsUnit("target", "player")) ~= false then return nil end
-  local name, realm = UnitName("target")
-  name, realm = Client.readString(name), Client.readString(realm)
-  if not name then return nil end
-  return name, (type(realm) == "string" and realm ~= "") and (name .. "-" .. realm) or name
-end
-
+-- The first roleplayer met this session: a meeting signal (an emote or words between us, as for
+-- the social meetings in Core/Memory.lua) with a player whose roleplay profile the client can read
+-- through a unit token, once per person per login. Targeting someone is not meeting them. Out in
+-- the world and outside my group only, as Memory.meet already holds.
 Moments.define({
   type = "target.rpFirst", group = "target", family = "target", label = "MOMENT_target.rpFirst",
   sentence = Moments.plain("MOMENT_SENTENCE_target.rpFirst"), tags = { "friendlyTarget" },
-  available = function() return Client.supports("PLAYER_TARGET_CHANGED") end,
+  available = function() return Client.supports("CHAT_MSG_TEXT_EMOTE") and Client.has("UnitIsPlayer") end,
   start = function(fire)
-    -- Silent marks a profile seen at world entry as met without saying anything. Inside an
-    -- instance, or for someone in my group, nobody is met (nor marked), as with social meetings.
-    local function look(silent)
-      local char = ns.Store.char()
-      local name, key = playerTarget()
-      if not (char and name) or char.metRP[key] then return end
-      if not ns.Memory.meetingsHere() or ns.Memory.inMyGroup(name, "target") then return end
-      if not ns.Persona.about("target") then return end
-      char.metRP[key] = true
-      if not silent then fire({ targetName = name, targetUnit = "target", tags = { "friendlyTarget" } }) end
-    end
-
     Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin)
       local char = ns.Store.char()
       if char and isInitialLogin then wipe(char.metRP) end
-      look(true)
     end)
-    Client.listen("PLAYER_TARGET_CHANGED", function() look(false) end)
-    -- A profile can arrive after the target is picked. The poll asks the roleplay addon about the
-    -- target twice a second, so it runs only while this moment is switched on.
-    poll(function() if Moments.wanted("target.rpFirst") then look(false) end end)
+    ns.Memory.onSignal(function(bareName, key, unit)
+      local char = ns.Store.char()
+      if not (char and key and unit) or char.metRP[key] then return end
+      if not Moments.wanted("target.rpFirst") then return end
+      if not ns.Persona.about(unit) then return end   -- no profile known: maybe next time
+      char.metRP[key] = true
+      fire({ targetName = bareName, targetUnit = unit, tags = { "friendlyTarget" } })
+    end)
   end,
 })

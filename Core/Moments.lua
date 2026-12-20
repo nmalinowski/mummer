@@ -261,9 +261,11 @@ end
 -- Stealth is a stealth, maybe a form, and a spell. The more specific moment speaks for that action,
 -- as the more specific moment of one type does above. Rank 1 is the most specific of its set.
 local RIVALS = {
-  ["social.firstMeet"] = { set = "emote", rank = 1 }, ["social.meetAgain"] = { set = "emote", rank = 1 },
-  ["social.gesture"] = { set = "emote", rank = 2 }, ["social.emoteAtMe"] = { set = "emote", rank = 3 },
-  ["social.nameSpoken"] = { set = "emote", rank = 3 },
+  -- "I meet a roleplayer" takes the same signal as a meeting and is the more specific of the two.
+  ["target.rpFirst"] = { set = "emote", rank = 1 },
+  ["social.firstMeet"] = { set = "emote", rank = 2 }, ["social.meetAgain"] = { set = "emote", rank = 2 },
+  ["social.gesture"] = { set = "emote", rank = 3 }, ["social.emoteAtMe"] = { set = "emote", rank = 4 },
+  ["social.nameSpoken"] = { set = "emote", rank = 4 },
   ["world.holiday"] = { set = "login", rank = 1 }, ["self.login"] = { set = "login", rank = 2 },
   ["travel.instance"] = { set = "arrival", rank = 1 },
   ["travel.zone"] = { set = "arrival", rank = 2 }, ["travel.rest"] = { set = "arrival", rank = 2 },
