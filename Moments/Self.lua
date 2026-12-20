@@ -342,7 +342,9 @@ Moments.define({
       local due
       for _, moment in ipairs(ns.Store.voice().moments) do
         if moment.type == "self.idle" and moment.enabled then
-          local wanted = (tonumber(moment.filters and moment.filters.minutes) or 2) * 60
+          -- Held to the filter's 1 to 30 minutes: an imported pack's 0 would speak on every look.
+          local minutes = tonumber(moment.filters and moment.filters.minutes) or 2
+          local wanted = math.max(1, math.min(30, minutes)) * 60
           local last = firedAt[moment.id]
           if now - idleSince >= wanted and (not last or now - last >= wanted) then
             firedAt[moment.id] = now

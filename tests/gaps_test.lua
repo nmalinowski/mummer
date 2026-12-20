@@ -561,3 +561,51 @@ test("What's new shows once after an update, never to a new account, and again o
   fresh2.Window.open()
   eq(fresh2.News.isOpen(), false)
 end)
+
+----------------------------------------------------------------------------------------------------
+-- 2.4.3
+----------------------------------------------------------------------------------------------------
+
+test("two scenes whose names share their first 16 bytes get a button each", function()
+  local ns = loaded()
+  local game = macroGame()
+  _G.MAX_CHARACTER_MACROS = 18
+  local first = assert(ns.Store.addScene("Morning greeting"))
+  local second = assert(ns.Store.addScene("Morning greeting (copy)"))
+  truthy(ns.Macro.pickUp(first.id))
+  truthy(ns.Macro.pickUp(second.id))
+  eq(#game.macros, 2, "a macro each")
+  eq(game.macros[1].body, "/mum Morning greeting", "the first scene's button is left alone")
+  eq(game.macros[2].name, "Morning greeti 2"); eq(game.macros[2].body, "/mum Morning greeting (copy)")
+  truthy(ns.Macro.pickUp(second.id))
+  eq(#game.macros, 2, "picked up again, the numbered one is reused")
+  -- A button whose scene is gone (renamed, deleted) is still ours to bring up to date.
+  game.macros[1].body = "/mum Morning greeting (old)"
+  truthy(ns.Macro.pickUp(first.id))
+  eq(#game.macros, 2); eq(game.macros[1].body, "/mum Morning greeting")
+end)
+
+test("first-run setup shows a voice's own dialect by its name", function()
+  local ns = loaded()
+  local voice = ns.Store.voice()
+  ns.Store.updateVoice(voice.key, { dialect = "custom", dialectCustomName = "Bog talk" })
+  SlashCmdList.MUMMER("setup")
+  local d = ns.Setup.parts()
+  eq(d.dialect.value, "custom")
+  eq(d.dialect.label:GetText(), "Bog talk", "not an empty box")
+end)
+
+test("Paste many and the script box are never open together", function()
+  local ns = loaded()
+  local scene = assert(ns.Store.addScene("Toast"))
+  ns.Store.addLine(scene.id, "Cheers")
+  ns.Window.open("scene", scene.id)
+  local Lines = ns.Lines
+  Lines.openPaste()
+  truthy(visible(Lines.paste.frame))
+  Lines.openScript()
+  truthy(visible(Lines.scriptBox.frame))
+  eq(visible(Lines.paste.frame), false, "opening the script box closes Paste many")
+  Lines.openPaste()
+  eq(visible(Lines.scriptBox.frame), false, "and the other way round")
+end)

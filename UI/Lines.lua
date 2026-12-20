@@ -639,6 +639,7 @@ end
 function Lines.openScript()
   local s = scene()
   if not s then return end
+  if Lines.closePaste then Lines.closePaste() end   -- one box at a time
   if not Lines.scriptBox then buildScript() end
   local Pm = Lines.scriptBox
   Pm.area:set(ns.Speaker.scriptText(s.script))
@@ -651,6 +652,7 @@ end
 -- Open the "Paste many" box: one new line for each row pasted that is not blank.
 function Lines.openPaste()
   if not scene() then return end
+  if Lines.closeScript then Lines.closeScript() end   -- one box at a time
   if not Lines.paste then buildPaste() end
   local Pm = Lines.paste
   Pm.area:set("")

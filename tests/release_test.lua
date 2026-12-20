@@ -321,3 +321,24 @@ test("the release uploads the phrases to CurseForge before packaging, never bloc
   truthy(step:find("continue-on-error: true", 1, true), "a failed upload never stops the release")
   truthy(step:find("env.CF_API_KEY", 1, true), "skipped without the key")
 end)
+
+test("a translation whose format codes don't fit is shown in English, never as an error", function()
+  local ns = fresh()
+  local english = ns.L("NO_SCENE", "Nope")
+  ns.L.NO_SCENE = "Keine Szene: %d"   -- as a translation in Locale/locales.lua replaces the phrase
+  eq(rawget(ns.L, "NO_SCENE"), "Keine Szene: %d")
+  eq(ns.L("NO_SCENE", "Nope"), english)
+  ns.L.NO_SCENE = "Keine Szene: %s"
+  eq(ns.L("NO_SCENE", "Nope"), "Keine Szene: Nope", "a translation that fits is used")
+  eq(ns.L("NO_SUCH_KEY_AT_ALL"), "NO_SUCH_KEY_AT_ALL")
+end)
+
+test("a release tag needs its own CHANGELOG section, checked before anything is built", function()
+  local wf = read(".github/workflows/release.yml")
+  local check = wf:find("Check the changelog has this version", 1, true)
+  truthy(check, "the release checks the changelog")
+  truthy(check < wf:find("npm test", 1, true), "before the tests and the packager")
+  truthy(wf:find("CHANGELOG.md", check, true))
+  truthy(wf:find("concurrency:%s*\n%s*group: release%-"), "one release run per tag at a time")
+  truthy(wf:find("cancel%-in%-progress: false"), "a running release is never cancelled halfway")
+end)

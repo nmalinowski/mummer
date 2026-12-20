@@ -84,21 +84,25 @@ Moments.define({
 
 -- The names of the player's helpful auras as a set, or nil when the client will not say (a hidden
 -- name skips the whole look, so a hidden aura never reads as one that ended).
+-- One helpful aura's name (nil, true past the last). One function for every look, not a new
+-- closure for each aura of each scan.
+local function auraNameAt(modern, i)
+  if modern then
+    local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+    if not data then return nil, true end
+    return readString(data.name), false
+  end
+  local auraName = UnitAura("player", i, "HELPFUL")
+  if not auraName then return nil, true end
+  return readString(auraName), false
+end
+
 local function auraSet()
   local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
   if not modern and type(UnitAura) ~= "function" then return nil end
   local set = {}
   for i = 1, 255 do
-    local ok, name, done = pcall(function()
-      if modern then
-        local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
-        if not data then return nil, true end
-        return readString(data.name), false
-      end
-      local auraName = UnitAura("player", i, "HELPFUL")
-      if not auraName then return nil, true end
-      return readString(auraName), false
-    end)
+    local ok, name, done = pcall(auraNameAt, modern, i)
     if not ok then return nil end
     if done then break end
     if not name then return nil end
@@ -144,11 +148,29 @@ local function auraMoment(momentType, gained)
         if not now or not before then return end
         local from, to = before, now
         if not gained then from, to = now, before end
+        local changed = {}
         for name in pairs(to) do
-          if not from[name] then
-            fire({ buffName = name }, function(filters) return matches(name, filters) end)
+          if not from[name] then changed[#changed + 1] = name end
+        end
+        if #changed == 0 then return end
+        -- One look is one chance to speak, however many auras changed at once (dying, a loading
+        -- screen, a raid buff ending): a roll per aura would make a line nearly certain. Each moment
+        -- takes the first changed aura its name filter accepts; {buff} names it.
+        table.sort(changed)
+        local function first(filters)
+          for _, name in ipairs(changed) do
+            if matches(name, filters) then return name end
           end
         end
+        local ctx = { buffName = changed[1] }
+        fire(ctx, function(filters)
+          local name = first(filters)
+          if not name then return false end
+          -- A moment with a name filter is the more specific one and is tried first, so its aura
+          -- is the one {buff} names.
+          if Moments.filterText(filters, "name") or ctx.buffName == nil then ctx.buffName = name end
+          return true
+        end)
       end)
     end,
   })

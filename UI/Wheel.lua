@@ -210,7 +210,7 @@ local function paintHub()
     if info and info.kind == "emote" then
       name, sub = info.name, L.WHEEL_EMOTE
     elseif info and info.scene then
-      name = ns.ScenePage.inert(info.scene.name)
+      name = info.scene.name   -- escaped once, below
       if not info.scene.enabled then
         sub = L.WHEEL_OFF
       else

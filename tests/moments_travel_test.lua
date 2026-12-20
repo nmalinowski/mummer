@@ -1083,6 +1083,19 @@ test("sitting by a campfire fires on sitting down and every few minutes, never f
   eq(#printed(), 0)
 end)
 
+test("no campfire moment switched on: the campfire watch looks at no auras", function()
+  MOCK.flavor = "forever"
+  local ns = setup("travel.campfire")
+  WORLD.auras = { { spellId = 1229739, name = "Welcoming Campfire" } }
+  enter(true)
+  local looks, real = 0, C_UnitAuras.GetAuraDataByIndex
+  C_UnitAuras.GetAuraDataByIndex = function(...) looks = looks + 1 return real(...) end
+  advance(5)
+  C_UnitAuras.GetAuraDataByIndex = real
+  eq(looks, 0, "twice a second for nothing")
+  eq(#printed(), 0)
+end)
+
 test("the sleeping bag's Well-Rested is known by the client's own name for it when the id differs", function()
   MOCK.flavor = "forever"
   local ns, scene, calls = setup("travel.campfire")

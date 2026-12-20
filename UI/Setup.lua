@@ -23,9 +23,14 @@ local function personalityOptions()
   return options
 end
 
+-- The voice's own dialect is offered too, by the name the player gave it, so a voice that speaks
+-- it does not show an empty box.
 local function dialectOptions()
   local options = {}
-  for _, item in ipairs(ns.Dialect.list()) do options[#options + 1] = { value = item.name, text = item.label } end
+  local voice = ns.Store.ready() and ns.Store.voice()
+  local own = voice and voice.dialectCustomName
+  if voice and voice.dialect == "custom" and (own == nil or own == "") then own = L.DIALECT_custom end
+  for _, item in ipairs(ns.Dialect.list(own)) do options[#options + 1] = { value = item.name, text = item.label } end
   return options
 end
 

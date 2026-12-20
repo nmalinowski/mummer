@@ -852,6 +852,7 @@ function Store.importPack(data, mode)
       id = newId(), name = packed.name, channel = packed.channel, emote = packed.emote,
       cooldown = packed.cooldown, enabled = packed.enabled, tags = copyTable(packed.tags),
       script = packed.script and copyTable(packed.script) or nil, lines = {},
+      icon = packed.icon, currently = packed.currently,
     }
     for i, line in ipairs(packed.lines) do
       scene.lines[i] = { id = newId(), text = line.text, emote = line.emote, enabled = line.enabled,
@@ -860,7 +861,11 @@ function Store.importPack(data, mode)
     end
     local at = mode == "replace" and names.at[packed.name:lower()]
     if at then
-      replaced[voice.scenes[at].id] = scene.id
+      local old = voice.scenes[at]
+      replaced[old.id] = scene.id
+      -- A pack from before 2.4.3 carries no icon or Currently text: the scene keeps its own.
+      if scene.icon == nil then scene.icon = old.icon end
+      if scene.currently == nil then scene.currently = old.currently end
       voice.scenes[at] = scene
     else
       if mode == "merge" then scene.name = freeSceneName(names, scene.name) end
@@ -892,6 +897,16 @@ function Store.importPack(data, mode)
         if slot and slot.kind == "scene" and replaced[slot.id] then slot.id = replaced[slot.id] end
       end
     end
+    -- The favourite scene keys and the Most used counts follow the replacement too.
+    for n, id in ipairs(voice.sceneKeys or {}) do
+      if id and replaced[id] then voice.sceneKeys[n] = replaced[id] end
+    end
+    local used = voice.usage and voice.usage.scenes
+    if used then
+      for oldId, newSceneId in pairs(replaced) do
+        if used[oldId] then used[newSceneId], used[oldId] = used[oldId], nil end
+      end
+    end
   end
   for _, packed in ipairs(data.moments) do
     local moment = {
@@ -912,9 +927,15 @@ function Store.importPack(data, mode)
         elseif slot and slot.kind == "scene" and byName[slot.scene:lower()] then
           pages[p][s] = { kind = "scene", id = byName[slot.scene:lower()] }
         end
+        if pages[p][s] and slot.icon ~= nil then pages[p][s].icon = slot.icon end
       end
     end
-    voice.wheel = { pages = pages }
+    local names = {}
+    for p = 1, #pages do
+      local name = data.wheel.names and data.wheel.names[p]
+      names[p] = type(name) == "string" and name or false
+    end
+    voice.wheel = { pages = pages, names = names }
   end
 
   emit("voice", voice.key)

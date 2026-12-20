@@ -328,7 +328,16 @@ function Speaker.scriptText(script)
   return table.concat(rows, "\n")
 end
 
+-- A preview's ctx says so (ctx.preview), so a variable that records what was said (a lore tale in
+-- the journal) only looks.
+local function previewCtx(ctx)
+  local copy = { preview = true }
+  if type(ctx) == "table" then for k, v in pairs(ctx) do copy[k] = v end end
+  return copy
+end
+
 function Speaker.preview(scene, ctx, line)
+  ctx = previewCtx(ctx)
   local channel = Speaker.channelFor(scene)
   if not line and type(scene.script) == "table" and #scene.script > 0 then
     local first = scene.script[1]

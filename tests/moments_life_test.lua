@@ -105,10 +105,41 @@ test("I learn a new spell: passes the spell's name", function()
   WORLD.spells[133] = { name = "Fireball" }
   enter()
   fire("LEARNED_SPELL_IN_SKILL_LINE", 133)
+  eq(count(calls, "progress.newSpell"), 0, "a moment later, so a swap that comes with it is seen")
+  advance(1)
   local c = last(calls, "progress.newSpell")
   truthy(c)
   eq(c.ctx.spellName, "Fireball")
   eq(ns.Variables.resolve("{spell}", c.ctx), "Fireball")
+end)
+
+test("I learn a new spell: not for guild perks, a spec swap or each spell of a trainer visit", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.newSpell")
+  WORLD.spells[133] = { name = "Fireball" }
+  WORLD.spells[134] = { name = "Frostbolt" }
+  enter()
+  fire("LEARNED_SPELL_IN_SKILL_LINE", 133, 1, true)   -- a guild perk
+  advance(2)
+  eq(count(calls, "progress.newSpell"), 0, "a guild perk is not the player's spell")
+  -- A trainer visit: the first of the burst speaks for all of it.
+  fire("LEARNED_SPELL_IN_SKILL_LINE", 133)
+  advance(1)
+  fire("LEARNED_SPELL_IN_SKILL_LINE", 134)
+  advance(1)
+  eq(count(calls, "progress.newSpell"), 1)
+  eq(last(calls, "progress.newSpell").ctx.spellName, "Fireball")
+  advance(10)
+  -- A spec swap teaches its spells around the swap's own event: none of them speaks.
+  fire("LEARNED_SPELL_IN_SKILL_LINE", 134)
+  fire("PLAYER_SPECIALIZATION_CHANGED", "player")
+  advance(2)
+  eq(count(calls, "progress.newSpell"), 1, "no line for a spec swap")
+  advance(12)
+  fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+  fire("LEARNED_SPELL_IN_SKILL_LINE", 134)
+  advance(2)
+  eq(count(calls, "progress.newSpell"), 1, "no line for a dual-spec switch")
 end)
 
 test("my reputation rises: reads the faction and the new standing", function()
@@ -121,6 +152,22 @@ test("my reputation rises: reads the faction and the new standing", function()
   eq(ns.Variables.resolve("{faction}: {standing}", c.ctx), "Stormwind: Honored")
   eq(c.match({ name = "storm" }), true)
   eq(c.match({ name = "Orgrimmar" }), false)
+end)
+
+test("my bags are full: switched on with full bags, the next bag change is not a new fill", function()
+  local free = { [0] = 1, 0, 0, 0, 0 }
+  local ns, scene, calls = setup({ C_Container = { GetContainerNumFreeSlots = function(bag) return free[bag], 0 end } })
+  enter()
+  free[0] = 0
+  fire("BAG_UPDATE_DELAYED")   -- filled while the moment is off
+  add(ns, scene, "world.bagsFull")
+  fire("BAG_UPDATE_DELAYED")
+  eq(count(calls, "world.bagsFull"), 0, "the bags were already full")
+  free[0] = 1
+  fire("BAG_UPDATE_DELAYED")
+  free[0] = 0
+  fire("BAG_UPDATE_DELAYED")
+  eq(count(calls, "world.bagsFull"), 1)
 end)
 
 test("my bags are full: fires once when the last free slot is filled", function()
@@ -309,6 +356,34 @@ test("a buff on me starts or ends: fires by name, never for what was there at lo
   fire("UNIT_AURA", "player")
   eq(last(calls, "self.auraEnded").ctx.buffName, "Well Fed")
   eq(ns.Moments.def("self.auraGained").sentence({ name = "Ward" }), "I gain Ward")
+  WORLD.auras = nil
+end)
+
+test("a buff on me ends: many buffs at once get one roll, and a named moment takes its own buff", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.auraEnded")
+  local named = add(ns, scene, "self.auraEnded", { name = "ward" })
+  WORLD.auras = { { name = "Well Fed" }, { name = "Arcane Ward" }, { name = "Fortitude" }, { name = "Mark" } }
+  enter()
+  fire("UNIT_AURA", "player")
+  WORLD.auras = {}   -- dying: every buff ends at once
+  fire("UNIT_AURA", "player")
+  eq(count(calls, "self.auraEnded"), 1, "one look, one chance to speak")
+  local c = last(calls, "self.auraEnded")
+  eq(c.match({}), true)
+  eq(c.match({ name = "ward" }), true)
+  eq(c.match({ name = "nothing" }), false)
+  eq(c.ctx.buffName, "Arcane Ward", "the named moment, tried first, names its own buff")
+  local said = sent()
+  eq(#said, 1, "one line")
+  -- With only the unnamed moment, {buff} is the first that ended, by name.
+  ns.Store.deleteMoment(named.id)
+  WORLD.auras = { { name = "Well Fed" }, { name = "Mark" } }
+  fire("UNIT_AURA", "player")
+  advance(600)
+  WORLD.auras = {}
+  fire("UNIT_AURA", "player")
+  eq(last(calls, "self.auraEnded").ctx.buffName, "Mark")
   eq(ns.Moments.def("self.auraEnded").sentence({ name = "Ward" }), "Ward ends on me")
   WORLD.auras = nil
 end)

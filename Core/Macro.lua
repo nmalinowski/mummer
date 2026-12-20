@@ -48,12 +48,31 @@ function Macro.pickUp(sceneId)
   local name, body = Macro.nameFor(scene), Macro.bodyFor(scene)
   if #body > 255 then return nil, L.MACRO_TOO_LONG end
   local icon = scene.icon or DEFAULT_ICON
+  local info = api("GetMacroInfo")
+  local function bodyAt(i)
+    if info then return (select(3, info(i))) end
+  end
+  -- Two scenes whose names share their first 16 bytes ("Morning greeting" and "Morning greeting
+  -- (copy)") would get one macro name: a macro of ours that plays another scene still there is
+  -- that scene's button, so this one is numbered ("Morning greet 2") rather than taking it over.
+  local function anotherScenes(oldBody)
+    if not ours(oldBody) or oldBody == body then return false end
+    local other = ns.Store.scene(oldBody:sub(#PREFIX + 1))
+    return other ~= nil and other.id ~= scene.id
+  end
   local index = find(name)
+  local n = 1
+  while index and index > 0 and anotherScenes(bodyAt(index)) and n < 9 do
+    n = n + 1
+    local suffix = " " .. n
+    name = ns.Schema.cut(scene.name, NAME_MAX - #suffix):gsub("%s+$", "") .. suffix
+    index = find(name)
+  end
   if index and index > 0 then
-    local info = api("GetMacroInfo")
-    local oldBody
-    if info then oldBody = select(3, info(index)) end
-    if not ours(oldBody) then return nil, L("MACRO_NAME_TAKEN", ns.ScenePage and ns.ScenePage.inert(name) or name) end
+    local oldBody = bodyAt(index)
+    if not ours(oldBody) or anotherScenes(oldBody) then
+      return nil, L("MACRO_NAME_TAKEN", ns.ScenePage and ns.ScenePage.inert(name) or name)
+    end
     index = edit(index, name, icon, body) or index
   else
     local most, have = characterRoom()
