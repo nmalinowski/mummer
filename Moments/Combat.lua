@@ -126,7 +126,9 @@ local function partyKill()
   local ok, _, _, _, sourceGuid, _, _, _, destGuid, destName = pcall(CombatLogGetCurrentEventInfo)
   if not ok then return nil end
   sourceGuid, destGuid, destName = Client.readString(sourceGuid), Client.readString(destGuid), Client.readString(destName)
-  if not (sourceGuid and destGuid and destName) or sourceGuid ~= Client.readString(UnitGUID("player")) then return nil end
+  if not (sourceGuid and destGuid and destName) then return nil end
+  -- My killing blow, or my pet's (a hunter's or a warlock's kills are mostly theirs).
+  if sourceGuid ~= Client.readString(UnitGUID("player")) and sourceGuid ~= Client.readString(UnitGUID("pet")) then return nil end
   return destGuid, destName
 end
 

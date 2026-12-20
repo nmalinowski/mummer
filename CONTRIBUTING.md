@@ -8,8 +8,9 @@ You need Node.js (20 or later). The tests run the addon's Lua under Fengari with
 
 ```
 npm install --no-save fengari pngjs
-npm test                                  # every tests/*_test.lua; each prints ALL PASSED (about five minutes)
+npm test                                  # every tests/*_test.lua, side by side; each prints ALL PASSED (about three minutes)
 node tests/run.js tests/wheel_test.lua    # one file
+MUMMER_TEST_JOBS=1 npm test               # every file one after another, in one process
 npm run textures                          # rebuild Media/*.tga from tools/make_textures.js
 ```
 

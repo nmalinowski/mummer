@@ -236,6 +236,18 @@ test("combat.kill fires for the player's party kill with the victim's name", fun
   eq(#calls, 1)
 end)
 
+test("combat.kill counts my pet's killing blow as mine", function()
+  MOCK.flavor = "mop"
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.kill")
+  WORLD.pet = { name = "Fang", guid = "Pet-0-0007" }
+  kill("Pet-0-0007", "Creature-0-1", "Defias Thug")
+  eq(#calls, 1); eq(calls[1].ctx.targetName, "Defias Thug")
+  kill("Pet-0-0008", "Creature-0-2", "Wolf")
+  eq(#calls, 1, "someone else's pet")
+  WORLD.pet = nil
+end)
+
 test("{kills} and {killsTotal} in a kill line count the kill being spoken of", function()
   MOCK.flavor = "mop"
   local ns, scene, calls = setup()

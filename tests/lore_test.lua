@@ -68,3 +68,19 @@ test("a preview of a {lore} line marks no tale as heard; saying it does", functi
   ns.Variables.resolve("{lore}", {})
   eq(#ns.Store.loreHeard()["Elwynn Forest"], 1, "said, it is heard")
 end)
+
+test("a script whose first step is a {lore} tale says the tale it logs, and hears one", function()
+  local ns = load()
+  speakAtOnce(ns)
+  MOCK.WORLD.zone = "Elwynn Forest"
+  local n = 0
+  ns.random = function(m) n = n + 1 return ((n - 1) % m) + 1 end   -- a different pick each time
+  local scene = ns.Store.addScene("Story")
+  ns.Store.updateScene(scene.id, { script = { { text = "{lore}" } } })
+  local outcome, text = ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true })
+  advance(1)
+  local said = sent()
+  eq(#said, 1)
+  eq(said[1].text, text, "the tale said is the tale reported")
+  eq(#ns.Store.loreHeard()["Elwynn Forest"], 1, "one tale told, one heard")
+end)

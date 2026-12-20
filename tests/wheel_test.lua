@@ -633,3 +633,14 @@ test("a scene name with a pipe is escaped once in the hub", function()
   up()
   WORLD.target = nil
 end)
+
+test("the hub's next line shows a pipe in the line as one pipe", function()
+  local ns = loaded()
+  local s = scene(ns, "Toast", { tags = { "friendlyTarget" }, line = "Ale | mead" })
+  pin(ns, 1, 4, s)
+  WORLD.target = { name = "Innkeeper", guid = "Creature-0-2", hostile = false }
+  down()
+  truthy(hasText(ns.Wheel.hub, "Ale | mead"), textOf(ns.Wheel.hub))
+  up()
+  WORLD.target = nil
+end)

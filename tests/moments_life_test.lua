@@ -99,6 +99,19 @@ test("a friend comes online: reads the client's own line, after the login announ
   eq(count(calls, "social.friendOnline"), 1)
 end)
 
+test("a friend comes online: a guildmate who is not on my friends list says nothing", function()
+  local friends = { { name = "Bors" } }
+  local ns, scene, calls = setup({ ERR_FRIEND_ONLINE_SS = "|Hplayer:%s|h[%s]|h has come online.",
+    C_FriendList = { GetNumFriends = function() return #friends end, GetFriendInfoByIndex = function(i) return friends[i] end } })
+  add(ns, scene, "social.friendOnline")
+  enter()
+  advance(10)
+  fire("CHAT_MSG_SYSTEM", "|Hplayer:Kira|h[Kira]|h has come online.")
+  eq(count(calls, "social.friendOnline"), 0, "a guildmate")
+  fire("CHAT_MSG_SYSTEM", "|Hplayer:Bors|h[Bors]|h has come online.")
+  eq(count(calls, "social.friendOnline"), 1, "a friend")
+end)
+
 test("I learn a new spell: passes the spell's name", function()
   local ns, scene, calls = setup()
   add(ns, scene, "progress.newSpell")

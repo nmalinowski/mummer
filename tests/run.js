@@ -1,6 +1,8 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
+const { execFile } = require("child_process");
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require("fengari");
 
 const root = path.resolve(__dirname, "..");
@@ -57,9 +59,42 @@ const files = arg
   ? [arg.replace(/\\/g, "/")]
   : fs.readdirSync(__dirname).filter((f) => f.endsWith("_test.lua")).sort().map((f) => "tests/" + f);
 
-let ok = true;
-for (const f of files) {
-  if (files.length > 1) console.log("== " + f);
-  if (!runFile(f)) ok = false;
+// One file: run it here. Every file: run them side by side, one child process each (each file
+// already has its own Lua state), as many at once as there are CPUs (MUMMER_TEST_JOBS overrides;
+// 1 runs them one after another in this process). Output comes in file order, whole per file.
+const jobs = Math.max(1, Number(process.env.MUMMER_TEST_JOBS) || Math.min(os.cpus().length, 8));
+
+if (files.length === 1 || jobs === 1) {
+  let ok = true;
+  for (const f of files) {
+    if (files.length > 1) console.log("== " + f);
+    if (!runFile(f)) ok = false;
+  }
+  process.exit(ok ? 0 : 1);
+} else {
+  const results = new Array(files.length);
+  let next = 0, running = 0, done = 0, printed = 0;
+  const flush = () => {
+    while (printed < files.length && results[printed]) {
+      const r = results[printed];
+      process.stdout.write("== " + files[printed] + "\n" + r.out);
+      printed++;
+    }
+  };
+  const start = () => {
+    while (running < jobs && next < files.length) {
+      const i = next++;
+      running++;
+      const child = execFile(process.execPath, [__filename, files[i]],
+        { cwd: root, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+          results[i] = { ok: !err, out: stdout + (stderr || "") + (err && !stdout.includes("FAILED") ? "process failed: " + err.message + "\n" : "") };
+          running--; done++;
+          flush();
+          if (done === files.length) process.exit(results.every((r) => r.ok) ? 0 : 1);
+          start();
+        });
+      child.stdin && child.stdin.end();
+    }
+  };
+  start();
 }
-process.exit(ok ? 0 : 1);

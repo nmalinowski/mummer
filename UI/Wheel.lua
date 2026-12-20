@@ -215,7 +215,8 @@ local function paintHub()
         sub = L.WHEEL_OFF
       else
         local text, emote = ns.Speaker.preview(info.scene, CTX)
-        if text and text ~= "" then sub = L("WHEEL_NEXT", ns.ScenePage.inert(text))
+        -- The line comes as chat will send it, its pipes already doubled: shown as it will read.
+        if text and text ~= "" then sub = L("WHEEL_NEXT", text)
         elseif emote then sub = L("WHEEL_NEXT", emoteName(emote))
         else sub = L.WHEEL_NO_LINES end
       end

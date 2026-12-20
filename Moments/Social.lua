@@ -80,6 +80,7 @@ Moments.define({
     Client.listen("CHAT_MSG_TEXT_EMOTE", function(text, sender)
       local ok, message, from = pcall(function() return readString(text), readString(sender) end)
       if not ok or not message or not from or from == "" or isMe(from) then return end
+      if not Moments.wanted("social.emoteAtMe") then return end
       local aimed = hasWord(message, ns.L("YOU")) or hasWord(message, myName())
       if not aimed then return end
       fire({ targetName = from, targetUnit = unitFor(from) }, function(filters)
@@ -116,7 +117,13 @@ local HONORIFICS = {
 
 -- The names the player answers to: the game name, the whole RP name, and the RP name's first word
 -- that is not a title ("Sir Aldric Vane" answers to "Aldric", never to "sir").
+-- Asked of the roleplay addon at most every NAMES_SECONDS (every /say, /yell and /emote heard asks
+-- for them, several a second in a busy town), and again at once when the profile changes.
+local NAMES_SECONDS = 5
+local namesCache, namesAt
 local function ownNames()
+  local now = GetTime()
+  if namesCache and namesAt and now - namesAt < NAMES_SECONDS then return namesCache end
   local names = { myName() }
   local rp = ns.Persona.myName()
   if type(rp) == "string" and rp:find("%S") then
@@ -125,8 +132,12 @@ local function ownNames()
       if not HONORIFICS[word:lower()] then names[#names + 1] = word break end
     end
   end
+  namesCache, namesAt = names, now
   return names
 end
+local function forgetNames() namesCache = nil end
+ns.Bus.on("persona.changed", forgetNames)
+ns.Bus.on("persona.profileChanged", forgetNames)
 
 local function anyWord(text, words)
   for _, word in ipairs(words) do
@@ -145,6 +156,7 @@ Moments.define({
   available = function() return Client.supports("CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE") end,
   start = function(fire)
     local function heard(text, sender)
+      if not Moments.wanted("social.nameSpoken") then return end   -- every /say nearby otherwise
       local ok, message, from = pcall(function() return readString(text), readString(sender) end)
       if not ok or not message or not from or from == "" or isMe(from) then return end
       local named = anyWord(message, ownNames())
@@ -206,6 +218,7 @@ Moments.define({
     Client.listen("CHAT_MSG_TEXT_EMOTE", function(text, sender)
       local ok, message, from = pcall(function() return readString(text), readString(sender) end)
       if not ok or not message or not from or from == "" or isMe(from) then return end
+      if not Moments.wanted("social.gesture") then return end
       if not (hasWord(message, ns.L("YOU")) or hasWord(message, myName())) then return end
       local kind = gestureKind(message)
       if not kind then return end
@@ -507,6 +520,7 @@ local function targetNear()
 end
 
 local function meetingSignal(event, text, sender)
+  if not ns.Memory.meetingsHere() then return end   -- nobody is met in an instance: no look at all
   local ok, message, from = pcall(function() return readString(text), readString(sender) end)
   if not ok or not message or not from or from == "" then return end
   if isMe(from) then

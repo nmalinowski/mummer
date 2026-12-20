@@ -66,6 +66,20 @@ test("AUTO picks instance, raid, party, then say", function()
   eq(ns.Speaker.channelFor(yell), "YELL")
 end)
 
+test("a Party or Raid scene in a finder group with no party of my own goes to the instance channel", function()
+  local ns, party = setup({ channel = "PARTY" })
+  local _, raid = setup({ channel = "RAID" })
+  WORLD.group, WORLD.instanceGroup = true, false
+  eq(ns.Speaker.channelFor(party), "PARTY", "a party of my own")
+  WORLD.group, WORLD.instanceGroup = false, true   -- the dungeon finder's group only
+  eq(ns.Speaker.channelFor(party), "INSTANCE_CHAT")
+  WORLD.raid = true
+  eq(ns.Speaker.channelFor(raid), "INSTANCE_CHAT", "the raid finder")
+  WORLD.group = true                             -- a party of my own too: its channel still
+  eq(ns.Speaker.channelFor(party), "PARTY")
+  WORLD.group, WORLD.instanceGroup, WORLD.raid = false, false, false
+end)
+
 test("outdoors a triggered say line waits for a key press, then goes out as /say with its emote token", function()
   local ns, scene = setup({ emote = "WAVE" })
   local outcome, text, emote, channel = ns.Speaker.play(scene, {})

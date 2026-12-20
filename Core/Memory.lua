@@ -175,14 +175,17 @@ local function record(bareName, key)
   recent[key] = now
   if last and now - last < RECOUNT_SECONDS then return Memory.entryForKey(key), false, true end
   local entry = rawget(memory, key)
+  local before   -- when we last met, before this meeting (nil for a first one)
   if type(entry) ~= "table" then
     entry = { name = bareName, count = 0, last = time() }
     memory[key] = entry
     prune(memory)
+  else
+    before = tonumber(entry.last)
   end
   entry.count = (tonumber(entry.count) or 0) + 1
   entry.last = time()
-  return entry, entry.count == 1
+  return entry, entry.count == 1, false, before
 end
 
 -- First meetings and meetings again are moments in their own right. Memory.meet records the
@@ -210,11 +213,13 @@ function Memory.meet(name, unit)
   local mine = bare((UnitName("player")))
   if mine and bareName == mine then return false end   -- myself is nobody met
   if Memory.inMyGroup(bareName, known) then return false end
-  local entry, isNew, same = record(bareName, key)
+  local entry, isNew, same, before = record(bareName, key)
   if not entry or same then return false end
   local fire = meetFires[isNew and "social.firstMeet" or "social.meetAgain"]
   if fire then
-    fire({ targetName = entry.name, targetUnit = known, memoryCount = entry.count, metBefore = not isNew })
+    -- lastSeen: the meeting before this one, so {memory.lastSeen} in a meeting line is not today.
+    fire({ targetName = entry.name, targetUnit = known, memoryCount = entry.count, metBefore = not isNew,
+           lastSeen = before })
   end
   return true
 end

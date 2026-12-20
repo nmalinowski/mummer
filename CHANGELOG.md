@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.4.5
+
+More from the second review: words for your own pronouns, capitals where a sentence starts, the right channel in finder groups, and less work in busy towns.
+
+- **Your own pronouns:** `{player.they}`, `{player.them}` and `{player.their}` read the pronouns on your own Total RP 3, MyRolePlay or Kinship profile, so one voice shared by several characters speaks right for each.
+- **Capitals at the start of a sentence:** write a variable with a capital letter, such as `{Target.they} smiles.`, and its word starts with a capital: "She smiles."
+- **How long ago:** `{memory.ago}` says "today", "yesterday" or "3 days ago" since you last met your target.
+- **Last time we met:** in a meeting line, `{memory.lastSeen}` and `{memory.ago}` now speak of the meeting before this one, not today's. A first meeting has none.
+- **Party and Raid scenes in finder groups:** in a group the dungeon finder or raid finder made, with no party of your own, a Party or Raid scene now speaks in the instance channel instead of getting "You aren't in a party".
+- **Your pet's kills count:** "I kill an enemy" and the kill counts now count your pet's killing blows as yours.
+- **Friends, not guildmates:** "A friend comes online" no longer speaks for a guildmate who isn't on your friends list.
+- **A ghost isn't hurt:** a ghost no longer speaks with hurt or badly hurt speech.
+- **Scripts with `{lore}`:** a script whose first step tells a tale now says the tale the log shows, and marks only that one heard.
+- **The wheel's next line:** a `|` in the line shows as one `|` in the middle of the wheel.
+- **Busy towns:** the name and emote moments no longer look at every /say, /yell and /emote while they are switched off. Your own names are asked of your roleplay addon at most every few seconds, and no meeting is looked for inside an instance.
+
 ## 2.4.3
 
 Fixes from a review: shared voices keep their icons, buff moments keep to their pacing, and a few smaller repairs.

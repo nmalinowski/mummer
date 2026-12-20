@@ -102,6 +102,20 @@ local function pronoun(ctx, field, fallback)
   return p and p[field] or fallback
 end
 
+-- My own pronouns, from my roleplay profile (a voice shared by characters says each one's own).
+local function myPronoun(field, fallback)
+  local a = ns.Persona.about("player")
+  local p = ns.Persona.pronouns(a and a.pronouns)
+  return p and p[field] or fallback
+end
+
+-- When I last met the target: in a meeting's own line, the meeting before it (nil for a first one).
+local function lastSeen(ctx)
+  if ctx and ctx.metBefore ~= nil then return ctx.metBefore and tonumber(ctx.lastSeen) or nil end
+  local entry = ns.Memory and ns.Memory.find(ctx and ctx.targetName, targetUnit(ctx))
+  return entry and tonumber(entry.last) or nil
+end
+
 local function timeOfDay()
   local hour = GetGameTime()
   if hour >= 5 and hour <= 11 then return L("TIME_MORNING") end
@@ -126,6 +140,9 @@ local DEFS = {
   { "player.gameName", "PLAYER", function() return UnitName("player") end },
   { "player.class", "PLAYER", function() return className("player") end },
   { "player.race", "PLAYER", function() return raceName("player") end },
+  { "player.they", "PLAYER", function() return myPronoun("they", "they") end },
+  { "player.them", "PLAYER", function() return myPronoun("them", "them") end },
+  { "player.their", "PLAYER", function() return myPronoun("their", "their") end },
   -- A level-up carries the new level: UnitLevel can lag behind PLAYER_LEVEL_UP.
   { "player.level", "PLAYER", function(ctx) return tostring(ctx and ctx.level or UnitLevel("player")) end },
   { "player.guild", "PLAYER", function() return (GetGuildInfo("player")) end },
@@ -160,10 +177,18 @@ local DEFS = {
       if count <= 0 then return nil end
       return tostring(count)
     end },
+  -- In a meeting's own line (ctx.metBefore set) it is the meeting before this one, none for a first.
   { "memory.lastSeen", "TARGET", function(ctx)
-      local entry = ns.Memory and ns.Memory.find(ctx and ctx.targetName, targetUnit(ctx))
-      if not entry or type(entry.last) ~= "number" then return nil end
-      return date("%d %b %Y", entry.last)
+      local at = lastSeen(ctx)
+      return at and date("%d %b %Y", at) or nil
+    end },
+  { "memory.ago", "TARGET", function(ctx)
+      local at = lastSeen(ctx)
+      if not at then return nil end
+      local days = math.floor((time() - at) / 86400)
+      if days <= 0 then return L("MEMORY_AGO_TODAY") end
+      if days == 1 then return L("MEMORY_AGO_YESTERDAY") end
+      return ns.L("MEMORY_AGO_DAYS", days)
     end },
   { "mouseover.name", "TARGET", function() return unitText("mouseover", UnitName) end },
   { "zone", "PLACE", function() return GetRealZoneText() end },
@@ -225,12 +250,20 @@ function Variables.resolve(text, ctx)
   aboutCache = cacheTable
   text = text:gsub("{([%w%.]+)}", function(key)
     local def = BY_KEY[key]
+    -- {Target.they} at the start of a sentence: the same variable, its first letter a capital.
+    local capital = false
+    if not def and key:find("^%u") then
+      def = BY_KEY[key:sub(1, 1):lower() .. key:sub(2)]
+      capital = def ~= nil
+    end
     if not def then return nil end   -- unknown: left as typed
     local ok, value = pcall(def[3], ctx)
     if not ok then return "" end
     value = ns.Client.readable(value)   -- a hidden value says nothing
     if value == nil then return "" end
-    return tostring(value)
+    value = tostring(value)
+    if capital then value = value:sub(1, 1):upper() .. value:sub(2) end
+    return value
   end)
   aboutCache = nil
   -- A stray "|" makes the chat send throw; escapes go and a lone pipe is sent as a literal one.

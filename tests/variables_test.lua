@@ -134,7 +134,7 @@ end)
 test("every listed variable has a label, a group and is known", function()
   local _, V = setup()
   local list = V.list()
-  eq(#list, 36)   -- {lore}, {boss}, {faction} and {standing} added in 2.3.0
+  eq(#list, 40)   -- {lore}, {boss}, {faction} and {standing} added in 2.3.0; {player.they/them/their} and {memory.ago} in 2.4.5
   for _, v in ipairs(list) do
     truthy(not v.label:find("^VAR_"), "label for " .. v.key)
     truthy(not v.group:find("^VARGROUP_"), "group for " .. v.key)
@@ -229,4 +229,56 @@ test("a moment about someone the client cannot name reads nobody's details, not 
   WORLD.target = { name = "Carol", classLocal = "Priest", guid = "Player-1-0003" }
   eq(r(V, "{target.name} [{target.class}]", ctx), "friend []", "nor whoever else is targeted")
   eq(r(V, "{target.name}", {}), "Carol", "a line with no moment still reads the current target")
+end)
+
+-- 2.4.5 -----------------------------------------------------------------------------------------
+
+test("a capital first letter gives a capital first letter: {Target.they} starts a sentence", function()
+  local ns, V, P = setup()
+  P.setProvider({ about = function(unit) if unit == "target" then return { pronouns = "she/her" } end end })
+  eq(r(V, "{Target.they} smiles. {target.they} waves.", { targetUnit = "target" }), "She smiles. she waves.")
+  eq(r(V, "{Zone} at last.", {}), "Elwynn Forest at last.")
+  eq(r(V, "{Nope}", {}), "{Nope}", "an unknown key is left as typed")
+end)
+
+test("{player.they}, {player.them} and {player.their} read my own profile's pronouns", function()
+  local ns, V, P = setup()
+  eq(r(V, "{player.they} {player.them} {player.their}", {}), "they them their", "none set")
+  P.setProvider({ about = function(unit) if unit == "player" then return { pronouns = "he/him" } end end })
+  eq(r(V, "{player.they} {player.them} {player.their}", {}), "he him his")
+end)
+
+test("{memory.lastSeen} and {memory.ago} in a meeting line speak of the meeting before it", function()
+  local ns, V = setup()
+  local memory = ns.Store.char().memory
+  local day = 86400
+  local key = "Bob-" .. GetNormalizedRealmName()
+  memory[key] = { name = "Bob", count = 3, last = time() }   -- just counted for this meeting
+  local before = time() - 3 * day
+  local ctx = { targetName = "Bob", metBefore = true, lastSeen = before }
+  eq(r(V, "{memory.lastSeen}", ctx), date("%d %b %Y", before))
+  eq(r(V, "{memory.ago}", ctx), "3 days ago")
+  eq(r(V, "{memory.ago}", { targetName = "Bob", metBefore = false }), "", "a first meeting has no last time")
+  eq(r(V, "{memory.ago}", { targetName = "Bob" }), "today", "outside a meeting: the latest meeting")
+  memory[key].last = time() - day - 60
+  eq(r(V, "{memory.ago}", { targetName = "Bob" }), "yesterday")
+end)
+
+test("a meeting again carries when we met before it", function()
+  local ns = fresh()
+  speakAtOnce(ns)
+  ns.Store.load({}, {}, "Aria-TestRealm")
+  local scene = ns.Store.addScene("Again")
+  ns.Store.addLine(scene.id, "Last time was {memory.ago}.")
+  local m = ns.Store.addMoment("social.meetAgain", scene.id)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  fire("PLAYER_ENTERING_WORLD", false, false); advance(6)
+  ns.Store.char().memory["Vex-TestRealm"] = { name = "Vex", count = 1, last = time() - 2 * 86400 }
+  WORLD.target = { name = "Vex", guid = "Player-1-0009" }
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
+  local said = sent()
+  eq(#said, 1); eq(said[1].text, "Last time was 2 days ago.")
+  WORLD.target = nil
 end)

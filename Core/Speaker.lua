@@ -20,8 +20,16 @@ local function inGroup(category)
   return ns.Client.readable(IsInGroup(category)) and true or false
 end
 
+-- In a group the dungeon finder, raid finder or a battleground made, with no party of the player's
+-- own, the game's Party and Raid channels answer "You aren't in a party": that group's channel is
+-- the instance one.
+local function finderOnly()
+  return inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) and not inGroup(LE_PARTY_CATEGORY_HOME or 1)
+end
+
 function Speaker.channelFor(scene)
   if scene.channel == "INSTANCE" then return "INSTANCE_CHAT" end
+  if (scene.channel == "PARTY" or scene.channel == "RAID") and finderOnly() then return "INSTANCE_CHAT" end
   if scene.channel == "PET" then return "EMOTE" end   -- the pet's lines go out as the player's emote
   if scene.channel ~= "AUTO" then return scene.channel end
   if inGroup(LE_PARTY_CATEGORY_INSTANCE or 2) then return "INSTANCE_CHAT" end
@@ -456,7 +464,9 @@ local function playScript(scene, ctx, opts)
     local why = stopped()
     if why then finish(why, firstText) return end
     local step = steps[index]
-    local text = spoken(scene, ns.Variables.resolve(step.text or "", ctx), channel)
+    -- The first step was resolved once already (firstText): a second resolve could pick another
+    -- {lore} tale than the one the log shows, and mark both heard.
+    local text = index == 1 and firstText or spoken(scene, ns.Variables.resolve(step.text or "", ctx), channel)
     local waits = step.wait and step.wait > 0
     -- Only a first step sent at once is still inside the press that played the scene; after a
     -- wait (a timer) that press is over, so the step waits for the next one like any other.
