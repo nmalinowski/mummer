@@ -1328,3 +1328,126 @@ test("a buff whose caster token is me under another name is my own cast", functi
   eq(#calls, 0, "raid3 is me")
   WORLD.raid3 = nil
 end)
+
+-- 2.4.4: joining a party or raid is a meeting with each member -----------------------------------
+
+local function party(...)
+  local names = { ... }
+  for i = 1, 4 do
+    WORLD["party" .. i] = names[i] and { name = names[i], guid = "Player-1-01" .. i } or nil
+  end
+  WORLD.group = #names > 0
+  fire("GROUP_ROSTER_UPDATE")
+end
+
+test("joining a party counts each member once and says one line for the join", function()
+  local ns, _, calls = setup("social.firstMeet")
+  meetings(ns)
+  ns.Store.addLine(ns.Store.scene("Meeting").id, "Well met.")
+  enter()
+  party("Vex", "Bob")
+  eq(ns.Memory.countForName("Vex"), 1); eq(ns.Memory.countForName("Bob"), 1)
+  eq(#calls, 1, "one line for the whole join"); eq(calls[1].ctx.targetName, "Vex"); eq(calls[1].ctx.group, true)
+  eq(#sent(), 1)
+  for _ = 1, 3 do fire("GROUP_ROSTER_UPDATE"); advance(400) end
+  eq(ns.Memory.countForName("Vex"), 1, "staying in the group counts once")
+  eq(#calls, 1)
+  party("Vex", "Bob", "Kira")
+  eq(ns.Memory.countForName("Kira"), 1, "a newcomer is counted")
+  eq(ns.Memory.countForName("Vex"), 1)
+  for i = 1, 4 do WORLD["party" .. i] = nil end
+  WORLD.group = false
+end)
+
+test("a member who leaves and rejoins, or a new group with old friends, counts again", function()
+  local ns, _, calls = setup("social.meetAgain")
+  meetings(ns)
+  enter()
+  party("Vex", "Bob")
+  advance(400)
+  party("Bob")             -- Vex leaves
+  advance(400)
+  party("Bob", "Vex")      -- and comes back
+  eq(ns.Memory.countForName("Vex"), 2)
+  eq(ns.Memory.countForName("Bob"), 1, "Bob never left")
+  eq(#calls, 1); eq(calls[1].ctx.targetName, "Vex"); eq(calls[1].ctx.metBefore, true)
+  advance(400)
+  party()                  -- I leave the group
+  advance(400)
+  party("Bob")
+  eq(ns.Memory.countForName("Bob"), 2, "a new group counts again")
+  for i = 1, 4 do WORLD["party" .. i] = nil end
+  WORLD.group = false
+end)
+
+test("a reload in a group counts nobody again, and a battleground team is no meeting", function()
+  local ns, _, calls = setup("social.firstMeet")
+  meetings(ns)
+  enter()
+  party("Vex")
+  eq(ns.Memory.countForName("Vex"), 1)
+  advance(400)
+  fire("PLAYER_ENTERING_WORLD", false, true)   -- a reload, still grouped
+  advance(6)
+  eq(ns.Memory.countForName("Vex"), 1)
+  party()
+  WORLD.instance, WORLD.instanceType = true, "pvp"
+  WORLD.raid = true
+  for i = 1, 10 do WORLD["raid" .. i] = { name = "Pvp" .. i, guid = "Player-2-00" .. i } end
+  WORLD.group = true
+  fire("GROUP_ROSTER_UPDATE")
+  eq(ns.Memory.countForName("Pvp3"), 0, "a battleground team is not counted")
+  for i = 1, 10 do WORLD["raid" .. i] = nil end
+  WORLD.instance, WORLD.instanceType, WORLD.raid, WORLD.group = false, nil, false, false
+  eq(#calls, 1)
+end)
+
+test("a dungeon group formed inside is counted, but no line is said in there", function()
+  local ns, _, calls = setup("social.firstMeet")
+  meetings(ns)
+  enter()
+  WORLD.instance, WORLD.instanceType = true, "party"
+  party("Vex", "Bob")
+  eq(ns.Memory.countForName("Vex"), 1)
+  eq(#calls, 0, "nothing said in a dungeon")
+  party()
+  WORLD.instance, WORLD.instanceType = false, nil
+end)
+
+test("waving at a roleplayer met for the first time says one line, the roleplayer one", function()
+  local ns, _, calls = setup()
+  meetings(ns)
+  ns.Store.addLine(ns.Store.scene("Meeting").id, "Well met.")
+  local rp = ns.Store.addScene("Roleplayer")
+  ns.Store.addLine(rp.id, "A fellow storyteller!")
+  add(ns, rp, "target.rpFirst")
+  ns.Persona.setProvider({ about = function(unit) if UnitName(unit) == "Vex" then return { name = "Vex" } end end })
+  enter()
+  vexTarget()
+  advance(1)
+  eq(#sent(), 0, "targeting a roleplayer says nothing")
+  fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
+  advance(0)
+  local list = sent()
+  eq(#list, 1, "one line for one wave")
+  eq(list[1].text, "A fellow storyteller!")
+  eq(ns.Memory.countForName("Vex"), 1, "the meeting is still counted")
+end)
+
+test("memory keeps 1,000 people, forgetting the ones seen longest ago, in one pass", function()
+  local ns = setup()
+  meetings(ns)
+  enter()
+  local memory = ns.Store.char().memory
+  local now = time()
+  for i = 1, 1000 do memory["Old" .. i .. "-TestRealm"] = { name = "Old" .. i, count = 1, last = now - 100000 + i } end
+  party("Vex", "Bob", "Kira")
+  local count = 0
+  for _ in pairs(memory) do count = count + 1 end
+  eq(count, 1000, "still 1,000")
+  eq(memory["Old1-TestRealm"], nil); eq(memory["Old2-TestRealm"], nil); eq(memory["Old3-TestRealm"], nil)
+  truthy(memory["Old4-TestRealm"], "only as many as joined are forgotten")
+  eq(ns.Memory.countForName("Kira"), 1, "the newcomers are kept")
+  for i = 1, 4 do WORLD["party" .. i] = nil end
+  WORLD.group = false
+end)
