@@ -679,3 +679,53 @@ test("an old pack's one-box dialect keeps one rule per row, as the window keeps 
   eq(rules[1].to, "pal"); eq(rules[2].from, "hello"); eq(rules[3].to, "aye")
   truthy(Pack.apply(plan, "newVoice"))
 end)
+
+-- 2.4.3: what 2.4.0 added to scenes and the wheel travels in a pack ------------------------------
+
+test("an exported voice carries scene icons, RP Currently, slot icons and page names", function()
+  local ns, Store, Pack = setup()
+  local greet = build(ns)
+  Store.updateScene(greet.id, { icon = "Interface\\Icons\\INV_Drink_05", currently = "Pouring drinks" })
+  Store.setSlotIcon(1, 3, 132089)
+  Store.setPageName(2, "Battle")
+  local text = Pack.exportVoice(Store.voice().key)
+  local plan = assert(Pack.plan(text))
+  truthy(Pack.apply(plan, "newVoice"))
+  local voice = Store.voice()
+  local scene
+  for _, s in ipairs(voice.scenes) do if s.name == "Greeting" then scene = s end end
+  eq(scene.icon, "Interface\\Icons\\INV_Drink_05")
+  eq(scene.currently, "Pouring drinks")
+  eq(voice.wheel.pages[1][3].icon, 132089)
+  eq(voice.wheel.names[1], false); eq(voice.wheel.names[2], "Battle")
+  eq(Store.pageName(2), "Battle")
+end)
+
+test("a pack's icon and Currently text are checked as a stranger's are", function()
+  local ns, Store, Pack = setup()
+  local text = Pack.encode({ kind = "scene", scenes = { {
+    name = "Toast", lines = { { text = "Cheers" } }, icon = "Bad|cffff0000icon", currently = "|cffff0000Red|r\nnews",
+  } }, moments = {} })
+  local plan = assert(Pack.plan(text))
+  truthy(Pack.apply(plan, "merge"))
+  local scene = Store.scene("Toast")
+  eq(scene.icon, nil, "an icon with escape codes is dropped")
+  eq(scene.currently, "Red news", "escape codes and line breaks go")
+end)
+
+test("replacing a scene keeps its favourite key, its Most used count, and its icon when the pack has none", function()
+  local ns, Store, Pack = setup()
+  local greet = build(ns)
+  local text = Pack.exportScene(greet.id)   -- exported before the icon was chosen
+  Store.updateScene(greet.id, { icon = "Interface\\Icons\\INV_Drink_05", currently = "Pouring drinks" })
+  truthy(Store.setSceneKey(1, greet.id))
+  Store.countUse("scene", greet.id); Store.countUse("scene", greet.id)
+  truthy(Pack.apply(Pack.plan(text), "replace"))
+  local scene = Store.scene("Greeting")
+  truthy(scene.id ~= greet.id)
+  eq(Store.sceneKeys()[1], scene.id, "the favourite key follows the replacement")
+  eq(Store.usage().scenes[scene.id], 2, "so does the Most used count")
+  eq(Store.usage().scenes[greet.id], nil)
+  eq(scene.icon, "Interface\\Icons\\INV_Drink_05", "a pack with no icon keeps the scene's own")
+  eq(scene.currently, "Pouring drinks")
+end)

@@ -79,7 +79,8 @@ end
 local function helpfulOrHarmful(spellID, name)
   local helpful, harmful
   if Client.has("C_Spell.IsSpellHelpful") and spellID then
-    helpful, harmful = C_Spell.IsSpellHelpful(spellID), C_Spell.IsSpellHarmful(spellID)
+    helpful = C_Spell.IsSpellHelpful(spellID)
+    harmful = Client.has("C_Spell.IsSpellHarmful") and C_Spell.IsSpellHarmful(spellID) or nil
   elseif IsHelpfulSpell and name then
     helpful, harmful = IsHelpfulSpell(name), IsHarmfulSpell and IsHarmfulSpell(name)
   else

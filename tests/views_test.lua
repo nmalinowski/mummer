@@ -253,7 +253,10 @@ test("the chatter rate shows under a preset and custom has a slider for its own"
   eq(S.pacing.globalSlider:get(), 100, "custom starts with the fastest refill")
   reveal(S, S.pacing.globalSlider.frame)
   mouseTo(S.pacing.globalSlider.thumb); click(S.pacing.globalSlider.frame)
-  for _ = 1, 40 do wheel(S.pacing.globalSlider.frame, -1) end
+  for _ = 1, 4 do wheel(S.pacing.globalSlider.frame, -1) end
+  eq(S.pacing.globalSlider:get(), 96, "one step a turn")
+  S.pacing.globalSlider:set(63)
+  for _ = 1, 3 do wheel(S.pacing.globalSlider.frame, -1) end
   eq(S.pacing.globalSlider:get(), 60)
   eq(ns.Store.settings().globalChance, 60)
   truthy(math.abs(ns.Pacing.earnRate() - 0.036) < 1e-9, "60% of the fastest refill")
@@ -607,9 +610,13 @@ test("the wait slider is held to 1 to 120 seconds and saves", function()
   eq(slider.min, 1); eq(slider.max, 120); eq(slider:get(), 20)
   reveal(S, slider.frame)
   mouseTo(slider.thumb); click(slider.frame)   -- in use: the wheel is the slider's, not the page's
-  for _ = 1, 130 do wheel(slider.frame, 1) end
+  for _ = 1, 3 do wheel(slider.frame, 1) end
+  eq(slider:get(), 23, "one second a turn")
+  slider:set(117)   -- near the top, then past it: each turn costs a full layout in the mocks
+  for _ = 1, 6 do wheel(slider.frame, 1) end
   eq(slider:get(), 120); eq(ns.Store.settings().primeExpiry, 120)
-  for _ = 1, 130 do wheel(slider.frame, -1) end
+  slider:set(4)
+  for _ = 1, 6 do wheel(slider.frame, -1) end
   eq(slider:get(), 1); eq(ns.Store.settings().primeExpiry, 1)
   eq(ns.Store.setPrimeExpiry(99), true); eq(ns.Store.settings().primeExpiry, 99)
   eq(ns.Store.setPrimeExpiry(600), true); eq(ns.Store.settings().primeExpiry, 120)

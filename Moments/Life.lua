@@ -129,10 +129,31 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_progress.newSpell"),
   available = function() return learnEvent() ~= nil end,
   start = function(fire)
-    Client.listen(learnEvent(), function(spellId)
+    -- A spec or talent swap, a dual-spec switch or a trainer visit teaches many spells at once,
+    -- and a guild level teaches guild perks: none of that is learning a spell. A learned spell
+    -- speaks a moment later, unless a swap came within SWAP_QUIET seconds either side, and the
+    -- first of a burst speaks for all of it.
+    local SETTLE, SWAP_QUIET, BURST = 1, 3, 10
+    local swappedAt, pending, lastAt
+    local function swapped() swappedAt = GetTime() end
+    for _, event in ipairs({ "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "TRAIT_CONFIG_UPDATED" }) do
+      if Client.supports(event) then Client.listen(event, swapped) end
+    end
+    Client.listen(learnEvent(), function(spellId, _, isGuildPerk)
+      if Client.readable(isGuildPerk) == true then return end
+      if not Moments.wanted("progress.newSpell") then return end
+      local now = GetTime()
+      if pending or (lastAt and now - lastAt < BURST) then return end
       local id = readNumber(spellId)
-      local name = id and Client.spellName(id)
-      fire({ spellName = name })
+      pending = { spellName = id and Client.spellName(id), at = now }
+      lastAt = now
+      Client.after(SETTLE, function()
+        local item = pending
+        pending = nil
+        if not item then return end
+        if swappedAt and math.abs(swappedAt - item.at) <= SWAP_QUIET then return end
+        fire({ spellName = item.spellName })
+      end)
     end)
   end,
 })
@@ -195,12 +216,13 @@ Moments.define({
     local full
     Client.listen("PLAYER_ENTERING_WORLD", function() local f = freeSlots(); full = f and f == 0 end)
     Client.listen("BAG_UPDATE_DELAYED", function()
-      if not Moments.wanted("world.bagsFull") then return end
+      -- The state is kept while the moment is off, so switching it on with full bags does not
+      -- speak on the next bag change.
       local free = freeSlots()
       if free == nil then return end
       local before = full
       full = free == 0
-      if before == false and full then fire({}) end
+      if before == false and full and Moments.wanted("world.bagsFull") then fire({}) end
     end)
   end,
 })

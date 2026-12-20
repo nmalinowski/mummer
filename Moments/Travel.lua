@@ -354,10 +354,13 @@ Moments.define({
 local CAMPFIRE_SPELLS = { [1229739] = true, [1289723] = true }   -- Welcoming Campfire
 local WELL_RESTED = 429959   -- Cozy Sleeping Bag's Well-Rested; its name comes from the client
 
+local wellRestedName   -- the client's name for it, looked up once
 local function wellRested(data)
   if Client.readNumber(rawget(data, "spellId")) == WELL_RESTED then return true end
   local name = Client.readString(rawget(data, "name"))
-  return name ~= nil and name == (Client.spellName(WELL_RESTED) or "Well-Rested")
+  if name == nil then return false end
+  if not wellRestedName then wellRestedName = Client.spellName(WELL_RESTED) end
+  return name == (wellRestedName or "Well-Rested")
 end
 
 local function byCampfire()
@@ -392,6 +395,8 @@ Moments.define({
       seated, lastFire = byCampfire(), {}
     end)
     poll(function()
+      -- No aura look twice a second while no campfire moment is switched on.
+      if not Moments.wanted("travel.campfire") then seated, lastFire = false, {} return end
       local now = byCampfire()
       if now ~= seated then seated, lastFire = now, {} end
       if not seated then return end

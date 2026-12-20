@@ -164,7 +164,7 @@ local function buildPacing()
   P.note = UI.Label(g.frame, { color = "muted", wrap = true })
   -- The player's own chatter rate, under Custom only: the presets carry theirs (the budget cell).
   P.globalCaption = UI.Label(g.frame, { text = L.SETTINGS_GLOBAL_CHANCE, wrap = true })
-  P.globalSlider = UI.Slider(g.frame, { min = 0, max = 100, step = 1, format = "%d%%", width = WIDGET_W,
+  P.globalSlider = UI.Slider(g.frame, { min = 0, max = 100, step = 1, format = L.MOMENT_CHANCE_FORMAT, width = WIDGET_W,
     value = ns.Store.settings().globalChance, onChange = function(value) ns.Pacing.setGlobalChance(value) end })
   P.globalWhy = UI.Label(g.frame, { text = L.PACING_GLOBAL_WHY, color = "muted", wrap = true })
   P.globalCustom = UI.Label(g.frame, { text = L.PACING_GLOBAL_CUSTOM, color = "muted", wrap = true })
@@ -558,7 +558,7 @@ local function buildVoices()
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { speechHurt = value }) end })
   V.dialectStrengthCaption = UI.Label(g.frame, { text = L.SETTINGS_DIALECT_STRENGTH, wrap = true })
   local startVoice = ns.Store.voice()
-  V.dialectStrength = UI.Slider(g.frame, { min = 0, max = 100, step = 5, format = "%d%%", width = WIDGET_W,
+  V.dialectStrength = UI.Slider(g.frame, { min = 0, max = 100, step = 5, format = L.MOMENT_CHANCE_FORMAT, width = WIDGET_W,
     value = (startVoice and startVoice.dialectStrength) or 100, tooltip = L.SETTINGS_DIALECT_STRENGTH_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectStrength = value }) end })
   V.dialectChecks = {}
@@ -1071,11 +1071,8 @@ function Settings.show(arg)
   S.refresh()
 end
 
-local function live()
-  if S.frame and S.frame:IsVisible() then S.refresh() end
-end
-ns.Bus.on("pacing.changed", live)
-ns.Bus.on("persona.unlinked", live)
+-- pacing.changed and persona.unlinked reach the page through the window, which refreshes the view
+-- in front (Window.lua): listening here too refreshed it twice for each step of a slider's drag.
 
 ns.Window.view("settings", { build = Settings.build, show = Settings.show, refresh = Settings.refresh })
 

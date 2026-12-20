@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.4.3
+
+Fixes from a review: shared voices keep their icons, buff moments keep to their pacing, and a few smaller repairs.
+
+- **Shared voices keep their look:** an exported scene or voice now carries each scene's icon and RP Currently text, the wheel's slot icons and its page names. Replacing a scene from an import keeps its favourite scene key and its Most used count, and keeps its icon and Currently text when the pack has none.
+- **Action bar buttons stay apart:** two scenes whose names start with the same 16 letters ("Morning greeting" and "Morning greeting (copy)") get a button each. The second is numbered, and no longer takes over the first scene's button.
+- **Buff moments keep to their pacing:** "I gain a buff" and "A buff on me ends" get one chance to speak when several buffs change at once, as when you die, zone or a raid buff ends. Before, each buff got its own roll, so a line was almost certain.
+- **New spells:** "I learn a new spell" no longer speaks for guild perks, a spec or talent swap, or each spell bought at a trainer: the first new spell in 10 seconds speaks for the rest.
+- **Previews stay previews:** the scene page, the wheel and `/mum test` no longer mark a `{lore}` tale as heard in the Journal.
+- **`/mum <scene>` in the Activity view:** a scene played by `/mum` or an action bar button now shows in the Activity view and `/mum log`, as the wheel's and the scene keys' do, a waiting line too.
+- **Smaller fixes:** "I earn an achievement" no longer speaks for guild achievements; "I stand idle a while" keeps to its 1 to 30 minutes when a pack says otherwise; "My bags are full" no longer speaks on the first bag change after you switch it on with full bags; the campfire watch on WoW Forever rests while no campfire moment is on; the first-run setup shows your own dialect by name; a scene name with a `|` shows once escaped in the middle of the wheel; Paste many and the script box no longer open on top of each other; the Settings page no longer redraws twice for each step of the chatter slider.
+- **Translations:** a translated phrase whose `%s` or `%d` codes don't match the English is shown in English instead of raising an error.
+
+## 2.4.2
+
+Replies that name the right player, more time to say a waiting line, and meetings that need a real hello.
+
+- **Replies name the right player:** an automatic reply to an emote or a buff now names the player who emoted or buffed you, never you. A buff from a passer-by the game can't name uses the voice's "Word for my target when I have none" (by default "friend"), not whoever you have targeted.
+- **More time for a waiting line:** outdoors, a line now waits 20 seconds for your key press or click, up from 8, and "How long a line waits" in Settings goes up to 2 minutes. The waiting line card counts down the seconds left. The countdown stands still while you type in a box or point at the card, for up to 2 minutes in all. A wait still at the old 8-second default moves to 20; a time you chose stays.
+- **Meetings need a hello, not a click:** "I meet someone for the first time" and "I meet someone again" no longer fire when you click on or target a player. A meeting now needs someone to aim an emote at you or say your name in /say or /e, or you to aim an emote at a player you have targeted or speak with one near you targeted. Nobody is met inside a dungeon, raid, battleground, arena or scenario, or in your party or raid, and signals from one person within 5 minutes count as one meeting.
+- **I meet a roleplayer:** still fires when you target a roleplayer, but no longer inside an instance or for people in your group.
+- **One line for a first wave:** when a stranger's aimed /wave is also a first meeting, Mummer says the meeting line only, not the meeting line and a wave back.
+
+## 2.4.1
+
+`/mum ooc` sets Total RP 3 out of character, and RP Currently reaches Total RP 3.
+
+- **`/mum ooc` and Total RP 3:** `/mum ooc`, the In character box in Settings and the sidebar status now set Total RP 3 to Out of character, so Mummer follows Total RP 3's own status from then on and it lasts through a reload. `/mum ic` puts it back.
+- **No accent out of character:** typed chat keeps no accent while you are out of character.
+- **RP Currently:** a scene's RP Currently text now reaches Total RP 3. It went through the same broken lookup and never arrived.
+
 ## 2.4.0
 
 A friendlier wheel, scenes one key or button away, new moments, a lore journal and RP Currently.

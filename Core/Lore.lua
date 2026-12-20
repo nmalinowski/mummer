@@ -23,12 +23,15 @@ end
 function Lore.has(zone) return tales(zone or currentZone()) ~= nil end
 
 -- A tale about a zone (the current one when none is given), or nil when it has none.
-function Lore.tale(zone)
+-- peek: a preview's look (the scene page, the wheel, /mum test), which neither moves the no-repeat
+-- pick nor counts the tale as heard in the journal.
+function Lore.tale(zone, peek)
   zone = zone or currentZone()
   local list = tales(zone)
   if not list then return nil end
   local pick = ns.random(#list)
   if #list > 1 and pick == last[zone] then pick = pick % #list + 1 end
+  if peek then return list[pick] end
   last[zone] = pick
   ns.Store.markLoreHeard(zone, pick)   -- the lore journal
   return list[pick]

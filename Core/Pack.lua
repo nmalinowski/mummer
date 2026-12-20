@@ -223,6 +223,7 @@ local function sceneRecord(scene)
   local record = {
     name = scene.name, channel = scene.channel, emote = scene.emote, cooldown = scene.cooldown,
     enabled = scene.enabled, tags = tagList(scene.tags), script = scene.script, lines = {},
+    icon = scene.icon, currently = scene.currently,
   }
   for i, line in ipairs(scene.lines) do
     record.lines[i] = { text = line.text, emote = line.emote, enabled = line.enabled,
@@ -255,7 +256,7 @@ function Pack.exportVoice(voiceKey)
     if candidate.key == voiceKey then voice = candidate end
   end
   if not voice then return nil, L("VOICE_MISSING") end
-  local names, scenes, moments, pages = {}, {}, {}, {}
+  local names, scenes, moments, pages, pageNames = {}, {}, {}, {}, {}
   for i, scene in ipairs(voice.scenes) do
     names[scene.id] = scene.name
     scenes[i] = sceneRecord(scene)
@@ -270,7 +271,10 @@ function Pack.exportVoice(voiceKey)
       if slot and slot.kind == "scene" and names[slot.id] then pages[p][s] = { kind = "scene", scene = names[slot.id] }
       elseif slot and slot.kind == "emote" then pages[p][s] = { kind = "emote", token = slot.token }
       else pages[p][s] = false end
+      if pages[p][s] and slot.icon ~= nil then pages[p][s].icon = slot.icon end
     end
+    local pageName = voice.wheel.names and voice.wheel.names[p]
+    pageNames[p] = type(pageName) == "string" and pageName or false
   end
   return Pack.encode({
     kind = "voice", name = voice.name, fallbackTarget = voice.fallbackTarget,
@@ -281,7 +285,7 @@ function Pack.exportVoice(voiceKey)
     dialectStrength = voice.dialectStrength, dialectChannels = voice.dialectChannels,
     speechDrunk = voice.speechDrunk, speechHurt = voice.speechHurt,
     personality = voice.personality, personalityFromProfile = voice.personalityFromProfile,
-    scenes = scenes, moments = moments, wheel = { pages = pages },
+    scenes = scenes, moments = moments, wheel = { pages = pages, names = pageNames },
   })
 end
 
@@ -378,6 +382,10 @@ local function cleanScene(raw)
     enabled = raw.enabled, tags = cleanTags(raw.tags), script = noCommands(copyPlain(raw.script, 1)), lines = cleanLines(raw.lines),
   }
   if scene.emote == "" then scene.emote = nil end
+  -- The scene's icon and its RP Currently text (2.4.0): an icon is a texture path or a file id, and
+  -- the Currently text is cleaned as a line is, as it goes to the player's roleplay profile.
+  if ns.Schema.isIcon(raw.icon) then scene.icon = raw.icon end
+  scene.currently = cleanWord(raw.currently)
   scene = ns.Schema.cleanScene(scene)
   for i, line in ipairs(scene.lines) do
     if line.enabled == nil then line.enabled = true end
@@ -434,10 +442,16 @@ local function cleanWheel(raw, finalNames)
           clean = { kind = "emote", token = slot.token }
         end
       end
+      if clean and ns.Schema.isIcon(slot.icon) then clean.icon = slot.icon end
       pages[p][s] = clean
     end
   end
-  return { pages = pages }
+  local names = {}
+  for p = 1, #pages do
+    local name = type(raw.names) == "table" and cleanWord(raw.names[p], ns.Schema.MAX_PAGE_NAME)
+    names[p] = name or false
+  end
+  return { pages = pages, names = names }
 end
 
 -- Checks a pack's text and says what applying it would do, without changing anything.

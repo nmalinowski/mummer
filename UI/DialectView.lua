@@ -99,7 +99,7 @@ local function createRow(row)
     onChange = function() saveRow(row) end })
   row.to = UI.Edit(row, { width = 120, maxBytes = 80, placeholder = L.SETTINGS_DIALECT_TO,
     onChange = function() saveRow(row) end })
-  row.del = UI.IconButton(row, { glyph = "x", color = "muted", tooltip = L.SETTINGS_DIALECT_REMOVE,
+  row.del = UI.IconButton(row, { glyph = L.GLYPH_DELETE, color = "muted", tooltip = L.SETTINGS_DIALECT_REMOVE,
     onClick = function() if row.item then deleteIndex(row.item.index) end end })
 end
 

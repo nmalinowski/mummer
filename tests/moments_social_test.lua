@@ -844,6 +844,20 @@ test("standing idle fires after the minutes, moving resets the count", function(
   eq(#printed(), 0)
 end)
 
+test("standing idle: a minutes filter of 0 from a pack is held to one minute", function()
+  local ns, scene, calls = setup("self.idle")
+  local m = add(ns, scene, "self.idle", { minutes = 1 })
+  m.filters.minutes = 0   -- as an imported pack can carry it: only the editor holds it to 1 to 30
+  WORLD.speed = 0
+  enter()
+  advance(30)
+  eq(#calls, 0, "not on every look")
+  advance(45)
+  eq(#calls, 1)
+  advance(30)
+  eq(#calls, 1, "and not again on the next look")
+end)
+
 test("a cast the client hides still counts as doing something, and raises no error", function()
   local ns, scene, calls = setup("self.idle")
   add(ns, scene, "self.idle", { minutes = 1 })

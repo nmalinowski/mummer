@@ -163,9 +163,16 @@ Moments.define({
     -- alreadyEarned: an account-wide achievement another character of the account already had.
     -- Achievements often come several at once (a dungeon run, a chain such as levels 10 and 20 on a
     -- boosted character): the first of a burst speaks for all of it.
+    -- A guild achievement is the guild's, earned for every member online: not the player's own.
+    local function guildAchievement(id)
+      if type(id) ~= "number" or not Client.has("GetAchievementInfo") then return false end
+      local ok, isGuild = pcall(function() return (select(12, GetAchievementInfo(id))) end)
+      return ok and Client.readable(isGuild) == true
+    end
     local lastAt
-    Client.listen("ACHIEVEMENT_EARNED", function(_, alreadyEarned)
+    Client.listen("ACHIEVEMENT_EARNED", function(achievementId, alreadyEarned)
       if Client.readable(alreadyEarned) == true then return end
+      if guildAchievement(Client.readNumber(achievementId)) then return end
       local now = GetTime()
       if lastAt and now - lastAt < ACHIEVEMENT_BURST_SECONDS then return end
       lastAt = now

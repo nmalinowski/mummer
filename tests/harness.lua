@@ -25,23 +25,42 @@ function truthy(v, msg)
   if not v then error(msg or "expected a truthy value", 2) end
 end
 
+-- Each addon file is read and compiled once per test file and run again for every fresh(): a run of
+-- a compiled chunk makes new locals and closures each time, so every namespace is still its own.
+-- Compiling all of them for every test was most of the suite's time.
+local compiled, tocFiles = {}, nil
+
+local function addonFiles()
+  if tocFiles then return tocFiles end
+  local toc = READ_FILE("Mummer.toc")
+  if not toc then error("Mummer.toc is missing", 3) end
+  tocFiles = {}
+  for line in toc:gmatch("[^\r\n]+") do
+    line = line:match("^%s*(.-)%s*$")
+    if line ~= "" and line:sub(1, 1) ~= "#" and line:match("%.lua$") then tocFiles[#tocFiles + 1] = line end
+  end
+  return tocFiles
+end
+
+local function chunkFor(path)
+  local chunk = compiled[path]
+  if chunk then return chunk end
+  local src = READ_FILE(path)
+  if not src then error("TOC lists " .. path .. " but it is missing on disk", 3) end
+  local err
+  chunk, err = loadstring(src, "@" .. path)
+  if not chunk then error(err, 3) end
+  compiled[path] = chunk
+  return chunk
+end
+
 -- The premade scenes are left out unless asked for (fresh(true)): they would crowd every other test's
 -- voice with scenes named Combat, Greeting and so on.
 function fresh(withPremades)
   MOCK.install()
   local ns = {}
-  local toc = READ_FILE("Mummer.toc")
-  if not toc then error("Mummer.toc is missing", 2) end
-  for line in toc:gmatch("[^\r\n]+") do
-    line = line:match("^%s*(.-)%s*$")
-    if line ~= "" and line:sub(1, 1) ~= "#" and line:match("%.lua$")
-        and (withPremades or line ~= "Core/Premades.lua") then
-      local src = READ_FILE(line)
-      if not src then error("TOC lists " .. line .. " but it is missing on disk", 2) end
-      local chunk, err = loadstring(src, "@" .. line)
-      if not chunk then error(err, 2) end
-      chunk("Mummer", ns)
-    end
+  for _, path in ipairs(addonFiles()) do
+    if withPremades or path ~= "Core/Premades.lua" then chunkFor(path)("Mummer", ns) end
   end
   return ns
 end

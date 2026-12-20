@@ -197,7 +197,7 @@ local function usedText(item)
     local scene = ns.Store.scene(item.id)
     return L("ACTIVITY_USED_ROW", scene and ns.ScenePage.inert(scene.name) or "?", item.count)
   end
-  return L("ACTIVITY_USED_ROW", "/" .. item.token:lower(), item.count)
+  return L("ACTIVITY_USED_ROW", ns.ScenePage.emoteText(item.token), item.count)
 end
 
 function Activity.mostUsedItems()

@@ -123,7 +123,7 @@ One download runs on all six: Retail (12.x), Mists of Pandaria Classic, Wrath of
 
 ## Why do lines wait for a key press outdoors?
 
-Outdoors, the game only lets an addon /say, /yell or /e straight from a key press or a mouse click; a moment is an event, which does not count. So when a moment fires outdoors with a Say, Yell or Emote scene (or a line that is only an emote such as /wave), Mummer holds the line for your next key press or click and sends it then, on its own channel and with its emote. If you do nothing it expires after a few seconds (Settings, Speaking outdoors: how long, and whether only the "Say the waiting line" key sends it) and the Activity view says so. If the game blocks a line anyway, the Activity view says that too, and the scene's cooldown does not start.
+Outdoors, the game only lets an addon /say, /yell or /e straight from a key press or a mouse click; a moment is an event, which does not count. So when a moment fires outdoors with a Say, Yell or Emote scene (or a line that is only an emote such as /wave), Mummer holds the line for your next key press or click and sends it then, on its own channel and with its emote. If you do nothing it expires after 20 seconds, or up to 2 minutes if you choose (Settings, Speaking outdoors: how long, and whether only the "Say the waiting line" key sends it) and the Activity view says so. If the game blocks a line anyway, the Activity view says that too, and the scene's cooldown does not start.
 
 Inside dungeons and raids, and on Party, Raid and Instance channels, lines go out at once as they are. The context wheel and `/mum <scene>` are key presses themselves, so they say and yell aloud at once everywhere.
 

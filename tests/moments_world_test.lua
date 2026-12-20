@@ -462,6 +462,21 @@ test("achievement fires on ACHIEVEMENT_EARNED", function()
   eq(#calls, 1); eq(calls[1].type, "progress.achievement")
 end)
 
+test("a guild achievement is the guild's, not the player's", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "progress.achievement")
+  enter()
+  _G.GetAchievementInfo = function(id)
+    return id, "Guild Level 25", 10, true, nil, nil, nil, "", 0, "", "", id == 6
+  end
+  fire("ACHIEVEMENT_EARNED", 6)
+  eq(#calls, 0, "a guild achievement says nothing")
+  fire("ACHIEVEMENT_EARNED", 7)
+  eq(#calls, 1, "the player's own still speaks")
+  _G.GetAchievementInfo = nil
+  eq(#printed(), 0)
+end)
+
 test("several achievements earned together speak once", function()
   local ns, scene, calls = setup()
   add(ns, scene, "progress.achievement")

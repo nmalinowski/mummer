@@ -620,3 +620,16 @@ test("a tap leaves the wheel open when chosen: a click plays, right-click or Esc
   down(); point(90); tick(0.01); mouseTo(CX, CY); tick(0.01); up()
   eq(W.isOpen(), false)
 end)
+
+test("a scene name with a pipe is escaped once in the hub", function()
+  local ns = loaded()
+  local s = scene(ns, "Ale|Mead", { tags = { "friendlyTarget" }, line = "Cheers" })
+  pin(ns, 1, 4, s)
+  WORLD.target = { name = "Innkeeper", guid = "Creature-0-2", hostile = false }
+  down()
+  -- What the player reads: escaped once, the pipe shows as one pipe; escaped twice it shows as two.
+  truthy(hasText(ns.Wheel.hub, "Ale|Mead"), textOf(ns.Wheel.hub))
+  truthy(not hasText(ns.Wheel.hub, "Ale||Mead"), "not escaped twice")
+  up()
+  WORLD.target = nil
+end)

@@ -1,11 +1,26 @@
 local _, ns = ...
 
--- Missing keys return the key itself; calling L("KEY", ...) formats it.
+-- Missing keys return the key itself; calling L("KEY", ...) formats it. Every English phrase is
+-- also kept aside as it is first set (a translation in Locale/locales.lua replaces a phrase that is
+-- already there, so it never reaches __newindex): a translation whose %s and %d do not fit the
+-- English ones is formatted from the English instead of raising an error.
+local english = {}
 local L = setmetatable({}, {
   __index = function(_, key) return key end,
+  __newindex = function(t, key, value)
+    if english[key] == nil then english[key] = value end
+    rawset(t, key, value)
+  end,
   __call = function(t, key, ...)
     local text = rawget(t, key) or key
-    if select("#", ...) > 0 then return string.format(text, ...) end
+    if select("#", ...) == 0 then return text end
+    local ok, formatted = pcall(string.format, text, ...)
+    if ok then return formatted end
+    local fallback = english[key]
+    if fallback and fallback ~= text then
+      ok, formatted = pcall(string.format, fallback, ...)
+      if ok then return formatted end
+    end
     return text
   end,
 })
