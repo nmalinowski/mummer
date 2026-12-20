@@ -1424,6 +1424,8 @@ test("waving at a roleplayer met for the first time says one line, the roleplaye
   ns.Persona.setProvider({ about = function(unit) if UnitName(unit) == "Vex" then return { name = "Vex" } end end })
   enter()
   vexTarget()
+  advance(1)
+  eq(#sent(), 0, "targeting a roleplayer says nothing")
   fire("CHAT_MSG_TEXT_EMOTE", "Vex waves at you.", "Vex")
   advance(0)
   local list = sent()
