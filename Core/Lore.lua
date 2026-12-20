@@ -5,7 +5,7 @@ local _, ns = ...
 -- running. Lua 5.1 only.
 local Lore = {}
 
-local last = {}
+local lastPick = {}   -- [zone] = the number of the tale told last, so it is not told twice running
 
 local function tales(zone)
   local data = ns.Data and ns.Data.Lore
@@ -30,9 +30,9 @@ function Lore.tale(zone, peek)
   local list = tales(zone)
   if not list then return nil end
   local pick = ns.random(#list)
-  if #list > 1 and pick == last[zone] then pick = pick % #list + 1 end
+  if #list > 1 and pick == lastPick[zone] then pick = pick % #list + 1 end
   if peek then return list[pick] end
-  last[zone] = pick
+  lastPick[zone] = pick
   ns.Store.markLoreHeard(zone, pick)   -- the lore journal
   return list[pick]
 end

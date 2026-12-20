@@ -1,11 +1,12 @@
 local _, ns = ...
 
--- World moments: the time of day, mailboxes, vendors and holidays. Lua 5.1 only.
+-- World moments: the time of day, the weather, mailboxes, vendors, banks, auction houses and
+-- holidays. Lua 5.1 only.
 -- Detector state is run-time only and is set silently on PLAYER_ENTERING_WORLD, so nothing
 -- fires for something that was already true when the addon loaded or the world was entered.
 local Client, Moments = ns.Client, ns.Moments
 
-local LOGIN_DELAY = 6
+local LOGIN_DELAY = 6     -- seconds after login before the holiday look, once the calendar has data
 local POLL_SECONDS = 30
 
 -- A string the addon may read, or nil (Client.readString: a hidden value reads as nil).
@@ -18,7 +19,7 @@ end
 
 -- world.timeOfDay -------------------------------------------------------------------------------------
 
-local PARTS = { [6] = "dawn", [12] = "midday", [18] = "dusk", [0] = "midnight" }
+local PART_OF_DAY_BY_HOUR = { [6] = "dawn", [12] = "midday", [18] = "dusk", [0] = "midnight" }
 
 local function gameHour()
   local ok, hour = pcall(GetGameTime)
@@ -41,7 +42,7 @@ Moments.define({
       local before = previous
       if now then previous = now end
       if before == nil or now == nil or now == before then return end
-      local part = PARTS[now]
+      local part = PART_OF_DAY_BY_HOUR[now]
       if not part then return end
       fire({ timeOfDay = part }, function(filters)
         local wanted = filters and filters.when
@@ -55,6 +56,9 @@ Moments.define({
 
 -- Enum.WeatherType by value, and by name where a client answers with the name instead.
 local WEATHER_KINDS = { [0] = "clear", [1] = "rain", [2] = "snow", [3] = "sandstorm", [4] = "misc" }
+local WEATHER_KINDS_BY_NAME = {
+  clear = "clear", rain = "rain", snow = "snow", sandstorm = "sandstorm", miscellaneous = "misc", misc = "misc",
+}
 
 local function readWeather()
   local weather = _G.C_Weather
@@ -67,12 +71,7 @@ local function readWeather()
   if type(raw) == "number" then
     kind = WEATHER_KINDS[Client.readNumber(raw)]
   elseif type(raw) == "string" then
-    local name = raw:lower()
-    if name == "clear" then kind = "clear"
-    elseif name == "rain" then kind = "rain"
-    elseif name == "snow" then kind = "snow"
-    elseif name == "sandstorm" then kind = "sandstorm"
-    elseif name == "miscellaneous" or name == "misc" then kind = "misc" end
+    kind = WEATHER_KINDS_BY_NAME[raw:lower()]
   end
   if not kind then return nil end
   return kind, Client.readNumber(rawget(info, "intensity"))

@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- The basic widgets: Panel, Label, Button, IconButton, Check, Divider and Tooltip. Each constructor
 -- returns a table with .frame and its methods, and repaints itself on a theme change. Every script
--- the game calls is guarded. Plain frames, textures and font strings only. Lua 5.1 only.
+-- the game calls is guarded. Plain frames, textures and font strings only.
 local UI = ns.UI
 local Theme = ns.Theme
 local Guard = ns.Guard
@@ -10,7 +10,9 @@ local Guard = ns.Guard
 local DISABLED_ALPHA = 0.4
 local HOVER_ALPHA, PRESSED_ALPHA = 0.12, 0.25
 local FIT_MAX_WIDTH = 240      -- a button or check fitted to its text stops growing here and truncates
-local BOX = 14                 -- a check's box
+local CHECK_BOX_SIZE = 14
+local CHECK_MARK_INSET = 3
+local ICON_MARGIN = 3          -- between an icon button's texture and its edge, each side
 
 -- Set a script the game will call, guarded.
 local function script(frame, name, fn, label)
@@ -21,6 +23,19 @@ end
 local function textWidth(fontString)
   if fontString.GetUnboundedStringWidth then return fontString:GetUnboundedStringWidth() end
   return fontString:GetStringWidth()
+end
+
+-- A text value as a string; nil reads as empty.
+local function asText(value)
+  return value == nil and "" or tostring(value)
+end
+
+-- A texture worth drawing: a non-empty path or a positive file id; anything else is nil.
+local function validTexture(texture)
+  if (type(texture) == "string" and texture ~= "") or (type(texture) == "number" and texture > 0) then
+    return texture
+  end
+  return nil
 end
 
 local function fontSize(fontString)
@@ -95,11 +110,11 @@ local PANELS = {
 function UI.Panel(parent, opts)
   opts = opts or {}
   local kind = PANELS[opts.kind] and opts.kind or "inset"
-  local def = PANELS[kind]
+  local look = PANELS[kind]
   local frame = CreateFrame("Frame", nil, parent)
-  if def.mouse then frame:EnableMouse(true) end   -- a click on it does not fall through to the world
-  if def.strata then frame:SetFrameStrata(def.strata) end
-  return { frame = frame, kind = kind, border = UI.border(frame, def.edge, def.bg, def.tex, def.thickness) }
+  if look.mouse then frame:EnableMouse(true) end   -- a click on it does not fall through to the world
+  if look.strata then frame:SetFrameStrata(look.strata) end
+  return { frame = frame, kind = kind, border = UI.border(frame, look.edge, look.bg, look.tex, look.thickness) }
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -148,7 +163,7 @@ function Label:paint()
 end
 
 function Label:setText(text)
-  self.text = text == nil and "" or tostring(text)
+  self.text = asText(text)
   self.fontString:SetText(self.text)
   self:fit()
 end
@@ -182,7 +197,7 @@ end
 function UI.Label(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, Label)
-  self.text = opts.text == nil and "" or tostring(opts.text)
+  self.text = asText(opts.text)
   self.font, self.color = opts.font or "body", opts.color or "ink"
   self.wrap = opts.wrap and true or false
   self.frame = CreateFrame("Frame", nil, parent)
@@ -318,20 +333,20 @@ function Button:clicked(mouseButton)
 end
 
 function Button:setText(text)
-  self.text = text == nil and "" or tostring(text)
+  self.text = asText(text)
   self:paint()
 end
 
 function Button:setEnabled(on) setEnabled(self, on) end
 
 -- A text button one row high. opts: text, kind ("primary", "plain", "danger"), onClick(widget,
--- mouseButton), tooltip (text or function), width (nil: fitted to the text, up to 240).
+-- mouseButton), tooltip (text or function), width (nil: fitted to the text, up to FIT_MAX_WIDTH).
 -- Returns { frame, label, border, overlay, setText(s), setEnabled(b) }.
 function UI.Button(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, Button)
   self.kind = BUTTONS[opts.kind] and opts.kind or "primary"
-  self.text = opts.text == nil and "" or tostring(opts.text)
+  self.text = asText(opts.text)
   self.onClick, self.width = opts.onClick, opts.width
   local frame = CreateFrame("Button", nil, parent)
   self.frame = frame
@@ -363,7 +378,7 @@ function IconButton:paint()
   if self.texture then
     label:SetText("")
     icon:SetTexture(self.texture)
-    icon:SetSize(row - 6, row - 6)
+    icon:SetSize(row - 2 * ICON_MARGIN, row - 2 * ICON_MARGIN)
     if self.tint then icon:SetVertexColor(Theme.color(self.tint)) else icon:SetVertexColor(1, 1, 1, 1) end
     icon:Show()
   else
@@ -379,14 +394,14 @@ end
 
 -- Show a text glyph (and drop the texture, if it had one).
 function IconButton:setGlyph(glyph)
-  self.glyph = glyph == nil and "" or tostring(glyph)
+  self.glyph = asText(glyph)
   self.texture = nil
   self:paint()
 end
 
 -- Show a texture file (a path or a file id) instead of a glyph; nil goes back to the glyph.
 function IconButton:setTexture(path)
-  self.texture = ((type(path) == "string" and path ~= "") or (type(path) == "number" and path > 0)) and path or nil
+  self.texture = validTexture(path)
   self:paint()
 end
 
@@ -400,9 +415,8 @@ function IconButton:setEnabled(on) setEnabled(self, on) end
 function UI.IconButton(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, IconButton)
-  self.glyph = opts.glyph == nil and "" or tostring(opts.glyph)
-  local t = opts.texture
-  self.texture = ((type(t) == "string" and t ~= "") or (type(t) == "number" and t > 0)) and t or nil
+  self.glyph = asText(opts.glyph)
+  self.texture = validTexture(opts.texture)
   self.onClick, self.color, self.tint = opts.onClick, opts.color or "ink", opts.tint
   local frame = CreateFrame("Button", nil, parent)
   self.frame = frame
@@ -442,7 +456,7 @@ function Check:paint()
   label:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
   local width = self.width
   if not width then
-    width = BOX + gap + textWidth(label)
+    width = CHECK_BOX_SIZE + gap + textWidth(label)
     if width > FIT_MAX_WIDTH then width = FIT_MAX_WIDTH end
   end
   frame:SetSize(width, Theme.metric("row"))
@@ -464,7 +478,7 @@ function Check:set(value)
 end
 
 function Check:setLabel(text)
-  self.text = text == nil and "" or tostring(text)
+  self.text = asText(text)
   self:paint()
 end
 
@@ -472,23 +486,23 @@ function Check:setEnabled(on) setEnabled(self, on) end
 
 -- A box and a label in one button, so a click on either toggles. opts: label, value (false),
 -- onChange(value, widget) (called for a click, not for set), tooltip, width (nil: fitted to the
--- label, up to 240, where the label truncates).
+-- label, up to FIT_MAX_WIDTH, where the label truncates).
 -- Returns { frame, box, mark, label, get(), set(b), setLabel(s), setEnabled(b) }.
 function UI.Check(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, Check)
-  self.text = opts.label == nil and "" or tostring(opts.label)
+  self.text = asText(opts.label)
   self.value = opts.value and true or false
   self.onChange, self.width = opts.onChange, opts.width
   local frame = CreateFrame("Button", nil, parent)
   self.frame = frame
   self.box = CreateFrame("Frame", nil, frame)   -- takes no mouse: the click lands on the button
-  self.box:SetSize(BOX, BOX)
+  self.box:SetSize(CHECK_BOX_SIZE, CHECK_BOX_SIZE)
   self.box:SetPoint("LEFT", frame, "LEFT", 0, 0)
   self.boxBorder = UI.border(self.box, "line", "page", nil, 1)
   self.mark = self.box:CreateTexture(nil, "ARTWORK")
-  self.mark:SetPoint("TOPLEFT", self.box, "TOPLEFT", 3, -3)
-  self.mark:SetPoint("BOTTOMRIGHT", self.box, "BOTTOMRIGHT", -3, 3)
+  self.mark:SetPoint("TOPLEFT", self.box, "TOPLEFT", CHECK_MARK_INSET, -CHECK_MARK_INSET)
+  self.mark:SetPoint("BOTTOMRIGHT", self.box, "BOTTOMRIGHT", -CHECK_MARK_INSET, CHECK_MARK_INSET)
   self.label = newCaption(frame)
   self.label:SetJustifyH("LEFT")
   pressable(self, opts, "Check")

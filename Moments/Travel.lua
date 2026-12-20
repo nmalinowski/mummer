@@ -5,12 +5,13 @@ local _, ns = ...
 -- fires for something that was already true when the addon loaded or the world was entered. Lua 5.1 only.
 local Client, Moments = ns.Client, ns.Moments
 
--- One 0.5 second ticker serves every poll in this file.
+-- One ticker serves every poll in this file.
+local POLL_SECONDS = 0.5
 local pollers, ticker = {}, nil
 local function poll(fn)
   pollers[#pollers + 1] = ns.Guard.wrap(fn, "Travel.poll")
   if not ticker then
-    ticker = Client.every(0.5, function()
+    ticker = Client.every(POLL_SECONDS, function()
       for i = 1, #pollers do pollers[i]() end
     end)
   end
@@ -51,12 +52,9 @@ local function watch(read, onChange)
   Client.listen("PLAYER_ENTERING_WORLD", function() previous = read() end)
   poll(function()
     local now = read()
-    if previous ~= nil and now ~= previous then
-      local before = previous
-      previous = now
-      onChange(now, before)
-    end
+    local before = previous
     previous = now
+    if before ~= nil and now ~= before then onChange(now, before) end
   end)
 end
 
@@ -77,8 +75,10 @@ local function placeFits(filters, here)
   return contains(here.zone, filters.zone) and contains(here.district, filters.district)
 end
 
+local MAX_ARRIVAL_DELAY = 60
+
 local function delayOf(filters)
-  return clamp(filters and filters.delay, 0, 60, 0)
+  return clamp(filters and filters.delay, 0, MAX_ARRIVAL_DELAY, 0)
 end
 
 local zoneDef
@@ -108,7 +108,7 @@ zoneDef = {
   filters = {
     { key = "zone", kind = "text", default = "", label = "FILTER_zone" },
     { key = "district", kind = "text", default = "", label = "FILTER_district" },
-    { key = "delay", kind = "number", min = 0, max = 60, default = 0, label = "FILTER_delay" },
+    { key = "delay", kind = "number", min = 0, max = MAX_ARRIVAL_DELAY, default = 0, label = "FILTER_delay" },
   },
   -- Read-only: the player is in a place this moment names. A moment that names none holds nowhere in particular.
   holds = function(filters)
@@ -120,7 +120,7 @@ zoneDef = {
     local here              -- where the player is; nil until the world is entered
     local waiting = {}      -- [momentId] = token of the delayed arrival still pending
     local settling          -- token of a world entry still settling; zone events wait for it
-    local changed
+    local changed           -- the zone event handler, defined below
 
     -- A login or reload takes the place as it is and says nothing. Any other world entry keeps the
     -- place from before the loading screen and, once settled, compares: a portal to a new city is an arrival.
@@ -153,7 +153,7 @@ zoneDef = {
         if not (moment and moment.enabled and placeFits(moment.filters, after)) then waiting[id] = nil end
       end
 
-      local now = {}
+      local arrivedNow = {}   -- [filters] = true for the arrivals that speak without a delay
       for _, moment in ipairs(savedMoments()) do
         if moment.type == "travel.zone" and moment.enabled and arrives(moment, before, after) then
           local delay = delayOf(moment.filters)
@@ -171,12 +171,12 @@ zoneDef = {
                 function(filters) return filters == later.filters end)
             end)
           else
-            now[moment.filters] = true
+            arrivedNow[moment.filters] = true
           end
         end
       end
-      if next(now) then
-        fire({ zone = after.zone, district = after.district }, function(filters) return now[filters] == true end)
+      if next(arrivedNow) then
+        fire({ zone = after.zone, district = after.district }, function(filters) return arrivedNow[filters] == true end)
       end
     end
     Client.listen("ZONE_CHANGED_NEW_AREA", changed)
@@ -304,15 +304,15 @@ Moments.define({
     local here              -- the instance the player is in, as instanceKey gives it
     local left              -- { key, at } of the instance last left
     Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
-      local now, kind = IsInInstance()
-      now = now and true or false
-      local was = inside
-      inside = now
-      if was and not now and here ~= nil then left = { key = here, at = GetTime() } end
-      here = now and instanceKey() or nil
+      local insideNow, kind = IsInInstance()
+      insideNow = insideNow and true or false
+      local wasInside = inside
+      inside = insideNow
+      if wasInside and not insideNow and here ~= nil then left = { key = here, at = GetTime() } end
+      here = insideNow and instanceKey() or nil
       local mine = {}
       token = mine
-      if isInitialLogin or isReloadingUi or was ~= false or not now then return end
+      if isInitialLogin or isReloadingUi or wasInside ~= false or not insideNow then return end
       Client.after(INSTANCE_DELAY, function()
         if token ~= mine then return end
         local still, current = IsInInstance()
@@ -353,6 +353,8 @@ Moments.define({
 -- Bag at the same fire carries Well-Rested instead, and is not sitting by the fire for a story.
 local CAMPFIRE_SPELLS = { [1229739] = true, [1289723] = true }   -- Welcoming Campfire
 local WELL_RESTED = 429959   -- Cozy Sleeping Bag's Well-Rested; its name comes from the client
+local CAMPFIRE_AURA_LIMIT = 64
+local CAMPFIRE_MINUTES_DEFAULT, CAMPFIRE_MINUTES_MIN, CAMPFIRE_MINUTES_MAX = 5, 1, 60
 
 local wellRestedName   -- the client's name for it, looked up once
 local function wellRested(data)
@@ -368,7 +370,7 @@ local function byCampfire()
   local get = type(auras) == "table" and rawget(auras, "GetAuraDataByIndex")
   if type(get) ~= "function" then return false end
   local seated = false
-  for i = 1, 64 do
+  for i = 1, CAMPFIRE_AURA_LIMIT do
     local ok, data = pcall(get, "player", i, "HELPFUL")
     if not ok or type(data) ~= "table" then break end
     if wellRested(data) then return false end   -- in the sleeping bag
@@ -384,7 +386,8 @@ Moments.define({
     local every = Moments.filterNumber(filters, "every")
     return every and ns.L("MOMENT_SENTENCE_travel.campfireEvery", every) or ns.L("MOMENT_SENTENCE_travel.campfire")
   end, tags = { "rest" },
-  filters = { { key = "every", kind = "number", min = 1, max = 60, default = 5, label = "FILTER_everyMinutes" } },
+  filters = { { key = "every", kind = "number", min = CAMPFIRE_MINUTES_MIN, max = CAMPFIRE_MINUTES_MAX,
+                default = CAMPFIRE_MINUTES_DEFAULT, label = "FILTER_everyMinutes" } },
   available = function()
     return Client.flavor == "forever" and Client.has("C_UnitAuras.GetAuraDataByIndex")
   end,
@@ -403,7 +406,8 @@ Moments.define({
       local at, due = GetTime(), nil
       for _, moment in ipairs(savedMoments()) do
         if moment.type == "travel.campfire" and moment.enabled then
-          local every = clamp(moment.filters and moment.filters.every, 1, 60, 5) * 60
+          local every = clamp(moment.filters and moment.filters.every,
+            CAMPFIRE_MINUTES_MIN, CAMPFIRE_MINUTES_MAX, CAMPFIRE_MINUTES_DEFAULT) * 60
           local last = lastFire[moment.id]
           if not last or at - last >= every then
             lastFire[moment.id] = at
@@ -419,7 +423,8 @@ Moments.define({
 
 -- steps ---------------------------------------------------------------------------------------------
 
-local STRIDE, TICK = 1.5, 0.5   -- yards per step; seconds per poll
+local STEP_YARDS = 1.5
+local STEPS_DEFAULT, STEPS_MIN, STEPS_MAX = 1000, 100, 100000
 
 local function onFoot()
   return not (api("IsMounted") or api("IsFlying") or api("IsSwimming") or api("UnitOnTaxi", "player") or api("UnitInVehicle", "player"))
@@ -427,13 +432,27 @@ end
 
 local function stepSettings(filters)
   filters = filters or {}
-  return clamp(filters.count, 100, 100000, 1000), filters["repeat"] ~= false
+  return clamp(filters.count, STEPS_MIN, STEPS_MAX, STEPS_DEFAULT), filters["repeat"] ~= false
+end
+
+-- Whether the steps pass the moment's next milestone (every count steps when it repeats, else count
+-- once); moves the moment's state on either way.
+local function passesMilestone(state, steps, count, again)
+  if again then
+    local level = math.floor(steps / count)
+    local passed = level > state.level
+    state.level = level
+    return passed
+  end
+  if state.done or steps < count then return false end
+  state.done = true
+  return true
 end
 
 local baselines = {}   -- [momentId] = { signature, level, done }: the milestones passed when it was last set
 
 -- A moment created or edited starts from where the count is now, so passed milestones stay passed.
--- Runs at world entry and on store.changed only; the 0.5 s poll builds no strings or tables.
+-- Runs at world entry and on store.changed only; the poll builds no strings or tables.
 local function baseline(steps)
   local kept = {}
   for _, moment in ipairs(savedMoments()) do
@@ -454,12 +473,12 @@ end
 Moments.define({
   type = "travel.steps", group = "travel", family = "milestone", label = "MOMENT_travel.steps",
   sentence = function(filters)
-    local count = Moments.filterNumber(filters, "count") or 1000
+    local count = Moments.filterNumber(filters, "count") or STEPS_DEFAULT
     local once = filters and filters["repeat"] == false
     return ns.L("MOMENT_SENTENCE_travel.steps" .. (once and "Once" or ""), count)
   end,
   filters = {
-    { key = "count", kind = "number", min = 100, max = 100000, default = 1000, label = "FILTER_count" },
+    { key = "count", kind = "number", min = STEPS_MIN, max = STEPS_MAX, default = STEPS_DEFAULT, label = "FILTER_count" },
     { key = "repeat", kind = "toggle", default = true, label = "FILTER_repeat" },
   },
   available = function() return Client.has("GetUnitSpeed") end,
@@ -479,23 +498,18 @@ Moments.define({
     poll(function()
       local char = ns.Store.char()
       if not char then return end
-      if onFoot() then char.steps = char.steps + (Client.readNumber(api("GetUnitSpeed", "player")) or 0) * TICK / STRIDE end
+      if onFoot() then
+        local speed = Client.readNumber(api("GetUnitSpeed", "player")) or 0   -- yards per second
+        char.steps = char.steps + speed * POLL_SECONDS / STEP_YARDS
+      end
       local passed   -- made only when a milestone is passed
       for _, moment in ipairs(savedMoments()) do
         local state = baselines[moment.id]
         if moment.type == "travel.steps" and moment.enabled and state then
           local count, again = stepSettings(moment.filters)
-          if again then
-            local level = math.floor(char.steps / count)
-            if level > state.level then
-              passed = passed or {}
-              passed[moment.filters] = true
-            end
-            state.level = level
-          elseif not state.done and char.steps >= count then
+          if passesMilestone(state, char.steps, count, again) then
             passed = passed or {}
             passed[moment.filters] = true
-            state.done = true
           end
         end
       end

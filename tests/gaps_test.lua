@@ -1,14 +1,6 @@
--- 2.4.0: icons, favourite scene keys and the other gaps filled.
--- Every test here also fails on an error the guard caught and printed.
-local plainTest = test
-local function test(name, fn)
-  plainTest(name, function()
-    fn()
-    for _, text in ipairs(printed()) do
-      if text:find("error in", 1, true) then error(text) end
-    end
-  end)
-end
+-- Icons, action bar buttons, the waiting line card, the minimap menu, favourite scene keys, the lore
+-- journal, RP Currently, Most used, first-run setup and What's new.
+local test = guardedTest   -- every test here also fails on an error the guard caught and printed
 
 local EMOTES = { EMOTE1_TOKEN = "WAVE", EMOTE1_CMD1 = "/wave", EMOTE3_TOKEN = "BOW", EMOTE3_CMD1 = "/bow" }
 
@@ -487,11 +479,11 @@ test("first-run setup: opens with the window on a new account, Done saves the ch
   eq(ns.Store.settings().setupDone, false)
   ns.Window.open()
   truthy(ns.Setup.isOpen())
-  local d = ns.Setup.parts()
+  local parts = ns.Setup.parts()
   local key = ns.Personality.list()[1]
-  d.personality:set(key)
-  d.dialect:set("pirate")
-  click(d.done.frame)
+  parts.personality:set(key)
+  parts.dialect:set("pirate")
+  click(parts.done.frame)
   eq(ns.Setup.isOpen(), false)
   eq(ns.Store.settings().setupDone, true)
   eq(ns.Store.voice().dialect, "pirate")
@@ -501,8 +493,8 @@ test("first-run setup: opens with the window on a new account, Done saves the ch
   eq(ns.Setup.isOpen(), false, "it does not come back by itself")
   SlashCmdList.MUMMER("setup")
   truthy(ns.Setup.isOpen())
-  eq(d.dialect.value, "pirate")
-  click(d.skip.frame)
+  eq(parts.dialect.value, "pirate")
+  click(parts.skip.frame)
   eq(ns.Store.voice().dialect, "pirate")
 end)
 
@@ -513,8 +505,8 @@ test("first-run setup: an account from before 2.4.0 is never asked, and Skip cha
   local fresh2 = loaded()
   fresh2.Window.open()
   truthy(fresh2.Setup.isOpen())
-  local d = fresh2.Setup.parts()
-  d.dialect:set("dwarf")
+  local parts = fresh2.Setup.parts()
+  parts.dialect:set("dwarf")
   key("ESCAPE")
   eq(fresh2.Setup.isOpen(), false)
   eq(fresh2.Store.voice().dialect, "none")
@@ -524,9 +516,9 @@ end)
 test("first-run setup: Choose the wheel key saves the choices and waits for the key in the Wheel view", function()
   local ns = loaded()
   ns.Window.open()
-  local d = ns.Setup.parts()
-  d.dialect:set("orc")
-  click(d.key.frame)
+  local parts = ns.Setup.parts()
+  parts.dialect:set("orc")
+  click(parts.key.frame)
   eq(ns.Store.voice().dialect, "orc")
   eq(ns.Window.current(), "wheel")
   truthy(findText(ns.WheelView.frame, ns.L.WHEELVIEW_CAPTURE))
@@ -563,7 +555,7 @@ test("What's new shows once after an update, never to a new account, and again o
 end)
 
 ----------------------------------------------------------------------------------------------------
--- 2.4.3
+-- Long scene names, a voice's own dialect, and Paste many
 ----------------------------------------------------------------------------------------------------
 
 test("two scenes whose names share their first 16 bytes get a button each", function()
@@ -590,9 +582,9 @@ test("first-run setup shows a voice's own dialect by its name", function()
   local voice = ns.Store.voice()
   ns.Store.updateVoice(voice.key, { dialect = "custom", dialectCustomName = "Bog talk" })
   SlashCmdList.MUMMER("setup")
-  local d = ns.Setup.parts()
-  eq(d.dialect.value, "custom")
-  eq(d.dialect.label:GetText(), "Bog talk", "not an empty box")
+  local parts = ns.Setup.parts()
+  eq(parts.dialect.value, "custom")
+  eq(parts.dialect.label:GetText(), "Bog talk", "not an empty box")
 end)
 
 test("Paste many and the script box are never open together", function()

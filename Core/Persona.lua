@@ -16,7 +16,7 @@ local PRONOUNS = {
   him = { they = "he", them = "him", their = "his", key = "HONORIFIC_M" },
 }
 
-function Persona.setProvider(p) provider = p end
+function Persona.setProvider(newProvider) provider = newProvider end
 
 -- Call a provider function; a missing function or one that throws reads as nil.
 local function ask(name, ...)
@@ -32,31 +32,29 @@ function Persona.setCurrently(text)
   return ask("setCurrently", text) == true
 end
 
-function Persona.myName()
-  local v = ask("myName")
-  if type(v) == "string" and v ~= "" then return v end
+local function nonEmptyString(value)
+  if type(value) == "string" and value ~= "" then return value end
 end
 
-function Persona.myTitle()
-  local v = ask("myTitle")
-  if type(v) == "string" and v ~= "" then return v end
-end
+function Persona.myName() return nonEmptyString(ask("myName")) end
+
+function Persona.myTitle() return nonEmptyString(ask("myTitle")) end
 
 function Persona.myProfile()
-  local v = ask("myProfile")
-  if type(v) == "string" then return v end
+  local name = ask("myProfile")
+  if type(name) == "string" then return name end
 end
 
 -- The personality traits of the followed profile, as a list of { id, left, right, value } (value 0 to
 -- 1, the left trait's weight), or nil when the addon has none to give.
 function Persona.myTraits()
-  local v = ask("myTraits")
-  if type(v) == "table" then return v end
+  local traits = ask("myTraits")
+  if type(traits) == "table" then return traits end
 end
 
 function Persona.about(unit)
-  local v = ask("about", unit)
-  if type(v) == "table" then return v end
+  local profile = ask("about", unit)
+  if type(profile) == "table" then return profile end
 end
 
 function Persona.isIC()
@@ -89,10 +87,10 @@ function Persona.pronouns(text)
   local found
   for word in text:lower():gmatch("%a+") do
     if NEUTRAL[word] then return nil end
-    local p = PRONOUNS[word]
-    if p then
-      if found and found.key ~= p.key then return nil end
-      found = p
+    local set = PRONOUNS[word]
+    if set then
+      if found and found.key ~= set.key then return nil end
+      found = set
     end
   end
   if not found then return nil end

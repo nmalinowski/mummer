@@ -8,9 +8,12 @@ local Dialect = {}
 
 local MAX_TEXT = 255
 
--- A dialect is a name, a label key, and replacements: whole words first, then phrases, then common
--- letter patterns. Keys are lowercase; values keep their own casing for capitalised input.
--- Patterns are plain substrings, never Lua patterns, and are applied longest first where it matters.
+-- Each dialect has its label's locale key and its replacements, all plain text (never Lua patterns):
+--   words     whole words and phrases; keys lowercase, values keep their casing for capitalised input
+--   patterns  substrings replaced where no letter touches them, after the words
+--   sounds    { from, to } letter sounds, replaced inside words (names are left alone)
+--   starts    { from, to } sounds replaced only at the start of a long word (see START_MIN)
+--   interject a saying the dialect adds to a line now and then (see interject)
 local DIALECTS = {
   none = { key = "DIALECT_NONE", words = {}, patterns = {} },
   custom = { key = "DIALECT_custom", words = {}, patterns = {} },   -- the voice's own dictionary (see Dialect.apply)
@@ -291,9 +294,7 @@ local DIALECTS = {
   orc = { key = "DIALECT_orc",
     words = {
       ["hello"] = "lok'tar", ["hi"] = "lok'tar", ["friend"] = "brother", ["friends"] = "brothers",
-      
       ["fight"] = "battle", ["fighting"] = "battling", ["kill"] = "slay", ["enemy"] = "foe",
-      
       ["my"] = "me", ["your"] = "yer", ["you"] = "ya", ["the"] = "da",
       ["good morning"] = "lok'tar, morning", ["thank you"] = "you have my thanks", ["of course"] = "of course, brother",
       ["let's go"] = "to battle", ["come on"] = "come, brother", ["wait"] = "stand fast", ["stop"] = "halt",
@@ -301,54 +302,37 @@ local DIALECTS = {
       ["happy"] = "glad", ["sad"] = "sorrowful", ["angry"] = "furious", ["old"] = "old warrior",
       ["young"] = "young blood", ["big"] = "mighty", ["small"] = "small one", ["fast"] = "swift",
       ["price"] = "the price",
-      ["home"] = "home ground", ["house"] = "den", 
-      ["ale"] = "grog", ["beer"] = "ale", 
-      ["family"] = "blood", 
-      ["chief"] = "chieftain", 
-      ["enemy"] = "foe", ["enemies"] = "foes", ["sword"] = "blade", 
+      ["home"] = "home ground", ["house"] = "den",
+      ["ale"] = "grog", ["beer"] = "ale",
+      ["family"] = "blood",
+      ["chief"] = "chieftain",
+      ["enemy"] = "foe", ["enemies"] = "foes", ["sword"] = "blade",
       ["dead"] = "fallen",
       ["today"] = "this day",
-      ["tomorrow"] = "the next dawn", 
-      
+      ["tomorrow"] = "the next dawn",
       ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not", ["aren't"] = "are not",
       ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not", ["didn't"] = "did not",
       ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am", ["you're"] = "you are",
       ["he's"] = "he is", ["she's"] = "she is", ["it's"] = "it is", ["we're"] = "we are", ["they're"] = "they are",
       ["let's"] = "let us", ["that's"] = "that is", ["what's"] = "what is", ["there's"] = "there is",
-      ["i"] = "I", 
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
+      ["i"] = "I",
       ["time"] = "time, brother", ["year"] = "the year", ["part"] = "that part",
       ["place"] = "that place", ["week"] = "the week", ["case"] = "that case",
       ["point"] = "the point, brother", ["world"] = "the world", ["group"] = "that group",
       ["country"] = "the country", ["problem"] = "that problem, brother", ["party"] = "that party",
-      ["information"] = "word of it, brother", ["door"] = "the door", 
+      ["information"] = "word of it, brother", ["door"] = "the door",
       ["person"] = "that one", ["art"] = "the art", ["history"] = "old tales", ["result"] = "the result",
       ["morning"] = "the morning", ["reason"] = "the reason, brother", ["moment"] = "that moment",
       ["word"] = "that word",
       ["business"] = "business, brother", ["system"] = "the system", ["first"] = "first of all",
       ["last"] = "last of all", ["long"] = "long enough", ["other"] = "that other one",
-      ["right"] = "right enough", ["high"] = "high up", 
+      ["right"] = "right enough", ["high"] = "high up",
       ["large"] = "great", ["next"] = "the next one", ["early"] = "bright and early",
       ["important"] = "mighty important", ["few"] = "a few, brother", ["public"] = "all folk",
-      ["same"] = "the same, brother", ["half"] = "halfway", 
-      ["sure"] = "sure enough", ["clear"] = "clear as day", 
+      ["same"] = "the same, brother", ["half"] = "halfway",
+      ["sure"] = "sure enough", ["clear"] = "clear as day",
       ["whole"] = "the whole of it", ["true"] = "true enough, brother", ["real"] = "real enough",
-      ["safe"] = "safe and sound", 
+      ["safe"] = "safe and sound",
       ["often"] = "often, brother", ["sometimes"] = "sometimes, brother", ["just"] = "just so",
       ["only"] = "only that", ["even"] = "even so", ["also"] = "and also", ["still"] = "still, brother",
       ["already"] = "already done", ["yet"] = "yet, brother", ["almost"] = "almost there",
@@ -1473,6 +1457,9 @@ end
 
 local function capitalise(s) return s:sub(1, 1):upper() .. s:sub(2) end
 
+-- Two or more letters, all capitals.
+local function allCapitals(letters) return #letters >= 2 and letters:upper() == letters end
+
 -- Give the replacement the casing of the source: shouted (two or more letters, all capitals) stays
 -- shouted, a capitalised word stays capitalised. A lone "I" is a lowercase word that English always
 -- capitalises, so it only capitalises its replacement at the start of a sentence. Shorthand (short)
@@ -1480,7 +1467,7 @@ local function capitalise(s) return s:sub(1, 1):upper() .. s:sub(2) end
 local function likeCase(source, replacement, atStart, short)
   if source == "I" then return atStart and capitalise(replacement) or replacement end
   local letters = source:gsub("%A", "")
-  if #letters >= 2 and letters:upper() == letters and not short then return replacement:upper() end
+  if allCapitals(letters) and not short then return replacement:upper() end
   local first = source:sub(1, 1)
   if first:lower() ~= first then return capitalise(replacement) end
   return replacement
@@ -1513,10 +1500,6 @@ local function unrepeated(before, value)
   return rest
 end
 
--- Replace whole words and phrases longest-first, then patterns longest-first, on a lowercase copy
--- of text. Both text and pattern are cut to the same lowercase form so case never matters.
--- strength (0..100, nil for full) makes each replacement a coin the dialect wins that often:
--- at 50 a word is dialected about half the time, which is how the probabilistic accent addons feel.
 -- A word-start sound (a dialect's starts) changes only the opening letters of a word at least four
 -- letters long, and like any sound it leaves names alone: "more" becomes "mooore", but "mob",
 -- "almost" and Moira do not change.
@@ -1533,77 +1516,85 @@ local function startAllowed(text, a)
   return true
 end
 
-local function apply(text, words, patterns, strength, sounds, starts)
-  local function rolled()
-    if not strength or strength >= 100 then return true end
-    if strength <= 0 then return false end
-    return ns.random(100) <= strength
-  end
-  -- One pass over an entry list: matches are chosen on the text as it was, longest first where
-  -- they start together, and never overlap — so a replacement is never re-transformed by a later
-  -- entry ("thank you" -> "thou hast my thanks" keeps its "my").
-  local function collect(current, entries, allowed, isWord)
-    local lower = current:lower()
-    local matches = {}
-    for _, entry in ipairs(entries) do
-      local word, replacement, short = entry[1], entry[2], entry[3]
-      local pos = 1
-      while true do
-        local a, b = lower:find(word, pos, true)
-        if not a then break end
-        if allowed(current, a, b) and rolled() then
-          local source = current:sub(a, b)
-          local atStart = source == "I" and sentenceStart(current, a)
-          matches[#matches + 1] = { a = a, b = b, value = likeCase(source, replacement, atStart, short),
-            word = isWord }
-        end
-        pos = b + 1
+-- strength (0..100, nil for full) makes each replacement a coin the dialect wins that often: at 50
+-- a word is dialected about half the time, which is how the probabilistic accent addons feel.
+local function strengthWins(strength)
+  if not strength or strength >= 100 then return true end
+  if strength <= 0 then return false end
+  return ns.random(100) <= strength
+end
+
+-- Every place an entry matches text, case-blind, where allowed says it may and the strength roll is
+-- won. All are found on the text as it was, so a replacement is never re-transformed by a later
+-- entry ("thank you" -> "thou hast my thanks" keeps its "my").
+local function collectMatches(text, entryList, allowed, isWord, strength)
+  local lower = text:lower()
+  local matches = {}
+  for _, entry in ipairs(entryList) do
+    local word, replacement, short = entry[1], entry[2], entry[3]
+    local pos = 1
+    while true do
+      local a, b = lower:find(word, pos, true)
+      if not a then break end
+      if allowed(text, a, b) and strengthWins(strength) then
+        local source = text:sub(a, b)
+        local atStart = source == "I" and sentenceStart(text, a)
+        matches[#matches + 1] = { a = a, b = b, value = likeCase(source, replacement, atStart, short),
+          word = isWord }
       end
+      pos = b + 1
     end
-    return matches
   end
-  local function rebuild(current, matches)
-    if #matches == 0 then return current end
-    table.sort(matches, function(x, y)
-      if x.a ~= y.a then return x.a < y.a end
-      return (x.b - x.a) > (y.b - y.a)
-    end)
-    local out, pos = {}, 1
-    for _, match in ipairs(matches) do
-      if match.a >= pos then
-        out[#out + 1] = current:sub(pos, match.a - 1)
-        out[#out + 1] = match.word and unrepeated(table.concat(out), match.value) or match.value
-        pos = match.b + 1
-      end
+  return matches
+end
+
+-- Put the matches' replacements into text. Where two start together the longer wins, and a match
+-- that overlaps one already placed is dropped.
+local function spliceMatches(text, matches)
+  if #matches == 0 then return text end
+  table.sort(matches, function(one, other)
+    if one.a ~= other.a then return one.a < other.a end
+    return (one.b - one.a) > (other.b - other.a)
+  end)
+  local out, pos = {}, 1
+  for _, match in ipairs(matches) do
+    if match.a >= pos then
+      out[#out + 1] = text:sub(pos, match.a - 1)
+      out[#out + 1] = match.word and unrepeated(table.concat(out), match.value) or match.value
+      pos = match.b + 1
     end
-    out[#out + 1] = current:sub(pos)
-    return table.concat(out)
   end
-  -- Dictionary matches first; phonetic sounds then fill in the gaps of the original text, never
-  -- inside a word the dictionary already replaced.
-  local original = text
-  local wordMatches = collect(original, words, wordBoundary, true)
+  out[#out + 1] = text:sub(pos)
+  return table.concat(out)
+end
+
+local function overlapsAny(match, matches)
+  for _, other in ipairs(matches) do
+    if match.a <= other.b and other.a <= match.b then return true end
+  end
+  return false
+end
+
+local function append(list, items)
+  for _, item in ipairs(items) do list[#list + 1] = item end
+end
+
+-- Replace whole words and phrases, then letter sounds in the gaps they leave (never inside a word
+-- the dictionary already replaced), then patterns. Entry lists come longest first (see byLength).
+local function rewrite(text, words, patterns, strength, sounds, starts)
+  local wordMatches = collectMatches(text, words, wordBoundary, true, strength)
   local all = {}
-  for _, m in ipairs(wordMatches) do all[#all + 1] = m end
+  append(all, wordMatches)
   -- Where sounds overlap, the one that starts first wins, so a word-start sound beats a sound inside
   -- the same letters ("mooth" with starts mo = mooo and sound oo = ooo: "mooo" + "oth").
   local soundMatches = {}
-  if starts then
-    for _, m in ipairs(collect(original, starts, startAllowed, false)) do soundMatches[#soundMatches + 1] = m end
+  if starts then append(soundMatches, collectMatches(text, starts, startAllowed, false, strength)) end
+  if sounds then append(soundMatches, collectMatches(text, sounds, soundAllowed, false, strength)) end
+  for _, match in ipairs(soundMatches) do
+    if not overlapsAny(match, wordMatches) then all[#all + 1] = match end
   end
-  if sounds then
-    for _, m in ipairs(collect(original, sounds, soundAllowed, false)) do soundMatches[#soundMatches + 1] = m end
-  end
-  for _, m in ipairs(soundMatches) do
-    local overlaps = false
-    for _, w in ipairs(wordMatches) do
-      if m.a <= w.b and w.a <= m.b then overlaps = true break end
-    end
-    if not overlaps then all[#all + 1] = m end
-  end
-  text = rebuild(original, all)
-  text = rebuild(text, collect(text, patterns, patternBoundary, true))
-  return text
+  local dialected = spliceMatches(text, all)
+  return spliceMatches(dialected, collectMatches(dialected, patterns, patternBoundary, true, strength))
 end
 
 local function dictionary(name)
@@ -1625,18 +1616,19 @@ function Dialect.list(customName)
 end
 
 -- The word and sound dictionaries of a built-in dialect as builder rules, for copying into a
--- custom one. A dialect's word-start sounds and sayings (the moo dialect's) have no builder row, so
--- they stay with the built-in: as plain sounds they would reach the middle of words. Patterns are folded into the words: they match only where no letter touches them, as
--- a word does ("and" but not the "and" in "candle"), and a word rule for the same text wins.
+-- custom one. Word-start sounds and sayings (the moo dialect's) have no builder row and stay with the
+-- built-in: as plain sounds they would reach the middle of words. Patterns are folded into the
+-- words, since both match only where no letter touches them ("and" but not the "and" in "candle");
+-- a word rule for the same text wins.
 function Dialect.rules(name)
-  local def = dictionary(name)
+  local dialect = dictionary(name)
   local words, sounds = {}, {}
-  for word, to in pairs(def.words) do words[#words + 1] = { from = word, to = to } end
-  for from, to in pairs(def.patterns) do
+  for word, to in pairs(dialect.words) do words[#words + 1] = { from = word, to = to } end
+  for from, to in pairs(dialect.patterns) do
     local key = trim(from):lower()
-    if key ~= "" and not def.words[key] then words[#words + 1] = { from = trim(from), to = trim(to) } end
+    if key ~= "" and not dialect.words[key] then words[#words + 1] = { from = trim(from), to = trim(to) } end
   end
-  for _, pair in ipairs(def.sounds or {}) do sounds[#sounds + 1] = { from = pair[1], to = pair[2] } end
+  for _, pair in ipairs(dialect.sounds or {}) do sounds[#sounds + 1] = { from = pair[1], to = pair[2] } end
   table.sort(words, function(a, b) return a.from < b.from end)
   table.sort(sounds, function(a, b) return a.from < b.from end)
   return words, sounds
@@ -1717,12 +1709,14 @@ local cacheName, cacheCustom, cacheRules, cacheWords, cachePatterns, cacheSounds
 
 -- What a list of builder rules says, as one string: equal strings, equal rules. Only text rules count,
 -- as only they are used (Dialect.cleanRules).
+local function textOrEmpty(value) return type(value) == "string" and value or "" end
+
 local function rulesKey(list)
   if type(list) ~= "table" or #list == 0 then return "" end
   local parts = {}
   for _, rule in ipairs(list) do
     if type(rule) == "table" then
-      parts[#parts + 1] = (type(rule.from) == "string" and rule.from or "") .. "\0" .. (type(rule.to) == "string" and rule.to or "")
+      parts[#parts + 1] = textOrEmpty(rule.from) .. "\0" .. textOrEmpty(rule.to)
     else
       parts[#parts + 1] = ""
     end
@@ -1730,17 +1724,17 @@ local function rulesKey(list)
   return table.concat(parts, "\1")
 end
 
-local function entries(name, custom, extraWords, extraSounds)
+local function dialectEntries(name, custom, extraWords, extraSounds)
   local rules = rulesKey(extraWords) .. "\2" .. rulesKey(extraSounds)
   if cacheWords and name == cacheName and custom == cacheCustom and rules == cacheRules then
     return cacheWords, cachePatterns, cacheSounds, cacheStarts
   end
-  local def = dictionary(name)
+  local dialect = dictionary(name)
   local words, patterns, sounds, starts = keyed(), keyed(), keyed(), keyed()
-  for word, replacement in pairs(def.words) do words.set(word:lower(), replacement) end
-  for from, to in pairs(def.patterns) do patterns.set(from:lower(), to) end
-  for _, pair in ipairs(def.sounds or {}) do sounds.set(pair[1]:lower(), pair[2]) end
-  for _, pair in ipairs(def.starts or {}) do starts.set(pair[1]:lower(), pair[2]) end
+  for word, replacement in pairs(dialect.words) do words.set(word:lower(), replacement) end
+  for from, to in pairs(dialect.patterns) do patterns.set(from:lower(), to) end
+  for _, pair in ipairs(dialect.sounds or {}) do sounds.set(pair[1]:lower(), pair[2]) end
+  for _, pair in ipairs(dialect.starts or {}) do starts.set(pair[1]:lower(), pair[2]) end
   for _, rule in ipairs(Dialect.parseRules(custom)) do
     if usable(rule.from, rule.to) then words.set(rule.from:lower(), rule.to) end
   end
@@ -1780,7 +1774,8 @@ local SHIELDS = {
 -- rule can hold those bytes (see usable above), no word or letter pattern matches them, and they
 -- are not spaces, so a token is never changed, split or matched as part of a word.
 local TOKEN = "\1([\16-\31]+)\2"
-local TOKEN_AT = "^\1([\16-\31]+)\2"
+local TOKEN_AT = "^" .. TOKEN
+local TOKEN_UNCAPTURED = "\1[\16-\31]+\2"
 
 local function token(n)
   local digits = ""
@@ -1829,25 +1824,17 @@ end
 function Dialect.fit(text, limit)
   limit = limit or MAX_TEXT
   if type(text) ~= "string" or #text <= limit then return text end
-  local s, kept = shield(text)
+  local shielded, kept = shield(text)
   local pos, size, colour = 1, 0, false
   local cut, cutColour = 0, false      -- the longest prefix that fits
   local word, wordColour = 0, false    -- the longest that fits and ends before a space
-  while pos <= #s do
-    local a, b, digits = s:find(TOKEN_AT, pos)
+  while pos <= #shielded do
+    local a, b, digits = shielded:find(TOKEN_AT, pos)
     local piece
     if a then
       piece = restore(kept[tokenIndex(digits)] or "", kept)
     else
-      b = pos
-      if s:byte(pos) >= 192 then
-        while b < #s do
-          local nextByte = s:byte(b + 1)
-          if nextByte < 128 or nextByte >= 192 then break end
-          b = b + 1
-        end
-      end
-      piece = s:sub(pos, b)
+      piece, b = charAt(shielded, pos)
     end
     if piece:find("^%s$") and size + (colour and 2 or 0) <= limit then word, wordColour = pos - 1, colour end
     local nextColour = colour
@@ -1860,7 +1847,7 @@ function Dialect.fit(text, limit)
   end
   local stop, open = cut, cutColour
   if word > 0 then stop, open = word, wordColour end
-  local out = restore(s:sub(1, stop), kept):gsub("%s+$", "")
+  local out = restore(shielded:sub(1, stop), kept):gsub("%s+$", "")
   if open then out = out .. "|r" end
   return out
 end
@@ -1952,7 +1939,6 @@ end
 -- ends a sentence ("Well met. Mooo. Shall we?"), echoing that mark, or closes a line that ends on a
 -- word ("let's go, moo"); a piece that ends in a space is still being typed, so it gets none there.
 -- It runs on the shielded text, so it never lands inside a link, and a shouted line moos in capitals.
-local SHIELD_TOKEN = "\1[\16-\31]+\2"
 
 local function holdsSaying(text, sayings)
   if type(text) ~= "string" or text == "" then return false end
@@ -1972,12 +1958,9 @@ local function holdsSaying(text, sayings)
   return false
 end
 
-local function interject(text, rule, strength, before)
-  if type(rule) ~= "table" or type(rule.sayings) ~= "table" or #rule.sayings == 0 then return text end
-  local chance = tonumber(rule.chance) or 0
-  if type(strength) == "number" and strength < 100 then chance = chance * strength / 100 end
-  if chance <= 0 then return text end
-  if holdsSaying(text, rule.sayings) or holdsSaying(before, rule.sayings) then return text end
+-- Where a saying may go: after a sentence-ending mark that follows a letter (with that mark to
+-- echo), and at the end of a line that ends on a word or a shielded span.
+local function sayingSpots(text)
   local spots = {}
   local pos = 1
   while true do
@@ -1993,11 +1976,21 @@ local function interject(text, rule, strength, before)
   if last:find("^[%w\2]$") or (last:byte() or 0) >= 128 and isLetter((charBefore(text, #text + 1))) then
     spots[#spots + 1] = { at = #text }
   end
+  return spots
+end
+
+local function interject(text, rule, strength, before)
+  if type(rule) ~= "table" or type(rule.sayings) ~= "table" or #rule.sayings == 0 then return text end
+  local chance = tonumber(rule.chance) or 0
+  if type(strength) == "number" and strength < 100 then chance = chance * strength / 100 end
+  if chance <= 0 then return text end
+  if holdsSaying(text, rule.sayings) or holdsSaying(before, rule.sayings) then return text end
+  local spots = sayingSpots(text)
   if #spots == 0 or ns.random(100) > chance then return text end
   local spot = spots[ns.random(#spots)]
   local saying = rule.sayings[ns.random(#rule.sayings)]
-  local letters = text:gsub(SHIELD_TOKEN, ""):gsub("%A", "")
-  local shouted = #letters >= 2 and letters:upper() == letters
+  local letters = text:gsub(TOKEN_UNCAPTURED, ""):gsub("%A", "")
+  local shouted = allCapitals(letters)
   if spot.mark then
     saying = capitalise(saying) .. spot.mark
     if shouted then saying = saying:upper() end
@@ -2006,6 +1999,9 @@ local function interject(text, rule, strength, before)
   if shouted then saying = saying:upper() end
   return text .. ", " .. saying
 end
+
+-- A client or bot command (".gm on", "!roll") is left exactly as typed.
+local function isCommand(text) return text:find("^[%.!]%a") ~= nil end
 
 -- Whether a dialect is applied to a voice at all: a chosen built-in or the player's own dialect, or
 -- (for voices made before the builder) words in the old one-box dictionary.
@@ -2025,22 +2021,25 @@ end
 function Dialect.apply(text, name, custom, strength, words, sounds, before)
   if type(text) ~= "string" or text == "" then return text end
   if type(strength) == "number" and strength <= 0 then return text end
-  if text:find("^[%.!]%a") or text:find("[\1\2]") then return text end
+  -- Token marker bytes in the input would be taken for shielded spans.
+  if isCommand(text) or text:find("[\1\2]") then return text end
   if not DIALECTS[name] then name = "none" end
   if not Dialect.active(name, custom) then return text end
-  local own = name == "custom"
-  local list, patterns, soundList, startList = entries(name, custom, own and words or nil, own and sounds or nil)
+  local isCustom = name == "custom"
+  local wordList, patternList, soundList, startList =
+    dialectEntries(name, custom, isCustom and words or nil, isCustom and sounds or nil)
   local shielded, kept = shield(text)
   contextMid, contextTail = false, ""
   if type(before) == "string" and before ~= "" then
     contextMid = not sentenceStart(before, #before + 1)
     contextTail = before:match("[^%s]*%s*$")
   end
-  local ok, done = pcall(apply, shielded, list, patterns, strength, soundList, startList)
+  -- The sentence context is cleared even when the rewrite fails, so it never leaks into a later line.
+  local ok, dialected = pcall(rewrite, shielded, wordList, patternList, strength, soundList, startList)
   contextMid, contextTail = false, ""
-  if not ok then error(done, 0) end
-  done = interject(done, DIALECTS[name].interject, strength, before)
-  local result = restore(done, kept)
+  if not ok then error(dialected, 0) end
+  dialected = interject(dialected, DIALECTS[name].interject, strength, before)
+  local result = restore(dialected, kept)
   -- A line the dialect left as it was goes back whole: it is cut only when the dialect made it.
   if result == text then return text end
   return Dialect.fit(result)
@@ -2098,7 +2097,7 @@ local function plainWords(text)
 end
 
 -- Whether the letters around a run are capitals: a shouted word slurs in capitals.
-local function shouted(text, a, b)
+local function shoutedRun(text, a, b)
   local before, after = text:sub(a - 1, a - 1), text:sub(b + 1, b + 1)
   return (before:find("%u") or after:find("%u") or (b > a and text:sub(a + 1, a + 1):find("%u"))) and true or false
 end
@@ -2113,7 +2112,7 @@ local function slurSibilants(text, chance)
     local after = text:sub(b + 1, b + 1)
     if after ~= "h" and after ~= "H" and soundAllowed(text, a) and rolls(chance) then
       if run:sub(1, 1) == "S" then
-        out[#out + 1] = shouted(text, a, b) and "SH" or "Sh"
+        out[#out + 1] = shoutedRun(text, a, b) and "SH" or "Sh"
       else
         out[#out + 1] = "sh"
       end
@@ -2206,9 +2205,9 @@ end
 function Dialect.affect(text, drunk, wound)
   if type(text) ~= "string" or text == "" then return text end
   if not SLUR[drunk] and not FALTER[wound] then return text end
-  if text:find("^[%.!]%a") then return text end
+  if isCommand(text) then return text end
   local shielded, kept = shield(text)
-  contextMid, contextTail = false, ""
+  contextMid, contextTail = false, ""   -- no typed-before context: names are judged on this line alone
   local result = restore(faltered(slurred(shielded, drunk), wound), kept)
   if result == text then return text end
   return Dialect.fit(result)

@@ -3,11 +3,13 @@ local _, ns = ...
 -- ns.UI: what every widget stands on. The restyle registry (repaint on a theme change), pixel
 -- snapping, flat fills, theme fonts (the game's own file where the client is not Latin), and the
 -- border and background helper.
--- Plain frames and textures only. Lua 5.1 only.
+-- Plain frames and textures only.
 local UI = {}
 local Theme = ns.Theme
 
 local WHITE = "Interface\\AddOns\\Mummer\\Media\\white"
+-- The UI coordinate system is 768 units tall at scale 1, whatever the screen's real height.
+local UI_UNITS_TALL = 768
 
 ----------------------------------------------------------------------------------------------------
 -- Restyle registry
@@ -49,7 +51,7 @@ function UI.px(n, frame)
   frame = frame or UIParent
   local scale = frame and frame.GetEffectiveScale and frame:GetEffectiveScale()
   if type(physical) ~= "number" or physical <= 0 or type(scale) ~= "number" or scale <= 0 then return n end
-  local pixel = 768 / physical / scale
+  local pixel = UI_UNITS_TALL / physical / scale
   local count = math.floor(math.abs(n) / pixel + 0.5)
   if count < 1 then count = 1 end
   if n < 0 then return -count * pixel end
@@ -80,9 +82,9 @@ end
 local fontWorks = {}
 local probeHost
 
--- Whether the client can load a font file: asked once per file of a font string made for the
--- question, since a failed SetFont leaves an old font in place.
-local function usable(file)
+-- Whether the client can load a font file. Asked once per file, of a fresh font string, since a
+-- failed SetFont leaves the old font in place.
+local function fontLoads(file)
   local known = fontWorks[file]
   if known ~= nil then return known end
   probeHost = probeHost or CreateFrame("Frame")
@@ -125,7 +127,7 @@ function UI.font(object, fontKey)
   local file, size, flags = Theme.font(fontKey)
   if wantsOwnFont() then
     file = standardFont() or normalFont() or file
-  elseif not usable(file) then
+  elseif not fontLoads(file) then
     file = normalFont() or standardFont() or file   -- the one known to be loaded comes first
   end
   object:SetFont(file, size, flags)
@@ -137,6 +139,11 @@ end
 
 local Border = {}
 Border.__index = Border
+
+local function fillEdges(border, r, g, b, a)
+  UI.fill(border.top, r, g, b, a); UI.fill(border.bottom, r, g, b, a)
+  UI.fill(border.left, r, g, b, a); UI.fill(border.right, r, g, b, a)
+end
 
 function Border:paint()
   local frame = self.frame
@@ -153,19 +160,17 @@ function Border:paint()
     end
   end
   if self.top then
-    local e = UI.px(self.thickness or Theme.metric("edge"), frame)
-    local r, g, b, a = Theme.color(self.edgeKey)
-    UI.fill(self.top, r, g, b, a); UI.fill(self.bottom, r, g, b, a)
-    UI.fill(self.left, r, g, b, a); UI.fill(self.right, r, g, b, a)
-    self.top:SetHeight(e); self.bottom:SetHeight(e)
+    local edge = UI.px(self.thickness or Theme.metric("edge"), frame)
+    fillEdges(self, Theme.color(self.edgeKey))
+    self.top:SetHeight(edge); self.bottom:SetHeight(edge)
     self.left:ClearAllPoints()
-    self.left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -e)
-    self.left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, e)
-    self.left:SetWidth(e)
+    self.left:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -edge)
+    self.left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, edge)
+    self.left:SetWidth(edge)
     self.right:ClearAllPoints()
-    self.right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -e)
-    self.right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, e)
-    self.right:SetWidth(e)
+    self.right:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -edge)
+    self.right:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, edge)
+    self.right:SetWidth(edge)
   end
 end
 
@@ -182,9 +187,7 @@ end
 function Border:tint(edgeColorKey)
   if not self.top or edgeColorKey == self.edgeKey then return end
   self.edgeKey = edgeColorKey
-  local r, g, b, a = Theme.color(edgeColorKey)
-  UI.fill(self.top, r, g, b, a); UI.fill(self.bottom, r, g, b, a)
-  UI.fill(self.left, r, g, b, a); UI.fill(self.right, r, g, b, a)
+  fillEdges(self, Theme.color(edgeColorKey))
 end
 
 -- Draw a background and four edges on frame from plain textures, repainted on a theme change.

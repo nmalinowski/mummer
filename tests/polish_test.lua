@@ -1,4 +1,4 @@
--- Small polish in 2.3.0: the data bar launcher, the window closing in combat, and /mum last.
+-- Small polish: the data bar launcher, the window closing in combat, and /mum last.
 
 local function loaded(globals)
   MOCK.globals = globals

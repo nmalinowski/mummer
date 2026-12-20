@@ -5,9 +5,17 @@ local _, ns = ...
 -- from a button pool laid out by GameMenuFrame.Layout: the button goes under Shop (or Options, or
 -- under another addon's buttons there, such as EllesmereUI's), and a post-hook on Layout moves the
 -- game's buttons after it down to make room; the frame is then sized to fit its buttons. The
--- frame's own OnShow places it again in case another addon replaces Layout; it hides in combat. On an older menu with no button pool the
--- named buttons are used and GameMenuFrame_UpdateVisibleButtons is hooked instead. Lua 5.1 only.
+-- frame's own OnShow places it again in case another addon replaces Layout; it hides in combat.
+-- On an older menu with no button pool the named buttons are used and
+-- GameMenuFrame_UpdateVisibleButtons is hooked instead.
 local GameMenu = {}
+
+local POOLED_GAP = 12            -- above our button in the pooled menu, as EllesmereUI leaves above its own
+local CLASSIC_GAP = 1            -- above it on a menu without a pool, unless the game's own gap reads
+local CLASSIC_GAP_MAX = 16       -- a gap read from the game larger than this is not a gap
+local FALLBACK_WIDTH, FALLBACK_HEIGHT = 200, 35   -- a menu button's size when the anchor gives none
+local BUTTON_LEVEL = 10          -- frame levels above the menu
+local WATCH_TRIES = 60           -- seconds to keep looking for a menu loaded on demand
 
 local button
 local grownHeight
@@ -22,12 +30,33 @@ local lastError
 local styledFrom          -- the menu button whose look ours was last given
 local styledMode          -- "ellesmere" or "copy"
 
+-- A button's art, as the getter and setter of each texture, in the order they are copied.
+local ART = {
+  { "GetNormalTexture", "SetNormalTexture" },
+  { "GetPushedTexture", "SetPushedTexture" },
+  { "GetHighlightTexture", "SetHighlightTexture" },
+  { "GetDisabledTexture", "SetDisabledTexture" },
+}
+
 -- Remove the template's own art (the red plate a raw menu button shows) so a skin or a copied look
 -- is all that is left; done only when a replacement is about to be applied.
 local function clearArt()
-  for _, setter in ipairs({ "SetNormalTexture", "SetPushedTexture", "SetHighlightTexture", "SetDisabledTexture" }) do
+  for _, accessors in ipairs(ART) do
+    local setter = accessors[2]
     pcall(button[setter], button, nil)
   end
+end
+
+-- Give our button model's texture (an atlas where it has one, else a file) for one art slot.
+local function copyArt(model, getter, setter)
+  local ok, tex = pcall(function() return model[getter] and model[getter](model) end)
+  if not ok or not tex then return end
+  local okValue, value = pcall(function()
+    local atlas = tex.GetAtlas and tex:GetAtlas()
+    if atlas then return atlas end
+    return tex.GetTexture and tex:GetTexture()
+  end)
+  if okValue and value then pcall(button[setter], button, value) end
 end
 
 -- The game's own menu buttons are the model for the label font: they are what the player compares
@@ -75,20 +104,7 @@ local function styleLike(model)
   end
   if styledMode == "copy" and model == styledFrom then return end
   clearArt()
-  local function copyArt(getter, setter)
-    local ok, tex = pcall(function() return model[getter] and model[getter](model) end)
-    if not ok or not tex then return end
-    local okValue, value = pcall(function()
-      local atlas = tex.GetAtlas and tex:GetAtlas()
-      if atlas then return atlas end
-      return tex.GetTexture and tex:GetTexture()
-    end)
-    if okValue and value then pcall(button[setter], button, value) end
-  end
-  copyArt("GetNormalTexture", "SetNormalTexture")
-  copyArt("GetPushedTexture", "SetPushedTexture")
-  copyArt("GetHighlightTexture", "SetHighlightTexture")
-  copyArt("GetDisabledTexture", "SetDisabledTexture")
+  for _, accessors in ipairs(ART) do copyArt(model, accessors[1], accessors[2]) end
   applyFont(fontSource(model))
   button:SetText(ns.L.GAMEMENU_MUMMER)
   styledFrom, styledMode = model, "copy"
@@ -233,6 +249,50 @@ local function differs(a, b)
   return a == nil or b == nil or math.abs(a - b) > 0.5
 end
 
+-- The gap above our button. In the pooled menu (or under another addon's buttons) a fixed one; on a
+-- menu without a pool, what the button below the anchor had before we moved it (small, as the
+-- buttons there sit almost touching).
+local function gapAbove(below)
+  if hasPool() or lastExternal then return POOLED_GAP end
+  local gap = CLASSIC_GAP
+  local first = below[1]
+  if first then
+    local _, _, _, _, y = first:GetPoint(1)
+    local base = baseY[first]
+    if base == nil or setY[first] ~= y then base = y end
+    if type(base) == "number" and base <= 0 and base >= -CLASSIC_GAP_MAX then gap = -base end
+  end
+  return gap
+end
+
+-- In the pooled menu, size it to fit where its buttons now sit, the same height however many
+-- passes run. Returns false when that height cannot be read.
+local function fitMenuHeight()
+  local want = fittedHeight()
+  if not want then return false end
+  if differs(GameMenuFrame:GetHeight(), want) then GameMenuFrame:SetHeight(want) end
+  grownHeight = GameMenuFrame:GetHeight()
+  return true
+end
+
+-- Grow the frame by our button once per Layout: a Layout sets the height again, which is how a
+-- new one is detected.
+local function growMenuBy(extra)
+  local frameHeight = GameMenuFrame:GetHeight()
+  if not (frameHeight and differs(frameHeight, grownHeight)) then return end
+  grownHeight = frameHeight + extra
+  GameMenuFrame:SetHeight(grownHeight)
+  -- On a menu laid out without our hook seeing it, another addon's hook may still set the
+  -- height back after us. Re-apply next frame, adding to whatever height it settled on.
+  ns.Client.after(0, function()
+    if not button or not button:IsShown() or InCombatLockdown() then return end
+    local now = GameMenuFrame:GetHeight()
+    if not now or not differs(now, grownHeight) then return end
+    grownHeight = now + extra
+    GameMenuFrame:SetHeight(grownHeight)
+  end)
+end
+
 -- Lay the menu out around our button. mode is how the game's buttons below ours are treated:
 --   "fresh"  straight after the game's own Layout (our hook on it): move each one room down from
 --            where it is now; the frame is grown later, once every Layout hook has run, so an addon
@@ -251,23 +311,10 @@ local function layout(mode)
   local ok, err = pcall(function()
     local width, height = gameAnchor:GetWidth(), gameAnchor:GetHeight()
     local below = followers(gameAnchor)
-    -- The gap above our button: 12 in the pooled menu, as EllesmereUI leaves above its own; on a
-    -- menu without a pool, what the button below the anchor had before we moved it (small, as the
-    -- buttons there sit almost touching).
-    local gap = 12
-    if not hasPool() and not lastExternal then
-      gap = 1
-      local first = below[1]
-      if first then
-        local _, _, _, _, y = first:GetPoint(1)
-        local base = baseY[first]
-        if base == nil or setY[first] ~= y then base = y end
-        if type(base) == "number" and base <= 0 and base >= -16 then gap = -base end
-      end
-    end
-    local extra = (height or 35) + gap
+    local gap = gapAbove(below)
+    local extra = (height or FALLBACK_HEIGHT) + gap
     styleLike(anchor)
-    button:SetSize(width or 200, height or 35)
+    button:SetSize(width or FALLBACK_WIDTH, height or FALLBACK_HEIGHT)
     button:ClearAllPoints()
     button:SetPoint("TOP", anchor, "BOTTOM", 0, -gap)
     button:Show()
@@ -287,41 +334,18 @@ local function layout(mode)
       return
     end
     -- The menu's height is worked out from its own buttons (and EllesmereUI's), so ours would push
-    -- the last ones out of the frame. In the pooled menu, size it to fit where its buttons now sit,
-    -- the same height however many passes run.
-    local function fit()
-      local want = fittedHeight()
-      if not want then return false end
-      if differs(GameMenuFrame:GetHeight(), want) then GameMenuFrame:SetHeight(want) end
-      grownHeight = GameMenuFrame:GetHeight()
-      return true
-    end
-    if fit() then
+    -- the last ones out of the frame.
+    if fitMenuHeight() then
       -- When no hook of ours saw the layout, another addon's hook may still set the height back.
       if mode == "track" then
         ns.Client.after(0, function()
           if not button or not button:IsShown() or InCombatLockdown() then return end
-          pcall(fit)
+          pcall(fitMenuHeight)
         end)
       end
       return
     end
-    -- Otherwise grow the frame by our button once per Layout: a Layout sets the height again,
-    -- which is how a new one is detected.
-    local frameHeight = GameMenuFrame:GetHeight()
-    if frameHeight and differs(frameHeight, grownHeight) then
-      grownHeight = frameHeight + extra
-      GameMenuFrame:SetHeight(grownHeight)
-      -- On a menu laid out without our hook seeing it, another addon's hook may still set the
-      -- height back after us. Re-apply next frame, adding to whatever height it settled on.
-      ns.Client.after(0, function()
-        if not button or not button:IsShown() or InCombatLockdown() then return end
-        local now = GameMenuFrame:GetHeight()
-        if not now or not differs(now, grownHeight) then return end
-        grownHeight = now + extra
-        GameMenuFrame:SetHeight(grownHeight)
-      end)
-    end
+    growMenuBy(extra)
   end)
   if not ok then lastError = tostring(err) end
 end
@@ -349,7 +373,7 @@ local function addButton()
   button:SetText(ns.L.GAMEMENU_MUMMER)
   -- Menu buttons are created as the menu lays out; ours is made first, so keep it above them.
   if type(button.SetFrameLevel) == "function" and type(GameMenuFrame.GetFrameLevel) == "function" then
-    pcall(function() button:SetFrameLevel(GameMenuFrame:GetFrameLevel() + 10) end)
+    pcall(function() button:SetFrameLevel(GameMenuFrame:GetFrameLevel() + BUTTON_LEVEL) end)
   end
   button:SetScript("OnClick", ns.Guard.wrap(function()
     if InCombatLockdown() then return end
@@ -403,7 +427,7 @@ local function watchForMenu()
   local tries = 0
   watch = ns.Client.every(1, function()
     tries = tries + 1
-    if addButton() or tries >= 60 then
+    if addButton() or tries >= WATCH_TRIES then
       if watch then watch:Cancel() end
       watch = nil
     end
@@ -438,7 +462,7 @@ function GameMenu.report()
   end
   add("  button: " .. tostring(button))
   if button then
-    local function read(fn) local ok, v = pcall(fn); return ok and v or "?" end
+    local function read(fn) local ok, value = pcall(fn); return ok and value or "?" end
     local point, relativeTo = button:GetPoint(1)
     add("  button shown: " .. tostring(read(function() return button:IsShown() end))
       .. ", size: " .. tostring(read(function() return button:GetWidth() end)) .. " x "
@@ -453,9 +477,10 @@ function GameMenu.report()
   add("  height its buttons need: " .. tostring(select(2, pcall(fittedHeight))))
   add("  last anchor: " .. describe(lastAnchor) .. (lastExternal and " (another addon's)" or ""))
   add("  look taken from: " .. describe(styledFrom) .. (styledMode and (" (" .. styledMode .. ")") or ""))
-  add("  EllesmereUI present: " .. tostring(type(rawget(_G, "EllesmereUI")) == "table")
-    .. ", its menu styler: " .. tostring(type(rawget(_G, "EllesmereUI")) == "table"
-      and type(rawget(rawget(_G, "EllesmereUI"), "_StyleGameMenuButton")) == "function"))
+  local eui = rawget(_G, "EllesmereUI")
+  add("  EllesmereUI present: " .. tostring(type(eui) == "table")
+    .. ", its menu styler: " .. tostring(type(eui) == "table"
+      and type(rawget(eui, "_StyleGameMenuButton")) == "function"))
   add("  watchdog: " .. (watch and "waiting for the menu" or "not running"))
   if lastError then add("  last error: " .. lastError) end
   return out

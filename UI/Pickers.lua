@@ -3,7 +3,7 @@ local _, ns = ...
 -- The emote picker (a popup with a filter box and a list of the client's emotes, "None" first, then
 -- the favourites and the recently used ones under their own headings, each emote with its mood) and
 -- the scene picker (a menu of the active voice's scenes). Shared by the line rows, the scene header
--- and the wheel editor. The popup is built on first use and used again after. Lua 5.1 only.
+-- and the wheel editor. The popup is built on first use and used again after.
 local Pickers = {}
 local UI = ns.UI
 local Theme = ns.Theme
@@ -14,6 +14,7 @@ local STRATA = "FULLSCREEN_DIALOG"
 local CATCHER_LEVEL, POPUP_LEVEL = 2, 4   -- under the menu's (5 and up) and the question's (200)
 local WIDTH, HEIGHT = 230, 300
 local MARK = 6
+local ROW_INSET = 4   -- between a row's edge and its marks, and between a mark and the text
 
 local popup   -- { frame, panel, catcher, filter, list, anchor, onPick, current }
 
@@ -58,6 +59,24 @@ local function moodNamed(needle)
   end
 end
 
+-- Add the favourites and the recently used emotes to items, each under its heading when it has
+-- any, and the heading over every emote when either had some.
+local function addFavouritesAndRecent(items, byToken)
+  local sectionsShown = 0
+  for _, section in ipairs({ { L.EMOTE_FAVOURITES, ns.EmoteBook.favourites() },
+                             { L.EMOTE_RECENT, ns.EmoteBook.recent() } }) do
+    local first = true
+    for _, token in ipairs(section[2]) do
+      if byToken[token] then
+        if first then items[#items + 1] = { label = section[1], header = true }; first = false end
+        items[#items + 1] = emoteItem(byToken[token])
+      end
+    end
+    if not first then sectionsShown = sectionsShown + 1 end
+  end
+  if sectionsShown > 0 then items[#items + 1] = { label = L.EMOTE_ALL, header = true } end
+end
+
 -- The items for the filter text: "None", then the emotes whose label or token contains it, or
 -- whose mood it names. With no text, the favourites and the recently used come first under their
 -- headings, then every emote under its own.
@@ -67,21 +86,7 @@ local function filtered(text)
                     current = popup.current == nil or popup.current == false or popup.current == "" } }
   local all, byToken = ns.Data.emotes(), {}
   for _, emote in ipairs(all) do byToken[emote.token] = emote end
-  if needle == "" then
-    local sections = 0
-    for _, section in ipairs({ { L.EMOTE_FAVOURITES, ns.EmoteBook.favourites() },
-                               { L.EMOTE_RECENT, ns.EmoteBook.recent() } }) do
-      local first = true
-      for _, token in ipairs(section[2]) do
-        if byToken[token] then
-          if first then items[#items + 1] = { label = section[1], header = true }; first = false end
-          items[#items + 1] = emoteItem(byToken[token])
-        end
-      end
-      if not first then sections = sections + 1 end
-    end
-    if sections > 0 then items[#items + 1] = { label = L.EMOTE_ALL, header = true } end
-  end
+  if needle == "" then addFavouritesAndRecent(items, byToken) end
   local mood = moodNamed(needle)
   for _, emote in ipairs(all) do
     if needle == "" or emote.label:lower():find(needle, 1, true) or emote.token:lower():find(needle, 1, true)
@@ -122,7 +127,7 @@ local function createRow(row)
   row.hl:Hide()
   row.mark = row:CreateTexture(nil, "ARTWORK")
   row.mark:SetSize(MARK, MARK)
-  row.mark:SetPoint("LEFT", row, "LEFT", 4, 0)
+  row.mark:SetPoint("LEFT", row, "LEFT", ROW_INSET, 0)
   row.mark:Hide()
   row.text = row:CreateFontString(nil, "OVERLAY")
   row.text:SetWordWrap(false)
@@ -131,16 +136,16 @@ local function createRow(row)
   -- A favourite's mark at the right edge, and the emote's mood just left of it.
   row.fav = row:CreateTexture(nil, "ARTWORK")
   row.fav:SetSize(MARK, MARK)
-  row.fav:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+  row.fav:SetPoint("RIGHT", row, "RIGHT", -ROW_INSET, 0)
   row.fav:Hide()
   row.mood = row:CreateFontString(nil, "OVERLAY")
   row.mood:SetWordWrap(false)
   row.mood:SetJustifyH("RIGHT")
-  row.mood:SetPoint("RIGHT", row, "RIGHT", -4 - MARK - 4, 0)
-  row.text:SetPoint("LEFT", row, "LEFT", 4 + MARK + 4, 0)
-  row.text:SetPoint("RIGHT", row.mood, "LEFT", -4, 0)
-  script(row, "OnEnter", function(r) r.hover = true; paintRow(r) end, "Pickers.enter")
-  script(row, "OnLeave", function(r) r.hover = false; paintRow(r) end, "Pickers.leave")
+  row.mood:SetPoint("RIGHT", row, "RIGHT", -ROW_INSET - MARK - ROW_INSET, 0)
+  row.text:SetPoint("LEFT", row, "LEFT", ROW_INSET + MARK + ROW_INSET, 0)
+  row.text:SetPoint("RIGHT", row.mood, "LEFT", -ROW_INSET, 0)
+  script(row, "OnEnter", function(entered) entered.hover = true; paintRow(entered) end, "Pickers.enter")
+  script(row, "OnLeave", function(left) left.hover = false; paintRow(left) end, "Pickers.leave")
 end
 
 local function renderRow(row, item)
@@ -232,23 +237,33 @@ end
 -- room below, kept on the screen.
 local function place(anchor, scale)
   local frame = popup.frame
-  local sw, sh = UIParent:GetWidth() / scale, UIParent:GetHeight() / scale
-  local w, h = frame:GetWidth(), frame:GetHeight()
-  local x, y = (sw - w) / 2, (sh + h) / 2
-  local l, b, t = nil, nil, nil
-  if anchor then l, b, t = anchor:GetLeft(), anchor:GetBottom(), anchor:GetTop() end
-  if l and b and t then
-    local s = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale() / scale
-    l, b, t = l * s, b * s, t * s
-    x, y = l, b
-    if y - h < 0 and t + h <= sh then y = t + h end
+  local screenW, screenH = UIParent:GetWidth() / scale, UIParent:GetHeight() / scale
+  local width, height = frame:GetWidth(), frame:GetHeight()
+  local x, y = (screenW - width) / 2, (screenH + height) / 2
+  local left, bottom, top = nil, nil, nil
+  if anchor then left, bottom, top = anchor:GetLeft(), anchor:GetBottom(), anchor:GetTop() end
+  if left and bottom and top then
+    local ratio = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale() / scale
+    left, bottom, top = left * ratio, bottom * ratio, top * ratio
+    x, y = left, bottom
+    if y - height < 0 and top + height <= screenH then y = top + height end
   end
-  if x + w > sw then x = sw - w end
+  if x + width > screenW then x = screenW - width end
   if x < 0 then x = 0 end
-  if y > sh then y = sh end
-  if y - h < 0 then y = h end
+  if y > screenH then y = screenH end
+  if y - height < 0 then y = height end
   frame:ClearAllPoints()
   frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+end
+
+-- The popup is drawn at its anchor's scale, so it matches the window it belongs to.
+local function anchorScale(anchor)
+  local uiScale = UIParent:GetEffectiveScale()
+  if anchor and uiScale > 0 then
+    local scale = anchor:GetEffectiveScale() / uiScale
+    if scale > 0 then return scale end
+  end
+  return 1
 end
 
 -- Open the emote picker at anchor (nil: the middle of the screen). current: the token chosen now
@@ -264,12 +279,7 @@ function Pickers.emote(anchor, current, onPick, still)
   Pickers.close()
   popup.anchor, popup.onPick, popup.current = anchor, onPick, current
   popup.still = type(still) == "function" and still or nil
-  local scale = 1
-  local uiScale = UIParent:GetEffectiveScale()
-  if anchor and uiScale > 0 then
-    local s = anchor:GetEffectiveScale() / uiScale
-    if s > 0 then scale = s end
-  end
+  local scale = anchorScale(anchor)
   if popup.frame:GetScale() ~= scale then
     popup.frame:SetScale(scale)
     popup.panel.border:paint()

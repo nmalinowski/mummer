@@ -1,24 +1,25 @@
 local _, ns = ...
 
--- The Lines section of the scene page: the heading "Lines · N" with "+ Add" and "Paste many", a
--- row for each line (its switch, its text with variables as chips, at most three rows of it, its
--- emote; on hover the emote picker, move up, move down and delete), an editor that takes a row's
--- place when its text is clicked, the hints for a scene with no line or one, and under it all the
--- live preview: what the hovered or edited line (else the next in rotation) would say right now.
--- Row frames are made once and used again; the hover controls and the editor are one set each,
--- moved to the row they serve. Lua 5.1 only.
+-- The Lines section of the scene page: the heading with "+ Add", "Paste many" and the script box,
+-- a row for each line (its switch, its text with variables as chips, its emote; on hover the emote
+-- picker, move up, move down and delete), an editor that takes a row's place when its text is
+-- clicked, hints for a scene with no line or one, and the live preview: what the hovered or edited
+-- line (else the next in rotation) would say right now. Row frames are made once and used again;
+-- the hover controls and the editor are one set each, moved to the row they serve. Lua 5.1 only.
 local Lines = {}
 local UI = ns.UI
 local Theme = ns.Theme
 local Guard = ns.Guard
 local L = ns.L
-local P = ns.ScenePage
+local Page = ns.ScenePage
 
 local MAX_BYTES = 255
 local MAX_ROWS = 3            -- rows of text a line shows before it ends in an ellipsis
 local ROW_PAD = 3
 local PREVIEW_EVERY = 2       -- seconds between previews while the page is up
-local PASTE_W, PASTE_LINES = 440, 10
+local PASTE_W, PASTE_LINES = 440, 10   -- the paste and script boxes' width; rows the paste box shows
+local SCRIPT_LINES = 8
+local HOVER_BUTTONS = 4       -- emote, up, down, delete: the room a row keeps on its right for them
 
 local sceneId
 local editing                 -- the id of the line in the editor, "new" for "+ Add", or nil
@@ -36,20 +37,20 @@ local function fontSize(object)
   return size or 12
 end
 
-local function scene() return sceneId and ns.Store.scene(sceneId) or nil end
+local function shownScene() return sceneId and ns.Store.scene(sceneId) or nil end
 
 local function findLine(id)
-  local s = scene()
-  if not s then return nil end
-  for i, line in ipairs(s.lines) do
+  local scene = shownScene()
+  if not scene then return nil end
+  for i, line in ipairs(scene.lines) do
     if line.id == id then return line, i end
   end
   return nil
 end
 
-local function enabledCount(s)
+local function enabledCount(scene)
   local n = 0
-  for _, line in ipairs(s.lines) do if line.enabled ~= false then n = n + 1 end end
+  for _, line in ipairs(scene.lines) do if line.enabled ~= false then n = n + 1 end end
   return n
 end
 
@@ -73,29 +74,29 @@ end
 
 -- The editor text for a saved line: its directives first, then its fragments or its plain text.
 local function editorTextFor(line)
-  local rows = {}
-  local c = line.conditions
-  if c then
-    if c.minLevel then rows[#rows + 1] = "!level " .. c.minLevel end
-    if c.combat then rows[#rows + 1] = "!combat " .. c.combat end
-    if c.target then rows[#rows + 1] = "!target " .. c.target end
-    if c.metBefore ~= nil then rows[#rows + 1] = "!met " .. tostring(c.metBefore) end
-    if c.moodMin ~= nil then rows[#rows + 1] = "!moodmin " .. c.moodMin end
-    if c.moodMax ~= nil then rows[#rows + 1] = "!moodmax " .. c.moodMax end
+  local textRows = {}
+  local conditions = line.conditions
+  if conditions then
+    if conditions.minLevel then textRows[#textRows + 1] = "!level " .. conditions.minLevel end
+    if conditions.combat then textRows[#textRows + 1] = "!combat " .. conditions.combat end
+    if conditions.target then textRows[#textRows + 1] = "!target " .. conditions.target end
+    if conditions.metBefore ~= nil then textRows[#textRows + 1] = "!met " .. tostring(conditions.metBefore) end
+    if conditions.moodMin ~= nil then textRows[#textRows + 1] = "!moodmin " .. conditions.moodMin end
+    if conditions.moodMax ~= nil then textRows[#textRows + 1] = "!moodmax " .. conditions.moodMax end
   end
   local frags = line.fragments
   if frags then
     for _, group in ipairs({ "lead", "speech", "close" }) do
       local pool = frags[group]
       if pool and #pool > 0 then
-        rows[#rows + 1] = "@" .. group
-        for _, frag in ipairs(pool) do rows[#rows + 1] = frag end
+        textRows[#textRows + 1] = "@" .. group
+        for _, frag in ipairs(pool) do textRows[#textRows + 1] = frag end
       end
     end
   else
-    rows[#rows + 1] = line.text or ""
+    textRows[#textRows + 1] = line.text or ""
   end
-  return table.concat(rows, "\n")
+  return table.concat(textRows, "\n")
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -103,8 +104,8 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function previewText()
-  local s = scene()
-  if not s or #s.lines == 0 then return nil end
+  local scene = shownScene()
+  if not scene or #scene.lines == 0 then return nil end
   local line
   if hoverRow and hoverRow:IsShown() and hoverRow.lineId then
     line = findLine(hoverRow.lineId)
@@ -113,10 +114,10 @@ local function previewText()
     local conditions, body, frags = parsedDraft()
     line = { text = body, fragments = frags, conditions = conditions, emote = own and own.emote or nil }
   end
-  local text, emote = ns.Speaker.preview(s, {}, line)
-  if text and text ~= "" and emote then return L("PREVIEW_SAYS_EMOTE", text, P.emoteText(emote)) end
+  local text, emote = ns.Speaker.preview(scene, {}, line)
+  if text and text ~= "" and emote then return L("PREVIEW_SAYS_EMOTE", text, Page.emoteText(emote)) end
   if text and text ~= "" then return L("PREVIEW_SAYS", text) end
-  if emote then return L("PREVIEW_EMOTE_ONLY", P.emoteText(emote)) end
+  if emote then return L("PREVIEW_EMOTE_ONLY", Page.emoteText(emote)) end
   return L.PREVIEW_NOTHING
 end
 
@@ -126,13 +127,13 @@ function Lines.updatePreview()
   local label = Lines.preview
   local text = previewText()
   if not text then
-    if label.frame:IsShown() then label.frame:Hide(); P.layout() end
+    if label.frame:IsShown() then label.frame:Hide(); Page.layout() end
     return
   end
   local before = label.frame:IsShown() and label.frame:GetHeight() or -1
   label:setText(text)
   label.frame:Show()
-  if math.abs(label.frame:GetHeight() - before) > 0.01 then P.layout() end
+  if math.abs(label.frame:GetHeight() - before) > 0.01 then Page.layout() end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -149,18 +150,18 @@ end
 -- Put the hover controls on row.
 function Lines.hover(row)
   if not (row and row.lineId and row:IsShown()) then return end
-  local B = Lines.hoverBar
+  local bar = Lines.hoverBar
   if hoverRow and hoverRow ~= row then unhover() end
   hoverRow = row
-  local f = B.frame
+  local f = bar.frame
   f:SetParent(row)
   f:SetFrameLevel(row:GetFrameLevel() + 5)
   f:ClearAllPoints()
   f:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
   local _, index = findLine(row.lineId)
-  local s = scene()
-  B.up:setEnabled(index ~= nil and index > 1)
-  B.down:setEnabled(index ~= nil and s ~= nil and index < #s.lines)
+  local scene = shownScene()
+  bar.up:setEnabled(index ~= nil and index > 1)
+  bar.down:setEnabled(index ~= nil and scene ~= nil and index < #scene.lines)
   row.emote:Hide()
   f:Show()
   Lines.updatePreview()
@@ -191,51 +192,51 @@ local function hoveredLine()
 end
 
 local function buildHoverBar()
-  local B = {}
-  Lines.hoverBar = B
-  B.frame = CreateFrame("Frame", nil, frame)
-  B.frame:Hide()
-  B.emote = UI.IconButton(B.frame, { glyph = L.GLYPH_EMOTE, tooltip = L.LINE_EMOTE_TIP, onClick = function(b)
+  local bar = {}
+  Lines.hoverBar = bar
+  bar.frame = CreateFrame("Frame", nil, frame)
+  bar.frame:Hide()
+  bar.emote = UI.IconButton(bar.frame, { glyph = L.GLYPH_EMOTE, tooltip = L.LINE_EMOTE_TIP, onClick = function(button)
     local line = hoveredLine()
     if not line then return end
     local id, sid = line.id, sceneId
-    ns.Pickers.emote(b.frame, line.emote, function(token)
+    ns.Pickers.emote(button.frame, line.emote, function(token)
       ns.Store.updateLine(sid, id, { emote = token or false })
     end, function()
-      local s = ns.Store.scene(sid)
-      for _, l in ipairs(s and s.lines or {}) do if l.id == id then return true end end
+      local scene = ns.Store.scene(sid)
+      for _, saved in ipairs(scene and scene.lines or {}) do if saved.id == id then return true end end
       return false
     end)
   end })
-  B.up = UI.IconButton(B.frame, { glyph = L.GLYPH_UP, tooltip = L.LINE_UP_TIP, onClick = function()
+  bar.up = UI.IconButton(bar.frame, { glyph = L.GLYPH_UP, tooltip = L.LINE_UP_TIP, onClick = function()
     local line, index = hoveredLine()
     if line and index > 1 then ns.Store.moveLine(sceneId, line.id, index - 1) end
   end })
-  B.down = UI.IconButton(B.frame, { glyph = L.GLYPH_DOWN, tooltip = L.LINE_DOWN_TIP, onClick = function()
+  bar.down = UI.IconButton(bar.frame, { glyph = L.GLYPH_DOWN, tooltip = L.LINE_DOWN_TIP, onClick = function()
     local line, index = hoveredLine()
-    local s = scene()
-    if line and s and index < #s.lines then ns.Store.moveLine(sceneId, line.id, index + 1) end
+    local scene = shownScene()
+    if line and scene and index < #scene.lines then ns.Store.moveLine(sceneId, line.id, index + 1) end
   end })
-  B.delete = UI.IconButton(B.frame, { glyph = L.GLYPH_DELETE, color = "danger", tooltip = L.LINE_DELETE_TIP,
+  bar.delete = UI.IconButton(bar.frame, { glyph = L.GLYPH_DELETE, color = "danger", tooltip = L.LINE_DELETE_TIP,
     onClick = function()
       local line = hoveredLine()
       if not line then return end
       local id, sid = line.id, sceneId
-      P.lastConfirm = UI.Confirm(L("LINE_DELETE_Q", ns.Chips.display(line.text)), L.DELETE, function()
+      Page.lastConfirm = UI.Confirm(L("LINE_DELETE_Q", ns.Chips.display(line.text)), L.DELETE, function()
         ns.Store.deleteLine(sid, id)
       end)
     end })
-  B.buttons = { B.emote, B.up, B.down, B.delete }
-  for _, b in ipairs(B.buttons) do
-    b.frame:HookScript("OnLeave", Guard.wrap(leave, "Lines.leave"))
+  bar.buttons = { bar.emote, bar.up, bar.down, bar.delete }
+  for _, button in ipairs(bar.buttons) do
+    button.frame:HookScript("OnLeave", Guard.wrap(leave, "Lines.leave"))
   end
   UI.restyle(function()
-    local row = Theme.metric("row")
-    for i, b in ipairs(B.buttons) do
-      b.frame:ClearAllPoints()
-      b.frame:SetPoint("TOPLEFT", B.frame, "TOPLEFT", (i - 1) * row, 0)
+    local size = Theme.metric("row")
+    for i, button in ipairs(bar.buttons) do
+      button.frame:ClearAllPoints()
+      button.frame:SetPoint("TOPLEFT", bar.frame, "TOPLEFT", (i - 1) * size, 0)
     end
-    B.frame:SetSize(#B.buttons * row, row)
+    bar.frame:SetSize(#bar.buttons * size, size)
   end)
 end
 
@@ -273,16 +274,16 @@ local function newRow(i)
 end
 
 -- How many rows of text the font string takes in its width, at most MAX_ROWS.
-local function textRows(fs)
-  local n
-  if fs.GetNumLines then n = fs:GetNumLines() end
-  if type(n) ~= "number" or n < 1 then
-    local size = fontSize(fs)
-    n = math.floor((fs:GetStringHeight() or size) / size + 0.5)
+local function textRows(fontString)
+  local count
+  if fontString.GetNumLines then count = fontString:GetNumLines() end
+  if type(count) ~= "number" or count < 1 then
+    local size = fontSize(fontString)
+    count = math.floor((fontString:GetStringHeight() or size) / size + 0.5)
   end
-  if n < 1 then n = 1 end
-  if n > MAX_ROWS then n = MAX_ROWS end
-  return n
+  if count < 1 then count = 1 end
+  if count > MAX_ROWS then count = MAX_ROWS end
+  return count
 end
 
 -- Fill and place row for line (the index-th) in width; returns its height.
@@ -297,7 +298,7 @@ local function layoutRow(row, line, index, width, y)
   if index % 2 == 1 then UI.fillColor(row.stripe, "stripe"); row.stripe:Show() else row.stripe:Hide() end
 
   local checkW = row.check.frame:GetWidth()
-  local right = 4 * rowH
+  local right = HOVER_BUTTONS * rowH
   local textW = math.max(1, width - checkW - gap - gap - right)
   local size = fontSize(row.text)
   local lineH = size + (row.text.GetSpacing and row.text:GetSpacing() or 0)
@@ -311,12 +312,12 @@ local function layoutRow(row, line, index, width, y)
   -- height cut to the sum would lose the third.
   local textH = textRows(row.text) * lineH + 2
   row.text:SetHeight(textH)   -- what runs over the last row ends in the client's ellipsis
-  local h = math.max(rowH, textH + 2 * inset) + ROW_PAD
+  local height = math.max(rowH, textH + 2 * inset) + ROW_PAD
 
   row.check.frame:ClearAllPoints()
   row.check.frame:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
   row.emoteToken = line.emote
-  row.emote:SetText(line.emote and P.emoteText(line.emote) or "")
+  row.emote:SetText(line.emote and Page.emoteText(line.emote) or "")
   row.emote:ClearAllPoints()
   row.emote:SetPoint("TOPRIGHT", row, "TOPRIGHT", -2, -math.max(0, (rowH - fontSize(row.emote)) / 2))
   row.emote:SetWidth(right - 2)
@@ -324,9 +325,9 @@ local function layoutRow(row, line, index, width, y)
 
   row:ClearAllPoints()
   row:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
-  row:SetSize(width, h)
+  row:SetSize(width, height)
   row:Show()
-  return h
+  return height
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -334,7 +335,7 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function counterPaint()
-  local E = Lines.editor
+  local editor = Lines.editor
   local _, body, frags = parsedDraft()
   local used, ok
   if frags then
@@ -344,22 +345,22 @@ local function counterPaint()
     local text = (body:gsub("[\r\n]+", " "))
     used, ok = #text, ns.Schema.trim(text) ~= ""
   end
-  E.counter:SetText(L("BYTE_COUNT", used, MAX_BYTES))
-  E.counter:SetTextColor(Theme.color(used > MAX_BYTES and "danger" or "muted"))
-  E.save:setEnabled(used <= MAX_BYTES and ok)
+  editor.counter:SetText(L("BYTE_COUNT", used, MAX_BYTES))
+  editor.counter:SetTextColor(Theme.color(used > MAX_BYTES and "danger" or "muted"))
+  editor.save:setEnabled(used <= MAX_BYTES and ok)
 end
 
 local function closeEditor()
   editing = nil
-  local E = Lines.editor
-  if E.area.edit:HasFocus() then E.area.edit:ClearFocus() end
-  E.frame:Hide()
+  local editor = Lines.editor
+  if editor.area.edit:HasFocus() then editor.area.edit:ClearFocus() end
+  editor.frame:Hide()
 end
 
 function Lines.cancel()
   if not editing then return end
   closeEditor()
-  P.layout()
+  Page.layout()
   Lines.updatePreview()
 end
 
@@ -374,7 +375,7 @@ function Lines.save()
   else
     ns.Store.updateLine(sid, what, { text = text, fragments = frags or false, conditions = conditions or false })
   end
-  P.layout()
+  Page.layout()
 end
 
 -- Before the editor opens on another line: save the draft in it if it was changed (closing it
@@ -382,13 +383,13 @@ end
 -- false returned, so nothing typed is lost.
 local function commitDraft()
   if not editing then return true end
-  local E = Lines.editor
-  if E.area:get() == (E.loaded or "") then
+  local editor = Lines.editor
+  if editor.area:get() == (editor.loaded or "") then
     closeEditor()
     return true
   end
-  if not E.save.enabled then
-    E.area:focus()
+  if not editor.save.enabled then
+    editor.area:focus()
     return false
   end
   Lines.save()
@@ -396,16 +397,16 @@ local function commitDraft()
 end
 
 local function openEditor(what, text)
-  local E = Lines.editor
+  local editor = Lines.editor
   if hoverRow then unhover() end
   editing = what
-  E.loaded = text or ""
-  E.area:set(text or "")
-  E.frame:Show()
+  editor.loaded = text or ""
+  editor.area:set(text or "")
+  editor.frame:Show()
   counterPaint()
-  P.layout()
-  E.area:focus()
-  if E.frame.top then P.reveal(Lines.part, E.frame.top, E.frame:GetHeight()) end
+  Page.layout()
+  editor.area:focus()
+  if editor.frame.top then Page.reveal(Lines.part, editor.frame.top, editor.frame:GetHeight()) end
   Lines.updatePreview()
 end
 
@@ -420,247 +421,229 @@ end
 
 -- Open an empty editor under the last line; Save adds it.
 function Lines.add()
-  if not scene() then return end
+  if not shownScene() then return end
   if editing == "new" then Lines.editor.area:focus() return end
   if not commitDraft() then return end
   openEditor("new", "")
 end
 
 local function layoutEditor(width, y)
-  local E = Lines.editor
+  local editor = Lines.editor
   local gap, rowH = Theme.metric("gap"), Theme.metric("row")
-  local f = E.frame
+  local f = editor.frame
   f:ClearAllPoints()
   f:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
-  E.area.width = width
-  E.area.frame:ClearAllPoints()
-  E.area.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -ROW_PAD)
-  E.area.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -ROW_PAD)
-  E.area:paint()
-  local areaH = E.area.frame:GetHeight()
-  local by = ROW_PAD + areaH + gap
-  UI.font(E.counter, "small")
-  E.counter:ClearAllPoints()
-  E.counter:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(by + (rowH - fontSize(E.counter)) / 2))
+  editor.area.width = width
+  editor.area.frame:ClearAllPoints()
+  editor.area.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -ROW_PAD)
+  editor.area.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -ROW_PAD)
+  editor.area:paint()
+  local areaH = editor.area.frame:GetHeight()
+  local buttonsY = ROW_PAD + areaH + gap
+  UI.font(editor.counter, "small")
+  editor.counter:ClearAllPoints()
+  editor.counter:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(buttonsY + (rowH - fontSize(editor.counter)) / 2))
   local x = width
-  for _, b in ipairs({ E.save, E.cancel, E.insert }) do
-    local w = b.frame:GetWidth()
-    x = x - w
-    b.frame:ClearAllPoints()
-    b.frame:SetPoint("TOPLEFT", f, "TOPLEFT", x, -by)
+  for _, button in ipairs({ editor.save, editor.cancel, editor.insert }) do   -- right to left
+    x = x - button.frame:GetWidth()
+    button.frame:ClearAllPoints()
+    button.frame:SetPoint("TOPLEFT", f, "TOPLEFT", x, -buttonsY)
     x = x - gap
   end
-  local h = by + rowH + ROW_PAD
-  f:SetSize(width, h)
+  local height = buttonsY + rowH + ROW_PAD
+  f:SetSize(width, height)
   f.top = y
-  return h
+  return height
 end
 
 local function buildEditor()
-  local E = {}
-  Lines.editor = E
-  E.frame = CreateFrame("Frame", nil, frame)
-  E.frame:Hide()
-  E.area = UI.TextArea(E.frame, { lines = 3, onChange = function()
+  local editor = {}
+  Lines.editor = editor
+  editor.frame = CreateFrame("Frame", nil, frame)
+  editor.frame:Hide()
+  editor.area = UI.TextArea(editor.frame, { lines = 3, onChange = function()
     counterPaint()
     Lines.updatePreview()
   end })
-  UI.Tooltip.attach(E.area.frame, L.LINE_COMPOSE_TIP)
+  UI.Tooltip.attach(editor.area.frame, L.LINE_COMPOSE_TIP)
   -- Enter saves and Escape gives up, as in the game's own edit boxes; Shift+Enter starts a new row,
   -- for the @group and !directive rows of a composed line.
-  script(E.area.edit, "OnEnterPressed", function()
+  script(editor.area.edit, "OnEnterPressed", function()
     if type(IsShiftKeyDown) == "function" and IsShiftKeyDown() then
-      E.area:insert("\n")
+      editor.area:insert("\n")
     else
       Lines.save()
     end
   end, "Lines.enter")
-  script(E.area.edit, "OnEscapePressed", function() Lines.cancel() end, "Lines.escape")
-  E.counter = E.frame:CreateFontString(nil, "OVERLAY")
-  E.counter:SetWordWrap(false)
-  UI.font(E.counter, "small")
-  E.insert = UI.Button(E.frame, { text = L.INSERT_VARIABLE, kind = "plain", onClick = function(b)
-    ns.Chips.menu(b.frame, function(tok)
-      E.area:insert(tok)
-      E.area:focus()
+  script(editor.area.edit, "OnEscapePressed", function() Lines.cancel() end, "Lines.escape")
+  editor.counter = editor.frame:CreateFontString(nil, "OVERLAY")
+  editor.counter:SetWordWrap(false)
+  UI.font(editor.counter, "small")
+  editor.insert = UI.Button(editor.frame, { text = L.INSERT_VARIABLE, kind = "plain", onClick = function(button)
+    ns.Chips.menu(button.frame, function(token)
+      editor.area:insert(token)
+      editor.area:focus()
     end)
   end })
-  E.cancel = UI.Button(E.frame, { text = L.CANCEL, kind = "plain", onClick = function() Lines.cancel() end })
-  E.save = UI.Button(E.frame, { text = L.SAVE, kind = "primary", tooltip = L.LINE_TOO_LONG_TIP,
+  editor.cancel = UI.Button(editor.frame, { text = L.CANCEL, kind = "plain", onClick = function() Lines.cancel() end })
+  editor.save = UI.Button(editor.frame, { text = L.SAVE, kind = "primary", tooltip = L.LINE_TOO_LONG_TIP,
     onClick = function() Lines.save() end })
 end
 
 ----------------------------------------------------------------------------------------------------
--- Paste many
+-- The paste and script boxes: popups over the window, one open at a time
 ----------------------------------------------------------------------------------------------------
 
-local function pasteCount()
-  local n = 0
-  for row in (Lines.paste.area:get() .. "\n"):gmatch("(.-)\r?\n") do
-    if ns.Schema.trim(row) ~= "" then n = n + 1 end
-  end
-  return n
+-- A hidden popup box over the window, with its title.
+local function newPopup(titleText)
+  local box = {}
+  local panel = UI.Panel(ns.Window.frame, { kind = "popup" })
+  box.panel, box.frame = panel, panel.frame
+  local f = panel.frame
+  f:SetFrameStrata("DIALOG")
+  f:EnableMouse(true)
+  f:Hide()
+  box.title = UI.Label(f, { text = titleText, wrap = true })
+  return box
 end
 
-local function pastePaint()
-  local Pm = Lines.paste
-  local n = pasteCount()
-  Pm.add:setText(n == 1 and L.PASTE_ADD_ONE or L("PASTE_ADD", n))
-  Pm.add:setEnabled(n > 0)
-end
-
-function Lines.closePaste()
-  local Pm = Lines.paste
-  if Pm and Pm.frame:IsShown() then Pm.frame:Hide() end
-end
-
-local function layoutPaste()
-  local Pm = Lines.paste
+-- Lay a box out centred on the window: labels (its title first) down the top, its text area under
+-- them, and buttons (rightmost first) in a row under that.
+local function layoutPopup(box, labels, buttons)
   local pad, gap, rowH = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
-  local f = Pm.frame
+  local f = box.frame
   local win = ns.Window.frame
   local w = PASTE_W
   local room = win:GetWidth() - 2 * pad
   if room > 0 and w > room then w = room end
   local inner = w - 2 * pad
-  Pm.title:setWidth(inner)
-  Pm.title.frame:ClearAllPoints()
-  Pm.title.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -pad)
-  local y = pad + Pm.title.frame:GetHeight() + gap
-  Pm.area.width = inner
-  Pm.area.frame:ClearAllPoints()
-  Pm.area.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
-  Pm.area.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
-  Pm.area:paint()
-  y = y + Pm.area.frame:GetHeight() + gap
-  Pm.cancel.frame:ClearAllPoints()
-  Pm.cancel.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
-  Pm.add.frame:ClearAllPoints()
-  Pm.add.frame:SetPoint("TOPRIGHT", Pm.cancel.frame, "TOPLEFT", -gap, 0)
+  local y = pad
+  for _, label in ipairs(labels) do
+    label:setWidth(inner)
+    label.frame:ClearAllPoints()
+    label.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+    y = y + label.frame:GetHeight() + gap
+  end
+  box.area.width = inner
+  box.area.frame:ClearAllPoints()
+  box.area.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+  box.area.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
+  box.area:paint()
+  y = y + box.area.frame:GetHeight() + gap
+  for i, button in ipairs(buttons) do
+    button.frame:ClearAllPoints()
+    if i == 1 then
+      button.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
+    else
+      button.frame:SetPoint("TOPRIGHT", buttons[i - 1].frame, "TOPLEFT", -gap, 0)
+    end
+  end
   f:SetSize(w, y + rowH + pad)
   f:ClearAllPoints()
   f:SetPoint("CENTER", win, "CENTER", 0, 0)
 end
 
+-- How many lines "Paste many" would add: one for each row that is not blank.
+local function pasteCount()
+  local count = 0
+  for row in (Lines.paste.area:get() .. "\n"):gmatch("(.-)\r?\n") do
+    if ns.Schema.trim(row) ~= "" then count = count + 1 end
+  end
+  return count
+end
+
+local function pastePaint()
+  local box = Lines.paste
+  local count = pasteCount()
+  box.add:setText(count == 1 and L.PASTE_ADD_ONE or L("PASTE_ADD", count))
+  box.add:setEnabled(count > 0)
+end
+
+function Lines.closePaste()
+  local box = Lines.paste
+  if box and box.frame:IsShown() then box.frame:Hide() end
+end
+
+local function layoutPaste()
+  local box = Lines.paste
+  layoutPopup(box, { box.title }, { box.cancel, box.add })
+end
+
 local function buildPaste()
-  local Pm = {}
-  Lines.paste = Pm
-  local panel = UI.Panel(ns.Window.frame, { kind = "popup" })
-  Pm.panel, Pm.frame = panel, panel.frame
-  local f = panel.frame
-  f:SetFrameStrata("DIALOG")
-  f:EnableMouse(true)
-  f:Hide()
-  Pm.title = UI.Label(f, { text = L.PASTE_TITLE, wrap = true })
-  Pm.area = UI.TextArea(f, { lines = PASTE_LINES, onChange = function() pastePaint() end })
-  script(Pm.area.edit, "OnEscapePressed", function() Lines.closePaste() end, "Lines.pasteEscape")
-  Pm.add = UI.Button(f, { kind = "primary", onClick = function()
-    local text, sid = Pm.area:get(), sceneId
+  local box = newPopup(L.PASTE_TITLE)
+  Lines.paste = box
+  local f = box.frame
+  box.area = UI.TextArea(f, { lines = PASTE_LINES, onChange = function() pastePaint() end })
+  script(box.area.edit, "OnEscapePressed", function() Lines.closePaste() end, "Lines.pasteEscape")
+  box.add = UI.Button(f, { kind = "primary", onClick = function()
+    local text, sid = box.area:get(), sceneId
     Lines.closePaste()
     if sid then ns.Store.addLines(sid, text) end
   end })
-  Pm.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closePaste() end })
+  box.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closePaste() end })
   UI.onEscape(f, function() Lines.closePaste() end)
   UI.restyle(layoutPaste)
 end
 
-----------------------------------------------------------------------------------------------------
--- Script (timed steps for the scene)
-----------------------------------------------------------------------------------------------------
-
+-- The script box: the scene's timed steps, one to a row.
 function Lines.closeScript()
-  local Pm = Lines.scriptBox
-  if Pm and Pm.frame:IsShown() then Pm.frame:Hide() end
+  local box = Lines.scriptBox
+  if box and box.frame:IsShown() then box.frame:Hide() end
 end
 
 local function layoutScript()
-  local Pm = Lines.scriptBox
-  local pad, gap, rowH = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
-  local f = Pm.frame
-  local win = ns.Window.frame
-  local w = PASTE_W
-  local room = win:GetWidth() - 2 * pad
-  if room > 0 and w > room then w = room end
-  local inner = w - 2 * pad
-  Pm.title:setWidth(inner)
-  Pm.title.frame:ClearAllPoints()
-  Pm.title.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -pad)
-  local y = pad + Pm.title.frame:GetHeight() + gap
-  Pm.help:setWidth(inner)
-  Pm.help.frame:ClearAllPoints()
-  Pm.help.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
-  y = y + Pm.help.frame:GetHeight() + gap
-  Pm.area.width = inner
-  Pm.area.frame:ClearAllPoints()
-  Pm.area.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
-  Pm.area.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
-  Pm.area:paint()
-  y = y + Pm.area.frame:GetHeight() + gap
-  Pm.cancel.frame:ClearAllPoints()
-  Pm.cancel.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
-  Pm.clear.frame:ClearAllPoints()
-  Pm.clear.frame:SetPoint("TOPRIGHT", Pm.cancel.frame, "TOPLEFT", -gap, 0)
-  Pm.save.frame:ClearAllPoints()
-  Pm.save.frame:SetPoint("TOPRIGHT", Pm.clear.frame, "TOPLEFT", -gap, 0)
-  f:SetSize(w, y + rowH + pad)
-  f:ClearAllPoints()
-  f:SetPoint("CENTER", win, "CENTER", 0, 0)
+  local box = Lines.scriptBox
+  layoutPopup(box, { box.title, box.help }, { box.cancel, box.clear, box.save })
 end
 
 local function buildScript()
-  local Pm = {}
-  Lines.scriptBox = Pm
-  local panel = UI.Panel(ns.Window.frame, { kind = "popup" })
-  Pm.panel, Pm.frame = panel, panel.frame
-  local f = panel.frame
-  f:SetFrameStrata("DIALOG")
-  f:EnableMouse(true)
-  f:Hide()
-  Pm.title = UI.Label(f, { text = L.SCRIPT_TITLE, wrap = true })
-  Pm.help = UI.Label(f, { text = L.SCRIPT_HELP, color = "muted", wrap = true })
-  Pm.area = UI.TextArea(f, { lines = 8 })
-  script(Pm.area.edit, "OnEscapePressed", function() Lines.closeScript() end, "Lines.scriptEscape")
-  Pm.save = UI.Button(f, { text = L.SAVE, kind = "primary", onClick = function()
-    local text, sid = Pm.area:get(), sceneId
+  local box = newPopup(L.SCRIPT_TITLE)
+  Lines.scriptBox = box
+  local f = box.frame
+  box.help = UI.Label(f, { text = L.SCRIPT_HELP, color = "muted", wrap = true })
+  box.area = UI.TextArea(f, { lines = SCRIPT_LINES })
+  script(box.area.edit, "OnEscapePressed", function() Lines.closeScript() end, "Lines.scriptEscape")
+  box.save = UI.Button(f, { text = L.SAVE, kind = "primary", onClick = function()
+    local text, sid = box.area:get(), sceneId
     Lines.closeScript()
     if sid then ns.Store.updateScene(sid, { script = ns.Speaker.parseScript(text) or false }) end
   end })
-  Pm.clear = UI.Button(f, { text = L.SCRIPT_CLEAR, kind = "plain", onClick = function()
+  box.clear = UI.Button(f, { text = L.SCRIPT_CLEAR, kind = "plain", onClick = function()
     local sid = sceneId
     Lines.closeScript()
     if sid then ns.Store.updateScene(sid, { script = false }) end
   end })
-  Pm.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closeScript() end })
+  box.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closeScript() end })
   UI.onEscape(f, function() Lines.closeScript() end)
   UI.restyle(layoutScript)
 end
 
 -- Open the script box for the scene shown, filled with its steps as rows.
 function Lines.openScript()
-  local s = scene()
-  if not s then return end
+  local scene = shownScene()
+  if not scene then return end
   if Lines.closePaste then Lines.closePaste() end   -- one box at a time
   if not Lines.scriptBox then buildScript() end
-  local Pm = Lines.scriptBox
-  Pm.area:set(ns.Speaker.scriptText(s.script))
+  local box = Lines.scriptBox
+  box.area:set(ns.Speaker.scriptText(scene.script))
   layoutScript()
-  Pm.frame:Show()
-  Pm.frame:Raise()
-  Pm.area:focus()
+  box.frame:Show()
+  box.frame:Raise()
+  box.area:focus()
 end
 
 -- Open the "Paste many" box: one new line for each row pasted that is not blank.
 function Lines.openPaste()
-  if not scene() then return end
+  if not shownScene() then return end
   if Lines.closeScript then Lines.closeScript() end   -- one box at a time
   if not Lines.paste then buildPaste() end
-  local Pm = Lines.paste
-  Pm.area:set("")
+  local box = Lines.paste
+  box.area:set("")
   pastePaint()
   layoutPaste()
-  Pm.frame:Show()
-  Pm.frame:Raise()
-  Pm.area:focus()
+  box.frame:Show()
+  box.frame:Raise()
+  box.area:focus()
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -675,9 +658,9 @@ function Lines.rowFor(lineId)
   return nil
 end
 
-local function refresh(s, changed)
-  if changed or s.id ~= sceneId then
-    sceneId = s.id
+local function refresh(scene, changed)
+  if changed or scene.id ~= sceneId then
+    sceneId = scene.id
     if editing then closeEditor() end
     if hoverRow then unhover() end
     Lines.closePaste()
@@ -687,26 +670,37 @@ local function refresh(s, changed)
   end
 end
 
+-- Show label with text across width at y; returns its height.
+local function placeNote(label, text, width, y)
+  label:setWidth(width)
+  label:setText(text)
+  label.frame:ClearAllPoints()
+  label.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
+  label.frame:Show()
+  return label.frame:GetHeight()
+end
+
 local function layout(width)
-  local s = scene()
-  if not s then return 1 end
+  local scene = shownScene()
+  if not scene then return 1 end
   local gap, rowH = Theme.metric("gap"), Theme.metric("row")
-  -- The heading, and the two buttons at its right.
-  Lines.heading:setText(L("LINES_HEADING", #s.lines))
-  local pw, aw, sw = Lines.pasteButton.frame:GetWidth(), Lines.addButton.frame:GetWidth(), Lines.scriptButton.frame:GetWidth()
+  -- The heading, and the three buttons at its right.
+  Lines.heading:setText(L("LINES_HEADING", #scene.lines))
+  local pasteW, addW = Lines.pasteButton.frame:GetWidth(), Lines.addButton.frame:GetWidth()
+  local scriptW = Lines.scriptButton.frame:GetWidth()
   Lines.pasteButton.frame:ClearAllPoints()
   Lines.pasteButton.frame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
   Lines.addButton.frame:ClearAllPoints()
-  Lines.addButton.frame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(pw + gap), 0)
+  Lines.addButton.frame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(pasteW + gap), 0)
   Lines.scriptButton.frame:ClearAllPoints()
-  Lines.scriptButton.frame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(pw + aw + 2 * gap), 0)
-  Lines.heading:setWidth(math.max(1, width - pw - aw - sw - 4 * gap))
+  Lines.scriptButton.frame:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(pasteW + addW + 2 * gap), 0)
+  Lines.heading:setWidth(math.max(1, width - pasteW - addW - scriptW - 4 * gap))
   Lines.heading.frame:ClearAllPoints()
   Lines.heading.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -math.max(0, (rowH - Lines.heading.frame:GetHeight()) / 2))
   local y = rowH + gap
 
   local used = 0
-  for i, line in ipairs(s.lines) do
+  for i, line in ipairs(scene.lines) do
     local row = rows[i] or newRow(i)
     if editing == line.id then
       row:Hide(); row.lineId = nil
@@ -722,38 +716,23 @@ local function layout(width)
   y = y + gap
 
   local hint
-  if #s.lines == 0 then hint = L.HINT_NO_LINES
-  elseif enabledCount(s) == 1 then hint = L.HINT_ONE_LINE end
+  if #scene.lines == 0 then hint = L.HINT_NO_LINES
+  elseif enabledCount(scene) == 1 then hint = L.HINT_ONE_LINE end
   if hint then
-    Lines.hint:setWidth(width)
-    Lines.hint:setText(hint)
-    Lines.hint.frame:ClearAllPoints()
-    Lines.hint.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
-    Lines.hint.frame:Show()
-    y = y + Lines.hint.frame:GetHeight() + gap
+    y = y + placeNote(Lines.hint, hint, width, y) + gap
   else
     Lines.hint.frame:Hide()
   end
 
   local text = previewText()
   if text then
-    Lines.preview:setWidth(width)
-    Lines.preview:setText(text)
-    Lines.preview.frame:ClearAllPoints()
-    Lines.preview.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
-    Lines.preview.frame:Show()
-    y = y + Lines.preview.frame:GetHeight()
+    y = y + placeNote(Lines.preview, text, width, y)
   else
     Lines.preview.frame:Hide()
   end
 
-  if s.script and #s.script > 0 then
-    Lines.scriptNote:setWidth(width)
-    Lines.scriptNote:setText(L("SCRIPT_SUMMARY", #s.script))
-    Lines.scriptNote.frame:ClearAllPoints()
-    Lines.scriptNote.frame:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
-    Lines.scriptNote.frame:Show()
-    y = y + Lines.scriptNote.frame:GetHeight()
+  if scene.script and #scene.script > 0 then
+    y = y + placeNote(Lines.scriptNote, L("SCRIPT_SUMMARY", #scene.script), width, y)
   else
     Lines.scriptNote.frame:Hide()
   end
@@ -793,6 +772,6 @@ local function build(parent)
   return Lines.part
 end
 
-P.section("lines", build)
+Page.section("lines", build)
 
 ns.Lines = Lines

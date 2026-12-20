@@ -6,7 +6,7 @@ local Pacing = {}
 local NAMES = { "quiet", "moderate", "chatty", "custom" }
 local CHOICES = { quiet = true, moderate = true, chatty = true, custom = true }
 
--- family = { quiet, moderate, chatty }, each { chance %, cooldown seconds, everyDistrict }
+-- family = { quiet, moderate, chatty }, each { chance %, cooldown seconds, everyDistrict (optional) }
 local ROWS = {
   spell     = { { 15, 180 },  { 25, 90 },   { 40, 45 } },
   combat    = { { 20, 120 },  { 30, 60 },   { 50, 30 } },
@@ -48,6 +48,11 @@ local FAMILY_PRIORITY = {
 
 function Pacing.current() return ns.Store.settings().pacing end
 
+local function clampPercent(value)
+  if value < 0 then return 0 elseif value > 100 then return 100 end
+  return value
+end
+
 -- Tokens earned per second in force: the preset's rate, or under Custom a percentage (the player's
 -- own, settings.globalChance, starting at 100) of the fastest rate.
 function Pacing.earnRate()
@@ -55,8 +60,7 @@ function Pacing.earnRate()
   if preset == "custom" then
     local value = ns.Store.settings().globalChance
     if type(value) ~= "number" or value ~= value then value = 100 end
-    if value < 0 then value = 0 elseif value > 100 then value = 100 end
-    return value / 100 * Pacing.CUSTOM_MAX_RATE
+    return clampPercent(value) / 100 * Pacing.CUSTOM_MAX_RATE
   end
   return EARN_RATES[preset] or EARN_RATES.moderate
 end
@@ -65,8 +69,7 @@ end
 -- not a finite number is refused and nothing changes. Announces pacing.changed.
 function Pacing.setChatterRate(value)
   if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then return false end
-  if value < 0 then value = 0 elseif value > 100 then value = 100 end
-  ns.Store.settings().globalChance = value
+  ns.Store.settings().globalChance = clampPercent(value)
   ns.Bus.emit("pacing.changed", Pacing.current())
   return true
 end

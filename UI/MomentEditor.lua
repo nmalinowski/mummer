@@ -13,7 +13,7 @@ local UI = ns.UI
 local Theme = ns.Theme
 local Guard = ns.Guard
 local L = ns.L
-local P = ns.ScenePage
+local Page = ns.ScenePage
 
 local NAME = "MummerMomentEditor"
 local WIDTH = 360
@@ -21,6 +21,7 @@ local LABEL_W = 120
 local COOLDOWN_W = 64
 local SLIDER_RANGE = 100      -- a number filter with a wider range than this is typed, not slid
 local MAX_TEXT = 255
+local HANG_X, HANG_GAP = 16, 2  -- the editor hangs this far in from its row's left, this far off its edge
 
 local E = MomentEditor
 local editing                 -- { id, voice, sceneId (when opened), def, draft } while open
@@ -32,16 +33,11 @@ local function script(f, name, fn, label)
   f:SetScript(name, Guard.wrap(fn, label))
 end
 
-local function fontSize(object)
-  local _, size = object:GetFont()
-  return size or 12
-end
+local inert = Page.inert
 
-local inert = P.inert
-
-local function copy(t)
+local function copy(source)
   local out = {}
-  for k, v in pairs(t or {}) do out[k] = v end
+  for k, v in pairs(source or {}) do out[k] = v end
   return out
 end
 
@@ -58,11 +54,7 @@ function MomentEditor.momentId() return editing and editing.id or nil end
 -- The result of the latest Test (what Moments.evaluate returned), or nil.
 function MomentEditor.lastTest() return lastResult end
 
-----------------------------------------------------------------------------------------------------
--- What the cursor holds
-----------------------------------------------------------------------------------------------------
-
--- The name of the spell or item on the cursor, or nil (Client.cursorSpellOrItem).
+-- The name of the spell or item on the cursor, or nil.
 local function cursorName() return ns.Client.cursorSpellOrItem() end
 
 ----------------------------------------------------------------------------------------------------
@@ -73,21 +65,21 @@ local function cursorName() return ns.Client.cursorSpellOrItem() end
 local function dirty()
   local moment = editing and findMoment(editing.id)
   if not moment then return false end
-  local d, saved = editing.draft, moment.filters or {}
-  for k, v in pairs(d.filters) do if saved[k] ~= v then return true end end
-  for k, v in pairs(saved) do if d.filters[k] ~= v then return true end end
-  return d.chance ~= moment.chance or d.cooldown ~= moment.cooldown
-    or d.pinned ~= (moment.pinned and true or false) or d.priority ~= moment.priority
-    or d.icOnly ~= (moment.icOnly ~= false) or d.sceneId ~= moment.sceneId
+  local draft, saved = editing.draft, moment.filters or {}
+  for k, v in pairs(draft.filters) do if saved[k] ~= v then return true end end
+  for k, v in pairs(saved) do if draft.filters[k] ~= v then return true end end
+  return draft.chance ~= moment.chance or draft.cooldown ~= moment.cooldown
+    or draft.pinned ~= (moment.pinned and true or false) or draft.priority ~= moment.priority
+    or draft.icOnly ~= (moment.icOnly ~= false) or draft.sceneId ~= moment.sceneId
 end
 
 -- The moment as it would be saved now: a copy, never the saved table.
 local function draftMoment()
-  local m = findMoment(editing.id) or {}
-  local d = editing.draft
-  return { id = editing.id, type = m.type, enabled = m.enabled ~= false, sceneId = d.sceneId,
-           chance = d.chance, cooldown = d.cooldown, pinned = d.pinned, priority = d.priority,
-           icOnly = d.icOnly, filters = copy(d.filters) }
+  local saved = findMoment(editing.id) or {}
+  local draft = editing.draft
+  return { id = editing.id, type = saved.type, enabled = saved.enabled ~= false, sceneId = draft.sceneId,
+           chance = draft.chance, cooldown = draft.cooldown, pinned = draft.pinned, priority = draft.priority,
+           icOnly = draft.icOnly, filters = copy(draft.filters) }
 end
 
 local function paintSentence()
@@ -97,10 +89,10 @@ end
 
 -- The preset's numbers stand while it overrides the moment; the moment's own once they are its own.
 local function paintTiming()
-  local d = editing.draft
+  local draft = editing.draft
   local _, preset = ns.When.timing(draftMoment(), editing.def)
   local own = preset == nil   -- pinned, Custom pacing, or a type no preset covers
-  local chance, cooldown = d.chance, d.cooldown
+  local chance, cooldown = draft.chance, draft.cooldown
   if not own then chance, cooldown = ns.Pacing.timing(draftMoment(), editing.def) end
   E.chance:set(tonumber(chance) or 0)
   E.cooldown:set(tostring(math.floor(tonumber(cooldown) or 0)))
@@ -129,77 +121,77 @@ end
 -- The control for one filter of a moment type, made once and used again.
 local function controlFor(def, filter)
   local cacheKey = def.type .. ":" .. filter.key
-  local c = controls[cacheKey]
-  if c then return c end
+  local control = controls[cacheKey]
+  if control then return control end
   local parent = E.panel.frame
   local key = filter.key
-  c = { filter = filter }
-  local function set(value)
+  control = { filter = filter }
+  local function setFilter(value)
     if not editing then return end
     editing.draft.filters[key] = value
     changed()
   end
   if filter.kind == "toggle" then
-    c.kind = "check"
-    c.widget = UI.Check(parent, { label = L[filter.label], onChange = function(v) set(v) end })
+    control.kind = "check"
+    control.widget = UI.Check(parent, { label = L[filter.label], onChange = function(value) setFilter(value) end })
   elseif filter.kind == "choice" then
-    c.kind = "dropdown"
+    control.kind = "dropdown"
     local options = {}
     for i, choice in ipairs(filter.choices or {}) do options[i] = { value = choice, text = L["CHOICE_" .. choice] } end
-    c.widget = UI.Dropdown(parent, { options = options, width = controlWidth(), onChange = function(v) set(v) end })
+    control.widget = UI.Dropdown(parent, { options = options, width = controlWidth(), onChange = function(value) setFilter(value) end })
   elseif filter.kind == "number" and type(filter.min) == "number" and type(filter.max) == "number"
       and filter.max - filter.min <= SLIDER_RANGE then
-    c.kind = "slider"
-    c.widget = UI.Slider(parent, { min = filter.min, max = filter.max, step = 1, width = controlWidth(),
-      onChange = function(v) set(v) end })
+    control.kind = "slider"
+    control.widget = UI.Slider(parent, { min = filter.min, max = filter.max, step = 1, width = controlWidth(),
+      onChange = function(value) setFilter(value) end })
   elseif filter.kind == "number" then
-    c.kind = "edit"
-    c.widget = UI.Edit(parent, { numeric = true, maxBytes = #tostring(math.floor(filter.max or 999999)) + 1,
-      width = controlWidth(), onChange = function(text) set(tonumber(text)) end })
+    control.kind = "edit"
+    control.widget = UI.Edit(parent, { numeric = true, maxBytes = #tostring(math.floor(filter.max or 999999)) + 1,
+      width = controlWidth(), onChange = function(text) setFilter(tonumber(text)) end })
   else
-    c.kind = "edit"
-    c.widget = UI.Edit(parent, { maxBytes = MAX_TEXT, width = controlWidth(), onChange = function(text) set(text) end })
+    control.kind = "edit"
+    control.widget = UI.Edit(parent, { maxBytes = MAX_TEXT, width = controlWidth(), onChange = function(text) setFilter(text) end })
     if isSpell(filter) then
-      c.drop = true
-      local edit = c.widget.edit
+      control.drop = true
+      local edit = control.widget.edit
       local function drop()
         local name = cursorName()
         if not name then return end
         if type(ClearCursor) == "function" then ClearCursor() end
-        c.widget:set(name)
-        set(name)
+        control.widget:set(name)
+        setFilter(name)
       end
       script(edit, "OnReceiveDrag", drop, "MomentEditor.drop")
       edit:HookScript("OnMouseDown", Guard.wrap(function() if cursorName() then drop() end end, "MomentEditor.drop"))
-      UI.Tooltip.attach(c.widget.frame, L.MOMENT_SPELL_DROP_TIP)
+      UI.Tooltip.attach(control.widget.frame, L.MOMENT_SPELL_DROP_TIP)
     end
   end
-  if c.kind ~= "check" then
-    c.label = UI.Label(parent, { text = L[filter.label], font = "small", color = "muted", wrap = true, width = LABEL_W })
+  if control.kind ~= "check" then
+    control.label = UI.Label(parent, { text = L[filter.label], font = "small", color = "muted", wrap = true, width = LABEL_W })
   end
-  controls[cacheKey] = c
-  return c
+  controls[cacheKey] = control
+  return control
 end
 
 -- A control put away loses its place too, so nothing works out where it would be.
-local function showControl(c, shown)
-  c.widget.frame:SetShown(shown)
-  if c.label then c.label.frame:SetShown(shown) end
+local function showControl(control, shown)
+  control.widget.frame:SetShown(shown)
+  if control.label then control.label.frame:SetShown(shown) end
   if not shown then
-    c.widget.frame:ClearAllPoints()
-    if c.label then c.label.frame:ClearAllPoints() end
+    control.widget.frame:ClearAllPoints()
+    if control.label then control.label.frame:ClearAllPoints() end
   end
 end
 
 -- Put a filter's value in its control.
-local function fill(c, value)
-  local f = c.filter
-  if value == nil then value = f.default end
-  if c.kind == "check" then c.widget:set(value and true or false)
-  elseif c.kind == "dropdown" then c.widget:set(value)
-  elseif c.kind == "slider" then c.widget:set(tonumber(value) or f.default or f.min)
-  elseif f.kind == "number" then c.widget:set(tostring(math.floor(tonumber(value) or f.default or 0)))
-  else c.widget:set(type(value) == "string" and value or "") end
+local function fill(control, value)
+  local filter = control.filter
+  if value == nil then value = filter.default end
+  if control.kind == "check" then control.widget:set(value and true or false)
+  elseif control.kind == "dropdown" then control.widget:set(value)
+  elseif control.kind == "slider" then control.widget:set(tonumber(value) or filter.default or filter.min)
+  elseif filter.kind == "number" then control.widget:set(tostring(math.floor(tonumber(value) or filter.default or 0)))
+  else control.widget:set(type(value) == "string" and value or "") end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -213,11 +205,11 @@ end
 -- Every part of the editor a player can see, for the layout checks.
 function MomentEditor.parts()
   local out = { E.sentence.frame }
-  for _, f in ipairs(editing and editing.def.filters or {}) do
-    local c = E.controls[f.key]
-    if c then
-      if c.label then out[#out + 1] = c.label.frame end
-      out[#out + 1] = c.widget.frame
+  for _, filter in ipairs(editing and editing.def.filters or {}) do
+    local control = E.controls[filter.key]
+    if control then
+      if control.label then out[#out + 1] = control.label.frame end
+      out[#out + 1] = control.widget.frame
     end
   end
   for _, part in ipairs({ E.chanceLabel.frame, E.chance.frame, E.cooldownLabel.frame, E.cooldown.frame,
@@ -230,58 +222,58 @@ function MomentEditor.parts()
 end
 
 -- One row: a label on the left and a control beside it. Returns the row's height.
-local function row(label, control, y, height)
+local function placeRow(label, control, y, controlH)
   local pad, gap, rowH = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
-  local f = E.panel.frame
-  local h = math.max(rowH, height or rowH, label and label.frame:GetHeight() or 0)
+  local panelFrame = E.panel.frame
+  local height = math.max(rowH, controlH or rowH, label and label.frame:GetHeight() or 0)
   if label then
     label.frame:ClearAllPoints()
-    label.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(y + math.max(0, (rowH - label.frame:GetHeight()) / 2)))
+    label.frame:SetPoint("TOPLEFT", panelFrame, "TOPLEFT", pad, -(y + math.max(0, (rowH - label.frame:GetHeight()) / 2)))
   end
   control:ClearAllPoints()
-  control:SetPoint("TOPLEFT", f, "TOPLEFT", pad + (label and LABEL_W + gap or 0), -y)
-  return h
+  control:SetPoint("TOPLEFT", panelFrame, "TOPLEFT", pad + (label and LABEL_W + gap or 0), -y)
+  return height
 end
 
 function MomentEditor.layout()
   if not editing then return end
   local pad, gap, rowH = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
   local inner = WIDTH - 2 * pad
-  local f = E.panel.frame
+  local panelFrame = E.panel.frame
   E.sentence:setWidth(inner)
   E.sentence.frame:ClearAllPoints()
-  E.sentence.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -pad)
+  E.sentence.frame:SetPoint("TOPLEFT", panelFrame, "TOPLEFT", pad, -pad)
   local y = pad + E.sentence.frame:GetHeight() + gap
   E.divider.frame:ClearAllPoints()
-  E.divider.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
-  E.divider.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
+  E.divider.frame:SetPoint("TOPLEFT", panelFrame, "TOPLEFT", pad, -y)
+  E.divider.frame:SetPoint("TOPRIGHT", panelFrame, "TOPRIGHT", -pad, -y)
   y = y + E.divider.frame:GetHeight() + gap
   for _, filter in ipairs(editing.def.filters or {}) do
-    local c = E.controls[filter.key]
-    if c then
-      if c.label then c.label:setWidth(LABEL_W) end
-      y = y + row(c.label, c.widget.frame, y, c.widget.frame:GetHeight()) + gap
+    local control = E.controls[filter.key]
+    if control then
+      if control.label then control.label:setWidth(LABEL_W) end
+      y = y + placeRow(control.label, control.widget.frame, y, control.widget.frame:GetHeight()) + gap
     end
   end
-  y = y + row(E.chanceLabel, E.chance.frame, y) + gap
+  y = y + placeRow(E.chanceLabel, E.chance.frame, y) + gap
   E.cooldownUnit:ClearAllPoints()
   E.cooldownUnit:SetPoint("LEFT", E.cooldown.frame, "RIGHT", 4, 0)
-  y = y + row(E.cooldownLabel, E.cooldown.frame, y) + gap
-  y = y + row(nil, E.pinned.frame, y) + gap
-  y = y + row(E.priorityLabel, E.priority.frame, y) + gap
-  y = y + row(nil, E.icOnly.frame, y) + gap
-  y = y + row(E.whereLabel, E.where.frame, y) + gap
-  y = y + row(E.sceneLabel, E.scene.frame, y) + gap
+  y = y + placeRow(E.cooldownLabel, E.cooldown.frame, y) + gap
+  y = y + placeRow(nil, E.pinned.frame, y) + gap
+  y = y + placeRow(E.priorityLabel, E.priority.frame, y) + gap
+  y = y + placeRow(nil, E.icOnly.frame, y) + gap
+  y = y + placeRow(E.whereLabel, E.where.frame, y) + gap
+  y = y + placeRow(E.sceneLabel, E.scene.frame, y) + gap
   if E.result.frame:IsShown() then
     E.result:setWidth(inner)
     E.result.frame:ClearAllPoints()
-    E.result.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+    E.result.frame:SetPoint("TOPLEFT", panelFrame, "TOPLEFT", pad, -y)
     y = y + E.result.frame:GetHeight() + gap
   end
   E.test.frame:ClearAllPoints()
-  E.test.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+  E.test.frame:SetPoint("TOPLEFT", panelFrame, "TOPLEFT", pad, -y)
   E.done.frame:ClearAllPoints()
-  E.done.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -y)
+  E.done.frame:SetPoint("TOPRIGHT", panelFrame, "TOPRIGHT", -pad, -y)
   E.delete.frame:ClearAllPoints()
   E.delete.frame:SetPoint("TOPRIGHT", E.done.frame, "TOPLEFT", -gap, 0)
   y = y + rowH + pad
@@ -289,8 +281,7 @@ function MomentEditor.layout()
   MomentEditor.place()
 end
 
--- Hang the editor under its moment's row (above it when there is no room below), kept on the
--- screen.
+-- Hang the editor under its moment's row (above it when there is no room below), kept on the screen.
 function MomentEditor.place()
   if not (editing and E.frame) then return end
   local f = E.frame
@@ -298,20 +289,20 @@ function MomentEditor.place()
   f:ClearAllPoints()
   local w, h = f:GetWidth(), f:GetHeight()
   local ratio = UIParent:GetEffectiveScale() / f:GetEffectiveScale()
-  local sw, sh = UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
-  local rl, rb, rt = row and row:GetLeft(), row and row:GetBottom(), row and row:GetTop()
-  if not (rl and rb and rt) then
+  local screenW, screenH = UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
+  local rowLeft, rowBottom, rowTop = row and row:GetLeft(), row and row:GetBottom(), row and row:GetTop()
+  if not (rowLeft and rowBottom and rowTop) then
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     return
   end
   -- The row's corners in the editor's own units (the row may sit under another scale).
-  local k = row:GetEffectiveScale() / f:GetEffectiveScale()
-  rl, rb, rt = rl * k, rb * k, rt * k
-  local x, top = rl + 16, rb - 2
-  if top - h < 0 then top = rt + h + 2 end   -- no room below: above the row
-  if top > sh then top = sh end
+  local toEditorScale = row:GetEffectiveScale() / f:GetEffectiveScale()
+  rowLeft, rowBottom, rowTop = rowLeft * toEditorScale, rowBottom * toEditorScale, rowTop * toEditorScale
+  local x, top = rowLeft + HANG_X, rowBottom - HANG_GAP
+  if top - h < 0 then top = rowTop + h + HANG_GAP end   -- no room below: above the row
+  if top > screenH then top = screenH end
   if top - h < 0 then top = h end
-  if x + w > sw then x = sw - w end
+  if x + w > screenW then x = screenW - w end
   if x < 0 then x = 0 end
   f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, top)
 end
@@ -321,11 +312,11 @@ end
 function MomentEditor.scrolled()
   if not editing then return end
   local row = ns.When and ns.When.rowFor(editing.id)
-  local view = P.scroll
+  local view = Page.scroll
   if row and view then
     local top, bottom = row:GetTop(), row:GetBottom()
-    local vtop, vbottom = view:GetTop(), view:GetBottom()
-    if top and bottom and vtop and vbottom and (bottom >= vtop or top <= vbottom) then
+    local viewTop, viewBottom = view:GetTop(), view:GetBottom()
+    if top and bottom and viewTop and viewBottom and (bottom >= viewTop or top <= viewBottom) then
       MomentEditor.commit()
       return
     end
@@ -348,7 +339,7 @@ end
 -- The priority choices; Automatic says what it comes to for the moment being edited.
 local function priorityOptions()
   local out = {}
-  for i, v in ipairs({ "auto", "urgent", "normal", "ambient" }) do out[i] = { value = v, text = L["PRIORITY_" .. v] } end
+  for i, priority in ipairs({ "auto", "urgent", "normal", "ambient" }) do out[i] = { value = priority, text = L["PRIORITY_" .. priority] } end
   if editing then
     out[1].text = L("PRIORITY_AUTO_IS", L["PRIORITY_" .. ns.Pacing.priorityOf({}, editing.def)])
   end
@@ -364,57 +355,57 @@ local function build()
   local panel = UI.Panel(f, { kind = "popup" })
   E.panel = panel
   panel.frame:SetAllPoints(f)
-  local p = panel.frame
-  E.sentence = UI.Label(p, { wrap = true })
-  E.divider = UI.Divider(p)
-  E.chanceLabel = UI.Label(p, { text = L.MOMENT_CHANCE, font = "small", color = "muted", wrap = true, width = LABEL_W })
-  E.chance = UI.Slider(p, { min = 0, max = 100, step = 1, format = L.MOMENT_CHANCE_FORMAT, width = controlWidth(),
-    onChange = function(v) if editing then editing.draft.chance = v end end })
-  E.cooldownLabel = UI.Label(p, { text = L.MOMENT_COOLDOWN, font = "small", color = "muted", wrap = true, width = LABEL_W })
-  E.cooldown = UI.Edit(p, { numeric = true, maxBytes = 4, width = COOLDOWN_W, onChange = function(text)
+  local body = panel.frame
+  E.sentence = UI.Label(body, { wrap = true })
+  E.divider = UI.Divider(body)
+  E.chanceLabel = UI.Label(body, { text = L.MOMENT_CHANCE, font = "small", color = "muted", wrap = true, width = LABEL_W })
+  E.chance = UI.Slider(body, { min = 0, max = 100, step = 1, format = L.MOMENT_CHANCE_FORMAT, width = controlWidth(),
+    onChange = function(value) if editing then editing.draft.chance = value end end })
+  E.cooldownLabel = UI.Label(body, { text = L.MOMENT_COOLDOWN, font = "small", color = "muted", wrap = true, width = LABEL_W })
+  E.cooldown = UI.Edit(body, { numeric = true, maxBytes = 4, width = COOLDOWN_W, onChange = function(text)
     if editing then editing.draft.cooldown = tonumber(text) or 0 end
   end })
   UI.Tooltip.attach(E.cooldown.frame, L.MOMENT_COOLDOWN_TIP)
-  E.cooldownUnit = p:CreateFontString(nil, "OVERLAY")
+  E.cooldownUnit = body:CreateFontString(nil, "OVERLAY")
   E.cooldownUnit:SetWordWrap(false)
   UI.font(E.cooldownUnit, "body")
   E.cooldownUnit:SetText(L.COOLDOWN_UNIT)
-  E.pinned = UI.Check(p, { label = L.MOMENT_PINNED, tooltip = pinnedTip, onChange = function(v)
+  E.pinned = UI.Check(body, { label = L.MOMENT_PINNED, tooltip = pinnedTip, onChange = function(value)
     if not editing then return end
-    editing.draft.pinned = v
+    editing.draft.pinned = value
     paintTiming()
   end })
-  E.icOnly = UI.Check(p, { label = L.MOMENT_IC_ONLY, tooltip = L.MOMENT_IC_ONLY_TIP, onChange = function(v)
-    if editing then editing.draft.icOnly = v end
+  E.icOnly = UI.Check(body, { label = L.MOMENT_IC_ONLY, tooltip = L.MOMENT_IC_ONLY_TIP, onChange = function(value)
+    if editing then editing.draft.icOnly = value end
   end })
-  E.whereLabel = UI.Label(p, { text = L.MOMENT_WHERE, font = "small", color = "muted", wrap = true, width = LABEL_W })
-  E.where = UI.Dropdown(p, { width = controlWidth(), tooltip = L.MOMENT_WHERE_TIP, options = function()
+  E.whereLabel = UI.Label(body, { text = L.MOMENT_WHERE, font = "small", color = "muted", wrap = true, width = LABEL_W })
+  E.where = UI.Dropdown(body, { width = controlWidth(), tooltip = L.MOMENT_WHERE_TIP, options = function()
     local out = {}
     for i, value in ipairs(ns.Moments.WHERE) do out[i] = { value = value, text = L["MOMENT_WHERE_" .. value:upper()] } end
     return out
-  end, onChange = function(v)
+  end, onChange = function(value)
     if not editing then return end
-    editing.draft.filters.where = v ~= "any" and v or nil
+    editing.draft.filters.where = value ~= "any" and value or nil
     paintSentence()
   end })
-  E.priorityLabel = UI.Label(p, { text = L.MOMENT_PRIORITY, font = "small", color = "muted", wrap = true, width = LABEL_W })
-  E.priority = UI.Dropdown(p, { width = controlWidth(), tooltip = L.MOMENT_PRIORITY_TIP, options = priorityOptions,
-    onChange = function(v)
-    if editing then editing.draft.priority = v == "auto" and nil or v end
-  end })
-  E.sceneLabel = UI.Label(p, { text = L.MOMENT_SCENE, font = "small", color = "muted", wrap = true, width = LABEL_W })
-  E.scene = UI.Dropdown(p, { width = controlWidth(), tooltip = L.MOMENT_SCENE_TIP, options = function()
+  E.priorityLabel = UI.Label(body, { text = L.MOMENT_PRIORITY, font = "small", color = "muted", wrap = true, width = LABEL_W })
+  E.priority = UI.Dropdown(body, { width = controlWidth(), tooltip = L.MOMENT_PRIORITY_TIP, options = priorityOptions,
+    onChange = function(value)
+      if editing then editing.draft.priority = value == "auto" and nil or value end
+    end })
+  E.sceneLabel = UI.Label(body, { text = L.MOMENT_SCENE, font = "small", color = "muted", wrap = true, width = LABEL_W })
+  E.scene = UI.Dropdown(body, { width = controlWidth(), tooltip = L.MOMENT_SCENE_TIP, options = function()
     local out = {}
-    for i, s in ipairs(ns.Store.voice().scenes) do out[i] = { value = s.id, text = inert(s.name) } end
+    for i, scene in ipairs(ns.Store.voice().scenes) do out[i] = { value = scene.id, text = inert(scene.name) } end
     return out
-  end, onChange = function(v) if editing then editing.draft.sceneId = v end end })
-  E.result = UI.Label(p, { color = "muted", wrap = true })
+  end, onChange = function(value) if editing then editing.draft.sceneId = value end end })
+  E.result = UI.Label(body, { color = "muted", wrap = true })
   E.result.frame:Hide()
-  E.test = UI.Button(p, { text = L.MOMENT_TEST, kind = "plain", tooltip = L.MOMENT_TEST_TIP,
+  E.test = UI.Button(body, { text = L.MOMENT_TEST, kind = "plain", tooltip = L.MOMENT_TEST_TIP,
     onClick = function() MomentEditor.runTest() end })
-  E.delete = UI.Button(p, { text = L.DELETE, kind = "danger", tooltip = L.MOMENT_DELETE_TIP,
+  E.delete = UI.Button(body, { text = L.DELETE, kind = "danger", tooltip = L.MOMENT_DELETE_TIP,
     onClick = function() MomentEditor.remove() end })
-  E.done = UI.Button(p, { text = L.MOMENT_DONE, kind = "primary", onClick = function() MomentEditor.save() end })
+  E.done = UI.Button(body, { text = L.MOMENT_DONE, kind = "primary", onClick = function() MomentEditor.save() end })
   UI.onEscape(f, function() MomentEditor.close() end)
   UI.escapePopup(f, function() MomentEditor.close() end)   -- in combat the game's Escape hides it
   UI.restyle(function()
@@ -441,7 +432,7 @@ function MomentEditor.open(momentId)
   if not E.frame then build() end
   -- Its row in view first: the editor hangs from it, and a row scrolled out of view closes it.
   local row = ns.When and ns.When.rowFor(momentId)
-  if row and ns.When.part then P.reveal(ns.When.part, row.top or 0, row:GetHeight()) end
+  if row and ns.When.part then Page.reveal(ns.When.part, row.top or 0, row:GetHeight()) end
   editing = {
     id = moment.id, voice = ns.Store.voice().key, sceneId = moment.sceneId, def = def,
     draft = { filters = copy(moment.filters), chance = moment.chance, cooldown = moment.cooldown,
@@ -449,13 +440,13 @@ function MomentEditor.open(momentId)
               icOnly = moment.icOnly ~= false, sceneId = moment.sceneId },
   }
   lastResult = nil
-  for _, c in pairs(controls) do showControl(c, false) end
+  for _, control in pairs(controls) do showControl(control, false) end
   E.controls = {}
   for _, filter in ipairs(def.filters or {}) do
-    local c = controlFor(def, filter)
-    E.controls[filter.key] = c
-    fill(c, editing.draft.filters[filter.key])
-    showControl(c, true)
+    local control = controlFor(def, filter)
+    E.controls[filter.key] = control
+    fill(control, editing.draft.filters[filter.key])
+    showControl(control, true)
   end
   E.pinned:set(editing.draft.pinned)
   E.priority:set(editing.draft.priority or "auto")
@@ -501,22 +492,22 @@ function MomentEditor.save()
   if not editing then return end
   MomentEditor.check()
   if not editing then return end
-  local d, def, id = editing.draft, editing.def, editing.id
-  local filters = copy(d.filters)
-  for _, f in ipairs(def.filters or {}) do
-    if f.kind == "number" then
-      local n = tonumber(filters[f.key]) or f.default
-      if type(n) == "number" then
-        if type(f.min) == "number" and n < f.min then n = f.min end
-        if type(f.max) == "number" and n > f.max then n = f.max end
-        n = math.floor(n)
+  local draft, def, id = editing.draft, editing.def, editing.id
+  local filters = copy(draft.filters)
+  for _, filter in ipairs(def.filters or {}) do
+    if filter.kind == "number" then
+      local value = tonumber(filters[filter.key]) or filter.default
+      if type(value) == "number" then
+        if type(filter.min) == "number" and value < filter.min then value = filter.min end
+        if type(filter.max) == "number" and value > filter.max then value = filter.max end
+        value = math.floor(value)
       end
-      filters[f.key] = n
+      filters[filter.key] = value
     end
   end
-  local fields = { filters = filters, chance = d.chance, cooldown = d.cooldown, pinned = d.pinned,
-                   priority = d.priority or false, icOnly = d.icOnly }
-  if d.sceneId and ns.Store.scene(d.sceneId) then fields.sceneId = d.sceneId end
+  local fields = { filters = filters, chance = draft.chance, cooldown = draft.cooldown, pinned = draft.pinned,
+                   priority = draft.priority or false, icOnly = draft.icOnly }
+  if draft.sceneId and ns.Store.scene(draft.sceneId) then fields.sceneId = draft.sceneId end
   MomentEditor.close()   -- first: the Store's change draws the page again
   ns.Store.updateMoment(id, fields)
 end
@@ -525,7 +516,7 @@ end
 function MomentEditor.remove()
   if not editing then return end
   local id, sentence = editing.id, editing.def.sentence(editing.draft.filters)
-  P.lastConfirm = UI.Confirm(L("MOMENT_DELETE_Q", inert(sentence)), L.DELETE, function()
+  Page.lastConfirm = UI.Confirm(L("MOMENT_DELETE_Q", inert(sentence)), L.DELETE, function()
     if editing and editing.id == id then MomentEditor.close() end
     ns.Store.deleteMoment(id)
   end)

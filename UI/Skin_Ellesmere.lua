@@ -8,7 +8,6 @@ local _, ns = ...
 -- available while S.IsEnabled() says yes, so "auto" falls back to Storybook when the user turns
 -- our skin off. Our own frames are drawn by our own widgets from these tokens; no S primitive is
 -- applied to them. Without EllesmereUI nothing here runs and no such theme exists.
--- Lua 5.1 only.
 local Theme = ns.Theme
 local Guard = ns.Guard
 
@@ -16,93 +15,117 @@ local NAME, BASE, ADDON = "ellesmere", "modern", "Mummer"
 local WHITE = { 1, 1, 1, 1 }
 local DARK_INK = { 0.05, 0.05, 0.06, 1 }
 
-local skin   -- the facade S
-local def    -- the registered theme's table, changed in place
+local skin    -- the facade S
+local theme   -- the registered theme's table, changed in place
 
-local function unit(v) return type(v) == "number" and v >= 0 and v <= 1 end
+local LIGHT = 0.5   -- a colour above this luminance is a light one: text on it goes dark
+
+local function isUnit(v) return type(v) == "number" and v >= 0 and v <= 1 end
 
 -- r, g, b, a from one of the facade's colour getters, or nil when it is missing, fails or answers
 -- something that is not a colour. a is nil when the getter gives none or a bad one.
 local function color(getter)
   if type(getter) ~= "function" then return nil end
   local ok, r, g, b, a = pcall(getter)
-  if not (ok and unit(r) and unit(g) and unit(b)) then return nil end
-  return r, g, b, unit(a) and a or nil
+  if not (ok and isUnit(r) and isUnit(g) and isUnit(b)) then return nil end
+  return r, g, b, isUnit(a) and a or nil
 end
 
-local function mix(a, b, t)
-  return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, 1 }
+-- The colour from, moved toward the colour to by amount (0 to 1); opaque.
+local function mix(from, to, amount)
+  return { from[1] + (to[1] - from[1]) * amount, from[2] + (to[2] - from[2]) * amount,
+           from[3] + (to[3] - from[3]) * amount, 1 }
+end
+
+-- The colour c moved toward white by amount, its alpha kept.
+local function lighten(c, amount)
+  return { c[1] + (1 - c[1]) * amount, c[2] + (1 - c[2]) * amount, c[3] + (1 - c[3]) * amount, c[4] }
+end
+
+-- The colour c with each channel scaled by factor, its alpha kept.
+local function darken(c, factor)
+  return { c[1] * factor, c[2] * factor, c[3] * factor, c[4] }
 end
 
 local function luminance(c) return 0.299 * c[1] + 0.587 * c[2] + 0.114 * c[3] end
 
 local function copy(c) return { c[1], c[2], c[3], c[4] } end
 
+-- Colour the panels after the skin's panel colour, and the text the opposite lightness to them.
+-- Returns whether the panel is a light one (false when the skin gives no panel colour).
+local function paintPanel(colors)
+  local r, g, b, a = color(skin.GetPanelColor)
+  if not r then return false end
+  local panel = { r, g, b, a or 1 }
+  local light = luminance(panel) > LIGHT
+  colors.bg = panel
+  if light then
+    -- A light panel: the page a shade lighter still, the side and title bar a shade darker.
+    colors.page = lighten(panel, 0.3)
+    colors.side = darken(panel, 0.9)
+  else
+    colors.page = lighten(panel, 0.04)
+    colors.side = darken(panel, 0.75)
+  end
+  colors.title = colors.side
+  if light then
+    colors.ink = copy(DARK_INK)
+    colors.titleInk = copy(DARK_INK)
+    colors.btnPlainInk = copy(DARK_INK)
+    colors.muted = mix(DARK_INK, panel, 0.45)
+    colors.selInk = copy(DARK_INK)
+    colors.chipInk = copy(DARK_INK)
+    -- Modern's dark plain buttons, rules and stripes would sit on it as black bars.
+    colors.btnPlain = mix(panel, DARK_INK, 0.12)
+    colors.line = mix(panel, DARK_INK, 0.25)
+    colors.stripe = { 0, 0, 0, 0.04 }
+  else
+    colors.ink = { 0.92, 0.92, 0.93, 1 }
+    colors.titleInk = { 0.95, 0.95, 0.96, 1 }
+    colors.btnPlainInk = { 0.92, 0.92, 0.93, 1 }
+    colors.muted = mix(colors.ink, panel, 0.4)
+  end
+  return light
+end
+
+-- Colour the accent, buttons, selections and chips after the skin's accent colour.
+local function paintAccent(colors, light)
+  local r, g, b = color(skin.GetAccentColor)
+  if not r then return end
+  local accent = { r, g, b, 1 }
+  local page = colors.page
+  colors.accent = accent
+  colors.btn = copy(accent)
+  colors.btnInk = luminance(accent) > LIGHT and copy(DARK_INK) or copy(WHITE)
+  -- Selected rows and chips: the accent pulled toward the text's side so it reads on the panel.
+  local toward = light and DARK_INK or WHITE
+  colors.selInk = mix(accent, toward, light and 0.6 or 0.35)
+  colors.chipInk = mix(accent, toward, light and 0.6 or 0.35)
+  colors.sel = mix(page, accent, 0.25)
+  colors.chip = mix(page, accent, 0.15)
+  colors.sel[4], colors.chip[4] = 1, 1
+end
+
+-- Draw every font token in the skin's UI font, sizes kept.
+local function paintFonts(fonts)
+  if type(skin.GetFont) ~= "function" then return end
+  local ok, path, flag = pcall(skin.GetFont)
+  if ok and type(path) == "string" and path ~= "" then
+    if type(flag) ~= "string" then flag = "" end
+    for _, font in pairs(fonts) do font[1], font[3] = path, flag end
+  end
+end
+
 -- Make the tokens again from Modern's and what the skin says now.
 local function paint()
   local base = Theme.get(BASE)
-  if not (base and def) then return end
-  local colors, fonts = def.colors, def.fonts
+  if not (base and theme) then return end
+  local colors, fonts = theme.colors, theme.fonts
   for key, c in pairs(base.colors) do colors[key] = copy(c) end
-  for key, f in pairs(base.fonts) do fonts[key] = { f[1], f[2], f[3] } end
-
-  local light = false   -- whether the text goes dark: the panel is a light one
-  local pr, pg, pb, pa = color(skin.GetPanelColor)
-  if pr then
-    local panel = { pr, pg, pb, pa or 1 }
-    light = luminance(panel) > 0.5
-    colors.bg = panel
-    if light then
-      -- A light panel: the page a shade lighter still, the side and title bar a shade darker.
-      colors.page = { pr + (1 - pr) * 0.3, pg + (1 - pg) * 0.3, pb + (1 - pb) * 0.3, panel[4] }
-      colors.side = { pr * 0.9, pg * 0.9, pb * 0.9, panel[4] }
-    else
-      colors.page = { pr + (1 - pr) * 0.04, pg + (1 - pg) * 0.04, pb + (1 - pb) * 0.04, panel[4] }
-      colors.side = { pr * 0.75, pg * 0.75, pb * 0.75, panel[4] }
-    end
-    colors.title = colors.side
-    -- The text takes the opposite lightness to the panel it is drawn on.
-    if light then
-      colors.ink = copy(DARK_INK)
-      colors.titleInk = copy(DARK_INK)
-      colors.btnPlainInk = copy(DARK_INK)
-      colors.muted = mix(DARK_INK, panel, 0.45)
-      colors.selInk = copy(DARK_INK)
-      colors.chipInk = copy(DARK_INK)
-      -- Modern's dark plain buttons, rules and stripes would sit on it as black bars.
-      colors.btnPlain = mix(panel, DARK_INK, 0.12)
-      colors.line = mix(panel, DARK_INK, 0.25)
-      colors.stripe = { 0, 0, 0, 0.04 }
-    else
-      colors.ink = { 0.92, 0.92, 0.93, 1 }
-      colors.titleInk = { 0.95, 0.95, 0.96, 1 }
-      colors.btnPlainInk = { 0.92, 0.92, 0.93, 1 }
-      colors.muted = mix(colors.ink, panel, 0.4)
-    end
-  end
-
-  local r, g, b = color(skin.GetAccentColor)
-  if r then
-    local accent = { r, g, b, 1 }
-    local page = colors.page
-    colors.accent = accent
-    colors.btn = copy(accent)
-    colors.btnInk = luminance(accent) > 0.5 and copy(DARK_INK) or copy(WHITE)
-    -- Selected rows and chips: the accent pulled toward the text's side so it reads on the panel.
-    local toward = light and DARK_INK or WHITE
-    colors.selInk = mix(accent, toward, light and 0.6 or 0.35)
-    colors.chipInk = mix(accent, toward, light and 0.6 or 0.35)
-    colors.sel = mix(page, accent, 0.25)
-    colors.chip = mix(page, accent, 0.15)
-    colors.sel[4], colors.chip[4] = 1, 1
-  end
-  if type(skin.GetFont) == "function" then
-    local ok, path, flag = pcall(skin.GetFont)
-    if ok and type(path) == "string" and path ~= "" then
-      if type(flag) ~= "string" then flag = "" end
-      for _, f in pairs(fonts) do f[1], f[3] = path, flag end
-    end
-  end
+  for key, font in pairs(base.fonts) do fonts[key] = { font[1], font[2], font[3] } end
+  local light = paintPanel(colors)
+  paintAccent(colors, light)
+  paintFonts(fonts)
 end
 
 -- Whether the user still has our skin on in EllesmereUI. An error in asking counts as off.
@@ -116,7 +139,7 @@ local wasOn   -- what enabled() said when last looked at
 
 -- Whether the user turned our skin on or off in EllesmereUI since the last look.
 local function flipped()
-  if not def then return false end
+  if not theme then return false end
   local on = enabled()
   if on == wasOn then return false end
   wasOn = on
@@ -132,14 +155,14 @@ end
 
 -- The skin callback: EllesmereUI calls it once, at login (or at once when registered later).
 local function onSkin(S)
-  if type(S) ~= "table" or def then return end
+  if type(S) ~= "table" or theme then return end
   skin = S
-  def = Theme.copy(BASE)
-  if not def then return end
-  def.label = "THEME_ELLESMERE"
-  def.available = enabled
+  theme = Theme.copy(BASE)
+  if not theme then return end
+  theme.label = "THEME_ELLESMERE"
+  theme.available = enabled
   paint()
-  if not Theme.register(NAME, def) then def = nil return end
+  if not Theme.register(NAME, theme) then theme = nil return end
   wasOn = enabled()
   if type(S.OnLooksChanged) == "function" then
     S.OnLooksChanged(Guard.wrap(function()

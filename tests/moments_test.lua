@@ -33,10 +33,10 @@ test("chance 0 never speaks and logs chance with the roll", function()
   local m = add(ns, scene, "t.x", { chance = 0 })
   ns.Moments.fire("t.x", {})
   eq(#sent(), 0)
-  local e = ns.Log.entries()[1]
-  eq(e.outcome, "chance"); eq(e.roll, 50); eq(e.chance, 0); eq(e.sceneId, scene.id)
-  local r = ns.Moments.evaluate(m, {})
-  eq(r.outcome, "chance"); eq(r.roll, 50); eq(r.chance, 0)
+  local entry = ns.Log.entries()[1]
+  eq(entry.outcome, "chance"); eq(entry.roll, 50); eq(entry.chance, 0); eq(entry.sceneId, scene.id)
+  local result = ns.Moments.evaluate(m, {})
+  eq(result.outcome, "chance"); eq(result.roll, 50); eq(result.chance, 0)
 end)
 
 test("chance 100 speaks and logs said", function()
@@ -292,8 +292,8 @@ test("dry run while muted, OOC, on cooldown and with chance 0 returns the text a
   ns.Moments.setPaused(true)
   fire("PLAYER_ENTERING_WORLD", true, false)
   local peeked = ns.Rotation.peek(scene).text
-  local r = ns.Moments.evaluate(m, {}, { dryRun = true })
-  eq(r.outcome, "said"); eq(r.text, peeked); eq(r.channel, "SAY")
+  local result = ns.Moments.evaluate(m, {}, { dryRun = true })
+  eq(result.outcome, "said"); eq(result.text, peeked); eq(result.channel, "SAY")
   eq(#sent(), 0); eq(#ns.Log.entries(), 0)
   eq(ns.Rotation.peek(scene).text, peeked, "no line consumed")
   -- a following real fire is unaffected: same next line, no cooldown
@@ -371,8 +371,8 @@ test("presets override the moment's own chance and cooldown, and are what gets l
   ns.Pacing.set("quiet")   -- spell: 15% / 180 s
   add(ns, scene, "t.x", { chance = 100, cooldown = 0 })
   ns.Moments.fire("t.x", {})
-  local e = ns.Log.entries()[1]
-  eq(e.outcome, "chance"); eq(e.chance, 15); eq(e.roll, 20)
+  local entry = ns.Log.entries()[1]
+  eq(entry.outcome, "chance"); eq(entry.chance, 15); eq(entry.roll, 20)
   ns.random = function() return 10 end
   ns.Moments.fire("t.x", {})
   eq(#sent(), 1)
@@ -411,9 +411,9 @@ test("the chatter budget holds back ordinary lines once spent, and urgent still 
     eq(#sent(), 1)
     advance(2)
   end
-  local r = ns.Moments.evaluate(ordinary, {})
+  local result = ns.Moments.evaluate(ordinary, {})
   eq(#sent(), 0)
-  eq(r.outcome, "chatter"); eq(r.priority, "normal"); eq(r.wait, nil, "at a refill of nothing there is no wait to quote")
+  eq(result.outcome, "chatter"); eq(result.priority, "normal"); eq(result.wait, nil, "at a refill of nothing there is no wait to quote")
   eq(ns.Log.entries()[1].outcome, "chatter")
   ns.Moments.fire("t.y", {})
   eq(#sent(), 1, "urgent lines are free even with an empty budget")
@@ -607,8 +607,8 @@ test("a moment that wins its roll ends the event even when its scene is on coold
   ns.Speaker.play(scene, {}, { hardware = true })
   sent()
   advance(20)
-  local r = ns.Moments.fire("t.x", {}, function() return true end)
-  eq(r.outcome, "cooldown"); eq(r.wait, 80)
+  local result = ns.Moments.fire("t.x", {}, function() return true end)
+  eq(result.outcome, "cooldown"); eq(result.wait, 80)
   eq(#sent(), 0)
   for _, e in ipairs(ns.Log.entries()) do eq(e.momentId ~= plain.id, true, "the plain moment was not evaluated") end
 end)
@@ -752,8 +752,8 @@ test("a moment with no more specific rival switched on fires at once", function(
   local ns, scene = setup()
   rivals(ns)
   add(ns, scene, "social.emoteAtMe")
-  local r = ns.Moments.fire("social.emoteAtMe", {})
-  eq(r.outcome, "said")
+  local result = ns.Moments.fire("social.emoteAtMe", {})
+  eq(result.outcome, "said")
   eq(#sent(), 1)
 end)
 

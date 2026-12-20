@@ -3,7 +3,7 @@ local _, ns = ...
 -- Theme registry and token lookup. A theme is a table of tokens (colours, fonts, textures, metrics);
 -- every widget reads its look through Theme.color/font/tex/metric and repaints on "theme.changed".
 -- The saved choice is Store.settings().theme: a theme's name, or "auto" (EllesmereUI's theme when it
--- has been registered and is available, otherwise Storybook). Lua 5.1 only.
+-- has been registered and is available, otherwise Storybook).
 local Theme = {}
 
 local AUTO, DEFAULT, PREFERRED = "auto", "storybook", "ellesmere"
@@ -24,45 +24,57 @@ local function saved()
   return nil
 end
 
-local function isColor(c)
-  if type(c) ~= "table" or #c ~= 4 then return false end
+-- { r, g, b, a }, each from 0 to 1.
+local function isColor(color)
+  if type(color) ~= "table" or #color ~= 4 then return false end
   for i = 1, 4 do
-    if type(c[i]) ~= "number" or not (c[i] >= 0 and c[i] <= 1) then return false end
+    if type(color[i]) ~= "number" or not (color[i] >= 0 and color[i] <= 1) then return false end
   end
   return true
 end
 
-local function isFont(f)
-  return type(f) == "table" and type(f[1]) == "string" and f[1] ~= ""
-    and type(f[2]) == "number" and f[2] > 0 and type(f[3]) == "string"
+-- { file, size, flags }.
+local function isFont(font)
+  return type(font) == "table" and type(font[1]) == "string" and font[1] ~= ""
+    and type(font[2]) == "number" and font[2] > 0 and type(font[3]) == "string"
 end
 
-local function complete(def)
-  if type(def) ~= "table" or type(def.label) ~= "string" then return false end
-  if type(def.colors) ~= "table" or type(def.fonts) ~= "table"
-      or type(def.textures) ~= "table" or type(def.metrics) ~= "table" then return false end
-  for _, key in ipairs(COLORS) do if not isColor(def.colors[key]) then return false end end
-  for _, key in ipairs(FONTS) do if not isFont(def.fonts[key]) then return false end end
-  for _, key in ipairs(TEXTURES) do
-    local t = def.textures[key]
-    if t ~= false and not (type(t) == "string" and t ~= "") then return false end
+-- A file path, or false for a flat colour.
+local function isTexture(texture)
+  return texture == false or (type(texture) == "string" and texture ~= "")
+end
+
+local function isMetric(metric)
+  return type(metric) == "number" and metric > 0
+end
+
+-- Whether every key of keys passes isValid in tokens.
+local function allValid(tokens, keys, isValid)
+  for _, key in ipairs(keys) do if not isValid(tokens[key]) then return false end end
+  return true
+end
+
+-- Whether theme has every token, each well formed, and its optional parts are the right kind.
+local function isComplete(theme)
+  if type(theme) ~= "table" or type(theme.label) ~= "string" then return false end
+  if type(theme.colors) ~= "table" or type(theme.fonts) ~= "table"
+      or type(theme.textures) ~= "table" or type(theme.metrics) ~= "table" then return false end
+  if not (allValid(theme.colors, COLORS, isColor) and allValid(theme.fonts, FONTS, isFont)
+      and allValid(theme.textures, TEXTURES, isTexture) and allValid(theme.metrics, METRICS, isMetric)) then
+    return false
   end
-  for _, key in ipairs(METRICS) do
-    local m = def.metrics[key]
-    if type(m) ~= "number" or not (m > 0) then return false end
-  end
-  if def.untinted ~= nil and type(def.untinted) ~= "table" then return false end
-  if def.available ~= nil and type(def.available) ~= "function" then return false end
+  if theme.untinted ~= nil and type(theme.untinted) ~= "table" then return false end
+  if theme.available ~= nil and type(theme.available) ~= "function" then return false end
   return true
 end
 
 -- Whether a registered theme can be drawn now: a theme with an available() function (one that
 -- depends on another addon) asks it each time; an error in it counts as not available.
-local function usable(name)
-  local def = themes[name]
-  if not def then return false end
-  if not def.available then return true end
-  local ok, yes = pcall(def.available)
+local function canDraw(name)
+  local theme = themes[name]
+  if not theme then return false end
+  if not theme.available then return true end
+  local ok, yes = pcall(theme.available)
   return ok and yes and true or false
 end
 
@@ -73,7 +85,7 @@ end
 -- be chosen and "auto" passes it by) }. Every token must be there; returns false when one is not.
 -- The table is kept as given, not copied.
 function Theme.register(name, def)
-  if type(name) ~= "string" or name == "" or name == AUTO or not complete(def) then return false end
+  if type(name) ~= "string" or name == "" or name == AUTO or not isComplete(def) then return false end
   if not themes[name] then order[#order + 1] = name end
   themes[name] = def
   drawn = nil   -- "auto" may draw it now
@@ -85,30 +97,30 @@ end
 function Theme.list()
   local out = {}
   for _, name in ipairs(order) do
-    if usable(name) then out[#out + 1] = { name = name, label = ns.L[themes[name].label] } end
+    if canDraw(name) then out[#out + 1] = { name = name, label = ns.L[themes[name].label] } end
   end
   return out
 end
 
 -- Whether name is a theme that can be chosen now.
 function Theme.available(name)
-  return usable(name)
+  return canDraw(name)
 end
 
 -- The definition table of a theme (do not change it), or nil.
 function Theme.get(name) return themes[name] end
 
-local function deepCopy(t)
-  if type(t) ~= "table" then return t end
+local function deepCopy(value)
+  if type(value) ~= "table" then return value end
   local out = {}
-  for k, v in pairs(t) do out[k] = deepCopy(v) end
+  for k, v in pairs(value) do out[k] = deepCopy(v) end
   return out
 end
 
 -- A copy of a theme's definition to change and register under another name, or nil.
 function Theme.copy(name)
-  local def = themes[name]
-  return def and deepCopy(def) or nil
+  local theme = themes[name]
+  return theme and deepCopy(theme) or nil
 end
 
 -- The saved choice: a theme's name or "auto".
@@ -124,10 +136,10 @@ end
 -- the answer kept from the last repaint pass instead.
 function Theme.current()
   local choice = Theme.setting()
-  if usable(choice) then return choice end
-  if usable(PREFERRED) then return PREFERRED end
-  if usable(DEFAULT) then return DEFAULT end
-  for _, name in ipairs(order) do if usable(name) then return name end end
+  if canDraw(choice) then return choice end
+  if canDraw(PREFERRED) then return PREFERRED end
+  if canDraw(DEFAULT) then return DEFAULT end
+  for _, name in ipairs(order) do if canDraw(name) then return name end end
   return order[1]
 end
 
@@ -140,7 +152,7 @@ end
 -- Choose a registered theme or "auto". Saves the choice and emits "theme.changed" with the name
 -- of the theme now drawn. Returns false, changing nothing, for anything else.
 function Theme.use(name)
-  if type(name) ~= "string" or (name ~= AUTO and not usable(name)) then return false end
+  if type(name) ~= "string" or (name ~= AUTO and not canDraw(name)) then return false end
   local settings = saved()
   if settings then settings.theme = name else early = name end
   Theme.refresh()
@@ -156,45 +168,45 @@ local function active()
   return themes[drawn]
 end
 
-local function tokens(kind)
-  local def = active()
-  return def and def[kind]
+local function tokensOf(kind)
+  local theme = active()
+  return theme and theme[kind]
 end
 
 -- r, g, b, a. An unknown key is magenta, so it shows.
 function Theme.color(key)
-  local c = tokens("colors")
-  c = c and c[key]
-  if not c then return 1, 0, 1, 1 end
-  return c[1], c[2], c[3], c[4]
+  local colors = tokensOf("colors")
+  local color = colors and colors[key]
+  if not color then return 1, 0, 1, 1 end
+  return color[1], color[2], color[3], color[4]
 end
 
 -- file, size, flags. An unknown key is the body font.
 function Theme.font(key)
-  local fonts = tokens("fonts")
-  local f = fonts and (fonts[key] or fonts.body)
-  if not f then return "Fonts\\FRIZQT__.TTF", 12, "" end
-  return f[1], f[2], f[3]
+  local fonts = tokensOf("fonts")
+  local font = fonts and (fonts[key] or fonts.body)
+  if not font then return "Fonts\\FRIZQT__.TTF", 12, "" end
+  return font[1], font[2], font[3]
 end
 
 -- path, or false for a flat colour (and for an unknown key).
 function Theme.tex(key)
-  local def = active()
-  return def and def.textures[key] or false
+  local theme = active()
+  return theme and theme.textures[key] or false
 end
 
 -- Whether the colour token should tint the texture of key: true unless the theme lists it as
 -- untinted. false where there is no texture to tint.
 function Theme.texTint(key)
-  local def = active()
-  if not (def and def.textures[key]) then return false end
-  return not (def.untinted and def.untinted[key])
+  local theme = active()
+  if not (theme and theme.textures[key]) then return false end
+  return not (theme.untinted and theme.untinted[key])
 end
 
 -- A number; 0 for an unknown key.
 function Theme.metric(key)
-  local m = tokens("metrics")
-  return m and m[key] or 0
+  local metrics = tokensOf("metrics")
+  return metrics and metrics[key] or 0
 end
 
 ns.Bus.on("addon.loaded", function() Theme.refresh() end)

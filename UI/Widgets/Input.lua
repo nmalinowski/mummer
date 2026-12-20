@@ -4,7 +4,7 @@ local _, ns = ...
 -- Slider (a track and thumb made of plain frames). Each constructor returns a table with .frame
 -- and its methods, and repaints itself on a theme change. onChange is called for what the player
 -- does (typing, an insert, a drag, the wheel), never for a set from code. Every script the game
--- calls is guarded. Plain frames, textures and font strings only. Lua 5.1 only.
+-- calls is guarded. Plain frames, textures and font strings only.
 local UI = ns.UI
 local Theme = ns.Theme
 local Guard = ns.Guard
@@ -18,9 +18,16 @@ local WHEEL_LINES = 2              -- lines a text area scrolls for one turn of 
 local ENGAGED_FOR = 2              -- seconds after a press that the wheel still moves a slider
 local THUMB_W, THUMB_H, TRACK_H = 10, 16, 4
 local VALUE_W = 44                 -- room for a slider's value
+local SNAP_PRECISION = 1000000     -- a snapped value is rounded to this fraction, so 0.6 + 8 * 0.1 reads 1.4
+local WHEEL_STEPS = 20             -- wheel turns across a stepless slider's whole range
 
 local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
+end
+
+-- n rounded down when it is a number above zero; nil otherwise.
+local function positiveWhole(n)
+  return type(n) == "number" and n > 0 and math.floor(n) or nil
 end
 
 local function fontSize(object)
@@ -41,6 +48,13 @@ local function admit(field, text)
   return text
 end
 
+-- Change the box's text without settle taking it for the player's typing.
+local function setBoxTextQuietly(field, text)
+  field.settling = true
+  field.edit:SetText(text)
+  field.settling = nil
+end
+
 -- The box's text may have changed: put it right if it breaks the rules, show what depends on it,
 -- and tell onChange when the player did it (user) and the text is not the one last known.
 local function settle(field, user)
@@ -50,9 +64,7 @@ local function settle(field, user)
   local fixed = admit(field, text)
   if fixed ~= text then
     local cursor = edit:GetCursorPosition()
-    field.settling = true
-    edit:SetText(fixed)
-    field.settling = nil
+    setBoxTextQuietly(field, fixed)
     edit:SetCursorPosition(math.min(cursor, #fixed))
     text = fixed
   end
@@ -67,9 +79,7 @@ end
 local function setText(field, text)
   text = admit(field, text)
   field.value = text
-  field.settling = true
-  field.edit:SetText(text)
-  field.settling = nil
+  setBoxTextQuietly(field, text)
   field:textShown(text)
 end
 
@@ -127,15 +137,15 @@ function Edit:setEnabled(on) setFieldEnabled(self, on) end
 -- maxBytes (longer text is cut on a character boundary), numeric (digits only), onChange(text,
 -- widget) (typing, not set), onEnter(text, widget), onEscape(widget), width (160).
 -- Enter lets the focus go and calls onEnter. Escape puts back the text from before the focus,
--- lets the focus go and calls onEscape. While Enter or Escape lets the focus go, leaving is "enter"
--- or "escape", so a focus-lost hook can tell those from a click away. The focus is also let go when the box hides, and the box
--- never takes it by itself.
+-- lets the focus go and calls onEscape. While Enter or Escape lets the focus go, leaving is
+-- "enter" or "escape", so a focus-lost hook can tell those from a click away. The focus is also
+-- let go when the box hides, and the box never takes it by itself.
 -- Returns { frame, edit (the EditBox), placeholder, border, leaving, get(), set(s), focus(),
 -- setPlaceholder(s), setEnabled(b) }.
 function UI.Edit(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, Edit)
-  self.maxBytes = type(opts.maxBytes) == "number" and opts.maxBytes > 0 and math.floor(opts.maxBytes) or nil
+  self.maxBytes = positiveWhole(opts.maxBytes)
   self.numeric = opts.numeric and true or false
   self.onChange, self.onEnter, self.onEscape = opts.onChange, opts.onEnter, opts.onEscape
   self.width = opts.width or EDIT_WIDTH
@@ -186,9 +196,7 @@ function UI.Edit(parent, opts)
     local before = self.before
     -- Put the text back before the focus goes, so a focus-lost hook that saves sees the old text.
     if before ~= nil and before ~= (edit:GetText() or "") then
-      self.settling = true
-      edit:SetText(before)
-      self.settling = nil
+      setBoxTextQuietly(self, before)
       settle(self, true)   -- the caller heard the typing, so it hears the text go back
     end
     self.leaving = "escape"
@@ -287,7 +295,7 @@ function TextArea:setEnabled(on) setFieldEnabled(self, on) end
 function UI.TextArea(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, TextArea)
-  self.maxBytes = type(opts.maxBytes) == "number" and opts.maxBytes > 0 and math.floor(opts.maxBytes) or nil
+  self.maxBytes = positiveWhole(opts.maxBytes)
   self.onChange = opts.onChange
   self.lines = type(opts.lines) == "number" and opts.lines >= 1 and math.floor(opts.lines) or 4
   self.width = opts.width or AREA_WIDTH
@@ -352,15 +360,15 @@ end
 local Slider = {}
 Slider.__index = Slider
 
--- v as the slider allows it: on a step counted from min, inside min and max.
-local function snap(self, v)
+-- value as the slider allows it: on a step counted from min, inside min and max. NaN reads as min.
+local function snap(self, value)
   local lo, hi, step = self.min, self.max, self.step
-  if type(v) ~= "number" or v ~= v then v = lo end
-  if step > 0 then v = lo + math.floor((v - lo) / step + 0.5) * step end
-  v = math.floor(v * 1000000 + 0.5) / 1000000   -- 0.6 + 8 * 0.1 is to read 1.4
-  if v > hi then v = hi end
-  if v < lo then v = lo end
-  return v
+  if type(value) ~= "number" or value ~= value then value = lo end
+  if step > 0 then value = lo + math.floor((value - lo) / step + 0.5) * step end
+  value = math.floor(value * SNAP_PRECISION + 0.5) / SNAP_PRECISION
+  if value > hi then value = hi end
+  if value < lo then value = lo end
+  return value
 end
 
 -- Put the thumb where the value is and write the value.
@@ -391,12 +399,12 @@ function Slider:paint()
 end
 
 -- Take a value from the player: snapped, shown, and told to onChange when it is a new one.
-function Slider:take(v)
-  v = snap(self, v)
-  if v == self.value then return end
-  self.value = v
+function Slider:take(value)
+  value = snap(self, value)
+  if value == self.value then return end
+  self.value = value
   self:place()
-  if self.onChange then self.onChange(v, self) end
+  if self.onChange then self.onChange(value, self) end
 end
 
 -- The value under the mouse.
@@ -430,10 +438,12 @@ end
 
 -- The nearest frame above the slider that takes the mouse wheel, or nil.
 local function scroller(frame)
-  local p = frame:GetParent()
-  while p do
-    if p.IsMouseWheelEnabled and p:IsMouseWheelEnabled() and p:GetScript("OnMouseWheel") then return p end
-    p = p:GetParent()
+  local ancestor = frame:GetParent()
+  while ancestor do
+    if ancestor.IsMouseWheelEnabled and ancestor:IsMouseWheelEnabled() and ancestor:GetScript("OnMouseWheel") then
+      return ancestor
+    end
+    ancestor = ancestor:GetParent()
   end
   return nil
 end
@@ -441,8 +451,8 @@ end
 function Slider:get() return self.value end
 
 -- Set the value from code (snapped and clamped); onChange is not called.
-function Slider:set(v)
-  self.value = snap(self, v)
+function Slider:set(value)
+  self.value = snap(self, value)
   self:place()
 end
 
@@ -521,7 +531,7 @@ function UI.Slider(parent, opts)
       if outer then return outer:GetScript("OnMouseWheel")(outer, delta) end
     end
     if not self.enabled then return end
-    local step = self.step > 0 and self.step or (self.max - self.min) / 20
+    local step = self.step > 0 and self.step or (self.max - self.min) / WHEEL_STEPS
     self:take(self.value + delta * step)
   end, "Slider.wheel")
   return self

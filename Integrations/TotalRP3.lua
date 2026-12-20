@@ -16,7 +16,7 @@ local _, ns = ...
 -- still on MyRolePlay, say) are read from msp.char with the same field codes MyRolePlay uses.
 -- Everything is read with rawget and calls are pcall'd: these tables belong to another addon, some of its
 -- accessors assert on an unknown character, and any unexpected shape reads as no data. When Total RP 3 is
--- present it is the provider Mummer follows (see Integrations/MyRolePlay.lua, which steps aside for it).
+-- present it is the provider Mummer follows (Integrations/Kinship.lua and MyRolePlay.lua step aside for it).
 local TRP3 = {}
 
 local ADDON = "totalRP3"
@@ -62,8 +62,8 @@ local function ownSub(name)
 end
 
 local function fieldOf(fields, code)
-  local v = rawget(fields, code)
-  if type(v) == "string" then return v end
+  local value = rawget(fields, code)
+  if type(value) == "string" then return value end
 end
 
 -- Text clean-up ------------------------------------------------------------------------------------
@@ -89,13 +89,21 @@ local function composeName(characteristics)
   return (title and (title .. " ") or "") .. first .. (last and (" " .. last) or "")
 end
 
--- The pronouns misc info entry (ID 7 in Total RP 3's MiscInfoType), by its type or its ID.
+-- What a profile tells about its character, or nil when it tells nothing.
+local function aboutOrNil(about)
+  if not (about.name or about.race or about.class or about.pronouns) then return nil end
+  return about
+end
+
+local PRONOUNS_MISC_ID = 7   -- Total RP 3's MiscInfoType.Pronouns, where the addon does not publish it
+
+-- The pronouns misc info entry, by its type or its ID.
 local function pronounsOf(characteristics)
   local misc = rawget(characteristics, "MI")
   if type(misc) ~= "table" then return nil end
   local root = api()
   local types = root and rawget(root, "MiscInfoType")
-  local wanted = (type(types) == "table" and rawget(types, "Pronouns")) or 7
+  local wanted = (type(types) == "table" and rawget(types, "Pronouns")) or PRONOUNS_MISC_ID
   local fromData = root and rawget(root, "GetMiscInfoTypeFromData")
   for _, entry in ipairs(misc) do
     if type(entry) == "table" then
@@ -106,11 +114,14 @@ local function pronounsOf(characteristics)
   end
 end
 
+-- AddOn_TotalRP3.Enums.ROLEPLAY_STATUS, for a Total RP 3 that does not publish it.
+local IN_CHARACTER, OUT_OF_CHARACTER = 1, 2
+
 local function statusOf()
   local character = ownSub("character")
-  local rp = character and ns.Client.readNumber(rawget(character, "RP"))
-  if rp == nil then return nil end
-  local inChar, outChar = 1, 2   -- AddOn_TotalRP3.Enums.ROLEPLAY_STATUS, where the addon publishes it
+  local roleplayStatus = character and ns.Client.readNumber(rawget(character, "RP"))
+  if roleplayStatus == nil then return nil end
+  local inChar, outChar = IN_CHARACTER, OUT_OF_CHARACTER
   local addons = rawget(_G, "AddOn_TotalRP3")
   local enums = type(addons) == "table" and rawget(addons, "Enums")
   local roles = type(enums) == "table" and rawget(enums, "ROLEPLAY_STATUS")
@@ -118,8 +129,8 @@ local function statusOf()
     inChar = rawget(roles, "IN_CHARACTER") or inChar
     outChar = rawget(roles, "OUT_OF_CHARACTER") or outChar
   end
-  if rp == outChar then return "ooc" end
-  if rp == inChar then return "ic" end
+  if roleplayStatus == outChar then return "ooc" end
+  if roleplayStatus == inChar then return "ic" end
 end
 
 -- The MSP fallback for other players, as in Integrations/MyRolePlay.lua: msp.char is read with rawget
@@ -217,7 +228,8 @@ function provider.setIC(ic)
   local addons = rawget(_G, "AddOn_TotalRP3")
   local enums = rawget(addons, "Enums")
   local roles = type(enums) == "table" and rawget(enums, "ROLEPLAY_STATUS")
-  local value = ic and (roles and rawget(roles, "IN_CHARACTER") or 1) or (roles and rawget(roles, "OUT_OF_CHARACTER") or 2)
+  local value = ic and (roles and rawget(roles, "IN_CHARACTER") or IN_CHARACTER)
+    or (roles and rawget(roles, "OUT_OF_CHARACTER") or OUT_OF_CHARACTER)
   pcall(setter, user, value)
 end
 
@@ -232,17 +244,22 @@ function provider.setCurrently(text)
 end
 
 -- The profile's personality traits: Total RP 3 keeps them under characteristics.PS, each with a
--- built-in pair's ID or its own LT and RT names, and V2, the left trait's points out of 20.
+-- built-in pair's ID or its own LT and RT names, and V2, the left trait's points out of TRAIT_POINTS.
+local MAX_TRAITS = 40
+local TRAIT_POINTS = 20
+local TRAIT_POINTS_DEFAULT = 10   -- half of TRAIT_POINTS: an even balance between the two
+
 function provider.myTraits()
   local own = ownSub("characteristics")
   local list = own and rawget(own, "PS")
   if type(list) ~= "table" then return nil end
   local traits = {}
-  for i = 1, math.min(#list, 40) do
-    local t = list[i]
-    if type(t) == "table" then
-      local points = tonumber(rawget(t, "V2")) or 10
-      traits[#traits + 1] = { id = tonumber(rawget(t, "ID")), left = rawget(t, "LT"), right = rawget(t, "RT"), value = points / 20 }
+  for i = 1, math.min(#list, MAX_TRAITS) do
+    local trait = list[i]
+    if type(trait) == "table" then
+      local points = tonumber(rawget(trait, "V2")) or TRAIT_POINTS_DEFAULT
+      traits[#traits + 1] = { id = tonumber(rawget(trait, "ID")), left = rawget(trait, "LT"), right = rawget(trait, "RT"),
+                              value = points / TRAIT_POINTS }
     end
   end
   return traits
@@ -265,21 +282,19 @@ function provider.about(unit)
     if type(characteristics) ~= "table" then characteristics = nil end
   end
   if characteristics then
-    local about = {
+    local about = aboutOrNil({
       name = composeName(characteristics), race = clean(fieldOf(characteristics, "RA")),
       class = clean(fieldOf(characteristics, "CL")), pronouns = pronounsOf(characteristics),
-    }
-    if about.name or about.race or about.class or about.pronouns then return about end
+    })
+    if about then return about end
   end
   if mine then return nil end
   local fields = mspOtherFields(unit)   -- no register profile (yet): the MSP fields they broadcast
   if not fields then return nil end
-  local about = {
+  return aboutOrNil({
     name = clean(fieldOf(fields, "NA")), race = clean(fieldOf(fields, "RA")),
     class = clean(fieldOf(fields, "RC")), pronouns = clean(fieldOf(fields, "PN")),
-  }
-  if not (about.name or about.race or about.class or about.pronouns) then return nil end
-  return about
+  })
 end
 
 function provider.profiles() return profileNames() end
@@ -308,10 +323,10 @@ local warned = {}
 -- A profile name as it travels in a chat link: every byte but a letter or digit as %XX, so no
 -- "|", ":" or "]" in the name can break the link.
 local function encodeName(name)
-  return (name:gsub("[^%w]", function(c) return string.format("%%%02X", c:byte()) end))
+  return (name:gsub("[^%w]", function(char) return string.format("%%%02X", char:byte()) end))
 end
 local function decodeName(text)
-  return (text:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+  return (text:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
 end
 
 local function profileChanged(name)
@@ -331,10 +346,6 @@ local function profileChanged(name)
   ns.Bus.emit("persona.unlinked", name)
 end
 
--- Every second: two reads and two comparisons, no allocation unless something changed. The ticker
--- starts as soon as Mummer's saved data is ready and keeps trying until Total RP 3 has a profile to
--- read: Total RP 3 chooses its profile during the login sequence, which may run after Mummer's own
--- PLAYER_LOGIN handler, so one attempt at login is not always enough.
 -- Needs our saved data (ready) and Total RP 3's profile; tried again at each event that may supply either.
 local function trySetup()
   if started or not ready or not available() then return end
@@ -346,6 +357,10 @@ local function trySetup()
   if lastProfile and (ns.Store.voiceForProfile(lastProfile) or anyLink()) then profileChanged(lastProfile) end
 end
 
+-- Every second: two reads and two comparisons, no allocation unless something changed. The ticker
+-- starts as soon as Mummer's saved data is ready and keeps trying until Total RP 3 has a profile to
+-- read: Total RP 3 chooses its profile during the login sequence, which may run after Mummer's own
+-- PLAYER_LOGIN handler, so one attempt at login is not always enough.
 local function poll()
   if not started then trySetup() return end
   local status = statusOf()

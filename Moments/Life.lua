@@ -1,12 +1,13 @@
 local _, ns = ...
 
--- Moments added in 2.3.0: a pet dies, is hurt or levels up, mana runs low, a friend comes online, a
--- new spell is learned, a reputation rises, the bags fill up, a boss falls, and a critical hit or an
--- interrupt of the player's own. Each is read from an event every client
--- has, or is left out where the client lacks it, and nothing fires for what was already so when the
--- world was entered. Lua 5.1 only.
+-- Life moments: a pet dies, is hurt or levels up, mana runs low, a friend comes online, a new spell
+-- is learned, a reputation rises, the bags fill up, a boss falls, and a critical hit or an interrupt
+-- of the player's own. Each is read from an event the client has, or is left out where it lacks it,
+-- and nothing fires for what was already so when the world was entered. Lua 5.1 only.
 local Client, Moments = ns.Client, ns.Moments
 local readString, readNumber = Client.readString, Client.readNumber
+
+local function crossesBelow(share, before, now) return before >= share and now < share end
 
 -- self.petDies ----------------------------------------------------------------------------------------
 
@@ -37,6 +38,7 @@ Moments.define({
 -- combat.lowMana --------------------------------------------------------------------------------------
 
 local MANA = 0   -- Enum.PowerType.Mana
+local LOW_MANA_DEFAULT = 20   -- percent
 
 -- The player's mana as a share of the most they can hold, or nil when they use no mana or the client
 -- hides it.
@@ -51,9 +53,9 @@ end
 Moments.define({
   type = "combat.lowMana", group = "combat", family = "alarm", label = "MOMENT_combat.lowMana",
   sentence = function(filters)
-    return ns.L("MOMENT_SENTENCE_combat.lowMana", Moments.filterNumber(filters, "below") or 20)
+    return ns.L("MOMENT_SENTENCE_combat.lowMana", Moments.filterNumber(filters, "below") or LOW_MANA_DEFAULT)
   end, tags = { "combat" },
-  filters = { { key = "below", kind = "number", min = 5, max = 90, default = 20, label = "FILTER_below" } },
+  filters = { { key = "below", kind = "number", min = 5, max = 90, default = LOW_MANA_DEFAULT, label = "FILTER_below" } },
   available = function() return Client.supports("UNIT_POWER_UPDATE") and Client.has("UnitPowerMax") end,
   start = function(fire)
     local last
@@ -65,8 +67,8 @@ Moments.define({
       last = now
       if not now or not before or not Moments.wanted("combat.lowMana") then return end
       fire({}, function(filters)
-        local below = (Moments.filterNumber(filters, "below") or 20) / 100
-        return before >= below and now < below
+        local below = (Moments.filterNumber(filters, "below") or LOW_MANA_DEFAULT) / 100
+        return crossesBelow(below, before, now)
       end)
     end)
   end,
@@ -76,22 +78,27 @@ Moments.define({
 
 -- The client's own "[Name] has come online." line, read with its own format string so it works in
 -- any game language. The name inside the player link is the friend's.
+
+-- The friends already online are announced as the world loads; those don't count.
+local FRIENDS_SETTLE_SECONDS = 10
+
 -- Whether name is on my friends list. Where the client can't say, everyone the message names counts.
 local function isFriend(name)
-  local list = rawget(_G, "C_FriendList")
-  if type(list) ~= "table" then return true end
-  local count = type(rawget(list, "GetNumFriends")) == "function" and Client.readNumber(list.GetNumFriends())
-  local info = rawget(list, "GetFriendInfoByIndex")
-  if not count or type(info) ~= "function" then return true end
+  local friendList = rawget(_G, "C_FriendList")
+  if type(friendList) ~= "table" then return true end
+  local count = type(rawget(friendList, "GetNumFriends")) == "function" and Client.readNumber(friendList.GetNumFriends())
+  local friendInfo = rawget(friendList, "GetFriendInfoByIndex")
+  if not count or type(friendInfo) ~= "function" then return true end
   local wanted = name:gsub("%-.*$", ""):lower()
   for i = 1, count do
-    local ok, friend = pcall(info, i)
+    local ok, friend = pcall(friendInfo, i)
     local friendName = ok and type(friend) == "table" and Client.readString(friend.name)
     if friendName and friendName:gsub("%-.*$", ""):lower() == wanted then return true end
   end
   return false
 end
 
+-- The name the message announces: the last plain capture, so not the link around it.
 local function onlineName(message, matcher)
   local found = matcher(message)
   if not found then return nil end
@@ -114,10 +121,9 @@ Moments.define({
   start = function(fire)
     local matcher = Moments.matcherFor(_G.ERR_FRIEND_ONLINE_SS)
     local ready = false
-    -- The friends who are online already are announced as the world loads; those don't count.
     Client.listen("PLAYER_ENTERING_WORLD", function()
       ready = false
-      Client.after(10, function() ready = true end)
+      Client.after(FRIENDS_SETTLE_SECONDS, function() ready = true end)
     end)
     Client.listen("CHAT_MSG_SYSTEM", function(text)
       if not ready or not Moments.wanted("social.friendOnline") then return end
@@ -206,15 +212,15 @@ Moments.define({
 
 -- world.bagsFull --------------------------------------------------------------------------------------
 
-local BAGS = 4   -- the backpack (0) and the four bags worn
+local LAST_BAG = 4   -- bag 0 is the backpack, 1 to 4 the bags worn
 
 local function freeSlots()
-  local count = Client.has("C_Container.GetContainerNumFreeSlots") and C_Container.GetContainerNumFreeSlots
+  local freeSlotsIn = Client.has("C_Container.GetContainerNumFreeSlots") and C_Container.GetContainerNumFreeSlots
     or rawget(_G, "GetContainerNumFreeSlots")
-  if type(count) ~= "function" then return nil end
+  if type(freeSlotsIn) ~= "function" then return nil end
   local free = 0
-  for bag = 0, BAGS do
-    local ok, slots, family = pcall(count, bag)
+  for bag = 0, LAST_BAG do
+    local ok, slots, family = pcall(freeSlotsIn, bag)
     slots, family = ok and readNumber(slots), ok and readNumber(family)
     -- Bags for one kind of thing (herbs, soul shards) are left out: a full ore bag is not full bags.
     if slots and (family == nil or family == 0) then free = free + slots end
@@ -231,7 +237,7 @@ Moments.define({
   end,
   start = function(fire)
     local full
-    Client.listen("PLAYER_ENTERING_WORLD", function() local f = freeSlots(); full = f and f == 0 end)
+    Client.listen("PLAYER_ENTERING_WORLD", function() local free = freeSlots(); full = free and free == 0 end)
     Client.listen("BAG_UPDATE_DELAYED", function()
       -- The state is kept while the moment is off, so switching it on with full bags does not
       -- speak on the next bag change.
@@ -268,6 +274,8 @@ Moments.define({
 
 -- self.petLowHealth -----------------------------------------------------------------------------------
 
+local PET_LOW_HEALTH_DEFAULT = 30   -- percent
+
 -- The pet's health as a share of its most, or nil with no living pet or where the client hides it.
 local function petHealthShare()
   if not Client.readable(UnitExists("pet")) or Client.readable(UnitIsDead("pet")) then return nil end
@@ -281,9 +289,9 @@ end
 Moments.define({
   type = "self.petLowHealth", group = "self", family = "alarm", label = "MOMENT_self.petLowHealth",
   sentence = function(filters)
-    return ns.L("MOMENT_SENTENCE_self.petLowHealth", Moments.filterNumber(filters, "below") or 30)
+    return ns.L("MOMENT_SENTENCE_self.petLowHealth", Moments.filterNumber(filters, "below") or PET_LOW_HEALTH_DEFAULT)
   end, tags = { "combat" },
-  filters = { { key = "below", kind = "number", min = 5, max = 90, default = 30, label = "FILTER_below" } },
+  filters = { { key = "below", kind = "number", min = 5, max = 90, default = PET_LOW_HEALTH_DEFAULT, label = "FILTER_below" } },
   available = function() return Client.supports("UNIT_HEALTH", "UNIT_PET") end,
   start = function(fire)
     local last
@@ -293,8 +301,8 @@ Moments.define({
       last = now
       if not now or not before or not Moments.wanted("self.petLowHealth") then return end
       fire({}, function(filters)
-        local below = (Moments.filterNumber(filters, "below") or 30) / 100
-        return before >= below and now < below
+        local below = (Moments.filterNumber(filters, "below") or PET_LOW_HEALTH_DEFAULT) / 100
+        return crossesBelow(below, before, now)
       end)
     end
     Client.listen("PLAYER_ENTERING_WORLD", function() last = petHealthShare() end)
@@ -324,9 +332,11 @@ Moments.define({
     -- The same pet one level or more higher: a pet called or swapped in is not a level-up.
     Client.listenUnit("UNIT_LEVEL", "pet", function()
       local nowGuid, nowLevel = petLevel()
-      local sameGuid, before = guid, level
+      local beforeGuid, beforeLevel = guid, level
       guid, level = nowGuid, nowLevel
-      if not (nowGuid and nowLevel and sameGuid and before) or nowGuid ~= sameGuid or nowLevel <= before then return end
+      if not (nowGuid and nowLevel and beforeGuid and beforeLevel) or nowGuid ~= beforeGuid or nowLevel <= beforeLevel then
+        return
+      end
       if Moments.wanted("self.petLevelUp") then fire({}) end
     end)
   end,
@@ -349,7 +359,7 @@ local hearCrit, hearInterrupt        -- the fire functions, once each moment has
 local wantCrit, wantInterrupt = false, false
 local playerGuid
 
-local function rewant()
+local function refreshWanted()
   wantCrit = hearCrit ~= nil and Moments.wanted("combat.crit")
   wantInterrupt = hearInterrupt ~= nil and Moments.wanted("combat.interrupt")
 end
@@ -357,9 +367,11 @@ end
 local function onLog()
   if not (wantCrit or wantInterrupt) then return end
   -- One read: the prefix, then the suffix values the two subevents need (Lua 5.1 has no table-free
-  -- way to reach the 21st value otherwise). A restricted log reads as nothing.
+  -- way to reach the 21st value otherwise). Value 13 is the spell's name on a spell or shot, 16 the
+  -- spell an interrupt stopped, and the critical flag is 18 on a swing, 21 on a spell or shot. A
+  -- restricted log reads as nothing.
   local ok, _, subevent, _, sourceGuid, _, _, _, _, destName, _, _,
-        _, a13, _, _, a16, _, a18, _, _, a21 = pcall(CombatLogGetCurrentEventInfo)
+        _, spellNameArg, _, _, stoppedSpellArg, _, swingCritical, _, _, spellCritical = pcall(CombatLogGetCurrentEventInfo)
   if not ok then return end
   subevent = Client.readable(subevent)
   local damage = DAMAGE[subevent]
@@ -367,25 +379,25 @@ local function onLog()
   if not playerGuid then playerGuid = readString(UnitGUID("player")) end
   if not playerGuid or readString(sourceGuid) ~= playerGuid then return end
   if damage then
-    local critical = subevent == "SWING_DAMAGE" and a18 or a21
+    local critical = subevent == "SWING_DAMAGE" and swingCritical or spellCritical
     if Client.readable(critical) ~= true then return end
-    local spell = subevent ~= "SWING_DAMAGE" and readString(a13) or nil
+    local spell = subevent ~= "SWING_DAMAGE" and readString(spellNameArg) or nil
     hearCrit({ targetName = readString(destName), spellName = spell })
   else
     -- {spell} is the spell that was stopped, not the one that stopped it.
-    hearInterrupt({ targetName = readString(destName), spellName = readString(a16) })
+    hearInterrupt({ targetName = readString(destName), spellName = readString(stoppedSpellArg) })
   end
 end
 
 local listening = false
-local function listen()
-  rewant()
+local function listenToLog()
+  refreshWanted()
   if listening then return end
   listening = true
-  Client.listen("PLAYER_ENTERING_WORLD", function() playerGuid = readString(UnitGUID("player")); rewant() end)
+  Client.listen("PLAYER_ENTERING_WORLD", function() playerGuid = readString(UnitGUID("player")); refreshWanted() end)
   Client.listen("COMBAT_LOG_EVENT_UNFILTERED", onLog)
   ns.Bus.on("store.changed", function(what)
-    if what == "moment" or what == "voice" or what == "active" then rewant() end
+    if what == "moment" or what == "voice" or what == "active" then refreshWanted() end
   end)
 end
 
@@ -393,12 +405,12 @@ Moments.define({
   type = "combat.crit", group = "combat", family = "combat", label = "MOMENT_combat.crit",
   sentence = Moments.plain("MOMENT_SENTENCE_combat.crit"), tags = { "combat" },
   available = logOpen,
-  start = function(fire) hearCrit = fire; listen() end,
+  start = function(fire) hearCrit = fire; listenToLog() end,
 })
 
 Moments.define({
   type = "combat.interrupt", group = "combat", family = "combat", label = "MOMENT_combat.interrupt",
   sentence = Moments.plain("MOMENT_SENTENCE_combat.interrupt"), tags = { "combat" },
   available = logOpen,
-  start = function(fire) hearInterrupt = fire; listen() end,
+  start = function(fire) hearInterrupt = fire; listenToLog() end,
 })

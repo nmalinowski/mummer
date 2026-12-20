@@ -1,14 +1,5 @@
--- Task 11: the wheel editor (the Wheel view in the window).
--- Every test here also fails on an error the guard caught and printed.
-local plainTest = test
-local function test(name, fn)
-  plainTest(name, function()
-    fn()
-    for _, text in ipairs(printed()) do
-      if text:find("error in", 1, true) then error(text) end
-    end
-  end)
-end
+-- The wheel editor (the Wheel view in the window).
+local test = guardedTest   -- every test here also fails on an error the guard caught and printed
 
 local SMALL = { settings = { window = { w = 720, h = 460, scale = 1 } } }
 
@@ -157,15 +148,15 @@ test("pages: + Page stops at 10, a page with slots asks before it goes, the only
 
   truthy(ns.Store.setSlot(4, 3, { kind = "emote", token = "BOW" }))
   click(V.removePage.frame)
-  local q = V.lastConfirm
-  truthy(q and visible(q.shade), "a page with slots asks first")
+  local confirm = V.lastConfirm
+  truthy(confirm and visible(confirm.shade), "a page with slots asks first")
   eq(#pages(ns), 10, "nothing yet")
-  click(q.yes.frame)
+  click(confirm.yes.frame)
   eq(#pages(ns), 9)
   eq(pages(ns)[4][3], false, "page 4 is the one that was page 5")
   truthy(V.page <= 9)
   click(V.removePage.frame)
-  eq(visible(q.shade), false, "an empty page goes without a question")
+  eq(visible(confirm.shade), false, "an empty page goes without a question")
   eq(#pages(ns), 8)
   truthy(V.addPage.frame:IsEnabled())
 
@@ -233,7 +224,7 @@ test("pages: + Page stops at 10, a page with slots asks before it goes, the only
 end)
 
 ----------------------------------------------------------------------------------------------------
--- After review: pending actions keep to their voice; the key is bound before the old one goes
+-- Pending actions keep to their voice; the key is bound before the old one goes
 ----------------------------------------------------------------------------------------------------
 
 test("a question, menu, picker or drag left over from another voice does nothing, and popups close on a voice switch or the window hiding", function()
@@ -255,10 +246,10 @@ test("a question, menu, picker or drag left over from another voice does nothing
   ns.UI.Confirm = function(text, yes, fn) onYes = fn; return confirm(text, yes, fn) end
   click(V.removePage.frame)
   ns.UI.Confirm = confirm
-  local q = V.lastConfirm
-  truthy(q and visible(q.shade) and onYes)
+  local confirm = V.lastConfirm
+  truthy(confirm and visible(confirm.shade) and onYes)
   ns.Store.useVoice(b.key)
-  eq(visible(q.shade), false, "the question closes when the voice changes")
+  eq(visible(confirm.shade), false, "the question closes when the voice changes")
   onYes()   -- even were its Yes still reached
   eq(#pages(ns), 3, "voice B keeps its pages")
   eq(pages(ns)[3][1].token, "WAVE")

@@ -1,4 +1,4 @@
--- Task 6: the scene page, its header and its lines.
+-- The scene page, its header and its lines.
 local EMOTES = {
   EMOTE1_TOKEN = "WAVE", EMOTE1_CMD1 = "/wave",
   EMOTE3_TOKEN = "BOW", EMOTE3_CMD1 = "/bow",
@@ -435,7 +435,7 @@ test("sections are stacked in the order they were added, after the lines", funct
 end)
 
 ----------------------------------------------------------------------------------------------------
--- After the review
+-- Hover controls, line rows, emote commands, layout and the emote picker
 ----------------------------------------------------------------------------------------------------
 
 local function enter(f) f:GetScript("OnEnter")(f) end

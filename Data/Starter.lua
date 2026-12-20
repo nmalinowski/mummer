@@ -18,7 +18,7 @@ ns.Data.Starter = {
       },
     },
     {
-      name = "Farewell", channel = "SAY", tags = {  },
+      name = "Farewell", channel = "SAY", tags = {},
       lines = {
         "Safe travels, {target.name}.",
         "Until we meet again, {target.name}.",
@@ -57,7 +57,7 @@ ns.Data.Starter = {
     },
     {
       -- Played by the quirk key (Core/Keys.lua), by name; no moment of its own.
-      name = "Quirks", channel = "EMOTE", tags = {  },
+      name = "Quirks", channel = "EMOTE", tags = {},
       lines = {
         "absently twists a loose thread round one finger.",
         "hums three notes of a tune and then forgets the rest.",
@@ -70,7 +70,7 @@ ns.Data.Starter = {
       },
     },
     {
-      name = "Critter", channel = "EMOTE", tags = {  },
+      name = "Critter", channel = "EMOTE", tags = {},
       moment = { type = "target.npc", filters = { kind = "critter" } },
       lines = {
         "crouches down and offers {target.name} a crumb from their pack.",
@@ -82,7 +82,7 @@ ns.Data.Starter = {
       },
     },
     {
-      name = "Corpse", channel = "EMOTE", tags = {  },
+      name = "Corpse", channel = "EMOTE", tags = {},
       moment = { type = "target.npc", filters = { kind = "dead" } },
       lines = {
         "looks down at the fallen {target.name} for a long moment.",

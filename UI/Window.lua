@@ -4,7 +4,7 @@ local _, ns = ...
 -- and the view in front on the right (the scene page, Wheel, Activity or Settings). Built on the
 -- first open, never before; opening it needs the saved data. It is an ordinary frame (not secure),
 -- so it opens and closes in combat too. Escape closes it through UISpecialFrames once nothing else
--- (a focused edit box, an open menu) has taken the key. Lua 5.1 only.
+-- (a focused edit box, an open menu) has taken the key.
 local Window = {}
 local UI = ns.UI
 local Theme = ns.Theme
@@ -16,11 +16,13 @@ local SIDEBAR_W = 190
 local MIN_W, MAX_W, MIN_H, MAX_H = 720, 1400, 460, 1000
 local MIN_SCALE, MAX_SCALE = 0.6, 1.5
 local GRIP = 16
+local GRIP_DOT, GRIP_DOT_STEP, GRIP_DOT_INSET = 2, 4, 3   -- the resize grip's dots: size, spacing, corner gap
 local GRIP_LEVEL = 100          -- above whatever a view builds in the content area
 local LOGO = "Interface\\AddOns\\Mummer\\Media\\logo"
 -- The logo is a wide picture centred in a square texture: these rows hold it (tools/make_textures.js
 -- prints them), so it is drawn at its own shape, not squeezed into a square.
 local LOGO_TOP, LOGO_BOTTOM = 0.1368, 0.8624
+local LOGO_MARGIN = 6           -- the title bar's height less the logo's
 
 local views = {}      -- name -> { build, show, refresh, frame }
 local current         -- the name of the view in front
@@ -29,10 +31,11 @@ local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
 end
 
-local function clamp(v, lo, hi)
-  if type(v) ~= "number" or v ~= v then return lo end
-  if v < lo then return lo elseif v > hi then return hi end
-  return v
+-- value inside lo..hi; anything not a number (NaN too) reads as lo.
+local function clamp(value, lo, hi)
+  if type(value) ~= "number" or value ~= value then return lo end
+  if value < lo then return lo elseif value > hi then return hi end
+  return value
 end
 
 local function ready() return ns.Store.ready ~= nil and ns.Store.ready() end
@@ -40,51 +43,51 @@ local closedForCombat = false   -- closed when combat started, to come back when
 local function saved() return ns.Store.settings().window end
 
 -- The screen's size in the window's own units.
-local function screenSize(f)
-  local ratio = UIParent:GetEffectiveScale() / f:GetEffectiveScale()
+local function screenSize(frame)
+  local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
   return UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
 end
 
 -- A top left that keeps the window on the screen; a window larger than the screen keeps its top
 -- left corner on it.
-local function onScreen(f, x, y)
-  local w, h = f:GetWidth(), f:GetHeight()
-  local sw, sh = screenSize(f)
-  if x + w > sw then x = sw - w end
+local function onScreen(frame, x, y)
+  local width, height = frame:GetWidth(), frame:GetHeight()
+  local screenW, screenH = screenSize(frame)
+  if x + width > screenW then x = screenW - width end
   if x < 0 then x = 0 end
-  if y - h < 0 then y = h end
-  if y > sh then y = sh end
+  if y - height < 0 then y = height end
+  if y > screenH then y = screenH end
   return x, y
 end
 
-local function pin(f, x, y)
-  f:ClearAllPoints()
-  f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+local function pin(frame, x, y)
+  frame:ClearAllPoints()
+  frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
 end
 
 -- Size, scale and place from the saved settings, kept on the screen.
 local function place()
-  local f, win = Window.frame, saved()
-  f:SetScale(clamp(win.scale, MIN_SCALE, MAX_SCALE))
-  local w, h = clamp(win.w, MIN_W, MAX_W), clamp(win.h, MIN_H, MAX_H)
-  f:SetSize(w, h)
+  local frame, win = Window.frame, saved()
+  frame:SetScale(clamp(win.scale, MIN_SCALE, MAX_SCALE))
+  local width, height = clamp(win.w, MIN_W, MAX_W), clamp(win.h, MIN_H, MAX_H)
+  frame:SetSize(width, height)
   local x, y = win.x, win.y
   if type(x) ~= "number" or type(y) ~= "number" then
-    local sw, sh = screenSize(f)
-    x, y = (sw - w) / 2, (sh + h) / 2
+    local screenW, screenH = screenSize(frame)
+    x, y = (screenW - width) / 2, (screenH + height) / 2
   end
-  pin(f, onScreen(f, x, y))
+  pin(frame, onScreen(frame, x, y))
 end
 
 -- After a move or a resize by the player: hold the window by its top left and remember it all.
 local function remember()
-  local f = Window.frame
-  local w, h = clamp(f:GetWidth(), MIN_W, MAX_W), clamp(f:GetHeight(), MIN_H, MAX_H)
-  if w ~= f:GetWidth() or h ~= f:GetHeight() then f:SetSize(w, h) end
-  local x, y = f:GetLeft(), f:GetTop()
+  local frame = Window.frame
+  local width, height = clamp(frame:GetWidth(), MIN_W, MAX_W), clamp(frame:GetHeight(), MIN_H, MAX_H)
+  if width ~= frame:GetWidth() or height ~= frame:GetHeight() then frame:SetSize(width, height) end
+  local x, y = frame:GetLeft(), frame:GetTop()
   if not (x and y) then return end
-  pin(f, x, y)
-  ns.Store.setWindow({ x = x, y = y, w = w, h = h, scale = f:GetScale() })
+  pin(frame, x, y)
+  ns.Store.setWindow({ x = x, y = y, w = width, h = height, scale = frame:GetScale() })
 end
 
 local function updateEmpty()
@@ -95,17 +98,17 @@ end
 -- Bring a view to the front: built on its first use, shown with arg (and opts).
 local function bring(name, arg, opts)
   current = name
-  for other, v in pairs(views) do
-    if other ~= name and v.frame then v.frame:Hide() end
+  for other, otherView in pairs(views) do
+    if other ~= name and otherView.frame then otherView.frame:Hide() end
   end
-  local v = views[name]
-  if v then
-    if not v.frame and v.build then
-      v.frame = v.build(Window.content)
-      if v.frame and v.frame:GetNumPoints() == 0 then v.frame:SetAllPoints(Window.content) end
+  local view = views[name]
+  if view then
+    if not view.frame and view.build then
+      view.frame = view.build(Window.content)
+      if view.frame and view.frame:GetNumPoints() == 0 then view.frame:SetAllPoints(Window.content) end
     end
-    if v.frame then v.frame:Show() end
-    if v.show then v.show(arg, opts) end
+    if view.frame then view.frame:Show() end
+    if view.show then view.show(arg, opts) end
   end
   ns.Sidebar.setNav(name)
   updateEmpty()
@@ -116,26 +119,27 @@ end
 local function render()
   if not (Window.frame and Window.frame:IsShown()) then return end
   local changed = ns.Sidebar.refresh()
-  local v = views[current]
+  local view = views[current]
   if current == "scene" and changed then
     bring("scene", ns.Sidebar.selected())
-  elseif v and v.frame and v.refresh then
-    v.refresh()
+  elseif view and view.frame and view.refresh then
+    view.refresh()
   end
   updateEmpty()
 end
 
 local function layout()
-  local f = Window.frame
-  local e = UI.px(Theme.metric("edge"), f)
+  local frame = Window.frame
+  local edge = UI.px(Theme.metric("edge"), frame)
   local gap = Theme.metric("gap")
   local bar = Theme.metric("titleBar")
   local title = Window.title
   title:ClearAllPoints()
-  title:SetPoint("TOPLEFT", f, "TOPLEFT", e, -e)
-  title:SetPoint("TOPRIGHT", f, "TOPRIGHT", -e, -e)
+  title:SetPoint("TOPLEFT", frame, "TOPLEFT", edge, -edge)
+  title:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -edge, -edge)
   title:SetHeight(bar)
-  Window.logo:SetSize((bar - 6) / (LOGO_BOTTOM - LOGO_TOP), bar - 6)
+  local logoHeight = bar - LOGO_MARGIN
+  Window.logo:SetSize(logoHeight / (LOGO_BOTTOM - LOGO_TOP), logoHeight)
   Window.logo:ClearAllPoints()
   Window.logo:SetPoint("LEFT", title, "LEFT", gap, 0)
   Window.titleLabel.frame:ClearAllPoints()
@@ -145,15 +149,15 @@ local function layout()
   local side = Window.sidebar
   side:ClearAllPoints()
   side:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, 0)
-  side:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", e, e)
+  side:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", edge, edge)
   side:SetWidth(SIDEBAR_W)
   local content = Window.content
   content:ClearAllPoints()
   content:SetPoint("TOPLEFT", side, "TOPRIGHT", 0, 0)
-  content:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -e, e)
+  content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -edge, edge)
   local grip = Window.grip
   grip:ClearAllPoints()
-  grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -e, e)
+  grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -edge, edge)
   for _, dot in ipairs(Window.gripDots) do UI.fillColor(dot, "muted") end
   local pad = Theme.metric("pad")
   local empty = Window.empty.frame
@@ -162,35 +166,26 @@ local function layout()
   empty:SetPoint("TOPRIGHT", content, "TOPRIGHT", -pad, -3 * pad)
 end
 
-local function build()
-  local f = CreateFrame("Frame", NAME, UIParent)
-  Window.frame = f
-  f:Hide()
-  f:SetFrameStrata("HIGH")
-  f:SetToplevel(true)
-  f:EnableMouse(true)          -- a click on it does not fall through to the world
-  f:SetClampedToScreen(true)
-  f:SetMovable(true)
-  f:SetResizable(true)
-  if f.SetResizeBounds then
-    f:SetResizeBounds(MIN_W, MIN_H, MAX_W, MAX_H)
-  elseif f.SetMinResize then
-    f:SetMinResize(MIN_W, MIN_H)
-    if f.SetMaxResize then f:SetMaxResize(MAX_W, MAX_H) end
+local function setResizeBounds(frame)
+  if frame.SetResizeBounds then
+    frame:SetResizeBounds(MIN_W, MIN_H, MAX_W, MAX_H)
+  elseif frame.SetMinResize then
+    frame:SetMinResize(MIN_W, MIN_H)
+    if frame.SetMaxResize then frame:SetMaxResize(MAX_W, MAX_H) end
   end
-  Window.border = UI.border(f, "line", "bg", "bg")
-  if type(UISpecialFrames) == "table" and not UI.popupOpen() then table.insert(UISpecialFrames, NAME) end
+end
 
-  -- The title bar: drag it to move the window.
-  local title = CreateFrame("Frame", nil, f)
+-- The title bar: drag it to move the window.
+local function buildTitleBar(frame)
+  local title = CreateFrame("Frame", nil, frame)
   Window.title = title
   Window.titleBorder = UI.border(title, nil, "title", "title")
   title:EnableMouse(true)
   script(title, "OnMouseDown", function(_, button)
-    if button == "LeftButton" then f:StartMoving() end
+    if button == "LeftButton" then frame:StartMoving() end
   end, "Window.move")
   script(title, "OnMouseUp", function()
-    f:StopMovingOrSizing()
+    frame:StopMovingOrSizing()
     remember()
   end, "Window.moved")
   Window.logo = title:CreateTexture(nil, "ARTWORK")
@@ -199,42 +194,67 @@ local function build()
   Window.titleLabel = UI.Label(title, { text = L.WINDOW_TITLE, font = "head", color = "titleInk" })
   Window.closeButton = UI.IconButton(title, { glyph = L.GLYPH_CLOSE, color = "titleInk", tooltip = L.CLOSE,
                                               onClick = function() Window.close() end })
+end
 
-  Window.sidebar = ns.Sidebar.build(f)
-  local content = CreateFrame("Frame", nil, f)
+-- Three dots on the diagonal of the grip's corner: one in the first row, two in the second, ...
+local function addGripDots(grip)
+  Window.gripDots = {}
+  for diagonal = 1, 3 do
+    for step = 1, diagonal do
+      local dot = grip:CreateTexture(nil, "OVERLAY")
+      dot:SetSize(GRIP_DOT, GRIP_DOT)
+      dot:SetPoint("BOTTOMRIGHT", grip, "BOTTOMRIGHT", -GRIP_DOT_INSET - (diagonal - step) * GRIP_DOT_STEP,
+                   GRIP_DOT_INSET + (step - 1) * GRIP_DOT_STEP)
+      Window.gripDots[#Window.gripDots + 1] = dot
+    end
+  end
+end
+
+-- The grip in the bottom right corner: drag it to resize.
+local function buildGrip(frame)
+  local grip = CreateFrame("Frame", nil, frame)
+  Window.grip = grip
+  grip:SetSize(GRIP, GRIP)
+  grip:SetFrameLevel(frame:GetFrameLevel() + GRIP_LEVEL)
+  grip:EnableMouse(true)
+  addGripDots(grip)
+  UI.Tooltip.attach(grip, L.RESIZE_TIP)
+  script(grip, "OnMouseDown", function(_, button)
+    if button == "LeftButton" then frame:StartSizing("BOTTOMRIGHT") end
+  end, "Window.size")
+  script(grip, "OnMouseUp", function()
+    frame:StopMovingOrSizing()
+    remember()
+  end, "Window.sized")
+end
+
+local function build()
+  local frame = CreateFrame("Frame", NAME, UIParent)
+  Window.frame = frame
+  frame:Hide()
+  frame:SetFrameStrata("HIGH")
+  frame:SetToplevel(true)
+  frame:EnableMouse(true)          -- a click on it does not fall through to the world
+  frame:SetClampedToScreen(true)
+  frame:SetMovable(true)
+  frame:SetResizable(true)
+  setResizeBounds(frame)
+  Window.border = UI.border(frame, "line", "bg", "bg")
+  if type(UISpecialFrames) == "table" and not UI.popupOpen() then table.insert(UISpecialFrames, NAME) end
+
+  buildTitleBar(frame)
+  Window.sidebar = ns.Sidebar.build(frame)
+  local content = CreateFrame("Frame", nil, frame)
   Window.content = content
   Window.contentBorder = UI.border(content, nil, "page", "page")
   Window.empty = UI.Label(content, { text = L.NO_SCENES, color = "muted", wrap = true, justify = "CENTER" })
   Window.empty.frame:Hide()
-
-  -- The grip in the bottom right corner: drag it to resize.
-  local grip = CreateFrame("Frame", nil, f)
-  Window.grip = grip
-  grip:SetSize(GRIP, GRIP)
-  grip:SetFrameLevel(f:GetFrameLevel() + GRIP_LEVEL)
-  grip:EnableMouse(true)
-  Window.gripDots = {}
-  for i = 1, 3 do   -- three dots on the diagonal
-    for j = 1, i do
-      local dot = grip:CreateTexture(nil, "OVERLAY")
-      dot:SetSize(2, 2)
-      dot:SetPoint("BOTTOMRIGHT", grip, "BOTTOMRIGHT", -3 - (i - j) * 4, 3 + (j - 1) * 4)
-      Window.gripDots[#Window.gripDots + 1] = dot
-    end
-  end
-  UI.Tooltip.attach(grip, L.RESIZE_TIP)
-  script(grip, "OnMouseDown", function(_, button)
-    if button == "LeftButton" then f:StartSizing("BOTTOMRIGHT") end
-  end, "Window.size")
-  script(grip, "OnMouseUp", function()
-    f:StopMovingOrSizing()
-    remember()
-  end, "Window.sized")
+  buildGrip(frame)
 
   -- A move or a resize cut short by the window closing still ends.
   -- A menu or question left up when the window closes goes with it, unanswered.
-  script(f, "OnHide", function()
-    f:StopMovingOrSizing()
+  script(frame, "OnHide", function()
+    frame:StopMovingOrSizing()
     UI.Menu.close()
     UI.closeConfirm()
   end, "Window.hide")
@@ -327,21 +347,20 @@ ns.Client.listen("PLAYER_REGEN_ENABLED", function()
   if again and ready() and not Window.isOpen() then Window.open() end
 end)
 
-
 -- The window's own scale (0.6 to 1.5), saved. The top left corner stays where it is on the
 -- screen (its offsets are converted to the new scale), the window kept on the screen.
 function Window.setScale(scale)
   scale = clamp(scale, MIN_SCALE, MAX_SCALE)
   ns.Store.setWindow({ scale = scale })
-  local f = Window.frame
-  if not f then return end
-  local before = f:GetEffectiveScale()
-  local x, y = f:GetLeft(), f:GetTop()
-  f:SetScale(scale)
+  local frame = Window.frame
+  if not frame then return end
+  local before = frame:GetEffectiveScale()
+  local x, y = frame:GetLeft(), frame:GetTop()
+  frame:SetScale(scale)
   if x and y then
-    local ratio = before / f:GetEffectiveScale()
-    x, y = onScreen(f, x * ratio, y * ratio)
-    pin(f, x, y)
+    local ratio = before / frame:GetEffectiveScale()
+    x, y = onScreen(frame, x * ratio, y * ratio)
+    pin(frame, x, y)
     ns.Store.setWindow({ x = x, y = y })
   end
   UI.repaint()   -- edges are snapped to pixels for the scale
@@ -367,19 +386,19 @@ end)
 -- While a menu, picker or question is open the window is not in UISpecialFrames: in combat the
 -- popup cannot keep the Escape from the game, and that Escape must close the popup, not the window.
 -- It goes back a frame later, never while the game is going through the list.
-local function listed()
+local function specialFramesIndex()
   for i, name in ipairs(UISpecialFrames) do if name == NAME then return i end end
   return nil
 end
 local function restore()
   if not Window.frame or UI.popupOpen() or type(UISpecialFrames) ~= "table" then return end
-  if not listed() then table.insert(UISpecialFrames, NAME) end
+  if not specialFramesIndex() then table.insert(UISpecialFrames, NAME) end
 end
 ns.Bus.on("ui.popup", function(open)
   if not Window.frame or type(UISpecialFrames) ~= "table" then return end
   if open then
-    local i = listed()
-    if i then table.remove(UISpecialFrames, i) end
+    local index = specialFramesIndex()
+    if index then table.remove(UISpecialFrames, index) end
   else
     ns.Client.after(0, restore)
   end

@@ -1,4 +1,3 @@
-
 -- Travel and target moments. Each test drives the mocked client events and polls, and checks what
 -- the detector handed to Moments.fire.
 
@@ -929,7 +928,7 @@ local function profiles(known)
   end }
 end
 
--- 2.4.4: a roleplayer is met by an emote or words between us, as a meeting is, never by a target alone.
+-- A roleplayer is met by an emote or words between us, as a meeting is, never by a target alone.
 local function waveAtMe(name) fire("CHAT_MSG_TEXT_EMOTE", name .. " waves at you.", name) end
 
 test("target.rpFirst: targeting a roleplayer says nothing; their emote or mine at them does, once a session", function()

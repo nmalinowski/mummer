@@ -19,6 +19,8 @@ local PAIRS = {
 
 -- How far a personality's traits must lean, from -1 to 1, for the profile to pick it.
 local THRESHOLD = 0.25
+-- A new moment's chance and cooldown (Store.addMoment): a moment still at them was not changed.
+local DEFAULT_CHANCE, DEFAULT_COOLDOWN = 30, 60
 
 local function localised()
   local data = ns.Data and ns.Data.Personalities
@@ -149,7 +151,8 @@ end
 -- A moment just as the set installed it: same type and filters, default chance and cooldown, on.
 local function untouched(moment, def)
   return def ~= nil and moment.type == def.moment.type and not moment.pinned and moment.enabled
-    and moment.chance == 30 and moment.cooldown == 60 and sameFilters(moment.filters, def.moment.filters)
+    and moment.chance == DEFAULT_CHANCE and moment.cooldown == DEFAULT_COOLDOWN
+    and sameFilters(moment.filters, def.moment.filters)
 end
 
 -- Remove the untouched personality scenes and their moments. A scene whose moments the player changed

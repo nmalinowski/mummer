@@ -680,7 +680,7 @@ test("an old pack's one-box dialect keeps one rule per row, as the window keeps 
   truthy(Pack.apply(plan, "newVoice"))
 end)
 
--- 2.4.3: what 2.4.0 added to scenes and the wheel travels in a pack ------------------------------
+-- Scene icons, RP Currently, slot icons, page names and favourite keys in a pack -----------------
 
 test("an exported voice carries scene icons, RP Currently, slot icons and page names", function()
   local ns, Store, Pack = setup()

@@ -46,8 +46,8 @@ local function ownProfile()
 end
 
 local function fieldOf(fields, code)
-  local v = rawget(fields, code)
-  if type(v) == "string" then return v end
+  local value = rawget(fields, code)
+  if type(value) == "string" then return value end
 end
 
 -- Text clean-up ------------------------------------------------------------------------------------
@@ -69,6 +69,16 @@ end
 local function composeName(prefix, name)
   if not name then return nil end
   return (prefix and (prefix .. " ") or "") .. name
+end
+
+local function ownName(own)
+  return composeName(clean(fieldOf(own, "prefix")), clean(fieldOf(own, "rpName")))
+end
+
+-- What a profile tells about its character, or nil when it tells nothing.
+local function aboutOrNil(about)
+  if not (about.name or about.race or about.class or about.pronouns) then return nil end
+  return about
 end
 
 local function statusOf()
@@ -128,7 +138,7 @@ local provider = {}
 function provider.myName()
   local own = ownProfile()
   if not own then return nil end
-  return composeName(clean(fieldOf(own, "prefix")), clean(fieldOf(own, "rpName")))
+  return ownName(own)
 end
 
 function provider.myTitle()
@@ -140,17 +150,21 @@ end
 function provider.setIC(ic) call("SetStatus", ic and "ic" or "ooc") end
 
 -- The profile's personality traits: Kinship keeps them on its profile as left and right names and a
--- value, the left trait's points out of 20. Without them, the MSP PS field it publishes.
+-- value, the left trait's points out of TRAIT_POINTS. Without them, the MSP PS field it publishes.
+local MAX_TRAITS = 40
+local TRAIT_POINTS = 20
+local TRAIT_POINTS_DEFAULT = 10   -- half of TRAIT_POINTS: an even balance between the two
+
 function provider.myTraits()
   local profile = ownProfile()
   local list = profile and rawget(profile, "traits")
   if type(list) == "table" then
     local traits = {}
-    for i = 1, math.min(#list, 40) do
-      local t = list[i]
-      if type(t) == "table" then
-        local points = tonumber(rawget(t, "value")) or 10
-        traits[#traits + 1] = { left = rawget(t, "left"), right = rawget(t, "right"), value = points / 20 }
+    for i = 1, math.min(#list, MAX_TRAITS) do
+      local trait = list[i]
+      if type(trait) == "table" then
+        local points = tonumber(rawget(trait, "value")) or TRAIT_POINTS_DEFAULT
+        traits[#traits + 1] = { left = rawget(trait, "left"), right = rawget(trait, "right"), value = points / TRAIT_POINTS }
       end
     end
     return traits
@@ -173,13 +187,11 @@ function provider.about(unit)
   if mine then
     local own = ownProfile()
     if not own then return nil end
-    local about = {
-      name = composeName(clean(fieldOf(own, "prefix")), clean(fieldOf(own, "rpName"))),
+    return aboutOrNil({
+      name = ownName(own),
       race = clean(fieldOf(own, "race")), class = clean(fieldOf(own, "class")),
       pronouns = clean(fieldOf(own, "pronouns")),
-    }
-    if not (about.name or about.race or about.class or about.pronouns) then return nil end
-    return about
+    })
   end
   local fields = mspOtherFields(unit)
   if not fields then return nil end
@@ -187,12 +199,10 @@ function provider.about(unit)
   -- Kinship keeps the title before the name in PX, apart from NA: put it back where it is not there.
   local prefix = clean(fieldOf(fields, "PX"))
   if name and prefix and name:sub(1, #prefix + 1) ~= prefix .. " " then name = prefix .. " " .. name end
-  local about = {
+  return aboutOrNil({
     name = name, race = clean(fieldOf(fields, "RA")),
     class = clean(fieldOf(fields, "RC")), pronouns = clean(fieldOf(fields, "PN")),
-  }
-  if not (about.name or about.race or about.class or about.pronouns) then return nil end
-  return about
+  })
 end
 
 function provider.profiles() return profileNames() end
@@ -221,7 +231,7 @@ local warned = {}
 -- A profile name as it travels in a chat link: every byte but a letter or digit as %XX, so no
 -- "|", ":" or "]" in the name can break the link.
 local function encodeName(name)
-  return (name:gsub("[^%w]", function(c) return string.format("%%%02X", c:byte()) end))
+  return (name:gsub("[^%w]", function(char) return string.format("%%%02X", char:byte()) end))
 end
 
 local function profileChanged(name)

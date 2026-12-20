@@ -7,6 +7,8 @@ local Client, Moments = ns.Client, ns.Moments
 
 local readString = Client.readString
 local COPPER_PER_GOLD = 10000
+local GOLD_DEFAULT = 100
+local MAX_AURAS = 255   -- a safe upper bound: the scan stops at the last aura
 
 -- self.goldReached ------------------------------------------------------------------------------------
 
@@ -19,9 +21,9 @@ end
 Moments.define({
   type = "self.goldReached", group = "self", family = "milestone", label = "MOMENT_self.goldReached",
   sentence = function(filters)
-    return ns.L("MOMENT_SENTENCE_self.goldReached", Moments.filterNumber(filters, "gold") or 100)
+    return ns.L("MOMENT_SENTENCE_self.goldReached", Moments.filterNumber(filters, "gold") or GOLD_DEFAULT)
   end,
-  filters = { { key = "gold", kind = "number", min = 1, max = 9999999, default = 100, label = "FILTER_gold" } },
+  filters = { { key = "gold", kind = "number", min = 1, max = 9999999, default = GOLD_DEFAULT, label = "FILTER_gold" } },
   available = function() return Client.supports("PLAYER_MONEY") and Client.has("GetMoney") end,
   start = function(fire)
     local last
@@ -32,8 +34,8 @@ Moments.define({
       last = now
       if not now or not before or now <= before or not Moments.wanted("self.goldReached") then return end
       fire({}, function(filters)
-        local line = (Moments.filterNumber(filters, "gold") or 100) * COPPER_PER_GOLD
-        return before < line and now >= line
+        local goal = (Moments.filterNumber(filters, "gold") or GOLD_DEFAULT) * COPPER_PER_GOLD
+        return before < goal and now >= goal
       end)
     end)
   end,
@@ -46,7 +48,8 @@ local POWERS = {
   COMBO_POINTS = 4, SOUL_SHARDS = 7, HOLY_POWER = 9, CHI = 12, ARCANE_CHARGES = 16, ESSENCE = 19,
 }
 
-local function share(index)
+-- The power's amount now and its most, or nil when the client will not say.
+local function powerAmount(index)
   local ok, now, most = pcall(function() return UnitPower("player", index), UnitPowerMax("player", index) end)
   if not ok then return nil end
   now, most = Client.readNumber(now), Client.readNumber(most)
@@ -64,14 +67,14 @@ Moments.define({
     local full = {}   -- [token] = whether it was full at the last look
     Client.listen("PLAYER_ENTERING_WORLD", function()
       for token, index in pairs(POWERS) do
-        local now, most = share(index)
+        local now, most = powerAmount(index)
         full[token] = now ~= nil and now >= most
       end
     end)
     Client.listenUnit("UNIT_POWER_UPDATE", "player", function(unit, token)
       local index = unit == "player" and POWERS[token]
       if not index then return end
-      local now, most = share(index)
+      local now, most = powerAmount(index)
       if not now then return end
       local was = full[token]
       full[token] = now >= most
@@ -82,8 +85,6 @@ Moments.define({
 
 -- self.auraGained and self.auraEnded ------------------------------------------------------------------
 
--- The names of the player's helpful auras as a set, or nil when the client will not say (a hidden
--- name skips the whole look, so a hidden aura never reads as one that ended).
 -- One helpful aura's name (nil, true past the last). One function for every look, not a new
 -- closure for each aura of each scan.
 local function auraNameAt(modern, i)
@@ -97,11 +98,13 @@ local function auraNameAt(modern, i)
   return readString(auraName), false
 end
 
+-- The names of the player's helpful auras as a set, or nil when the client will not say (a hidden
+-- name skips the whole look, so a hidden aura never reads as one that ended).
 local function auraSet()
   local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
   if not modern and type(UnitAura) ~= "function" then return nil end
   local set = {}
-  for i = 1, 255 do
+  for i = 1, MAX_AURAS do
     local ok, name, done = pcall(auraNameAt, modern, i)
     if not ok then return nil end
     if done then break end
@@ -146,25 +149,26 @@ local function auraMoment(momentType, gained)
         local before = previous
         previous = now
         if not now or not before then return end
-        local from, to = before, now
-        if not gained then from, to = now, before end
+        -- Gained: names in now that were not before. Ended: names before that are not now.
+        local older, newer = before, now
+        if not gained then older, newer = now, before end
         local changed = {}
-        for name in pairs(to) do
-          if not from[name] then changed[#changed + 1] = name end
+        for name in pairs(newer) do
+          if not older[name] then changed[#changed + 1] = name end
         end
         if #changed == 0 then return end
         -- One look is one chance to speak, however many auras changed at once (dying, a loading
         -- screen, a raid buff ending): a roll per aura would make a line nearly certain. Each moment
         -- takes the first changed aura its name filter accepts; {buff} names it.
         table.sort(changed)
-        local function first(filters)
+        local function firstAccepted(filters)
           for _, name in ipairs(changed) do
             if matches(name, filters) then return name end
           end
         end
         local ctx = { buffName = changed[1] }
         fire(ctx, function(filters)
-          local name = first(filters)
+          local name = firstAccepted(filters)
           if not name then return false end
           -- A moment with a name filter is the more specific one and is tried first, so its aura
           -- is the one {buff} names.

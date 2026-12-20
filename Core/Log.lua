@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Activity ring buffer: the newest 200 entries. Lua 5.1 only.
+-- Activity ring buffer: the newest MAX entries of what became of each line and moment. Lua 5.1 only.
 local Log = {}
 
 local MAX = 200
@@ -12,21 +12,26 @@ local COLLAPSE = { muted = true, ooc = true, paused = true, cooldown = true, glo
                    noscene = true }
 
 -- The name of the moment an entry is about, or nil when its type has none.
-local function momentName(e)
-  if e.type == nil then return nil end
-  return rawget(ns.L, "MOMENT_" .. tostring(e.type))
+local function momentName(entry)
+  if entry.type == nil then return nil end
+  return rawget(ns.L, "MOMENT_" .. tostring(entry.type))
 end
 
+local function waitOf(entry) return math.ceil(tonumber(entry.wait) or 0) end
+
+-- The arguments of each outcome's LOG_<OUTCOME> phrase, from the entry and its scene's name.
 local ARGS = {
-  said = function(e, scene) return scene, tostring(e.text or "") end,
-  chance = function(e, scene) return scene, math.floor(tonumber(e.roll) or 0), math.floor(tonumber(e.chance) or 0) end,
-  chatter = function(e) return math.ceil(tonumber(e.wait) or 0) end,
-  cooldown = function(e, scene) return scene, math.ceil(tonumber(e.wait) or 0) end,
-  global = function(e) return math.ceil(tonumber(e.wait) or 0) end,
+  said = function(entry, scene) return scene, tostring(entry.text or "") end,
+  chance = function(entry, scene)
+    return scene, math.floor(tonumber(entry.roll) or 0), math.floor(tonumber(entry.chance) or 0)
+  end,
+  chatter = function(entry) return waitOf(entry) end,
+  cooldown = function(entry, scene) return scene, waitOf(entry) end,
+  global = function(entry) return waitOf(entry) end,
   primed = function(_, scene) return scene end, expired = function(_, scene) return scene end,
   disabled = function(_, scene) return scene end, nolines = function(_, scene) return scene end,
   muted = function() end, ooc = function() end, paused = function() end,
-  noscene = function(e) return momentName(e) end, settling = function() end, nogroup = function(_, scene) return scene end,
+  noscene = function(entry) return momentName(entry) end, settling = function() end, nogroup = function(_, scene) return scene end,
   nopet = function(_, scene) return scene end,
   locked = function(_, scene) return scene end, blocked = function(_, scene) return scene end,
 }

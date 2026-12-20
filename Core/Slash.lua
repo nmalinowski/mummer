@@ -28,25 +28,27 @@ end
 
 -- What the Dialect page is doing: build it and report its frame, list and rules.
 local function debugDialect()
-  local D = ns.DialectView
-  if not D then say(ns.L("SLASH_DEBUG_DIALECT_MISSING")) return end
+  local view = ns.DialectView
+  if not view then say(ns.L("SLASH_DEBUG_DIALECT_MISSING")) return end
   say(ns.L("SLASH_DEBUG_DIALECT_VIEW", tostring(ns.Window.current())))
   ns.Window.open("dialect")
-  if D.rebuild then D.rebuild() end
+  if view.rebuild then view.rebuild() end
   say(ns.L("SLASH_DEBUG_DIALECT_OPENED", tostring(ns.Window.current())))
-  if not D.frame then say(ns.L("SLASH_DEBUG_DIALECT_NO_FRAME")) return end
-  say(ns.L("SLASH_DEBUG_DIALECT_FRAME", tostring(D.frame:GetWidth()), tostring(D.frame:GetHeight()),
-    tostring(D.frame:IsShown()), tostring(D.frame:IsVisible())))
-  say(ns.L("SLASH_DEBUG_DIALECT_CHILDREN", tostring(select("#", D.frame:GetChildren()))))
-  if D.list then
-    say(ns.L("SLASH_DEBUG_DIALECT_LIST", tostring(D.list.frame:GetWidth()), tostring(D.list.frame:GetHeight()),
-      tostring(#D.list.items), tostring(#D.list.rows)))
+  local frame = view.frame
+  if not frame then say(ns.L("SLASH_DEBUG_DIALECT_NO_FRAME")) return end
+  say(ns.L("SLASH_DEBUG_DIALECT_FRAME", tostring(frame:GetWidth()), tostring(frame:GetHeight()),
+    tostring(frame:IsShown()), tostring(frame:IsVisible())))
+  say(ns.L("SLASH_DEBUG_DIALECT_CHILDREN", tostring(select("#", frame:GetChildren()))))
+  local list = view.list
+  if list then
+    say(ns.L("SLASH_DEBUG_DIALECT_LIST", tostring(list.frame:GetWidth()), tostring(list.frame:GetHeight()),
+      tostring(#list.items), tostring(#list.rows)))
   else
     say(ns.L("SLASH_DEBUG_DIALECT_NO_LIST"))
   end
-  local v = ns.Store.voice()
-  say(ns.L("SLASH_DEBUG_DIALECT_RULES", tostring(v and v.dialectWords and #v.dialectWords or 0),
-    tostring(v and v.dialectSounds and #v.dialectSounds or 0)))
+  local voice = ns.Store.voice()
+  say(ns.L("SLASH_DEBUG_DIALECT_RULES", tostring(voice and voice.dialectWords and #voice.dialectWords or 0),
+    tostring(voice and voice.dialectSounds and #voice.dialectSounds or 0)))
 end
 
 -- Debug messages on or off, the report of what the game blocked, or forgetting it; and two checks
@@ -166,40 +168,45 @@ function commands.starters()
   say(added > 0 and ns.L("SLASH_STARTERS_ADDED", added) or ns.L("SLASH_STARTERS_NONE"))
 end
 
+-- Which personality the voice speaks with, and the ones there are.
+local function describePersonality(Personality)
+  local key, from = Personality.effective()
+  if key then
+    say(ns.L(from == "profile" and "SLASH_PERSONALITY_IS_PROFILE" or "SLASH_PERSONALITY_IS", Personality.label(key)))
+  else
+    say(ns.L("SLASH_PERSONALITY_IS_NONE"))
+  end
+  local names = {}
+  for _, choice in ipairs(Personality.list()) do names[#names + 1] = Personality.label(choice):lower() end
+  say(ns.L("SLASH_PERSONALITY_LIST", table.concat(names, ", ")))
+end
+
 -- Shows or sets the voice's personality: a name, "profile" to follow the RP profile's traits, or "off".
 function commands.personality(arg)
-  local P = ns.Personality
+  local Personality = ns.Personality
   arg = arg:lower()
-  if arg == "" then
-    local key, from = P.effective()
-    if key then
-      say(ns.L(from == "profile" and "SLASH_PERSONALITY_IS_PROFILE" or "SLASH_PERSONALITY_IS", P.label(key)))
-    else
-      say(ns.L("SLASH_PERSONALITY_IS_NONE"))
-    end
-    local names = {}
-    for _, k in ipairs(P.list()) do names[#names + 1] = P.label(k):lower() end
-    say(ns.L("SLASH_PERSONALITY_LIST", table.concat(names, ", ")))
-    return
-  end
+  if arg == "" then describePersonality(Personality) return end
   if arg == "off" then
-    P.useProfile(false)
-    P.choose(nil)
+    Personality.useProfile(false)
+    Personality.choose(nil)
     say(ns.L("SLASH_PERSONALITY_OFF"))
     return
   end
   if arg == "profile" then
-    local key = P.useProfile(true)
-    local _, from = P.effective()
-    if from == "profile" then say(ns.L("SLASH_PERSONALITY_PROFILE", P.label(key)))
+    local key = Personality.useProfile(true)
+    local _, from = Personality.effective()
+    if from == "profile" then say(ns.L("SLASH_PERSONALITY_PROFILE", Personality.label(key)))
     else say(ns.L("SLASH_PERSONALITY_PROFILE_NONE")) end
     return
   end
-  for _, k in ipairs(P.list()) do
-    if k == arg or P.label(k):lower() == arg then
-      local now, from = P.choose(k)
-      if from == "profile" and now ~= k then say(ns.L("SLASH_PERSONALITY_FALLBACK", P.label(k), P.label(now)))
-      else say(ns.L("SLASH_PERSONALITY_SET", P.label(k))) end
+  for _, choice in ipairs(Personality.list()) do
+    if choice == arg or Personality.label(choice):lower() == arg then
+      local now, from = Personality.choose(choice)
+      if from == "profile" and now ~= choice then
+        say(ns.L("SLASH_PERSONALITY_FALLBACK", Personality.label(choice), Personality.label(now)))
+      else
+        say(ns.L("SLASH_PERSONALITY_SET", Personality.label(choice)))
+      end
       return
     end
   end
@@ -271,9 +278,9 @@ function commands.theme(name)
   local Theme = ns.Theme
   if not Theme then return end
   local names, labels = { "auto" }, { auto = ns.L("THEME_AUTO") }
-  for _, t in ipairs(Theme.list()) do
-    names[#names + 1] = t.name
-    labels[t.name] = t.label
+  for _, theme in ipairs(Theme.list()) do
+    names[#names + 1] = theme.name
+    labels[theme.name] = theme.label
   end
   local lower = name:lower()
   if lower ~= "" and Theme.use(lower) then
@@ -287,16 +294,19 @@ function commands.theme(name)
   else say(ns.L("SLASH_THEME_UNKNOWN", name, table.concat(names, ", "))) end
 end
 
+-- Says there is no such scene, at most once every NO_SCENE_INTERVAL seconds (an action bar button
+-- can be pressed over and over).
+local function sayNoScene(name)
+  local now = GetTime()
+  if not lastNoScene or now - lastNoScene >= NO_SCENE_INTERVAL then
+    lastNoScene = now
+    say(ns.L("NO_SCENE", name))
+  end
+end
+
 local function playScene(name)
   local scene = ns.Store.scene(name)
-  if not scene then
-    local now = GetTime()
-    if not lastNoScene or now - lastNoScene >= NO_SCENE_INTERVAL then
-      lastNoScene = now
-      say(ns.L("NO_SCENE", name))
-    end
-    return
-  end
+  if not scene then sayNoScene(name) return end
   -- Logged as the wheel and the scene keys log theirs: a waiting line when it is said or expires.
   local outcome, text = ns.Speaker.play(scene, {}, { hardware = true,
     onResult = function(result, sentText) ns.Log.add({ outcome = result, sceneId = scene.id, text = sentText }) end })

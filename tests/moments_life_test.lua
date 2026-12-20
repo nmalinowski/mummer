@@ -1,4 +1,4 @@
--- The moments added in 2.3.0: a pet dies, low mana, a friend online, a new spell, a reputation rise,
+-- Life moments: a pet dies, low mana, a friend online, a new spell, a reputation rise,
 -- full bags and a boss kill. Each test drives the mocked client events and checks what fired.
 
 local function setup(globals)
@@ -70,10 +70,10 @@ test("my mana runs low: fires when mana crosses below the filter's share", funct
   fire("UNIT_POWER_UPDATE", "player", "MANA")
   WORLD.player.mana = 150
   fire("UNIT_POWER_UPDATE", "player", "MANA")
-  local c = last(calls, "combat.lowMana")
-  truthy(c)
-  eq(c.match({ below = 20 }), true)
-  eq(c.match({ below = 10 }), false)
+  local call = last(calls, "combat.lowMana")
+  truthy(call)
+  eq(call.match({ below = 20 }), true)
+  eq(call.match({ below = 10 }), false)
   WORLD.player.mana = 100
   fire("UNIT_POWER_UPDATE", "player", "MANA")
   eq(last(calls, "combat.lowMana").match({ below = 20 }), false)
@@ -90,11 +90,11 @@ test("a friend comes online: reads the client's own line, after the login announ
   eq(count(calls, "social.friendOnline"), 0)   -- still inside the login announcements
   advance(10)
   fire("CHAT_MSG_SYSTEM", "|Hplayer:Bors|h[Bors]|h has come online.")
-  local c = last(calls, "social.friendOnline")
-  truthy(c)
-  eq(c.ctx.targetName, "Bors")
-  eq(c.match({ name = "bor" }), true)
-  eq(c.match({ name = "Vex" }), false)
+  local call = last(calls, "social.friendOnline")
+  truthy(call)
+  eq(call.ctx.targetName, "Bors")
+  eq(call.match({ name = "bor" }), true)
+  eq(call.match({ name = "Vex" }), false)
   fire("CHAT_MSG_SYSTEM", "You are now AFK.")
   eq(count(calls, "social.friendOnline"), 1)
 end)
@@ -120,10 +120,10 @@ test("I learn a new spell: passes the spell's name", function()
   fire("LEARNED_SPELL_IN_SKILL_LINE", 133)
   eq(count(calls, "progress.newSpell"), 0, "a moment later, so a swap that comes with it is seen")
   advance(1)
-  local c = last(calls, "progress.newSpell")
-  truthy(c)
-  eq(c.ctx.spellName, "Fireball")
-  eq(ns.Variables.resolve("{spell}", c.ctx), "Fireball")
+  local call = last(calls, "progress.newSpell")
+  truthy(call)
+  eq(call.ctx.spellName, "Fireball")
+  eq(ns.Variables.resolve("{spell}", call.ctx), "Fireball")
 end)
 
 test("I learn a new spell: not for guild perks, a spec swap or each spell of a trainer visit", function()
@@ -160,11 +160,11 @@ test("my reputation rises: reads the faction and the new standing", function()
   add(ns, scene, "progress.reputation")
   enter()
   fire("CHAT_MSG_SYSTEM", "You are now Honored with Stormwind.")
-  local c = last(calls, "progress.reputation")
-  truthy(c)
-  eq(ns.Variables.resolve("{faction}: {standing}", c.ctx), "Stormwind: Honored")
-  eq(c.match({ name = "storm" }), true)
-  eq(c.match({ name = "Orgrimmar" }), false)
+  local call = last(calls, "progress.reputation")
+  truthy(call)
+  eq(ns.Variables.resolve("{faction}: {standing}", call.ctx), "Stormwind: Honored")
+  eq(call.match({ name = "storm" }), true)
+  eq(call.match({ name = "Orgrimmar" }), false)
 end)
 
 test("my bags are full: switched on with full bags, the next bag change is not a new fill", function()
@@ -222,11 +222,11 @@ test("we defeat a boss: only on a win, with the boss's name", function()
   fire("ENCOUNTER_END", 1, "Hogger", 1, 5, 0)
   eq(count(calls, "combat.bossKill"), 0)
   fire("ENCOUNTER_END", 1, "Hogger", 1, 5, 1)
-  local c = last(calls, "combat.bossKill")
-  truthy(c)
-  eq(ns.Variables.resolve("{boss}", c.ctx), "Hogger")
-  eq(c.match({ name = "hog" }), true)
-  eq(c.match({ name = "Ragnaros" }), false)
+  local call = last(calls, "combat.bossKill")
+  truthy(call)
+  eq(ns.Variables.resolve("{boss}", call.ctx), "Hogger")
+  eq(call.match({ name = "hog" }), true)
+  eq(call.match({ name = "Ragnaros" }), false)
 end)
 
 test("a new moment speaks its scene", function()
@@ -249,8 +249,8 @@ test("my pet is badly hurt: fires when its health crosses below the filter's sha
   fire("UNIT_HEALTH", "pet")
   WORLD.pet.health = 20
   fire("UNIT_HEALTH", "pet")
-  local c = last(calls, "self.petLowHealth")
-  truthy(c); eq(c.match({ below = 30 }), true); eq(c.match({ below = 10 }), false)
+  local call = last(calls, "self.petLowHealth")
+  truthy(call); eq(call.match({ below = 30 }), true); eq(call.match({ below = 10 }), false)
   WORLD.pet.health = 10
   fire("UNIT_HEALTH", "pet")
   eq(last(calls, "self.petLowHealth").match({ below = 30 }), false, "once on the way down")
@@ -283,15 +283,15 @@ test("a critical hit and an interrupt of my own, read from the combat log", func
   eq(count(calls, "combat.crit"), 0, "not a critical")
   WORLD.cleu = { 1, "SPELL_DAMAGE", false, me, "Tester", 0, 0, "Creature-1", "Wolf", 0, 0, 133, "Fireball", 4, 500, 0, 4, 0, 0, 0, true }
   fire("COMBAT_LOG_EVENT_UNFILTERED")
-  local c = last(calls, "combat.crit")
-  truthy(c); eq(c.ctx.targetName, "Wolf"); eq(c.ctx.spellName, "Fireball")
+  local call = last(calls, "combat.crit")
+  truthy(call); eq(call.ctx.targetName, "Wolf"); eq(call.ctx.spellName, "Fireball")
   WORLD.cleu = { 1, "SWING_DAMAGE", false, "Player-9", "Other", 0, 0, "Creature-1", "Wolf", 0, 0, 50, 0, 1, 0, 0, 0, true }
   fire("COMBAT_LOG_EVENT_UNFILTERED")
   eq(count(calls, "combat.crit"), 1, "someone else's critical")
   WORLD.cleu = { 1, "SPELL_INTERRUPT", false, me, "Tester", 0, 0, "Creature-2", "Cultist", 0, 0, 2139, "Counterspell", 64, 686, "Shadow Bolt", 32 }
   fire("COMBAT_LOG_EVENT_UNFILTERED")
-  c = last(calls, "combat.interrupt")
-  truthy(c); eq(c.ctx.targetName, "Cultist"); eq(c.ctx.spellName, "Shadow Bolt")
+  call = last(calls, "combat.interrupt")
+  truthy(call); eq(call.ctx.targetName, "Cultist"); eq(call.ctx.spellName, "Shadow Bolt")
   WORLD.cleu = nil
 end)
 
@@ -303,7 +303,7 @@ test("the critical hit and interrupt moments do not exist where the combat log i
   truthy(missing["combat.crit"]); truthy(missing["combat.interrupt"])
 end)
 
--- Threshold moments (2.4.0) ---------------------------------------------------------------------------
+-- Threshold moments -----------------------------------------------------------------------------------
 
 test("my gold reaches an amount: fires when money climbs past the filter's gold", function()
   local copper = 50 * 10000
@@ -312,13 +312,13 @@ test("my gold reaches an amount: fires when money climbs past the filter's gold"
   enter()
   copper = 90 * 10000
   fire("PLAYER_MONEY")
-  local c = last(calls, "self.goldReached")
-  eq(c.match({ gold = 100 }), false)
+  local call = last(calls, "self.goldReached")
+  eq(call.match({ gold = 100 }), false)
   copper = 120 * 10000
   fire("PLAYER_MONEY")
-  c = last(calls, "self.goldReached")
-  eq(c.match({ gold = 100 }), true)
-  eq(c.match({ gold = 50 }), false)    -- already past 50 before this change
+  call = last(calls, "self.goldReached")
+  eq(call.match({ gold = 100 }), true)
+  eq(call.match({ gold = 50 }), false)    -- already past 50 before this change
   local n = count(calls, "self.goldReached")
   copper = 110 * 10000                  -- spending money never fires
   fire("PLAYER_MONEY")
@@ -361,10 +361,10 @@ test("a buff on me starts or ends: fires by name, never for what was there at lo
   eq(count(calls, "self.auraGained"), 0)
   WORLD.auras = { { name = "Well Fed" }, { name = "Arcane Ward" } }
   fire("UNIT_AURA", "player")
-  local c = last(calls, "self.auraGained")
-  eq(c.ctx.buffName, "Arcane Ward")
-  eq(c.match({ name = "ward" }), true)
-  eq(c.match({ name = "fed" }), false)
+  local call = last(calls, "self.auraGained")
+  eq(call.ctx.buffName, "Arcane Ward")
+  eq(call.match({ name = "ward" }), true)
+  eq(call.match({ name = "fed" }), false)
   WORLD.auras = { { name = "Arcane Ward" } }
   fire("UNIT_AURA", "player")
   eq(last(calls, "self.auraEnded").ctx.buffName, "Well Fed")
@@ -382,11 +382,11 @@ test("a buff on me ends: many buffs at once get one roll, and a named moment tak
   WORLD.auras = {}   -- dying: every buff ends at once
   fire("UNIT_AURA", "player")
   eq(count(calls, "self.auraEnded"), 1, "one look, one chance to speak")
-  local c = last(calls, "self.auraEnded")
-  eq(c.match({}), true)
-  eq(c.match({ name = "ward" }), true)
-  eq(c.match({ name = "nothing" }), false)
-  eq(c.ctx.buffName, "Arcane Ward", "the named moment, tried first, names its own buff")
+  local call = last(calls, "self.auraEnded")
+  eq(call.match({}), true)
+  eq(call.match({ name = "ward" }), true)
+  eq(call.match({ name = "nothing" }), false)
+  eq(call.ctx.buffName, "Arcane Ward", "the named moment, tried first, names its own buff")
   local said = sent()
   eq(#said, 1, "one line")
   -- With only the unnamed moment, {buff} is the first that ended, by name.

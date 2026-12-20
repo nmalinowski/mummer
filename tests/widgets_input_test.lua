@@ -968,7 +968,7 @@ test("the input, menu and list widgets build on all six clients", function()
 end)
 
 ----------------------------------------------------------------------------------------------------
--- Fixes after the Task 3 review
+-- Edge cases: full boxes, right clicks, focus, and the mouse wheel over menus and sliders
 ----------------------------------------------------------------------------------------------------
 
 test("a full text area refuses an insert and keeps its text whole", function()

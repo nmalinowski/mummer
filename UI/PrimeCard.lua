@@ -4,8 +4,7 @@ local _, ns = ...
 -- what it says. A click on the card says it now, its close button drops it, and a drag moves the
 -- card (the place is kept). Under the hint, the seconds left before the line is dropped unsaid; they
 -- stand still while the mouse rests on the card or a box has the keyboard (Prime.kept). The Look
--- settings can turn it off; the chat note stays either way.
--- Built on first use. Lua 5.1 only.
+-- settings can turn it off; the chat note stays either way. Built on first use.
 local PrimeCard = {}
 local UI = ns.UI
 local Theme = ns.Theme
@@ -14,6 +13,8 @@ local L = ns.L
 
 local WIDTH = 260
 local TEXT_MAX = 120   -- bytes of the line shown; the rest is cut with "..."
+local DEFAULT_TOP = 140   -- below the screen's top, until the player drags the card elsewhere
+local DRAG_MIN = 3        -- a press that moves the card less than this is a click, not a drag
 
 local card    -- { frame, title, text, hint, left, close, kept }
 
@@ -40,27 +41,28 @@ local function leftText(seconds, kept)
   return kept and L("PRIME_CARD_KEPT", seconds) or L("PRIME_CARD_LEFT", seconds)
 end
 
+-- Put label's top left at x, y in the card; returns how far down it reaches.
+local function placeAt(label, x, y)
+  label.frame:ClearAllPoints()
+  label.frame:SetPoint("TOPLEFT", card.frame, "TOPLEFT", x, -y)
+  return y + label.frame:GetHeight()
+end
+
 local function layout()
   local pad, gap = Theme.metric("pad"), Theme.metric("gap")
-  local w = WIDTH - 2 * pad
-  card.title:setWidth(w - Theme.metric("row") - gap)
-  card.text:setWidth(w)
-  card.hint:setWidth(w)
-  card.left:setWidth(w)
+  local inner = WIDTH - 2 * pad
+  card.title:setWidth(inner - Theme.metric("row") - gap)
+  card.text:setWidth(inner)
+  card.hint:setWidth(inner)
+  card.left:setWidth(inner)
   card.title.frame:ClearAllPoints()
   card.title.frame:SetPoint("TOPLEFT", card.frame, "TOPLEFT", pad, -pad)
   card.close.frame:ClearAllPoints()
   card.close.frame:SetPoint("TOPRIGHT", card.frame, "TOPRIGHT", -pad / 2, -pad / 2)
   local y = pad + card.title.frame:GetHeight() + gap
-  card.text.frame:ClearAllPoints()
-  card.text.frame:SetPoint("TOPLEFT", card.frame, "TOPLEFT", pad, -y)
-  y = y + card.text.frame:GetHeight() + gap
-  card.hint.frame:ClearAllPoints()
-  card.hint.frame:SetPoint("TOPLEFT", card.frame, "TOPLEFT", pad, -y)
-  y = y + card.hint.frame:GetHeight() + gap
-  card.left.frame:ClearAllPoints()
-  card.left.frame:SetPoint("TOPLEFT", card.frame, "TOPLEFT", pad, -y)
-  y = y + card.left.frame:GetHeight() + pad
+  y = placeAt(card.text, pad, y) + gap
+  y = placeAt(card.hint, pad, y) + gap
+  y = placeAt(card.left, pad, y) + pad
   card.frame:SetSize(WIDTH, y)
 end
 
@@ -68,47 +70,47 @@ local function place()
   local at = ns.Store.settings().primeCardAt
   card.frame:ClearAllPoints()
   if at then card.frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", at.x, at.y)
-  else card.frame:SetPoint("TOP", UIParent, "TOP", 0, -140) end
+  else card.frame:SetPoint("TOP", UIParent, "TOP", 0, -DEFAULT_TOP) end
 end
 
 local function build()
   card = {}
-  local f = CreateFrame("Button", "MummerPrimeCard", UIParent)
-  card.frame = f
-  card.border = UI.border(f, "accent", "bg", "bg")
-  f:SetFrameStrata("DIALOG")
-  f:EnableMouse(true)
-  f:RegisterForClicks("LeftButtonUp")
-  f:SetMovable(true)
-  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
-  f:Hide()
+  local frame = CreateFrame("Button", "MummerPrimeCard", UIParent)
+  card.frame = frame
+  card.border = UI.border(frame, "accent", "bg", "bg")
+  frame:SetFrameStrata("DIALOG")
+  frame:EnableMouse(true)
+  frame:RegisterForClicks("LeftButtonUp")
+  frame:SetMovable(true)
+  if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
+  frame:Hide()
   -- Pressed and moved, the card follows the mouse; let go, it stays there (and says nothing).
-  script(f, "OnMouseDown", function(_, button)
+  script(frame, "OnMouseDown", function(_, button)
     if button ~= "LeftButton" then return end
-    card.from = { f:GetCenter() }
-    f:StartMoving()
+    card.from = { frame:GetCenter() }
+    frame:StartMoving()
   end, "PrimeCard.drag")
-  script(f, "OnMouseUp", function()
-    f:StopMovingOrSizing()
-    local x, y = f:GetCenter()
+  script(frame, "OnMouseUp", function()
+    frame:StopMovingOrSizing()
+    local x, y = frame:GetCenter()
     local from = card.from or {}
     card.from = nil
-    card.moved = x and from[1] and (math.abs(x - from[1]) > 3 or math.abs(y - from[2]) > 3) or false
+    card.moved = x and from[1] and (math.abs(x - from[1]) > DRAG_MIN or math.abs(y - from[2]) > DRAG_MIN) or false
     if card.moved then ns.Store.setPrimeCardAt(x, y) end
     place()
   end, "PrimeCard.drop")
   -- A click is a key press as far as the game is concerned: the line can go from here.
-  script(f, "OnClick", function()
+  script(frame, "OnClick", function()
     if card.moved then card.moved = false return end
     ns.Prime.flush()
   end, "PrimeCard.say")
-  card.title = UI.Label(f, { font = "small", color = "accent", wrap = true })
-  card.text = UI.Label(f, { wrap = true })
-  card.hint = UI.Label(f, { font = "small", color = "muted", wrap = true })
-  card.left = UI.Label(f, { font = "small", color = "muted", wrap = true })
-  card.close = UI.IconButton(f, { glyph = L.GLYPH_CLOSE, tooltip = L.PRIME_CARD_DROP_TIP,
+  card.title = UI.Label(frame, { font = "small", color = "accent", wrap = true })
+  card.text = UI.Label(frame, { wrap = true })
+  card.hint = UI.Label(frame, { font = "small", color = "muted", wrap = true })
+  card.left = UI.Label(frame, { font = "small", color = "muted", wrap = true })
+  card.close = UI.IconButton(frame, { glyph = L.GLYPH_CLOSE, tooltip = L.PRIME_CARD_DROP_TIP,
     onClick = function() ns.Prime.clear() end })
-  UI.Tooltip.attach(f, L.PRIME_CARD_TIP)
+  UI.Tooltip.attach(frame, L.PRIME_CARD_TIP)
   UI.restyle(function() if card.frame:IsShown() then layout() end end)
 end
 

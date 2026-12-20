@@ -15,7 +15,18 @@ local function bare(name)
   return (name:gsub("%-.*$", ""))
 end
 
-local function isSpace(b) return b == 32 or (b >= 9 and b <= 13) end
+local BYTE_SPACE, BYTE_TAB, BYTE_CR = 32, 9, 13   -- tab to carriage return are the other spaces
+local BYTE_ZERO, BYTE_NINE = 48, 57
+local BYTE_CLOSE_PAREN = 41
+
+local function isSpace(byte) return byte == BYTE_SPACE or (byte >= BYTE_TAB and byte <= BYTE_CR) end
+local function isDigit(byte) return byte >= BYTE_ZERO and byte <= BYTE_NINE end
+
+-- The position before the run of bytes ending at last that pass test (last itself when none do).
+local function skipBack(text, last, test)
+  while last > 0 and test(text:byte(last)) do last = last - 1 end
+  return last
+end
 
 -- Lower case, without a trailing rank: "Fireball (Rank 3)" and "Fireball rank 3" read as "fireball".
 -- Plain finds and byte scans only: the text may be a pasted filter of any shape.
@@ -23,31 +34,29 @@ local function plain(name)
   if type(name) ~= "string" then return "" end
   local trim = ns.Schema.trim
   name = trim(name:lower())
-  if name:byte(-1) == 41 then   -- ends in ")": drop from the first "(" on
+  if name:byte(-1) == BYTE_CLOSE_PAREN then   -- drop from the first "(" on
     local open = name:find("(", 1, true)
     if open then name = trim(name:sub(1, open - 1)) end
   end
-  local i = #name
-  while i > 0 and name:byte(i) >= 48 and name:byte(i) <= 57 do i = i - 1 end
-  if i < #name then   -- trailing digits: "<space>rank<space>N"?
-    local j = i
-    while j > 0 and isSpace(name:byte(j)) do j = j - 1 end
-    if j < i and j >= 4 and name:sub(j - 3, j) == "rank" then
-      local k = j - 4
-      local m = k
-      while m > 0 and isSpace(name:byte(m)) do m = m - 1 end
-      if m < k then name = name:sub(1, m) end
+  local beforeDigits = skipBack(name, #name, isDigit)
+  if beforeDigits < #name then   -- trailing digits: "<space>rank<space>N"?
+    local wordEnd = skipBack(name, beforeDigits, isSpace)
+    if wordEnd < beforeDigits and wordEnd >= 4 and name:sub(wordEnd - 3, wordEnd) == "rank" then
+      local beforeRank = wordEnd - 4
+      local nameEnd = skipBack(name, beforeRank, isSpace)
+      if nameEnd < beforeRank then name = name:sub(1, nameEnd) end
     end
   end
   return trim(name)
 end
 
 -- A moment's spell filter is normalised once per distinct string, not on every cast.
+local PLAIN_CACHE_LIMIT = 256
 local plainCache, cached = {}, 0
 local function plainFilter(text)
   local hit = plainCache[text]
   if hit then return hit end
-  if cached >= 256 then plainCache, cached = {}, 0 end
+  if cached >= PLAIN_CACHE_LIMIT then plainCache, cached = {}, 0 end
   hit = plain(text)
   plainCache[text], cached = hit, cached + 1
   return hit
@@ -57,8 +66,8 @@ ns.Spells = { plain = plain }
 
 local function remember(key, entry)
   local now = GetTime()
-  for k, old in pairs(sent) do
-    if now - old.at > KEEP_SECONDS then sent[k] = nil end
+  for oldKey, old in pairs(sent) do
+    if now - old.at > KEEP_SECONDS then sent[oldKey] = nil end
   end
   entry.at = now
   sent[key] = entry
@@ -167,36 +176,41 @@ Moments.define({
     -- Modern: (unit, target, castGUID, spellID). Older clients: (unit, spell, rank, target).
     -- Every event value passes the secret check before it is compared, typed or used as a key.
     local readable = Client.readable
-    Client.listenUnit("UNIT_SPELLCAST_SENT", "player", function(unit, a, b, c)
+    Client.listenUnit("UNIT_SPELLCAST_SENT", "player", function(unit, targetOrSpell, castOrRank, spellOrTarget)
       if unit ~= "player" then return end
-      a, b, c = readable(a), readable(b), readable(c)
-      if type(c) == "number" then
-        if b ~= nil then remember(b, aim(a, c, Client.spellName(c))) end
-      elseif a ~= nil then
-        remember(a, aim(c, nil, a))
+      targetOrSpell, castOrRank, spellOrTarget = readable(targetOrSpell), readable(castOrRank), readable(spellOrTarget)
+      if type(spellOrTarget) == "number" then   -- modern
+        local target, castGUID, spellID = targetOrSpell, castOrRank, spellOrTarget
+        if castGUID ~= nil then remember(castGUID, aim(target, spellID, Client.spellName(spellID))) end
+      elseif targetOrSpell ~= nil then          -- older: keyed by the spell's name
+        local spell, target = targetOrSpell, spellOrTarget
+        remember(spell, aim(target, nil, spell))
       end
     end)
 
     -- Modern: (unit, castGUID, spellID). Older clients: (unit, spell, rank, lineID, spellID).
-    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, a, b, c, d)
+    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, castOrSpell, spellOrRank, _, olderSpellID)
       if unit ~= "player" then return end
-      a, b, d = readable(a), readable(b), readable(d)
-      if a == nil then return end
-      local spellID = type(b) == "number" and b or (type(d) == "number" and d or nil)
-      local entry = sent[a]
+      castOrSpell, spellOrRank, olderSpellID = readable(castOrSpell), readable(spellOrRank), readable(olderSpellID)
+      if castOrSpell == nil then return end
+      local modern = type(spellOrRank) == "number"
+      local spellID = modern and spellOrRank or (type(olderSpellID) == "number" and olderSpellID or nil)
+      local entry = sent[castOrSpell]
       if entry and entry.done then return end   -- this cast already fired
-      remember(a, { done = true })
-      local name = Client.spellName(spellID) or (entry and entry.name) or (type(b) ~= "number" and type(a) == "string" and not a:find("^Cast%-") and a) or nil
+      remember(castOrSpell, { done = true })
+      -- Older clients name the spell themselves; a modern cast GUID ("Cast-...") is never a name.
+      local olderName = not modern and type(castOrSpell) == "string" and not castOrSpell:find("^Cast%-") and castOrSpell
+      local name = Client.spellName(spellID) or (entry and entry.name) or olderName or nil
       if not name then return end
       local cast = entry or aim(nil, spellID, name)
       cast.name = name
       cast.plain = plain(name)   -- once per cast, whatever the number of moments
       -- The unit token is only passed on while that unit is still the one the cast was sent to.
-      local unit2 = cast.unit
-      local still = unit2 and UnitExists(unit2) and bare((UnitName(unit2)))
-      if unit2 and not (still and still == bare(cast.target)) then unit2 = nil end
+      local liveUnit = cast.unit
+      local liveName = liveUnit and UnitExists(liveUnit) and bare((UnitName(liveUnit)))
+      if liveUnit and not (liveName and liveName == bare(cast.target)) then liveUnit = nil end
       local auto = isAutoAttack(spellID or cast.spellID, name) or nil
-      fire({ spellName = name, targetName = cast.target, targetUnit = unit2, autoAttack = auto },
+      fire({ spellName = name, targetName = cast.target, targetUnit = liveUnit, autoAttack = auto },
         function(filters) return fits(filters, cast) end)
     end)
   end,

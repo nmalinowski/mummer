@@ -4,6 +4,8 @@ local _, ns = ...
 local Variables = {}
 
 local MAX_TEXT = 255
+local PIPE_BYTE = 124        -- "|"
+local SECONDS_PER_DAY = 86400
 
 local function L(key) return ns.L(key) end
 
@@ -22,8 +24,8 @@ local function isNamed(unit, wanted)
   if not wantedRealm then return true end
   if not realm or realm == "" then realm = GetNormalizedRealmName and ns.Client.readString(GetNormalizedRealmName()) end
   if not realm or realm == "" then return true end
-  local function norm(r) return (r:gsub("[%s%.%-]", "")):lower() end
-  return norm(realm) == norm(wantedRealm)
+  local function normal(realmName) return (realmName:gsub("[%s%.%-]", "")):lower() end
+  return normal(realm) == normal(wantedRealm)
 end
 
 -- Whether a unit token a moment handed over still stands for the person it named. The token was
@@ -81,11 +83,10 @@ local function about(ctx)
   return hit or nil
 end
 
-local function unitText(unit, fn, index)
+-- The first thing fn(unit) gives (UnitName's name, UnitClass's class name), when it is readable.
+local function unitText(unit, fn)
   if not unit or not UnitExists(unit) then return nil end
-  local a, b = fn(unit)
-  if index == 2 then return ns.Client.readString(b) end
-  return ns.Client.readString(a)
+  return ns.Client.readString((fn(unit)))
 end
 
 local function className(unit) return (UnitClass(unit)) end
@@ -96,18 +97,15 @@ local function nonEmpty(v)
   return v
 end
 
-local function pronoun(ctx, field, fallback)
-  local a = about(ctx)
-  local p = ns.Persona.pronouns(a and a.pronouns)
-  return p and p[field] or fallback
+local function pronounOf(profile, field, fallback)
+  local pronouns = ns.Persona.pronouns(profile and profile.pronouns)
+  return pronouns and pronouns[field] or fallback
 end
 
+local function pronoun(ctx, field, fallback) return pronounOf(about(ctx), field, fallback) end
+
 -- My own pronouns, from my roleplay profile (a voice shared by characters says each one's own).
-local function myPronoun(field, fallback)
-  local a = ns.Persona.about("player")
-  local p = ns.Persona.pronouns(a and a.pronouns)
-  return p and p[field] or fallback
-end
+local function myPronoun(field, fallback) return pronounOf(ns.Persona.about("player"), field, fallback) end
 
 -- When I last met the target: in a meeting's own line, the meeting before it (nil for a first one).
 local function lastSeen(ctx)
@@ -115,6 +113,11 @@ local function lastSeen(ctx)
   local entry = ns.Memory and ns.Memory.find(ctx and ctx.targetName, targetUnit(ctx))
   return entry and tonumber(entry.last) or nil
 end
+
+local WEATHER_KEYS = {
+  clear = "WEATHER_CLEAR", rain = "WEATHER_RAIN", snow = "WEATHER_SNOW", sandstorm = "WEATHER_SANDSTORM",
+  misc = "WEATHER_MISC",
+}
 
 local function timeOfDay()
   local hour = GetGameTime()
@@ -124,9 +127,9 @@ local function timeOfDay()
   return L("TIME_NIGHT")
 end
 
+-- A hidden (secret) health value is unknown: the variable is blank.
 local function healthText()
   if ns.Client.healthHidden() then return "" end
-  -- A hidden (secret) value is unknown: the variable is blank.
   local max = ns.Client.readNumber(UnitHealthMax("player"))
   local health = ns.Client.readNumber(UnitHealth("player"))
   if not max or not health or max <= 0 then return "" end
@@ -149,19 +152,19 @@ local DEFS = {
   { "player.health", "PLAYER", healthText },
   { "pet.name", "PLAYER", function() return ns.Client.petName() end },
   { "target.name", "TARGET", function(ctx)
-      local a = about(ctx)
+      local profile = about(ctx)
       -- A name from a chat event carries its realm ("Name-Realm"); only the name is spoken.
-      return nonEmpty(a and a.name) or nonEmpty(bareName(ctx and ctx.targetName))
+      return nonEmpty(profile and profile.name) or nonEmpty(bareName(ctx and ctx.targetName))
         or nonEmpty(unitText(targetUnit(ctx), UnitName)) or ns.Store.voice().fallbackTarget
     end },
   { "target.gameName", "TARGET", function(ctx) return unitText(targetUnit(ctx), UnitName) end },
   { "target.class", "TARGET", function(ctx)
-      local a = about(ctx)
-      return nonEmpty(a and a.class) or unitText(targetUnit(ctx), UnitClass)
+      local profile = about(ctx)
+      return nonEmpty(profile and profile.class) or unitText(targetUnit(ctx), UnitClass)
     end },
   { "target.race", "TARGET", function(ctx)
-      local a = about(ctx)
-      return nonEmpty(a and a.race) or unitText(targetUnit(ctx), UnitRace)
+      local profile = about(ctx)
+      return nonEmpty(profile and profile.race) or unitText(targetUnit(ctx), UnitRace)
     end },
   { "target.they", "TARGET", function(ctx) return pronoun(ctx, "they", "they") end },
   { "target.them", "TARGET", function(ctx) return pronoun(ctx, "them", "them") end },
@@ -185,7 +188,7 @@ local DEFS = {
   { "memory.ago", "TARGET", function(ctx)
       local at = lastSeen(ctx)
       if not at then return nil end
-      local days = math.floor((time() - at) / 86400)
+      local days = math.floor((time() - at) / SECONDS_PER_DAY)
       if days <= 0 then return L("MEMORY_AGO_TODAY") end
       if days == 1 then return L("MEMORY_AGO_YESTERDAY") end
       return ns.L("MEMORY_AGO_DAYS", days)
@@ -199,17 +202,19 @@ local DEFS = {
   { "time", "WORLD", timeOfDay },
   { "weather", "WORLD", function(ctx)
       local kind = ctx and ctx.weather
-      if kind == "clear" then return ns.L("WEATHER_CLEAR") end
-      if kind == "rain" then return ns.L("WEATHER_RAIN") end
-      if kind == "snow" then return ns.L("WEATHER_SNOW") end
-      if kind == "sandstorm" then return ns.L("WEATHER_SANDSTORM") end
-      if kind == "misc" then return ns.L("WEATHER_MISC") end
+      return WEATHER_KEYS[kind] and ns.L(WEATHER_KEYS[kind])
     end },
   { "spell", "WORLD", function(ctx) return ctx and ctx.spellName end },
   { "skill", "WORLD", function(ctx) return ctx and ctx.skillName end },
   { "steps", "WORLD", function() return tostring(math.floor(ns.Store.char().steps or 0)) end },
-  { "kills", "WORLD", function() local c = ns.Store.char() return tostring(math.floor(c and c.sessionKills or 0)) end },
-  { "killsTotal", "WORLD", function() local c = ns.Store.char() return tostring(math.floor(c and c.kills or 0)) end },
+  { "kills", "WORLD", function()
+      local char = ns.Store.char()
+      return tostring(math.floor(char and char.sessionKills or 0))
+    end },
+  { "killsTotal", "WORLD", function()
+      local char = ns.Store.char()
+      return tostring(math.floor(char and char.kills or 0))
+    end },
   { "mood", "WORLD", function() return ns.Mood and ns.Mood.word() end },
   { "buff", "WORLD", function(ctx) return ctx and ctx.buffName end },
   { "boss", "WORLD", function(ctx) return ctx and ctx.boss end },
@@ -234,11 +239,11 @@ function Variables.tokens(text)
   text = tostring(text or "")
   local pos = 1
   while true do
-    local a, b, key = text:find("{([%w%.]+)}", pos)
-    if not a then break end
-    if a > pos then out[#out + 1] = { text = text:sub(pos, a - 1) } end
+    local first, last, key = text:find("{([%w%.]+)}", pos)
+    if not first then break end
+    if first > pos then out[#out + 1] = { text = text:sub(pos, first - 1) } end
     out[#out + 1] = { var = key, known = BY_KEY[key] ~= nil }
-    pos = b + 1
+    pos = last + 1
   end
   if pos <= #text then out[#out + 1] = { text = text:sub(pos) } end
   return out
@@ -277,7 +282,7 @@ function Variables.fit(text, maxBytes)
   text = ns.Schema.cut(text, maxBytes)
   -- Every pipe left is one of a "||" pair; the cut may have split the last pair.
   local last = #text
-  while last > 0 and text:byte(last) == 124 do last = last - 1 end
+  while last > 0 and text:byte(last) == PIPE_BYTE do last = last - 1 end
   if (#text - last) % 2 == 1 then text = text:sub(1, -2) end
   return text
 end

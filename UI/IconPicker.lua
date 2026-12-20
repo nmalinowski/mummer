@@ -5,7 +5,7 @@ local _, ns = ...
 -- short built-in list where a client has neither. Icons the game names by path are found by the
 -- filter; an icon's own name typed in full (such as Spell_Holy_Heal) and Enter takes it, so an icon
 -- the game lists only by number can still be chosen. Shared by the wheel editor and the scene page.
--- Built on first use and used again after. Lua 5.1 only.
+-- Built on first use and used again after.
 local IconPicker = {}
 local UI = ns.UI
 local Theme = ns.Theme
@@ -17,6 +17,10 @@ local CATCHER_LEVEL, POPUP_LEVEL = 2, 4
 local COLS, ROWS = 8, 6
 local CELL, CELL_GAP = 30, 4
 local PER_PAGE = COLS * ROWS
+local GRID_STEP = CELL + CELL_GAP              -- from one cell's corner to the next one's
+local GRID_WIDTH = COLS * GRID_STEP - CELL_GAP
+local ICON_INSET = 2                           -- between a cell's edge and its icon
+local CROP_IN, CROP_OUT = 0.07, 0.93           -- texture coordinates that trim an icon's own frame
 local ICON_PATH = "Interface\\Icons\\"
 
 -- For a client with no macro icon list: everyday icons that every client has.
@@ -46,19 +50,22 @@ local function allIcons()
   if icons then return icons end
   icons = {}
   local seen = {}
-  local function add(v)
-    if type(v) == "string" and v ~= "" and not v:find("\\", 1, true) then v = ICON_PATH .. v end
-    if (type(v) == "number" or type(v) == "string") and not seen[v] then seen[v] = true; icons[#icons + 1] = v end
-  end
-  for _, name in ipairs({ "GetMacroIcons", "GetMacroItemIcons" }) do
-    local fn = _G[name]
-    if type(fn) == "function" then
-      local list = {}
-      local ok = pcall(fn, list)
-      if ok then for _, v in ipairs(list) do add(v) end end
+  local function add(icon)
+    if type(icon) == "string" and icon ~= "" and not icon:find("\\", 1, true) then icon = ICON_PATH .. icon end
+    if (type(icon) == "number" or type(icon) == "string") and not seen[icon] then
+      seen[icon] = true
+      icons[#icons + 1] = icon
     end
   end
-  if #icons == 0 then for _, n in ipairs(FALLBACK) do add(n) end end
+  for _, name in ipairs({ "GetMacroIcons", "GetMacroItemIcons" }) do
+    local getIcons = _G[name]
+    if type(getIcons) == "function" then
+      local list = {}
+      local ok = pcall(getIcons, list)
+      if ok then for _, icon in ipairs(list) do add(icon) end end
+    end
+  end
+  if #icons == 0 then for _, name in ipairs(FALLBACK) do add(name) end end
   return icons
 end
 
@@ -67,8 +74,8 @@ local function matching(text)
   local needle = (text or ""):lower()
   if needle == "" then return allIcons() end
   local out = {}
-  for _, v in ipairs(allIcons()) do
-    if type(v) == "string" and v:lower():find(needle, 1, true) then out[#out + 1] = v end
+  for _, icon in ipairs(allIcons()) do
+    if type(icon) == "string" and icon:lower():find(needle, 1, true) then out[#out + 1] = icon end
   end
   return out
 end
@@ -118,8 +125,7 @@ local function refilter(text)
 end
 
 local function turn(step)
-  local n = pageCount()
-  popup.page = math.max(1, math.min(n, popup.page + step))
+  popup.page = math.max(1, math.min(pageCount(), popup.page + step))
   paint()
 end
 
@@ -140,14 +146,14 @@ local function layout()
   for i, cell in ipairs(popup.cells) do
     local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
     cell:ClearAllPoints()
-    cell:SetPoint("TOPLEFT", popup.frame, "TOPLEFT", pad + col * (CELL + CELL_GAP), -(top + row * (CELL + CELL_GAP)))
+    cell:SetPoint("TOPLEFT", popup.frame, "TOPLEFT", pad + col * GRID_STEP, -(top + row * GRID_STEP))
   end
   popup.empty:ClearAllPoints()
   popup.empty:SetPoint("TOPLEFT", popup.frame, "TOPLEFT", pad, -top)
   UI.font(popup.empty, "small"); popup.empty:SetTextColor(Theme.color("muted"))
   UI.font(popup.pageLabel, "small"); popup.pageLabel:SetTextColor(Theme.color("muted"))
   UI.font(popup.hint, "small"); popup.hint:SetTextColor(Theme.color("muted"))
-  local y = top + ROWS * (CELL + CELL_GAP) + gap
+  local y = top + ROWS * GRID_STEP + gap
   popup.prev.frame:ClearAllPoints()
   popup.prev.frame:SetPoint("TOPLEFT", popup.frame, "TOPLEFT", pad, -y)
   popup.pageLabel:ClearAllPoints()
@@ -159,8 +165,8 @@ local function layout()
   y = y + math.max(popup.none.frame:GetHeight(), popup.prev.frame:GetHeight()) + gap
   popup.hint:ClearAllPoints()
   popup.hint:SetPoint("TOPLEFT", popup.frame, "TOPLEFT", pad, -y)
-  popup.hint:SetWidth(COLS * (CELL + CELL_GAP) - CELL_GAP)
-  popup.frame:SetSize(2 * pad + COLS * (CELL + CELL_GAP) - CELL_GAP, y + (popup.hint:GetStringHeight() or 0) + pad)
+  popup.hint:SetWidth(GRID_WIDTH)
+  popup.frame:SetSize(2 * pad + GRID_WIDTH, y + (popup.hint:GetStringHeight() or 0) + pad)
 end
 
 local function buildCell(i)
@@ -170,9 +176,9 @@ local function buildCell(i)
   cell:RegisterForClicks("LeftButtonUp")
   cell.border = UI.border(cell, "line", "page", nil, 1)
   cell.tex = cell:CreateTexture(nil, "ARTWORK")
-  cell.tex:SetPoint("TOPLEFT", cell, "TOPLEFT", 2, -2)
-  cell.tex:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -2, 2)
-  cell.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  cell.tex:SetPoint("TOPLEFT", cell, "TOPLEFT", ICON_INSET, -ICON_INSET)
+  cell.tex:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -ICON_INSET, ICON_INSET)
+  cell.tex:SetTexCoord(CROP_IN, CROP_OUT, CROP_IN, CROP_OUT)
   script(cell, "OnClick", function() if cell.icon then pick(cell.icon) end end, "IconPicker.pick")
   script(cell, "OnEnter", function() cell.hover = true; paint() end, "IconPicker.enter")
   script(cell, "OnLeave", function() cell.hover = false; paint() end, "IconPicker.leave")
@@ -230,21 +236,21 @@ end
 -- Under the anchor, left edges in line, above it where there is no room below; kept on screen.
 local function place(anchor)
   local frame = popup.frame
-  local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
-  local w, h = frame:GetWidth(), frame:GetHeight()
-  local x, y = (sw - w) / 2, (sh + h) / 2
-  local l, b, t
-  if anchor then l, b, t = anchor:GetLeft(), anchor:GetBottom(), anchor:GetTop() end
-  if l and b and t then
-    local s = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    l, b, t = l * s, b * s, t * s
-    x, y = l, b
-    if y - h < 0 and t + h <= sh then y = t + h end
+  local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
+  local width, height = frame:GetWidth(), frame:GetHeight()
+  local x, y = (screenW - width) / 2, (screenH + height) / 2
+  local left, bottom, top
+  if anchor then left, bottom, top = anchor:GetLeft(), anchor:GetBottom(), anchor:GetTop() end
+  if left and bottom and top then
+    local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    left, bottom, top = left * scale, bottom * scale, top * scale
+    x, y = left, bottom
+    if y - height < 0 and top + height <= screenH then y = top + height end
   end
-  if x + w > sw then x = sw - w end
+  if x + width > screenW then x = screenW - width end
   if x < 0 then x = 0 end
-  if y > sh then y = sh end
-  if y - h < 0 then y = h end
+  if y > screenH then y = screenH end
+  if y - height < 0 then y = height end
   frame:ClearAllPoints()
   frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
 end
@@ -265,8 +271,8 @@ function IconPicker.open(anchor, current, onPick)
   popup.filter:set("")
   refilter("")
   -- Open on the page holding the icon chosen now.
-  for i, v in ipairs(popup.items) do
-    if v == current then popup.page = math.floor((i - 1) / PER_PAGE) + 1; paint() break end
+  for i, icon in ipairs(popup.items) do
+    if icon == current then popup.page = math.floor((i - 1) / PER_PAGE) + 1; paint() break end
   end
   popup.filter:focus()
   return true

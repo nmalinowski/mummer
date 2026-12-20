@@ -1,4 +1,4 @@
--- Task 5: the window shell, the sidebar and the launcher.
+-- The window shell, the sidebar and the launcher.
 
 local function loaded(db, charDb)
   local ns = fresh()

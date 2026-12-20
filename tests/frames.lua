@@ -43,12 +43,16 @@
 --     and no OnClick; on any other Button it ends in an OnClick only when let go of over the button.
 --   * A box full to SetMaxBytes refuses more: typed characters and an Insert go in only as far as
 --     there is room, and what is there already is never cut.
+--
+-- Throughout, o is any region (frame, texture or font string), and l, b, w, h are a rect's left,
+-- bottom, width and height.
 local F = { helpers = {} }
 local MOCK
 local SCREEN_W, SCREEN_H = 1024, 768
 local focus   -- the EditBox with the keyboard focus
 local watchers = {}   -- frames with an OnSizeChanged script
 local EPS = 0.0001
+local CHAR_WIDTH = 0.5   -- a character is half the font size wide
 
 local POINTS = {
   TOPLEFT = { 0, 1 }, TOP = { 0.5, 1 }, TOPRIGHT = { 1, 1 },
@@ -72,8 +76,7 @@ local TYPE_SCRIPTS = {
 
 local function isFrame(o) return o.kind == "frame" end
 
-local run
-run = function(o, script, ...)
+local function run(o, script, ...)
   local fn = o.scripts and o.scripts[script]
   if fn then fn(o, ...) end
 end
@@ -81,6 +84,10 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Text measuring
 ----------------------------------------------------------------------------------------------------
+
+-- A byte that starts a UTF-8 character (not one of its continuation bytes).
+local function startsChar(byte) return byte < 128 or byte >= 192 end
+local function continuesChar(byte) return byte >= 128 and byte < 192 end
 
 -- The text as drawn: colour codes and the reset take no room, a texture escape is two characters wide.
 local function plain(text)
@@ -93,8 +100,7 @@ end
 local function charCount(s)
   local n = 0
   for i = 1, #s do
-    local b = s:byte(i)
-    if b < 128 or b >= 192 then n = n + 1 end
+    if startsChar(s:byte(i)) then n = n + 1 end
   end
   return n
 end
@@ -103,8 +109,7 @@ end
 local function pieces(word, maxChars)
   local out, from, count = {}, 1, 0
   for i = 1, #word do
-    local b = word:byte(i)
-    if b < 128 or b >= 192 then
+    if startsChar(word:byte(i)) then
       if count == maxChars then
         out[#out + 1] = word:sub(from, i - 1)
         from, count = i, 0
@@ -162,6 +167,16 @@ end
 
 local resolve
 
+-- How many characters of this font size fit in widthUnits, at least one.
+local function charsThatFit(widthUnits, fontSize)
+  return math.max(1, math.floor(widthUnits / (fontSize * CHAR_WIDTH) + EPS))
+end
+
+-- The height of lineCount lines: spacing goes between lines, not after the last.
+local function linesHeight(o, lineCount)
+  return lineCount * (o.fontSize + (o.spacing or 0)) - (o.spacing or 0)
+end
+
 -- Width in the region's own units when both sides are not anchored: the width set, or a font
 -- string's text width. nil when there is none.
 local function ownWidth(o)
@@ -174,7 +189,7 @@ local function fontLines(o, widthUnits)
   local text = plain(o.text)
   local maxChars
   if widthUnits and o.wordWrap and o.fontSize then
-    maxChars = math.max(1, math.floor(widthUnits / (o.fontSize * 0.5) + 0.0001))
+    maxChars = charsThatFit(widthUnits, o.fontSize)
   end
   local lines = wrapLines(text, maxChars, o.nonSpaceWrap)
   local limit = o.maxLines and o.maxLines > 0 and o.maxLines or nil
@@ -190,14 +205,14 @@ end
 local function ownHeight(o, widthUnits, constrained)
   -- A multi-line edit box is as tall as its text, whatever height it was given.
   if o.objectType == "EditBox" and o.multiLine and o.fontSize then
-    local maxChars = widthUnits and widthUnits > 0 and math.max(1, math.floor(widthUnits / (o.fontSize * 0.5) + 0.0001)) or nil
+    local maxChars = widthUnits and widthUnits > 0 and charsThatFit(widthUnits, o.fontSize) or nil
     return #wrapLines(o.text or "", maxChars, true) * (o.fontSize + (o.spacing or 0))
   end
   if o.height and o.height > 0 then return o.height end
   if o.kind == "fontstring" then
     if not o.fontSize then return 0 end
     local lines = fontLines(o, constrained and widthUnits or nil)
-    return #lines * (o.fontSize + (o.spacing or 0)) - (o.spacing or 0)
+    return linesHeight(o, #lines)
   end
   return nil
 end
@@ -215,31 +230,32 @@ resolve = function(o)
   if o.resolving then error("anchor cycle: a region is anchored, through others, to itself", 3) end
   o.resolving = true
   local ok, l, b, w, h = pcall(function()
-    local s = effectiveScale(o)
+    local scale = effectiveScale(o)
     local owner = o.scrollOwner
-    if owner then
-      local sl, sb, sw, sh = resolve(owner)
-      if not sl or not (o.width and o.width > 0) then return nil end
+    if owner then   -- a scroll child hangs from its scroll frame's top left, moved by the scroll
+      local ownerLeft, ownerBottom, _, ownerHeight = resolve(owner)
+      if not ownerLeft or not (o.width and o.width > 0) then return nil end
       local own = ownHeight(o, o.width, true)
       if not (own and own > 0) then return nil end
-      local cw, ch = o.width * s, own * s
-      return sl - (owner.hscroll or 0) * s, sb + sh + (owner.vscroll or 0) * s - ch, cw, ch
+      local childWidth, childHeight = o.width * scale, own * scale
+      return ownerLeft - (owner.hscroll or 0) * scale, ownerBottom + ownerHeight + (owner.vscroll or 0) * scale - childHeight,
+        childWidth, childHeight
     end
     if #o.points == 0 then return nil end
-    local left, right, cx, bottom, top, cy
+    local left, right, centerX, bottom, top, centerY
     for _, p in ipairs(o.points) do
-      local rl, rb, rw, rh
+      local relLeft, relBottom, relWidth, relHeight
       if p.rel then
-        rl, rb, rw, rh = resolve(p.rel)
-        if not rl then return nil end
+        relLeft, relBottom, relWidth, relHeight = resolve(p.rel)
+        if not relLeft then return nil end
       else
-        rl, rb, rw, rh = 0, 0, SCREEN_W, SCREEN_H
+        relLeft, relBottom, relWidth, relHeight = 0, 0, SCREEN_W, SCREEN_H
       end
-      local rf = POINTS[p.relPoint]
-      local x, y = rl + rw * rf[1] + p.x * s, rb + rh * rf[2] + p.y * s
-      local pf = POINTS[p.point]
-      if pf[1] == 0 then left = x elseif pf[1] == 1 then right = x else cx = x end
-      if pf[2] == 0 then bottom = y elseif pf[2] == 1 then top = y else cy = y end
+      local relFactor = POINTS[p.relPoint]
+      local x, y = relLeft + relWidth * relFactor[1] + p.x * scale, relBottom + relHeight * relFactor[2] + p.y * scale
+      local pointFactor = POINTS[p.point]
+      if pointFactor[1] == 0 then left = x elseif pointFactor[1] == 1 then right = x else centerX = x end
+      if pointFactor[2] == 0 then bottom = y elseif pointFactor[2] == 1 then top = y else centerY = y end
     end
     local width, constrained
     if left and right then
@@ -247,22 +263,22 @@ resolve = function(o)
     else
       local own = ownWidth(o)
       if not own then return nil end
-      width, constrained = own * s, (o.width or 0) > 0
+      width, constrained = own * scale, (o.width or 0) > 0
       if left then -- as given
       elseif right then left = right - width
-      elseif cx then left = cx - width / 2
+      elseif centerX then left = centerX - width / 2
       else return nil end
     end
     local height
     if bottom and top then
       height = top - bottom
     else
-      local own = ownHeight(o, width / s, constrained)
+      local own = ownHeight(o, width / scale, constrained)
       if not own then return nil end
-      height = own * s
+      height = own * scale
       if bottom then -- as given
       elseif top then bottom = top - height
-      elseif cy then bottom = cy - height / 2
+      elseif centerY then bottom = centerY - height / 2
       else return nil end
     end
     return left, bottom, width, height
@@ -365,10 +381,10 @@ end
 local Region = {}
 
 function Region:GetObjectType() return self.objectType end
-function Region:IsObjectType(t)
-  if t == self.objectType then return true end
-  if t == "Region" then return true end
-  return t == "Frame" and isFrame(self)
+function Region:IsObjectType(objectType)
+  if objectType == self.objectType then return true end
+  if objectType == "Region" then return true end
+  return objectType == "Frame" and isFrame(self)
 end
 function Region:GetName() return self.name end
 function Region:GetParent() return self.parent end
@@ -389,6 +405,8 @@ function Region:SetParent(parent)
   if isFrame(self) then reflow() end
 end
 
+-- SetPoint(point [, relativeTo [, relativePoint]] [, x, y]): the arguments after point shift with
+-- what is given, so they are read by type.
 function Region:SetPoint(point, a, b, c, d)
   if not POINTS[point] then error("SetPoint: unknown point " .. tostring(point), 2) end
   local rel, relPoint, x, y
@@ -442,7 +460,7 @@ local function number(v, what)
   if type(v) ~= "number" then error(what .. ": expected a number, got " .. type(v), 3) end
   return v
 end
-local function sized(self, w, h)
+local function applySize(self, w, h)
   local changed = w ~= self.width or h ~= self.height
   self.width, self.height = w, h
   if not changed or not isFrame(self) then return end
@@ -453,9 +471,9 @@ local function sized(self, w, h)
   end
   reflow()
 end
-function Region:SetSize(w, h) sized(self, number(w, "SetSize"), number(h, "SetSize")) end
-function Region:SetWidth(w) sized(self, number(w, "SetWidth"), self.height) end
-function Region:SetHeight(h) sized(self, self.width, number(h, "SetHeight")) end
+function Region:SetSize(w, h) applySize(self, number(w, "SetSize"), number(h, "SetSize")) end
+function Region:SetWidth(w) applySize(self, number(w, "SetWidth"), self.height) end
+function Region:SetHeight(h) applySize(self, self.width, number(h, "SetHeight")) end
 
 function Region:GetWidth()
   local _, _, w = resolve(self)
@@ -614,7 +632,7 @@ function FontString:GetUnboundedStringWidth()
   if not self.fontSize then return 0 end
   local widest = 0
   for _, line in ipairs(wrapLines(plain(self.text))) do widest = math.max(widest, charCount(line)) end
-  return widest * self.fontSize * 0.5
+  return widest * self.fontSize * CHAR_WIDTH
 end
 function FontString:GetNumLines()
   if not self.fontSize or plain(self.text) == "" then return 0 end
@@ -624,15 +642,14 @@ function FontString:GetStringWidth()
   if not self.fontSize then return 0 end
   local widest = 0
   for _, line in ipairs((fontLines(self, wrapWidth(self)))) do widest = math.max(widest, charCount(line)) end
-  local w = widest * self.fontSize * 0.5
+  local width = widest * self.fontSize * CHAR_WIDTH
   local limit = wrapWidth(self)
-  if limit and w > limit then return limit end
-  return w
+  if limit and width > limit then return limit end
+  return width
 end
 function FontString:GetStringHeight()
   if not self.fontSize then return 0 end
-  local n = math.max(1, #fontLines(self, wrapWidth(self)))
-  return n * (self.fontSize + (self.spacing or 0)) - (self.spacing or 0)
+  return linesHeight(self, math.max(1, #fontLines(self, wrapWidth(self))))
 end
 function FontString:GetWrappedWidth() return self:GetStringWidth() end
 function FontString:IsTruncated()
@@ -642,7 +659,7 @@ function FontString:IsTruncated()
   if cut then return true end
   if limit then
     for _, line in ipairs(lines) do
-      if charCount(line) * self.fontSize * 0.5 > limit + 0.0001 then return true end
+      if charCount(line) * self.fontSize * CHAR_WIDTH > limit + EPS then return true end
     end
   end
   return false
@@ -763,31 +780,32 @@ function Frame:RegisterForDrag(...) self.dragButtons = { ... } end
 -- Moving and sizing follow the mouse while a frame of the game passes (F.update) and once more
 -- when they stop, as the game does: the frame is then held by its top left to the screen.
 local function cursor() return MOCK.cursorX or 0, MOCK.cursorY or 0 end
+-- grab(self) notes where the mouse and the frame (its left, top, width, height) were at the start.
 local function follow(self)
-  local m = self.moving or self.sizing
-  if not m then return end
+  local start = self.moving or self.sizing
+  if not start then return end
   local cx, cy = cursor()
-  local s = effectiveScale(self)
-  local dx, dy = cx - m.cx, cy - m.cy
+  local scale = effectiveScale(self)
+  local dx, dy = cx - start.cx, cy - start.cy
   if self.moving then
-    local l, t = m.l + dx, m.t + dy
+    local l, t = start.l + dx, start.t + dy
     if self.clamped then
-      if l + m.w > SCREEN_W then l = SCREEN_W - m.w end
+      if l + start.w > SCREEN_W then l = SCREEN_W - start.w end
       if l < 0 then l = 0 end
       if t > SCREEN_H then t = SCREEN_H end
-      if t - m.h < 0 then t = m.h end
+      if t - start.h < 0 then t = start.h end
     end
-    self.points = { { point = "TOPLEFT", rel = nil, relPoint = "BOTTOMLEFT", x = l / s, y = t / s } }
+    self.points = { { point = "TOPLEFT", rel = nil, relPoint = "BOTTOMLEFT", x = l / scale, y = t / scale } }
     reflow()
   else
-    local w, h = m.w / s + dx / s, m.h / s - dy / s
-    local b = self.resizeBounds or {}
-    if b[1] and w < b[1] then w = b[1] end
-    if b[2] and h < b[2] then h = b[2] end
-    if b[3] and b[3] > 0 and w > b[3] then w = b[3] end
-    if b[4] and b[4] > 0 and h > b[4] then h = b[4] end
-    self.points = { { point = "TOPLEFT", rel = nil, relPoint = "BOTTOMLEFT", x = m.l / s, y = m.t / s } }
-    sized(self, w, h)
+    local w, h = start.w / scale + dx / scale, start.h / scale - dy / scale
+    local minW, minH, maxW, maxH = unpack(self.resizeBounds or {}, 1, 4)
+    if minW and w < minW then w = minW end
+    if minH and h < minH then h = minH end
+    if maxW and maxW > 0 and w > maxW then w = maxW end
+    if maxH and maxH > 0 and h > maxH then h = maxH end
+    self.points = { { point = "TOPLEFT", rel = nil, relPoint = "BOTTOMLEFT", x = start.l / scale, y = start.t / scale } }
+    applySize(self, w, h)
     reflow()
   end
 end
@@ -891,19 +909,18 @@ end
 local EditBox = {}
 local function cutBytes(text, maxBytes)
   if #text <= maxBytes then return text end
-  local n = maxBytes
-  while n > 0 do
-    local b = text:byte(n + 1)
-    if not b or b < 128 or b >= 192 then break end
-    n = n - 1
+  local keep = maxBytes   -- back off until the cut falls between characters
+  while keep > 0 do
+    local nextByte = text:byte(keep + 1)
+    if not nextByte or startsChar(nextByte) then break end
+    keep = keep - 1
   end
-  return text:sub(1, n)
+  return text:sub(1, keep)
 end
 local function cutLetters(text, maxLetters)
   local seen, i = 0, 1
   while i <= #text do
-    local b = text:byte(i)
-    if b < 128 or b >= 192 then
+    if startsChar(text:byte(i)) then
       seen = seen + 1
       if seen > maxLetters then return text:sub(1, i - 1) end
     end
@@ -1182,16 +1199,22 @@ local H = F.helpers
 -- (SetOverrideBindingClick): as in the game, the click reaches the button only for the half it is
 -- registered for ("AnyDown", "LeftButtonUp", ...). Returns whether an override took the key.
 function H.pressKey(key, down)
-  local o = MOCK.overrides and MOCK.overrides[key]
-  if not o then return false end
-  local b = _G[o.button]
-  if type(b) ~= "table" or b.objectType ~= "Button" then return true end
-  local mouse = o.mouse or "LeftButton"
+  local override = MOCK.overrides and MOCK.overrides[key]
+  if not override then return false end
+  local button = _G[override.button]
+  if type(button) ~= "table" or button.objectType ~= "Button" then return true end
+  local mouse = override.mouse or "LeftButton"
   local half = down and "Down" or "Up"
-  for _, name in ipairs(b.clicks or { "LeftButtonUp" }) do
-    if name == "Any" .. half or name == mouse .. half then b:Click(mouse, down and true or false) break end
+  for _, name in ipairs(button.clicks or { "LeftButtonUp" }) do
+    if name == "Any" .. half or name == mouse .. half then button:Click(mouse, down and true or false) break end
   end
   return true
+end
+
+-- Whether above cuts off what is drawn of below, one of its children: it clips its children, or it
+-- is the ScrollFrame below scrolls in.
+local function clipsChild(above, below)
+  return above.clips or (above.objectType == "ScrollFrame" and above.scrollChild == below)
 end
 
 -- o lies wholly outside a ScrollFrame it scrolls in, or a frame above it that clips its children.
@@ -1200,7 +1223,7 @@ local function clipped(o)
   if not l then return false end
   local below, above = o, o.parent
   while above do
-    if above.clips or (above.objectType == "ScrollFrame" and above.scrollChild == below) then
+    if clipsChild(above, below) then
       local al, ab, aw, ah = resolve(above)
       if al and (l + w <= al + EPS or l >= al + aw - EPS or b + h <= ab + EPS or b >= ab + ah - EPS) then return true end
     end
@@ -1221,11 +1244,16 @@ local function need(o, what)
   return l, b, w, h
 end
 
+-- The inner rect (cl, cb, cw, ch) lies inside the outer one (pl, pb, pw, ph); edges may touch.
+local function rectInside(cl, cb, cw, ch, pl, pb, pw, ph)
+  return cl >= pl - EPS and cb >= pb - EPS and cl + cw <= pl + pw + EPS and cb + ch <= pb + ph + EPS
+end
+
 -- child lies inside parent (edges may touch).
 function H.within(child, parent)
   local cl, cb, cw, ch = need(child, "within")
   local pl, pb, pw, ph = need(parent, "within")
-  return cl >= pl - EPS and cb >= pb - EPS and cl + cw <= pl + pw + EPS and cb + ch <= pb + ph + EPS
+  return rectInside(cl, cb, cw, ch, pl, pb, pw, ph)
 end
 
 -- The part of o the game draws: its rect cut to every ScrollFrame it scrolls in and every frame
@@ -1235,7 +1263,7 @@ function H.drawnRect(o)
   local r, t = l + w, b + h
   local below, above = o, o.parent
   while above do
-    if above.clips or (above.objectType == "ScrollFrame" and above.scrollChild == below) then
+    if clipsChild(above, below) then
       local al, ab, aw, ah = resolve(above)
       if al then
         l, b = math.max(l, al), math.max(b, ab)
@@ -1254,7 +1282,7 @@ function H.drawnWithin(child, parent)
   local cl, cb, cw, ch = H.drawnRect(child)
   if not cl then return true end
   local pl, pb, pw, ph = need(parent, "drawnWithin")
-  return cl >= pl - EPS and cb >= pb - EPS and cl + cw <= pl + pw + EPS and cb + ch <= pb + ph + EPS
+  return rectInside(cl, cb, cw, ch, pl, pb, pw, ph)
 end
 
 -- a and b share some area (touching edges do not count).
@@ -1310,8 +1338,8 @@ function H.findText(root, text)
 end
 
 -- Whether a player's click with this mouse button reaches the button's OnClick.
-local function registeredFor(b, button)
-  local list = b.clicks or { "LeftButtonUp" }
+local function registeredFor(target, button)
+  local list = target.clicks or { "LeftButtonUp" }
   for _, name in ipairs(list) do
     if name == "AnyUp" or name == "AnyDown" or name == button .. "Up" or name == button .. "Down" then return true end
   end
@@ -1358,14 +1386,15 @@ function H.typeInto(edit, text)
   setEditText(edit, text, true)
 end
 
+-- The keys an edit box with the focus answers with a script of its own.
+local EDIT_BOX_KEY_SCRIPTS = { ENTER = "OnEnterPressed", ESCAPE = "OnEscapePressed", TAB = "OnTabPressed" }
+
 -- A key press: ENTER, ESCAPE and TAB go to the focused edit box's own scripts, anything else to
 -- OnKeyDown of the frame given (or of the focused edit box).
 function H.press(key, o)
   local edit = focus
-  if edit and (o == nil or o == edit) then
-    if key == "ENTER" then return run(edit, "OnEnterPressed") end
-    if key == "ESCAPE" then return run(edit, "OnEscapePressed") end
-    if key == "TAB" then return run(edit, "OnTabPressed") end
+  if edit and (o == nil or o == edit) and EDIT_BOX_KEY_SCRIPTS[key] then
+    return run(edit, EDIT_BOX_KEY_SCRIPTS[key])
   end
   local target = o or edit
   if not target then error("press: no frame given and no edit box has the focus", 2) end
@@ -1393,7 +1422,7 @@ function H.typeKeys(edit, text)
   local i = 1
   while i <= #text do
     local j = i + 1
-    while j <= #text and text:byte(j) >= 128 and text:byte(j) < 192 do j = j + 1 end
+    while j <= #text and continuesChar(text:byte(j)) do j = j + 1 end
     local char = text:sub(i, j - 1)
     if #fitting(edit, char) < #char then break end
     insertAt(edit, char, true)
@@ -1413,7 +1442,7 @@ function H.paste(edit, text, pieces)
   local i = 1
   while i <= #text do
     local j = math.min(#text, i + size - 1)
-    while j < #text and text:byte(j + 1) >= 128 and text:byte(j + 1) < 192 do j = j + 1 end
+    while j < #text and continuesChar(text:byte(j + 1)) do j = j + 1 end
     insertAt(edit, text:sub(i, j), true)
     i = j + 1
   end
@@ -1427,15 +1456,13 @@ local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULL
 -- Returns the frame that kept the key, or nil when it went on to the game's own bindings.
 function H.key(key)
   if focus then
-    if key == "ENTER" then run(focus, "OnEnterPressed")
-    elseif key == "ESCAPE" then run(focus, "OnEscapePressed")
-    elseif key == "TAB" then run(focus, "OnTabPressed") end
+    if EDIT_BOX_KEY_SCRIPTS[key] then run(focus, EDIT_BOX_KEY_SCRIPTS[key]) end
     return focus
   end
   local list = {}
   for i, f in ipairs(MOCK.frames) do
     if f.kind == "frame" and f.keyboard and isVisible(f) then
-      list[#list + 1] = { frame = f, strata = STRATA[f:GetFrameStrata()] or 3, level = f:GetFrameLevel(), order = i }
+      list[#list + 1] = { frame = f, strata = STRATA[f:GetFrameStrata()] or STRATA.MEDIUM, level = f:GetFrameLevel(), order = i }
     end
   end
   table.sort(list, function(a, b)
