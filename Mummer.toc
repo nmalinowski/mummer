@@ -50,6 +50,8 @@ Core/Suggest.lua
 Core/Pack.lua
 Core/Comm.lua
 Core/Stage.lua
+Core/StageMessages.lua
+Core/StageWatch.lua
 Data/Starter.lua
 Data/Races.lua
 Data/Combos.lua

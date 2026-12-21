@@ -23,6 +23,7 @@ local page = "plays"         -- "plays" or "company"
 local selectedId             -- the play chosen on the Plays page (nil: a new one)
 local draft                  -- { id, name, text } while an edit is not saved
 local rehearseRole           -- the role index to rehearse as (nil: read it through)
+local privateStage = false   -- Stage it starts a private rehearsal in group chat
 
 local function inert(s) return ns.ScenePage.inert(s) end
 
@@ -77,6 +78,7 @@ local function paintPlays()
   V.role:set(rehearseRole or 0)
   V.role:setEnabled(play ~= nil and not dirty)
   V.accent:set(ns.Store.settings().stageAccent)
+  V.private:set(privateStage)
 end
 
 local function playItems()
@@ -156,6 +158,12 @@ local function addExample()
   choose(id)
 end
 
+local function revert()
+  draft = nil
+  V.error:setText("")
+  paintPlays()
+end
+
 local function deletePlay()
   local play = selected()
   if not play then return end
@@ -173,7 +181,7 @@ local function startOwn(fn)
   local ok, err = fn(play)
   if not ok then V.error:setText(err or "") return end
   V.error:setText("")
-  if ns.Prompter then ns.Prompter.show() end
+  ns.Prompter.show()
   page = "company"
   StageView.refresh()
 end
@@ -283,9 +291,34 @@ end
 local STATE_KEYS = { casting = "STAGE_STATE_CASTING", places = "STAGE_STATE_PLACES", playing = "STAGE_STATE_PLAYING",
   paused = "STAGE_STATE_PAUSED", ended = "STAGE_STATE_ENDED" }
 
+-- Who runs the play and what kind it is: "Rehearsal", or "Directed by Romeo", with "Private
+-- rehearsal" added when its lines go to group chat. The prompter says the same.
+function StageView.whoText(session)
+  if session.rehearsal then return L.STAGE_REHEARSAL end
+  local who = L("STAGE_DIRECTED_BY", ns.Comm.shortName(session.director))
+  if session.private then who = L("STAGE_WITH_KIND", who, L.STAGE_PRIVATE_SUB) end
+  return who
+end
+
+-- What the leave button says: the director ends the play (or stops a rehearsal), an actor leaves it.
+function StageView.leaveText(session)
+  if not session.isDirector then return L.STAGE_LEAVE end
+  return session.rehearsal and L.STAGE_STOP_REHEARSAL or L.STAGE_END_PLAY
+end
+
+-- Leave the play; a director ending one for everyone is asked first.
+function StageView.leave()
+  local session = ns.Stage.current()
+  if not session then return end
+  if session.isDirector and not session.rehearsal and session.state ~= "ended" then
+    UI.Confirm(L("STAGE_END_CONFIRM", inert(session.name)), L.STAGE_END_PLAY, function() ns.Stage.leave() end)
+  else
+    ns.Stage.leave()
+  end
+end
+
 local function stateText(session)
-  local who = session.rehearsal and L.STAGE_REHEARSAL or L("STAGE_DIRECTED_BY", ns.Comm.shortName(session.director))
-  return L("STAGE_COMPANY_SUB", who, L[STATE_KEYS[session.state]])
+  return L("STAGE_COMPANY_SUB", StageView.whoText(session), L[STATE_KEYS[session.state]])
 end
 
 local function paintCompany()
@@ -302,7 +335,7 @@ local function paintCompany()
   V.company:setItems(companyItems())
   V.prompter.frame:Show()
   V.leave.frame:Show()
-  V.leave:setText(session.isDirector and (session.rehearsal and L.STAGE_STOP_REHEARSAL or L.STAGE_END_PLAY) or L.STAGE_LEAVE)
+  V.leave:setText(StageView.leaveText(session))
   V.reoffer.frame:SetShown(session.isDirector and not session.rehearsal and session.state ~= "ended")
   V.keep.frame:SetShown(not session.isDirector and session.play ~= nil)
 end
@@ -311,97 +344,87 @@ end
 -- Layout
 ----------------------------------------------------------------------------------------------------
 
-local function stackButtons(buttons, anchor, gap)
-  local previous
-  for _, button in ipairs(buttons) do
-    button.frame:ClearAllPoints()
-    if previous then button.frame:SetPoint("LEFT", previous.frame, "RIGHT", gap, 0)
-    else button.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -gap) end
-    previous = button
-  end
+-- Anchor a widget's frame afresh: put(w, point, relative, relativePoint, x, y) and, for one that
+-- spans a width, a second point with also(...).
+local function put(widget, point, relative, relativePoint, x, y)
+  widget.frame:ClearAllPoints()
+  widget.frame:SetPoint(point, relative, relativePoint, x or 0, y or 0)
+end
+
+local function also(widget, point, relative, relativePoint, x, y)
+  widget.frame:SetPoint(point, relative, relativePoint, x or 0, y or 0)
+end
+
+local function fillBelowHeader(page, f, top, pad)
+  page:ClearAllPoints()
+  page:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -top)
+  page:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad)
+end
+
+local function layoutHeader(f, pad, gap, row)
+  put(V.heading, "TOPLEFT", f, "TOPLEFT", pad, -(pad + (row - V.heading.frame:GetHeight()) / 2))
+  put(V.tabCompany, "TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
+  put(V.tabPlays, "RIGHT", V.tabCompany.frame, "LEFT", -gap, 0)
+end
+
+-- The play list, with + New play and + Example play under it.
+local function layoutLibrary(p, gap)
+  put(V.example, "BOTTOMLEFT", p, "BOTTOMLEFT")
+  put(V.newPlay, "BOTTOMLEFT", V.example.frame, "TOPLEFT", 0, gap)
+  put(V.list, "TOPLEFT", p, "TOPLEFT")
+  also(V.list, "BOTTOMLEFT", V.newPlay.frame, "TOPLEFT", 0, gap)
+  V.list.frame:SetWidth(LIST_W)
+end
+
+-- The chosen play, top down: its name and the format's help; bottom up: Rehearse and Stage it,
+-- Delete and Save, the two choices, the summary. The script takes the room between.
+local function layoutEditor(p, gap, row)
+  local left = LIST_W + gap * 2
+  put(V.name, "TOPLEFT", p, "TOPLEFT", left, 0)
+  also(V.name, "TOPRIGHT", p, "TOPRIGHT")
+  put(V.help, "TOPLEFT", V.name.frame, "BOTTOMLEFT", 0, -gap)
+  also(V.help, "TOPRIGHT", V.name.frame, "BOTTOMRIGHT", 0, -gap)
+  V.help:fit()
+  put(V.direct, "BOTTOMRIGHT", p, "BOTTOMRIGHT")
+  put(V.rehearse, "RIGHT", V.direct.frame, "LEFT", -gap, 0)
+  put(V.role, "RIGHT", V.rehearse.frame, "LEFT", -gap, 0)
+  put(V.save, "BOTTOMRIGHT", V.direct.frame, "TOPRIGHT", 0, gap)
+  put(V.revert, "RIGHT", V.save.frame, "LEFT", -gap, 0)
+  put(V.delete, "BOTTOMLEFT", p, "BOTTOMLEFT", left, row + gap)
+  put(V.error, "LEFT", V.delete.frame, "RIGHT", gap, 0)
+  also(V.error, "RIGHT", V.revert.frame, "LEFT", -gap, 0)
+  put(V.accent, "BOTTOMLEFT", V.delete.frame, "TOPLEFT", 0, gap + (row - V.accent.frame:GetHeight()) / 2)
+  put(V.private, "LEFT", V.accent.frame, "RIGHT", gap * 2, 0)
+  put(V.summary, "BOTTOMLEFT", p, "BOTTOMLEFT", left, 3 * (row + gap))
+  also(V.summary, "BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 3 * (row + gap))
+  put(V.script, "TOPLEFT", V.help.frame, "BOTTOMLEFT", 0, -gap)
+  also(V.script, "BOTTOMRIGHT", V.summary.frame, "TOPRIGHT", 0, gap)
+end
+
+local function layoutCompany(c, gap, row)
+  put(V.companyTitle, "TOPLEFT", c, "TOPLEFT")
+  also(V.companyTitle, "TOPRIGHT", c, "TOPRIGHT")
+  put(V.companySub, "TOPLEFT", V.companyTitle.frame, "BOTTOMLEFT", 0, -gap / 2)
+  also(V.companySub, "TOPRIGHT", V.companyTitle.frame, "BOTTOMRIGHT", 0, -gap / 2)
+  V.companySub:fit()
+  put(V.prompter, "BOTTOMLEFT", c, "BOTTOMLEFT")
+  put(V.reoffer, "LEFT", V.prompter.frame, "RIGHT", gap, 0)
+  put(V.keep, "LEFT", V.prompter.frame, "RIGHT", gap, 0)
+  put(V.leave, "BOTTOMRIGHT", c, "BOTTOMRIGHT")
+  put(V.company, "TOPLEFT", V.companySub.frame, "BOTTOMLEFT", 0, -gap)
+  also(V.company, "BOTTOMRIGHT", c, "BOTTOMRIGHT", 0, row + gap)
 end
 
 local function layout()
   local f = V.frame
   local pad, gap, row = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
-  V.heading.frame:ClearAllPoints()
-  V.heading.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(pad + (row - V.heading.frame:GetHeight()) / 2))
-  V.tabCompany.frame:ClearAllPoints()
-  V.tabCompany.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
-  V.tabPlays.frame:ClearAllPoints()
-  V.tabPlays.frame:SetPoint("RIGHT", V.tabCompany.frame, "LEFT", -gap, 0)
+  layoutHeader(f, pad, gap, row)
   local top = pad + row + gap
-
-  -- Plays
-  local p = V.playsPage
-  p:ClearAllPoints()
-  p:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -top)
-  p:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad)
-  V.example.frame:ClearAllPoints()
-  V.example.frame:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 0, 0)
-  V.newPlay.frame:ClearAllPoints()
-  V.newPlay.frame:SetPoint("BOTTOMLEFT", V.example.frame, "TOPLEFT", 0, gap)
-  V.list.frame:ClearAllPoints()
-  V.list.frame:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
-  V.list.frame:SetPoint("BOTTOMLEFT", V.newPlay.frame, "TOPLEFT", 0, gap)
-  V.list.frame:SetWidth(LIST_W)
-  local left = LIST_W + gap * 2
-  V.name.frame:ClearAllPoints()
-  V.name.frame:SetPoint("TOPLEFT", p, "TOPLEFT", left, 0)
-  V.name.frame:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
-  V.help.frame:ClearAllPoints()
-  V.help.frame:SetPoint("TOPLEFT", V.name.frame, "BOTTOMLEFT", 0, -gap)
-  V.help.frame:SetPoint("TOPRIGHT", V.name.frame, "BOTTOMRIGHT", 0, -gap)
-  V.help:fit()
-  -- From the bottom up: the rehearse and stage row, the delete and save row, the accent, the summary;
-  -- the script fills the rest.
-  V.direct.frame:ClearAllPoints()
-  V.direct.frame:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
-  V.rehearse.frame:ClearAllPoints()
-  V.rehearse.frame:SetPoint("RIGHT", V.direct.frame, "LEFT", -gap, 0)
-  V.role.frame:ClearAllPoints()
-  V.role.frame:SetPoint("RIGHT", V.rehearse.frame, "LEFT", -gap, 0)
-  V.save.frame:ClearAllPoints()
-  V.save.frame:SetPoint("BOTTOMRIGHT", V.direct.frame, "TOPRIGHT", 0, gap)
-  V.revert.frame:ClearAllPoints()
-  V.revert.frame:SetPoint("RIGHT", V.save.frame, "LEFT", -gap, 0)
-  V.delete.frame:ClearAllPoints()
-  V.delete.frame:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", left, row + gap)
-  V.error.frame:ClearAllPoints()
-  V.error.frame:SetPoint("LEFT", V.delete.frame, "RIGHT", gap, 0)
-  V.error.frame:SetPoint("RIGHT", V.revert.frame, "LEFT", -gap, 0)
-  V.accent.frame:ClearAllPoints()
-  V.accent.frame:SetPoint("BOTTOMLEFT", V.delete.frame, "TOPLEFT", 0, gap + (row - V.accent.frame:GetHeight()) / 2)
-  V.summary.frame:ClearAllPoints()
-  V.summary.frame:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", left, 3 * row + 3 * gap)
-  V.summary.frame:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 3 * row + 3 * gap)
-  V.script.frame:ClearAllPoints()
-  V.script.frame:SetPoint("TOPLEFT", V.help.frame, "BOTTOMLEFT", 0, -gap)
-  V.script.frame:SetPoint("BOTTOMRIGHT", V.summary.frame, "TOPRIGHT", 0, gap)
-
-  -- Company
-  local c = V.companyPage
-  c:ClearAllPoints()
-  c:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -top)
-  c:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad)
-  V.companyTitle.frame:ClearAllPoints()
-  V.companyTitle.frame:SetPoint("TOPLEFT", c, "TOPLEFT", 0, 0)
-  V.companyTitle.frame:SetPoint("TOPRIGHT", c, "TOPRIGHT", 0, 0)
-  V.companySub.frame:ClearAllPoints()
-  V.companySub.frame:SetPoint("TOPLEFT", V.companyTitle.frame, "BOTTOMLEFT", 0, -gap / 2)
-  V.companySub.frame:SetPoint("TOPRIGHT", V.companyTitle.frame, "BOTTOMRIGHT", 0, -gap / 2)
-  V.companySub:fit()
-  V.prompter.frame:ClearAllPoints()
-  V.prompter.frame:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 0, 0)
-  V.reoffer.frame:ClearAllPoints()
-  V.reoffer.frame:SetPoint("LEFT", V.prompter.frame, "RIGHT", gap, 0)
-  V.keep.frame:ClearAllPoints()
-  V.keep.frame:SetPoint("LEFT", V.prompter.frame, "RIGHT", gap, 0)
-  V.leave.frame:ClearAllPoints()
-  V.leave.frame:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", 0, 0)
-  V.company.frame:ClearAllPoints()
-  V.company.frame:SetPoint("TOPLEFT", V.companySub.frame, "BOTTOMLEFT", 0, -gap)
-  V.company.frame:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", 0, row + gap)
+  fillBelowHeader(V.playsPage, f, top, pad)
+  layoutLibrary(V.playsPage, gap)
+  layoutEditor(V.playsPage, gap, row)
+  fillBelowHeader(V.companyPage, f, top, pad)
+  layoutCompany(V.companyPage, gap, row)
 end
 
 local function paintTabs()
@@ -411,13 +434,7 @@ local function paintTabs()
   V.companyPage:SetShown(page == "company")
 end
 
-function StageView.build(parent)
-  local f = CreateFrame("Frame", nil, parent)
-  V.frame = f
-  V.heading = UI.Label(f, { text = L.STAGE_HEADING, font = "head", color = "accent" })
-  V.tabPlays = UI.Button(f, { kind = "plain", text = L.STAGE_TAB_PLAYS, onClick = function() StageView.page("plays") end })
-  V.tabCompany = UI.Button(f, { kind = "plain", text = L.STAGE_TAB_COMPANY, onClick = function() StageView.page("company") end })
-
+local function buildPlaysPage(f)
   local p = CreateFrame("Frame", nil, f)
   V.playsPage = p
   V.list = UI.List(p, { create = createPlayRow, render = renderPlayRow, onClick = function(play) choose(play.id) end,
@@ -431,42 +448,46 @@ function StageView.build(parent)
   V.summary = UI.Label(p, { text = "", font = "small", color = "muted" })
   V.delete = UI.Button(p, { kind = "danger", text = L.DELETE, onClick = deletePlay })
   V.error = UI.Label(p, { text = "", font = "small", color = "danger" })
-  V.revert = UI.Button(p, { kind = "plain", text = L.STAGE_REVERT, onClick = function()
-    draft = nil; V.error:setText(""); paintPlays()
-  end })
+  V.revert = UI.Button(p, { kind = "plain", text = L.STAGE_REVERT, onClick = revert })
   V.save = UI.Button(p, { kind = "primary", text = L.SAVE, onClick = save })
   V.accent = UI.Check(p, { label = L.STAGE_ACCENT, tooltip = L.STAGE_ACCENT_TIP,
     onChange = function(on) ns.Store.setSetting("stageAccent", on) end })
-  V.role = UI.Dropdown(p, { options = roleOptions, width = ROLE_W, onChange = function(value) rehearseRole = value ~= 0 and value or nil end })
+  V.private = UI.Check(p, { label = L.STAGE_PRIVATE, tooltip = L.STAGE_PRIVATE_TIP,
+    onChange = function(on) privateStage = on end })
+  V.role = UI.Dropdown(p, { options = roleOptions, width = ROLE_W,
+    onChange = function(value) rehearseRole = value ~= 0 and value or nil end })
   V.rehearse = UI.Button(p, { kind = "plain", text = L.STAGE_REHEARSE, tooltip = L.STAGE_REHEARSE_TIP,
     onClick = function() startOwn(function(play) return ns.Stage.rehearse(play.id, rehearseRole) end) end })
   V.direct = UI.Button(p, { kind = "primary", text = L.STAGE_DIRECT, tooltip = L.STAGE_DIRECT_TIP,
-    onClick = function() startOwn(function(play) return ns.Stage.direct(play.id) end) end })
+    onClick = function() startOwn(function(play) return ns.Stage.direct(play.id, { private = privateStage }) end) end })
+end
 
+local function keepCopy()
+  local id, err = ns.Stage.keep()
+  print(id and L("STAGE_KEPT", inert(ns.Store.play(id).name)) or err)
+end
+
+local function buildCompanyPage(f)
   local c = CreateFrame("Frame", nil, f)
   V.companyPage = c
   V.companyTitle = UI.Label(c, { text = "", font = "head" })
   V.companySub = UI.Label(c, { text = "", font = "small", color = "muted", wrap = true })
   V.company = UI.List(c, { create = createCompanyRow, render = renderCompanyRow, onClick = onCompanyClick, empty = "" })
-  V.prompter = UI.Button(c, { kind = "primary", text = L.STAGE_OPEN_PROMPTER, onClick = function()
-    if ns.Prompter then ns.Prompter.show() end
-  end })
+  V.prompter = UI.Button(c, { kind = "primary", text = L.STAGE_OPEN_PROMPTER, onClick = function() ns.Prompter.show() end })
   V.reoffer = UI.Button(c, { kind = "plain", text = L.STAGE_REOFFER, tooltip = L.STAGE_REOFFER_TIP,
     onClick = function() ns.Stage.reoffer() end })
-  V.keep = UI.Button(c, { kind = "plain", text = L.STAGE_KEEP, tooltip = L.STAGE_KEEP_TIP, onClick = function()
-    local id, err = ns.Stage.keep()
-    if id then print(L("STAGE_KEPT", inert(ns.Store.play(id).name))) else print(err) end
-  end })
-  V.leave = UI.Button(c, { kind = "danger", text = L.STAGE_LEAVE, onClick = function()
-    local session = ns.Stage.current()
-    if not session then return end
-    if session.isDirector and not session.rehearsal and session.state ~= "ended" then
-      UI.Confirm(L("STAGE_END_CONFIRM", inert(session.name)), L.STAGE_END_PLAY, function() ns.Stage.leave() end)
-    else
-      ns.Stage.leave()
-    end
-  end })
+  V.keep = UI.Button(c, { kind = "plain", text = L.STAGE_KEEP, tooltip = L.STAGE_KEEP_TIP, onClick = keepCopy })
+  V.leave = UI.Button(c, { kind = "danger", text = L.STAGE_LEAVE, onClick = function() StageView.leave() end })
+end
 
+function StageView.build(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  V.frame = f
+  V.heading = UI.Label(f, { text = L.STAGE_HEADING, font = "head", color = "accent" })
+  V.tabPlays = UI.Button(f, { kind = "plain", text = L.STAGE_TAB_PLAYS, onClick = function() StageView.page("plays") end })
+  V.tabCompany = UI.Button(f, { kind = "plain", text = L.STAGE_TAB_COMPANY, onClick = function() StageView.page("company") end })
+  buildPlaysPage(f)
+  buildCompanyPage(f)
   UI.restyle(layout)
   f:SetScript("OnSizeChanged", ns.Guard.wrap(layout, "StageView.size"))
   return f

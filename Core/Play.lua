@@ -92,55 +92,72 @@ local function channelOf(text)
   return "SAY", text
 end
 
--- Parse the text format. Returns the play and notes { cut = n, split = n, dropped = n } (rows
--- over the limits, long speeches split into lines, rows that could not be kept).
-function Play.parse(text)
-  local play, notes = { roles = {}, rows = {} }, { cut = 0, split = 0, dropped = 0 }
-  local index, last = {}, nil   -- last: the role index and channel of the row before, for a speech that goes on
-  local function add(row)
-    if #play.rows >= MAX_ROWS then notes.dropped = notes.dropped + 1 return end
-    play.rows[#play.rows + 1] = row
+-- A parse in progress: the play so far, its notes, the roles by lower-case name, and the speaker of
+-- the row before (role and channel), whom a row with no name goes on with.
+local function newParse()
+  return { play = { roles = {}, rows = {} }, notes = { split = 0, dropped = 0 }, index = {}, last = nil }
+end
+
+local function add(p, row)
+  if #p.play.rows >= MAX_ROWS then p.notes.dropped = p.notes.dropped + 1 return end
+  p.play.rows[#p.play.rows + 1] = row
+end
+
+-- A speech, split into lines that fit one chat message.
+local function addSpeech(p, role, channel, said)
+  p.last = { role = role, channel = channel }
+  if said == "" then return end
+  local pieces = split(said, SPLIT_AT)
+  if #pieces > 1 then p.notes.split = p.notes.split + 1 end
+  for _, piece in ipairs(pieces) do add(p, { k = "l", r = role, c = channel, t = piece }) end
+end
+
+-- "ROLE: words": a known role, or a new one with a name that reads as one.
+local function namedSpeech(p, row)
+  local who, said = row:match("^([^:]+):%s*(.*)$")
+  local name = who and roleName(who)
+  if name and not p.index[name:lower()] then name = newRoleName(name) end
+  if not name then return false end
+  local role = roleIndex(p.play, p.index, name)
+  if not role then p.notes.dropped = p.notes.dropped + 1 return true end
+  addSpeech(p, role, channelOf(trim(said)))
+  return true
+end
+
+-- A row with no name: the speaker before goes on, in the same channel unless the row marks its own.
+-- With nobody speaking yet, the words read as a direction.
+local function goingOn(p, row)
+  if not p.last then add(p, { k = "d", t = cut(row, MAX_TEXT) }) return end
+  local channel, said = channelOf(row)
+  if channel == "SAY" and not row:find("^/") then channel = p.last.channel end
+  addSpeech(p, p.last.role, channel, said)
+end
+
+local function readRow(p, row)
+  local heading = row:match("^#+%s*(.-)$")
+  if heading then
+    if heading ~= "" then add(p, { k = "h", t = cut(heading, MAX_TEXT) }) end
+    p.last = nil
+    return
   end
+  local direction = row:match("^%[(.-)%]$") or row:match("^%((.-)%)$")
+  if direction then
+    direction = trim(direction)
+    if direction ~= "" then add(p, { k = "d", t = cut(direction, MAX_TEXT) }) end
+    return
+  end
+  if not namedSpeech(p, row) then goingOn(p, row) end
+end
+
+-- Parse the text format. Returns the play and notes { split = n, dropped = n }: long speeches split
+-- into lines, and rows over the limits left out.
+function Play.parse(text)
+  local p = newParse()
   for raw in (tostring(text or "") .. "\n"):gmatch("(.-)\r?\n") do
     local row = plain(raw)
-    if row ~= "" then
-      local heading = row:match("^#+%s*(.-)$")
-      local direction = row:match("^%[(.-)%]$") or row:match("^%((.-)%)$")
-      if heading then
-        if heading ~= "" then add({ k = "h", t = cut(heading, MAX_TEXT) }) end
-        last = nil
-      elseif direction then
-        direction = trim(direction)
-        if direction ~= "" then add({ k = "d", t = cut(direction, MAX_TEXT) }) end
-      else
-        local who, said = row:match("^([^:]+):%s*(.*)$")
-        local name = who and roleName(who)
-        if name and not index[name:lower()] then name = newRoleName(name) end
-        local role, channel
-        if name then
-          role = roleIndex(play, index, name)
-          if not role then notes.dropped = notes.dropped + 1 end
-          channel, said = channelOf(trim(said))
-        elseif last then
-          role = last.role
-          channel, said = channelOf(row)
-          if channel == "SAY" and last.channel ~= "SAY" and not row:find("^/") then channel = last.channel end
-        else
-          -- Words with nobody to say them yet read as a direction.
-          add({ k = "d", t = cut(row, MAX_TEXT) })
-        end
-        if role and said ~= "" then
-          local pieces = split(said, SPLIT_AT)
-          if #pieces > 1 then notes.split = notes.split + 1 end
-          for _, piece in ipairs(pieces) do add({ k = "l", r = role, c = channel, t = piece }) end
-          last = { role = role, channel = channel }
-        elseif role then
-          last = { role = role, channel = channel }
-        end
-      end
-    end
+    if row ~= "" then readRow(p, row) end
   end
-  return play, notes
+  return p.play, p.notes
 end
 
 local CHANNEL_MARK = { EMOTE = "/e ", YELL = "/y " }
@@ -170,36 +187,42 @@ local function isString(v) return type(v) == "string" end
 -- A play from anywhere (saved data, another player) held to the format's shape and limits: every
 -- row's text plain and cut, every line's role one of the play's roles. Returns the play, or nil
 -- when nothing of it is usable.
-function Play.clean(raw)
-  if type(raw) ~= "table" or type(raw.roles) ~= "table" or type(raw.rows) ~= "table" then return nil end
-  local play = { roles = {}, rows = {} }
-  local map, seen = {}, {}
-  for i, name in ipairs(raw.roles) do
+-- The roles, plain and unique by name; map[raw index] = kept index (two spellings of one name share).
+local function cleanRoles(raw)
+  local roles, map, seen = {}, {}, {}
+  for i, name in ipairs(raw) do
     if i > MAX_ROLES then break end
     local clean = isString(name) and roleName(plain(name)) or nil
-    if clean and not seen[clean:lower()] then
-      play.roles[#play.roles + 1] = clean
-      seen[clean:lower()] = #play.roles
-      map[i] = #play.roles
-    elseif clean then
-      map[i] = seen[clean:lower()]
+    if clean then
+      local key = clean:lower()
+      if not seen[key] then
+        roles[#roles + 1] = clean
+        seen[key] = #roles
+      end
+      map[i] = seen[key]
     end
   end
+  return roles, map
+end
+
+-- One row, or nil: a line must name one of the kept roles, and every row must have text left.
+local function cleanRow(row, map)
+  if type(row) ~= "table" or not KINDS[row.k] or not isString(row.t) then return nil end
+  local text = cut(plain(row.t), MAX_TEXT)
+  if text == "" then return nil end
+  if row.k ~= "l" then return { k = row.k, t = text } end
+  local role = type(row.r) == "number" and map[row.r] or nil
+  if not role then return nil end
+  return { k = "l", r = role, c = CHANNELS[row.c] and row.c or "SAY", t = text }
+end
+
+function Play.clean(raw)
+  if type(raw) ~= "table" or type(raw.roles) ~= "table" or type(raw.rows) ~= "table" then return nil end
+  local roles, map = cleanRoles(raw.roles)
+  local play = { roles = roles, rows = {} }
   for _, row in ipairs(raw.rows) do
     if #play.rows >= MAX_ROWS then break end
-    if type(row) == "table" and KINDS[row.k] and isString(row.t) then
-      local text = cut(plain(row.t), MAX_TEXT)
-      if text ~= "" then
-        if row.k == "l" then
-          local role = type(row.r) == "number" and map[row.r] or nil
-          if role then
-            play.rows[#play.rows + 1] = { k = "l", r = role, c = CHANNELS[row.c] and row.c or "SAY", t = text }
-          end
-        else
-          play.rows[#play.rows + 1] = { k = row.k, t = text }
-        end
-      end
-    end
+    play.rows[#play.rows + 1] = cleanRow(row, map)
   end
   if #play.rows == 0 then return nil end
   return play

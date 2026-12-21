@@ -652,7 +652,7 @@ test("at the smallest window the Stage page's parts stay inside it and apart", f
   ns.Window.open("stage")
   local V = ns.StageView
   local parts = { V.list, V.newPlay, V.example, V.name, V.help, V.script, V.summary, V.delete, V.revert, V.save,
-    V.accent, V.role, V.rehearse, V.direct }
+    V.accent, V.private, V.role, V.rehearse, V.direct }
   for i, a in ipairs(parts) do
     truthy(within(a.frame, ns.Window.content), "part " .. i .. " inside the view")
     for j = i + 1, #parts do
@@ -717,4 +717,77 @@ test("a player from another realm gets the play through the group, not a whisper
   local play = findSent(addonSent(ns), "play")
   truthy(play)
   eq(play.target, nil); eq(play.channel, "PARTY")
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Private rehearsals in group chat
+----------------------------------------------------------------------------------------------------
+
+test("a private rehearsal sends its lines to party chat, an emote written as one", function()
+  local ns = loaded()
+  party()
+  local id = savedPlay(ns, "ROMEO: Hello.\nROMEO: /e bows.\nROMEO: /y Farewell!")
+  truthy(ns.Stage.direct(id, { private = true }))
+  local offer = findSent(addonSent(ns), "offer")
+  eq(offer.value.pv, true, "the offer says it is private")
+  ns.Stage.start()
+  ns.Prime.flush(); ns.Prime.flush(); ns.Prime.flush()
+  local chat = chatSent()
+  eq(#chat, 3)
+  for _, item in ipairs(chat) do eq(item.channel, "PARTY") end
+  eq(chat[1].text, "Hello.")
+  eq(chat[2].text, ns.L("STAGE_GROUP_EMOTE", "bows."))
+  eq(chat[3].text, "Farewell!")
+end)
+
+test("a player who joins a private rehearsal says their lines in the group's chat", function()
+  local ns = loaded()
+  party()
+  local play = ns.Play.parse(SCRIPT)
+  local fp = ns.Play.fingerprint(play)
+  WORLD.raid = true
+  WORLD.raid1 = { name = "Tester", guid = "Player-1-0001" }
+  WORLD.raid2 = WORLD.party1
+  ns.Stage.receive("offer", { s = "Romeo:2", n = "Romeo and Juliet", r = play.roles, c = #play.rows, f = fp, pv = true }, ROMEO)
+  ns.Stage.join("Romeo:2", "JULIET")
+  truthy(ns.Stage.current().private)
+  ns.Stage.receive("play", { s = "Romeo:2", p = play }, ROMEO)
+  ns.Stage.receive("state", { s = "Romeo:2", f = fp, st = "playing", at = 6, ca = { { 2, ME } }, pv = true }, ROMEO)
+  ns.Prime.flush()
+  local chat = chatSent()
+  eq(chat[1].channel, "RAID"); eq(chat[1].text, "Ay me!")
+end)
+
+test("in a private rehearsal an actor who cannot send is followed in party chat", function()
+  local ns = loaded()
+  local s = directing(ns)
+  s.private = true
+  s.ready[NURSE] = nil
+  ns.Stage.jump(5)
+  ns.Stage.start()
+  fire("CHAT_MSG_PARTY", "*leans on the balcony.*", "Nurse")
+  eq(s.at, 6)
+end)
+
+test("a public performance does not move on for party chat", function()
+  local ns = loaded()
+  local s = directing(ns)
+  s.ready[NURSE] = nil
+  ns.Stage.jump(5)
+  ns.Stage.start()
+  fire("CHAT_MSG_PARTY", "talking out of character", "Nurse")
+  eq(s.at, 5)
+end)
+
+test("the Stage page's private choice stages a private rehearsal", function()
+  local ns = loaded()
+  party()
+  savedPlay(ns)
+  ns.Window.open("stage", "plays")
+  local V = ns.StageView
+  V.select(ns.Store.plays()[1].id)
+  click(V.private.frame)
+  click(V.direct.frame)
+  truthy(ns.Stage.current().private)
+  truthy(findText(V.frame, ns.L("STAGE_WITH_KIND", ns.L("STAGE_DIRECTED_BY", "Tester"), ns.L.STAGE_PRIVATE_SUB)))
 end)

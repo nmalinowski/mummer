@@ -48,7 +48,6 @@ local function registerApi()
   return rawget(_G, "RegisterAddonMessagePrefix")
 end
 
--- Whether this client can send and hear addon messages at all.
 function Comm.available() return api() ~= nil and registerApi() ~= nil end
 
 -- Whether this account may send addon messages: since 12.1.7 (and 1.60.1 on the Forever client)
@@ -286,17 +285,11 @@ function Comm.send(kind, value, to, opts)
   return true
 end
 
--- Messages still waiting to go out.
 function Comm.pending() return #queue end
-
--- Drop every message waiting (a session ended: what it meant to say no longer matters).
-function Comm.clear()
-  queue = {}
-  stopPump()
-end
 
 -- Receiving --------------------------------------------------------------
 
+-- Half-arrived messages kept too long are dropped, and at the limit the oldest goes.
 local function forget(t)
   local oldestKey, oldestAt, count = nil, nil, 0
   for key, entry in pairs(assembling) do
@@ -315,34 +308,46 @@ local function deliver(kind, encoded, sender, channel)
   ns.Bus.emit("comm.message", kind, value, sender, channel)
 end
 
--- One addon message arrived. Exposed for tests.
+-- A piece in the wire format, or nil: { kind, id, i, n, text }.
+local function parsePiece(text)
+  local wire, kind, id, i, n, piece = text:match("^(%d+)|(%a+)|(%d+)|(%d+)|(%d+)|(.*)$")
+  if wire ~= WIRE then return nil end
+  i, n = tonumber(i), tonumber(n)
+  if not (i and n) or n < 1 or n > MAX_PIECES or i < 1 or i > n then return nil end
+  return { kind = kind, id = id, i = i, n = n, text = piece }
+end
+
+-- Keep a piece of a long message; returns the whole text once every piece is in.
+local function collect(sender, piece)
+  local t = now()
+  local key = sender .. "|" .. piece.id
+  local entry = assembling[key]
+  if entry and (entry.n ~= piece.n or entry.kind ~= piece.kind) then entry = nil end
+  if not entry then
+    forget(t)
+    entry = { parts = {}, count = 0, n = piece.n, kind = piece.kind, at = t }
+    assembling[key] = entry
+  end
+  if entry.parts[piece.i] == nil then
+    entry.parts[piece.i] = piece.text
+    entry.count = entry.count + 1
+  end
+  entry.at = t
+  if entry.count < piece.n then return nil end
+  assembling[key] = nil
+  return table.concat(entry.parts)
+end
+
+-- One addon message arrived (CHAT_MSG_ADDON). Exposed for tests.
 function Comm.receive(prefix, text, channel, sender)
   prefix, text, channel = ns.Client.readString(prefix), ns.Client.readString(text), ns.Client.readString(channel)
   if prefix ~= PREFIX or not text or not channel then return end
   sender = Comm.fullName(sender)
   if not sender or sender == Comm.me() then return end
-  local wire, kind, id, i, n, piece = text:match("^(%d+)|(%a+)|(%d+)|(%d+)|(%d+)|(.*)$")
-  if wire ~= WIRE then return end
-  i, n = tonumber(i), tonumber(n)
-  if not (i and n) or n < 1 or n > MAX_PIECES or i < 1 or i > n then return end
-  if n == 1 then deliver(kind, piece, sender, channel) return end
-  local t = now()
-  local key = sender .. "|" .. id
-  local entry = assembling[key]
-  if entry and (entry.n ~= n or entry.kind ~= kind) then entry = nil end
-  if not entry then
-    forget(t)
-    entry = { parts = {}, count = 0, n = n, kind = kind, at = t }
-    assembling[key] = entry
-  end
-  if entry.parts[i] == nil then
-    entry.parts[i] = piece
-    entry.count = entry.count + 1
-  end
-  entry.at = t
-  if entry.count < n then return end
-  assembling[key] = nil
-  deliver(kind, table.concat(entry.parts), sender, channel)
+  local piece = parsePiece(text)
+  if not piece then return end
+  local whole = piece.n == 1 and piece.text or collect(sender, piece)
+  if whole then deliver(piece.kind, whole, sender, channel) end
 end
 
 -- How far a long message from sender has come: pieces arrived and pieces in all, of the newest

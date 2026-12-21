@@ -76,7 +76,7 @@ local function statusText(session)
 end
 
 local function subText(session)
-  local who = session.rehearsal and L.STAGE_REHEARSAL or L("STAGE_DIRECTED_BY", ns.Comm.shortName(session.director))
+  local who = ns.StageView.whoText(session)
   local mine = ns.Stage.myRoles()
   if #mine == 0 then return who end
   local names = {}
@@ -165,7 +165,8 @@ local function paintOffer(offer)
   P.mode = "offer"
   P.offer = offer
   P.title:setText(inert(offer.name))
-  P.sub:setText(L("STAGE_OFFER_FROM", ns.Comm.shortName(offer.director)))
+  local from = L("STAGE_OFFER_FROM", ns.Comm.shortName(offer.director))
+  P.sub:setText(offer.private and L("STAGE_WITH_KIND", from, L.STAGE_PRIVATE_SUB) or from)
   P.offerText:setText(L("STAGE_OFFER_TEXT", offer.count, #offer.roles))
   if not (offerRole and offer.roles[offerRole]) then offerRole = nil end
   P.offerRole:setOptions(offerOptions(offer))
@@ -176,11 +177,7 @@ local function paintOffer(offer)
   P.status.frame:Hide()
 end
 
-local function paintSession(session)
-  P.mode = "session"
-  P.title:setText(inert(session.name))
-  P.sub:setText(subText(session))
-  P.offerText.frame:Hide(); P.offerRole.frame:Hide(); P.join.frame:Hide(); P.notNow.frame:Hide()
+local function paintRows(session)
   local first = session.at - BEFORE
   for n, label in ipairs(P.rows) do
     local i = first + n - 1
@@ -191,22 +188,34 @@ local function paintSession(session)
       label:setColor(i == session.at and (ns.Stage.ownerOf(i) == ns.Comm.me() and "accent" or "ink") or "muted")
     end
   end
-  P.status.frame:Show()
-  P.status:setText(statusText(session))
+end
+
+local START_TEXT = { playing = "STAGE_PAUSE", paused = "STAGE_GO_ON", ended = "STAGE_FROM_TOP" }
+
+-- The director's buttons while the play can still change; From the top once it has ended.
+local function paintControls(session)
   local directing = session.isDirector and session.state ~= "ended"
   P.places.frame:SetShown(directing and session.state == "casting" and not session.rehearsal)
-  P.startPause.frame:SetShown(directing or (session.isDirector and session.state == "ended"))
-  if session.state == "playing" then P.startPause:setText(L.STAGE_PAUSE)
-  elseif session.state == "paused" then P.startPause:setText(L.STAGE_GO_ON)
-  elseif session.state == "ended" then P.startPause:setText(L.STAGE_FROM_TOP)
-  else P.startPause:setText(L.STAGE_START) end
+  P.startPause.frame:SetShown(session.isDirector)
+  P.startPause:setText(L[START_TEXT[session.state] or "STAGE_START"])
   P.back.frame:SetShown(directing)
   P.skip.frame:SetShown(directing)
   P.scenes.frame:SetShown(directing and session.play ~= nil and #ns.Play.headings(session.play) > 1)
   P.cueAgain.frame:SetShown(session.dropped ~= nil and session.dropped == session.at and session.state == "playing")
   P.company.frame:Show()
   P.leave.frame:Show()
-  P.leave:setText(session.isDirector and (session.rehearsal and L.STAGE_STOP_REHEARSAL or L.STAGE_END_PLAY) or L.STAGE_LEAVE)
+  P.leave:setText(ns.StageView.leaveText(session))
+end
+
+local function paintSession(session)
+  P.mode = "session"
+  P.title:setText(inert(session.name))
+  P.sub:setText(subText(session))
+  P.offerText.frame:Hide(); P.offerRole.frame:Hide(); P.join.frame:Hide(); P.notNow.frame:Hide()
+  paintRows(session)
+  P.status.frame:Show()
+  P.status:setText(statusText(session))
+  paintControls(session)
 end
 
 local function paint()
@@ -239,25 +248,10 @@ local function scenesMenu()
   UI.Menu.open(P.scenes.frame, items)
 end
 
-local function leave()
-  local session = ns.Stage.current()
-  if not session then return end
-  if session.isDirector and not session.rehearsal and session.state ~= "ended" then
-    UI.Confirm(L("STAGE_END_CONFIRM", inert(session.name)), L.STAGE_END_PLAY, function() ns.Stage.leave() end)
-  else
-    ns.Stage.leave()
-  end
-end
-
-local function build()
-  P = { rows = {} }
-  local panel = UI.Panel(UIParent, { kind = "popup" })
-  local frame = panel.frame
-  P.frame = frame
-  frame:SetFrameStrata("DIALOG")
+-- Pressed and moved, the card follows the mouse; let go, it stays there.
+local function makeDraggable(frame)
   frame:SetMovable(true)
   if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
-  frame:Hide()
   script(frame, "OnMouseDown", function(_, button)
     if button ~= "LeftButton" then return end
     P.from = { frame:GetCenter() }
@@ -273,38 +267,57 @@ local function build()
     end
     place()
   end, "Prompter.drop")
+end
+
+local function joinOffer()
+  local offer = P.offer
+  if not offer then return end
+  local wanted = offerRole and offer.roles[offerRole] or nil
+  offerRole = nil
+  local ok, err = ns.Stage.join(offer.id, wanted)
+  if not ok then print(err) end
+end
+
+local function buildOfferParts(frame)
+  P.offerText = UI.Label(frame, { wrap = true })
+  P.offerRole = UI.Dropdown(frame, { options = { { value = 0, text = L.STAGE_ANY_ROLE } },
+    onChange = function(value) offerRole = value ~= 0 and value or nil end })
+  P.join = UI.Button(frame, { kind = "primary", text = L.STAGE_JOIN, onClick = joinOffer })
+  P.notNow = UI.Button(frame, { kind = "plain", text = L.STAGE_NOT_NOW, onClick = function()
+    if P.offer then ns.Stage.dismissOffer(P.offer.id) end
+  end })
+end
+
+local function button(frame, kind, text, tip, onClick)
+  return UI.Button(frame, { kind = kind, text = text, tooltip = tip, onClick = onClick })
+end
+
+local function buildSessionParts(frame)
+  for n = 1, BEFORE + 1 + AFTER do P.rows[n] = UI.Label(frame, { wrap = true }) end
+  P.status = UI.Label(frame, { font = "small", color = "accent", wrap = true })
+  P.places = button(frame, "plain", L.STAGE_PLACES, L.STAGE_PLACES_TIP, function() ns.Stage.places() end)
+  P.startPause = button(frame, "primary", L.STAGE_START, nil, startPause)
+  P.back = button(frame, "plain", L.STAGE_BACK, L.STAGE_BACK_TIP, function() ns.Stage.back() end)
+  P.skip = button(frame, "plain", L.STAGE_SKIP, L.STAGE_SKIP_TIP, function() ns.Stage.skip() end)
+  P.scenes = button(frame, "plain", L.STAGE_SCENES, L.STAGE_SCENES_TIP, scenesMenu)
+  P.cueAgain = button(frame, "primary", L.STAGE_CUE_AGAIN, L.STAGE_CUE_AGAIN_TIP, function() ns.Stage.cueAgain() end)
+  P.company = button(frame, "plain", L.STAGE_COMPANY_BUTTON, nil, function() ns.Window.open("stage", "company") end)
+  P.leave = button(frame, "danger", L.STAGE_LEAVE, nil, function() ns.StageView.leave() end)
+end
+
+local function build()
+  P = { rows = {} }
+  local frame = UI.Panel(UIParent, { kind = "popup" }).frame
+  P.frame = frame
+  frame:SetFrameStrata("DIALOG")
+  frame:Hide()
+  makeDraggable(frame)
   P.title = UI.Label(frame, { font = "head", color = "accent" })
   P.sub = UI.Label(frame, { font = "small", color = "muted", wrap = true })
   P.close = UI.IconButton(frame, { glyph = L.GLYPH_CLOSE, tooltip = L.STAGE_PROMPTER_CLOSE_TIP,
     onClick = function() Prompter.hide() end })
-  for n = 1, BEFORE + 1 + AFTER do P.rows[n] = UI.Label(frame, { wrap = true }) end
-  P.status = UI.Label(frame, { font = "small", color = "accent", wrap = true })
-  P.offerText = UI.Label(frame, { wrap = true })
-  P.offerRole = UI.Dropdown(frame, { options = { { value = 0, text = L.STAGE_ANY_ROLE } },
-    onChange = function(value) offerRole = value ~= 0 and value or nil end })
-  P.join = UI.Button(frame, { kind = "primary", text = L.STAGE_JOIN, onClick = function()
-    local offer = P.offer
-    if not offer then return end
-    local wanted = offerRole and offer.roles[offerRole] or nil
-    offerRole = nil
-    local ok, err = ns.Stage.join(offer.id, wanted)
-    if not ok then print(err) end
-  end })
-  P.notNow = UI.Button(frame, { kind = "plain", text = L.STAGE_NOT_NOW, onClick = function()
-    if P.offer then ns.Stage.dismissOffer(P.offer.id) end
-  end })
-  P.places = UI.Button(frame, { kind = "plain", text = L.STAGE_PLACES, tooltip = L.STAGE_PLACES_TIP,
-    onClick = function() ns.Stage.places() end })
-  P.startPause = UI.Button(frame, { kind = "primary", text = L.STAGE_START, onClick = startPause })
-  P.back = UI.Button(frame, { kind = "plain", text = L.STAGE_BACK, tooltip = L.STAGE_BACK_TIP, onClick = function() ns.Stage.back() end })
-  P.skip = UI.Button(frame, { kind = "plain", text = L.STAGE_SKIP, tooltip = L.STAGE_SKIP_TIP, onClick = function() ns.Stage.skip() end })
-  P.scenes = UI.Button(frame, { kind = "plain", text = L.STAGE_SCENES, tooltip = L.STAGE_SCENES_TIP, onClick = scenesMenu })
-  P.cueAgain = UI.Button(frame, { kind = "primary", text = L.STAGE_CUE_AGAIN, tooltip = L.STAGE_CUE_AGAIN_TIP,
-    onClick = function() ns.Stage.cueAgain() end })
-  P.company = UI.Button(frame, { kind = "plain", text = L.STAGE_COMPANY_BUTTON, onClick = function()
-    ns.Window.open("stage", "company")
-  end })
-  P.leave = UI.Button(frame, { kind = "danger", text = L.STAGE_LEAVE, onClick = leave })
+  buildOfferParts(frame)
+  buildSessionParts(frame)
   UI.restyle(function() if P.frame:IsShown() then layout() end end)
   -- The places countdown and a play arriving piece by piece change what the card says each second.
   ns.Client.every(1, function()
