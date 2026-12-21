@@ -243,6 +243,11 @@ function provider.setCurrently(text)
   return pcall(setter, user, text) and true or false
 end
 
+function provider.currently()
+  local character = ownSub("character")
+  return character and fieldOf(character, "CU") or nil
+end
+
 -- The profile's personality traits: Total RP 3 keeps them under characteristics.PS, each with a
 -- built-in pair's ID or its own LT and RT names, and V2, the left trait's points out of TRAIT_POINTS.
 local MAX_TRAITS = 40

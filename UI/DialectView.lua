@@ -48,6 +48,26 @@ local function saveRules(rules)
   ns.Store.updateVoice(voice.key, { [keyFor(D.tab)] = rules })
 end
 
+-- The words a list already replaces, in lower case: a copy or a paste adds no second rule for one.
+local function fromSet(rules)
+  local set = {}
+  for _, rule in ipairs(rules) do
+    local from = (rule.from or ""):lower()
+    if from ~= "" then set[from] = true end
+  end
+  return set
+end
+
+-- Add a rule unless the list replaces its word already. Returns false when the list is full.
+local function addNew(rules, seen, from, to)
+  local key = from:lower()
+  if seen[key] then return true end
+  if #rules >= ns.Schema.MAX_RULES then return false end
+  rules[#rules + 1] = { from = from, to = to }
+  seen[key] = true
+  return true
+end
+
 -- Building something makes the dialect usable and visible: name it, and choose it if nothing is.
 local function ensureNamed(rules)
   local voice = activeVoice()
@@ -86,7 +106,20 @@ local function saveRow(row)
   if rule.from ~= "" or rule.to ~= "" then ensureNamed(rules) end
 end
 
+-- Let go of the keyboard focus in every rule box. A change that moves rules about (a removal, an
+-- add, a copy, another list or voice) hands the rows other rules, and a box that kept the focus
+-- would type into whichever rule its row now holds.
+local function dropFocus()
+  if not D.list then return end
+  for _, row in ipairs(D.list.rows) do
+    if row.from and row.from.edit:HasFocus() then row.from.edit:ClearFocus() end
+    if row.to and row.to.edit:HasFocus() then row.to.edit:ClearFocus() end
+  end
+end
+
 local function deleteIndex(index)
+  dropFocus()
+  D.notice = nil
   local rules = storedRules()
   table.remove(rules, index)
   saveRules(rules)
@@ -103,13 +136,14 @@ local function createRow(row)
 end
 
 local function renderRow(row, item)
-  -- Rows are reused as the list scrolls: if a row that had keyboard focus is handed a different rule,
-  -- let the focus go rather than typing into the wrong one.
-  if row.item and row.item.index ~= item.index then
+  -- Rows are reused as the list scrolls or narrows: if a row that had keyboard focus is handed a
+  -- different rule, let the focus go rather than typing into the wrong one. The list has already
+  -- set row.item, so the rule the row showed last is kept apart.
+  if row.shownIndex ~= item.index then
     if row.from.edit:HasFocus() then row.from.edit:ClearFocus() end
     if row.to.edit:HasFocus() then row.to.edit:ClearFocus() end
   end
-  row.item = item
+  row.shownIndex = item.index
   local width = row:GetWidth()
   local gap = Theme.metric("gap")
   local fieldW = math.max(40, math.floor((width - Theme.metric("row") - 2 * gap) / 2))
@@ -140,7 +174,14 @@ function D.updatePreview()
 end
 
 function D.addRule()
+  dropFocus()
   local rules = storedRules()
+  if #rules >= ns.Schema.MAX_RULES then
+    D.notice = L("DIALECT_FULL", ns.Schema.MAX_RULES)
+    D.rebuild()
+    return
+  end
+  D.notice = nil
   rules[#rules + 1] = { from = "", to = "" }
   saveRules(rules)
   if D.filterText ~= "" then
@@ -156,7 +197,8 @@ end
 
 function D.switch(tab)
   if D.tab == tab then return end
-  D.tab = tab
+  dropFocus()
+  D.tab, D.notice = tab, nil
   D.filterText = ""
   if D.filter then D.filter:set("") end
   D.rebuild()
@@ -167,13 +209,18 @@ function D.copyFrom(name)
   if type(name) ~= "string" or name == "" then return end
   local voice = activeVoice()
   if not voice then return end
+  dropFocus()
   local words, sounds = ns.Dialect.rules(name)
-  local fields = {}
+  local fields, full = {}, false
   for key, source in pairs({ dialectWords = words, dialectSounds = sounds }) do
     local rules = copyRules(voice[key])
-    for _, rule in ipairs(source) do rules[#rules + 1] = { from = rule.from, to = rule.to } end
+    local seen = fromSet(rules)
+    for _, rule in ipairs(source) do
+      if not addNew(rules, seen, rule.from, rule.to) then full = true break end
+    end
     fields[key] = rules
   end
+  D.notice = full and L("DIALECT_FULL", ns.Schema.MAX_RULES) or nil
   ns.Store.updateVoice(voice.key, fields)
   ensureNamed(fields.dialectWords)
   D.rebuild()
@@ -195,6 +242,8 @@ function D.clear()
   local rules = storedRules()
   if #rules == 0 then return end
   UI.Confirm(L("DIALECT_CLEAR_CONFIRM", #rules, kindFor(D.tab)), L.DIALECT_CLEAR, function()
+    dropFocus()
+    D.notice = nil
     saveRules({})
     D.rebuild()
   end)
@@ -233,20 +282,22 @@ end
 local function applyPaste()
   local text = D.paste.area:get()
   local rules = storedRules()
-  local added = 0
+  local before, seen, full = #rules, fromSet(rules), false
   for line in (text .. "\n"):gmatch("(.-)\r?\n") do
     local from, to = line:match("^%s*(.-)%s*=%s*(.-)%s*$")
     if not from then from, to = line:match("^%s*(.-)%s*\t%s*(.-)%s*$") end
-    if from and from ~= "" and to and to ~= "" then
-      rules[#rules + 1] = { from = from, to = to }
-      added = added + 1
+    if from and from ~= "" and to and to ~= "" and not addNew(rules, seen, from, to) then
+      full = true
+      break
     end
   end
-  if added > 0 then
+  D.notice = full and L("DIALECT_FULL", ns.Schema.MAX_RULES) or nil
+  if #rules > before then
+    dropFocus()
     saveRules(rules)
     ensureNamed(rules)
-    D.rebuild()
   end
+  D.rebuild()
   closePaste()
 end
 
@@ -270,7 +321,7 @@ function D.rebuild()
   D.wordsTab:paint(); D.soundsTab:paint()
   D.addButton.text = D.tab == "words" and L.DIALECT_ADD_WORD_SHORT or L.DIALECT_ADD_SOUND_SHORT
   D.addButton:paint()
-  D.hint:setText(D.tab == "words" and L.SETTINGS_DIALECT_WORDS_TIP or L.SETTINGS_DIALECT_SOUNDS_TIP)
+  D.hint:setText(D.notice or (D.tab == "words" and L.SETTINGS_DIALECT_WORDS_TIP or L.SETTINGS_DIALECT_SOUNDS_TIP))
   D.list.emptyText = D.tab == "words" and L.DIALECT_EMPTY_WORDS or L.DIALECT_EMPTY_SOUNDS
   D.list.emptyLabel:setText(D.list.emptyText)
   D.list:setItems(buildItems())
@@ -282,6 +333,12 @@ local function refresh()
   if not D.frame then return end
   local voice = activeVoice()
   if not voice then return end
+  -- Another voice brings other rules into the same rows.
+  if voice.key ~= D.shownVoice then
+    dropFocus()
+    if D.name.edit:HasFocus() then D.name.edit:ClearFocus() end
+    D.shownVoice, D.notice = voice.key, nil
+  end
   if not D.name.edit:HasFocus() then D.name:set(voice.dialectCustomName or "") end
   D.use:set(voice.dialect == "custom")
   D.rebuild()

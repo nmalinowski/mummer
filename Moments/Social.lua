@@ -323,11 +323,12 @@ Moments.define({
       local name = id and Client.spellName(id)
       if name then selfCasts[name] = at end
     end)
-    Client.listenUnit("UNIT_AURA", "player", function(unit)
+    Client.listenUnit("UNIT_AURA", "player", function(unit, info)
       if unit ~= "player" or not wanted() then return end
       -- Like self.eat, the scan waits until combat ends: auras change most there, and a buff picked
       -- up mid-fight simply becomes part of the next baseline instead of firing late.
       if Client.readable(UnitAffectingCombat("player")) then previous = nil return end
+      if previous and not Client.auraListChanged(info) then return end   -- only a refresh: nothing new
       local now = readAuras()
       if not now then previous = nil return end
       local before = previous
@@ -429,9 +430,10 @@ Moments.define({
   available = function() return Client.supports("DUEL_REQUESTED", "START_TIMER") end,
   start = function(fire)
     local challenger, asked   -- the other duellist, and GetTime() when the duel was asked for
-    Client.listen("DUEL_REQUESTED", function(name)
-      challenger, asked = readString(name), GetTime()
-    end)
+    local function requested(name) challenger, asked = readString(name), GetTime() end
+    Client.listen("DUEL_REQUESTED", requested)
+    -- Retail asks for a duel to the death with an event of its own.
+    if Client.supports("DUEL_TO_THE_DEATH_REQUESTED") then Client.listen("DUEL_TO_THE_DEATH_REQUESTED", requested) end
     -- A duel the player asks for raises no DUEL_REQUESTED on their side; a post-hook on StartDuel
     -- (unit token or name) arms the same state. hooksecurefunc replaces nothing of the game's.
     if type(rawget(_G, "StartDuel")) == "function" and type(_G.hooksecurefunc) == "function" then

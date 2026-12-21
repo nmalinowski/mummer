@@ -1,5 +1,66 @@
 # Changelog
 
+## 2.4.7
+
+A third review: your own lines are never pushed aside, drafts survive closing the window, cleaner accents, player housing, and less work on every buff change.
+
+**Your lines and scripts**
+
+- **Moments wait for you:** a moment no longer throws away a line or story step you started that is waiting for your key press, and it waits until your own script has finished. A moment's script that is already playing gives up its next step rather than take your line's place.
+- **Pausing moments keeps your own line:** pausing moments now drops only a waiting line a moment chose.
+- **`/e` rows in scripts:** saving a script with a row like "/e bows deeply." now says that the row won't play, instead of skipping it silently in play.
+- **Emote steps in a row:** back-to-back emote steps in a script are sent a moment apart, so the game doesn't drop them.
+- **Lines that start with a number:** the script help explains that "0 2 coppers..." says the number instead of waiting, and such rows keep their "0 " when the script is reopened.
+- **A script that hits an error ends:** it no longer counts as still playing, which held every moment back until a reload.
+- **Lore you actually told:** a `{lore}` line that waited for a key press and was dropped, or `/mum lore say` while chat is locked, no longer marks its tale as heard.
+- **Emote keys in lockdown:** the random emote key and emote search say chat is closed during an encounter or rated match, instead of trying to emote.
+
+**Typed chat and accents**
+
+- **Typed chat in encounters:** while the game locks chat in an encounter or rated match, Mummer leaves what you type alone, so your own lines always send.
+- **Long typed lines:** a line your accent would make too long for one message is sent as you typed it, not cut short. "Rewrite as I type" never pushes the box past one message.
+- **Clearer accents:** several Troll, Stranglethorn and Dwarf words listed twice with different meanings now read as meant ("I will be right back" no longer comes out as "right now da back").
+
+**Scenes, voices and sharing**
+
+- **Deleting a scene deletes its moments:** the delete question counts the scene's moments, and they go with it, instead of staying hidden and still firing.
+- **Personality scenes stay as you left them:** personality scenes you deleted or renamed no longer come back, and the greeting moment is no longer added twice.
+- **Action bar buttons follow a renamed scene:** renaming a scene updates its button (after combat if needed), so the button keeps working and picking it up again doesn't make a second one.
+- **Exports that can't be imported:** a scene or voice too big for a pack now says which limit it passed (such as 200 lines a scene) instead of making a pack nobody can import.
+- **Safer shared scenes:** a shared scene's script can no longer slip in a slash command that would run after you open and save its script, and imported packs keep only real emote names and short fallback words.
+- **Less roleplay profile traffic:** a scene's RP Currently text is only sent to MyRolePlay or Total RP 3 when your profile doesn't already say it.
+
+**Moments**
+
+- **Player housing:** going home to your neighbourhood or house is no longer "I enter an instance", a dungeon joined from home is announced again, and Say, Yell and Emote lines there wait for a key press as they do outdoors.
+- **Low health and the world map:** opening the full-screen world map in a fight no longer sets off "My health drops low" on Retail.
+- **Pet low health on Retail:** "My pet is badly hurt" shows as not available where the game hides your pet's health, instead of never firing.
+- **Returning pets:** your pet coming back after a flight path, a vehicle or your death is no longer announced as a new pet.
+- **Triggered spells:** "I cast a spell" no longer fires for spells the game casts for you, such as procs and item effects.
+- **Buffs after combat:** the buff moments hear the first change right after a fight on Retail, and the campfire watch stops cleanly at an aura the game hides.
+- **Duels to the death:** "A duel starts" also fires for a duel to the death.
+- **Pet health label:** the pet low-health setting reads "Pet health below (%)" instead of "Mana below (%)".
+
+**The window**
+
+- **Unsaved edits survive closing the window:** a moment being edited is saved, and text in Paste many or the script box is still there when you reopen the window, unless you pressed Cancel or Escape.
+- **RP Currently stays on its scene:** text you were typing in a scene's RP Currently box is no longer saved onto the next scene you open.
+- **Dialect typing stays in its rule:** scrolling, searching, removing, adding, copying, pasting or switching list or voice while typing in the dialect builder no longer sends your next keys into a different rule.
+- **Dialect copies and pastes without repeats:** copying a built-in dialect twice, or pasting words you already have, no longer adds second copies, and a full list (1,000 rules) says so.
+- **Wheel on a number key or mouse button:** a wheel bound to a bare number key now hears its own release, and Set key takes the middle and side mouse buttons.
+- **Quick menu from the addon compartment:** right-clicking Mummer in the addon compartment opens a quick menu that stays open.
+- **Typed icon names are checked:** pressing Enter in the icon picker takes a typed name only if the game has that icon, and prefers an exact match.
+- **Smaller fixes:** a `|` shows once in the moment editor's Test and on the waiting line card; the emote search key no longer types its own letter into the search; the mouse wheel outside the emote or icon picker no longer zooms the camera; long scene names in Activity are no longer cut short; journal counts never pass a zone's number of tales; and a deleted scene in Most used is named in words.
+
+**Lighter in busy places**
+
+- **Buff changes:** the buff moments no longer rescan every aura when a buff only refreshes its duration or stacks.
+- **Raid joins at a full memory:** joining a large group when Mummer's memory of people is full sorts that memory once, not once per member.
+
+**Release**
+
+- **CurseForge notes in markdown**, the WoW Forever beta (interface 16002) in the TOC, and a release that stops when its tag isn't the newest changelog version.
+
 ## 2.4.6
 
 Three small fixes found while tidying the code.

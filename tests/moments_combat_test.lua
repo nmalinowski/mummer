@@ -216,6 +216,49 @@ test("on a client without health hiding the warning frame is ignored", function(
   eq(#calls, 1)
 end)
 
+test("the warning a full-screen panel brings up in combat is not taken for low health", function()
+  -- The game shows the same red edge in combat whenever a full-screen panel (the maximized world
+  -- map) is open, at any health.
+  local map = {}
+  MOCK.globals = { GetUIPanel = function(area) if area == "fullscreen" then return WORLD.fullscreen end end }
+  local ns, scene, calls = setup()
+  add(ns, scene, "combat.lowHealth")
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  WORLD.combat = true
+  WORLD.fullscreen = map
+  WORLD.lowHealth = true
+  advance(2)
+  eq(#calls, 0, "the map's warning")
+  WORLD.fullscreen = nil
+  advance(2)
+  eq(#calls, 0, "the same warning, still showing, once the map closes")
+  WORLD.lowHealth = false; advance(2)
+  WORLD.lowHealth = true; advance(2)
+  eq(#calls, 1, "a warning of its own")
+  GetUIPanel = function() error("no panels here") end
+  WORLD.lowHealth = false; advance(2)
+  WORLD.lowHealth = true; advance(2)
+  eq(#calls, 2, "a panel look that fails is no panel")
+  eq(#printed(), 0)
+end)
+
+test("the warning look costs nothing while no low-health moment is on", function()
+  local ns, scene, calls = setup()
+  local m = add(ns, scene, "combat.lowHealth")
+  ns.Store.updateMoment(m.id, { enabled = false })
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  WORLD.combat = true
+  local looks, real = 0, ns.Client.healthHidden
+  ns.Client.healthHidden = function() looks = looks + 1 return real() end
+  WORLD.lowHealth = true
+  advance(5)
+  eq(#calls, 0)
+  eq(looks, 0, "no health look for a moment nobody uses")
+  ns.Store.updateMoment(m.id, { enabled = true })
+  advance(5)
+  eq(#calls, 0, "a warning already showing when the moment was switched on")
+end)
+
 local function kill(sourceGuid, destGuid, destName)
   WORLD.cleu = { 1, "PARTY_KILL", false, sourceGuid, "Someone", 0, 0, destGuid, destName, 0, 0 }
   fire("COMBAT_LOG_EVENT_UNFILTERED")
@@ -472,8 +515,22 @@ test("spell.cast ignores other units and a success with no send", function()
   fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "Cast-9", 133)
   eq(#calls, 0)
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-10", 133)
+  eq(#calls, 0, "a triggered spell (a proc, an item's effect) was not cast by me")
+end)
+
+test("a success with no send still counts for a spell I know, and for an auto attack", function()
+  MOCK.globals = { IsPlayerSpell = function(id) return id == 133 end }
+  local ns, scene, calls = setup("spell.cast")
+  spells()
+  WORLD.spells[75] = { name = "Auto Shot", harmful = true }
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-10", 133)
   eq(#calls, 1)
   eq(calls[1].ctx.spellName, "Fireball")
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-11", 75)
+  eq(#calls, 2, "the next Auto Shot raises no send")
+  eq(calls[2].ctx.autoAttack, true)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-12", 2061)
+  eq(#calls, 2, "a spell I do not know")
 end)
 
 test("the spell filter ignores case and rank", function()

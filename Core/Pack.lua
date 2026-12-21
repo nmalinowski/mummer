@@ -19,7 +19,7 @@ local MAX_WHEEL_PAGES = 10
 local WHEEL_SLOTS = 8
 local MAX_NAME = 64
 local MAX_FILTER = 255   -- bytes in one filter string
-local MAX_TEXT = 255     -- bytes in a line, the fallback target and the neutral honorific
+local MAX_TEXT = 255     -- bytes in a line
 local MAX_SCENES = 500
 local MAX_LINES = 200    -- per scene
 local MAX_MOMENTS = 2000
@@ -28,7 +28,7 @@ local MAX_CUSTOM_NAME = 32   -- bytes in the custom dictionary's name, as the sa
 -- Bytes in each side of a dialect builder rule: the word or sound, and what it becomes.
 local RULE_FROM_BYTES, RULE_TO_BYTES = 40, 80
 
-local function L(key) return ns.L(key) end
+local function L(key, ...) return ns.L(key, ...) end
 
 -- Encoding ---------------------------------------------------------------
 
@@ -252,6 +252,19 @@ local function momentRecord(moment, sceneName)
   }
 end
 
+-- A pack's text, or nil and a message naming the limit when it holds more than import takes
+-- (oversized, Pack.decode): a pack nobody could import is never made.
+local function exportPack(record)
+  if #record.scenes > MAX_SCENES then return nil, L("PACK_EXPORT_SCENES", #record.scenes) end
+  for _, scene in ipairs(record.scenes) do
+    if #scene.lines > MAX_LINES then return nil, L("PACK_EXPORT_LINES", scene.name, #scene.lines) end
+  end
+  if #record.moments > MAX_MOMENTS then return nil, L("PACK_EXPORT_MOMENTS", #record.moments) end
+  local text = Pack.encode(record)
+  if text and #text > MAX_BYTES then return nil, L("PACK_EXPORT_BYTES") end
+  return text
+end
+
 function Pack.exportScene(sceneId)
   local scene = ns.Store.scene(sceneId)
   if not scene then return nil, L("SCENE_MISSING") end
@@ -259,7 +272,7 @@ function Pack.exportScene(sceneId)
   for _, moment in ipairs(ns.Store.momentsFor(scene.id)) do
     moments[#moments + 1] = momentRecord(moment, scene.name)
   end
-  return Pack.encode({ kind = "scene", scenes = { sceneRecord(scene) }, moments = moments })
+  return exportPack({ kind = "scene", scenes = { sceneRecord(scene) }, moments = moments })
 end
 
 function Pack.exportVoice(voiceKey)
@@ -288,7 +301,7 @@ function Pack.exportVoice(voiceKey)
     local pageName = voice.wheel.names and voice.wheel.names[p]
     pageNames[p] = type(pageName) == "string" and pageName or false
   end
-  return Pack.encode({
+  return exportPack({
     kind = "voice", name = voice.name, fallbackTarget = voice.fallbackTarget,
     neutralHonorific = voice.neutralHonorific, dialect = voice.dialect,
     dialectCustom = voice.dialectCustom, dialectCustomName = voice.dialectCustomName, dialectAccept = voice.dialectAccept,
@@ -377,11 +390,26 @@ local function cleanTags(raw)
   return tags
 end
 
+-- Whether a script step's text would read as a slash command in the script box: a row starting
+-- with "/", after any wait in front of it ("5 /dice"). Saving the box would make it a command step.
+local function readsAsCommand(text)
+  local row = trim(text)
+  row = row:match("^%d+%s+(.-)$") or row
+  return row:sub(1, 1) == "/"
+end
+
 -- A pack's script with every slash command step taken out: a command runs code in another addon,
--- so only the player's own typing makes one, never a pack from someone else.
+-- so only the player's own typing makes one, never a pack from someone else. That covers a text
+-- step that would turn into one; a step's text is kept on one row, as a line's is.
 local function noCommands(script)
   for _, step in pairs(script) do
-    if type(step) == "table" then step.command = nil end
+    if type(step) == "table" then
+      step.command = nil
+      if type(step.text) == "string" then
+        step.text = plain(step.text)
+        if readsAsCommand(step.text) then step.text = nil end
+      end
+    end
   end
   return script
 end
@@ -450,7 +478,7 @@ local function cleanWheel(raw, finalNames)
       if type(slot) == "table" then
         local renamed = slot.kind == "scene" and finalNames[nameKey(slot.scene)]
         if renamed then clean = { kind = "scene", scene = renamed }
-        elseif slot.kind == "emote" and str(slot.token) and slot.token ~= "" then
+        elseif slot.kind == "emote" and ns.Schema.isToken(slot.token) then
           clean = { kind = "emote", token = slot.token }
         end
       end
@@ -491,7 +519,8 @@ end
 local function packData(raw)
   return {
     kind = raw.kind, name = cleanText(raw.name),
-    fallbackTarget = cleanWord(raw.fallbackTarget), neutralHonorific = cleanWord(raw.neutralHonorific),
+    fallbackTarget = cleanWord(raw.fallbackTarget, ns.Schema.MAX_WORD),
+    neutralHonorific = cleanWord(raw.neutralHonorific, ns.Schema.MAX_WORD),
     dialect = (type(raw.dialect) == "string" and ns.Dialect.known(raw.dialect)) and raw.dialect or "none",
     dialectCustom = cleanCustom(raw.dialectCustom), dialectCustomName = cleanWord(raw.dialectCustomName, MAX_CUSTOM_NAME) or "",
     dialectAccept = raw.dialectAccept == true, dialectLive = raw.dialectLive == true,

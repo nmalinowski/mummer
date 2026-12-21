@@ -274,6 +274,16 @@ local INSTANCE_DELAY = 6   -- after the 5 second settling rule, which would swal
 
 local function instanceKind(kind) return kind == "arena" and "pvp" or kind end
 
+-- Player housing (a neighborhood, or inside a house) is an instance to the client, but it is home:
+-- whether the player is inside an instance other than that, and the instance's type.
+local HOUSING = { neighborhood = true, interior = true }
+local function inInstance()
+  local inside, kind = IsInInstance()
+  kind = Client.readString(kind)
+  if not inside or HOUSING[kind] then return false, kind end
+  return true, kind
+end
+
 -- Coming back into the instance just left, within half an hour, is the same visit: the run back
 -- after a wipe, or a step outside to repair. It does not speak again.
 local REENTRY_SECONDS = 1800
@@ -304,8 +314,7 @@ Moments.define({
     local here              -- the instance the player is in, as instanceKey gives it
     local left              -- { key, at } of the instance last left
     Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin, isReloadingUi)
-      local insideNow, kind = IsInInstance()
-      insideNow = insideNow and true or false
+      local insideNow, kind = inInstance()
       local wasInside = inside
       inside = insideNow
       if wasInside and not insideNow and here ~= nil then left = { key = here, at = GetTime() } end
@@ -315,7 +324,7 @@ Moments.define({
       if isInitialLogin or isReloadingUi or wasInside ~= false or not insideNow then return end
       Client.after(INSTANCE_DELAY, function()
         if token ~= mine then return end
-        local still, current = IsInInstance()
+        local still, current = inInstance()
         if not still then return end
         local key = instanceKey() or here
         here = key
@@ -372,7 +381,7 @@ local function byCampfire()
   local seated = false
   for i = 1, MAX_AURAS do
     local ok, data = pcall(get, "player", i, "HELPFUL")
-    if not ok or type(data) ~= "table" then break end
+    if not ok or Client.isSecret(data) or type(data) ~= "table" then break end   -- a hidden aura is never read
     if wellRested(data) then return false end   -- in the sleeping bag
     local spellId = Client.readNumber(rawget(data, "spellId"))
     if spellId and CAMPFIRE_SPELLS[spellId] then seated = true end

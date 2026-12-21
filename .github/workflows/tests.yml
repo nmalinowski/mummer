@@ -8,6 +8,13 @@ on:
     branches:
       - main
   pull_request:
+# The tests only read the repository.
+permissions:
+  contents: read
+# A new push to a pull request stops that pull request's run still going; runs on main all finish.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,7 +23,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save fengari@0.1.5
+      # --ignore-scripts: no dependency runs code of its own at install time.
+      - run: npm install --no-save --ignore-scripts fengari@0.1.5
       - name: Run the tests
         run: npm test
         timeout-minutes: 20

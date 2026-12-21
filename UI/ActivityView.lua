@@ -23,6 +23,13 @@ local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
 end
 
+-- The width a font string's text wants on one line, not held to the frame it is anchored in (a row
+-- used again would otherwise measure a longer name by the last one's width).
+local function textWidth(fontString)
+  if fontString.GetUnboundedStringWidth then return fontString:GetUnboundedStringWidth() end
+  return fontString:GetStringWidth()
+end
+
 local function fontSize(object)
   local _, size = object:GetFont()
   return size or 12
@@ -112,7 +119,7 @@ local function renderRow(row, entry, index)
   if scene then
     row.sceneText:SetTextColor(Theme.color("accent"))
     row.sceneText:SetText(ns.ScenePage.inert(scene.name))
-    local sceneW = math.min(SCENE_W, math.max(1, row.sceneText:GetStringWidth() or SCENE_W))
+    local sceneW = math.min(SCENE_W, math.max(1, textWidth(row.sceneText) or SCENE_W))
     sceneButton:ClearAllPoints()
     sceneButton:SetPoint("TOPLEFT", row, "TOPLEFT", TIME_W + gap, -top)
     sceneButton:SetSize(sceneW, size)
@@ -193,7 +200,7 @@ end
 local function usedText(item)
   if item.kind == "scene" then
     local scene = ns.Store.scene(item.id)
-    return L("ACTIVITY_USED_ROW", scene and ns.ScenePage.inert(scene.name) or "?", item.count)
+    return L("ACTIVITY_USED_ROW", scene and ns.ScenePage.inert(scene.name) or L.ACTIVITY_USED_GONE, item.count)
   end
   return L("ACTIVITY_USED_ROW", ns.ScenePage.emoteText(item.token), item.count)
 end

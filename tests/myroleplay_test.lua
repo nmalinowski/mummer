@@ -425,4 +425,10 @@ test("a scene's Currently text is written to the MSP CU field and republished", 
   eq(w.my.CU, "Keeping watch by the gate")
   eq(w.mrp.Profiles.Default.CU, "Keeping watch by the gate")
   eq(updated, 1)
+  ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true })
+  eq(updated, 1, "a Currently the profile already says is not published again")
+  w.my.CU = "Fishing"   -- the player wrote their own in MyRolePlay
+  ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true })
+  eq(w.my.CU, "Keeping watch by the gate")
+  eq(updated, 2)
 end)

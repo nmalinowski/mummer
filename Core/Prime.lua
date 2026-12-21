@@ -72,6 +72,10 @@ end
 
 function Prime.pending() return pending ~= nil end
 
+-- Whether the waiting line is one the player played (the wheel, /mum, a key or their script's step),
+-- which no moment may take the place of.
+function Prime.heldByPlayer() return pending ~= nil and not pending.fromMoment end
+
 -- What the waiting line says and its scene's name, or nil with nothing waiting.
 function Prime.waiting()
   if not pending then return nil end

@@ -340,6 +340,19 @@ test("duelStart hears only the PvP countdown, not a group countdown or a keyston
   eq(#printed(), 0)
 end)
 
+test("duelStart also fires for a duel to the death, where the client has one", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.duelStart")
+  enter()
+  fire("DUEL_TO_THE_DEATH_REQUESTED", "Bob")
+  fire("START_TIMER", 0, 3, 3)
+  eq(#calls, 1); eq(calls[1].ctx.targetName, "Bob")
+  MOCK.rejected = { DUEL_TO_THE_DEATH_REQUESTED = true }   -- a client without it
+  local ns2 = setup()
+  eq(present(ns2, "social.duelStart"), true)
+  eq(#printed(), 0)
+end)
+
 test("duelStart also fires for a duel the player asked for", function()
   StartDuel = function() end
   local ns, scene, calls = setup()
@@ -538,6 +551,45 @@ test("pet fires when a pet newly appears, and not for one present at world entry
   eq(#calls, 1)
 end)
 
+test("pet stays quiet for the same pet back after a flight, a vehicle or my death, and speaks for a new one", function()
+  local ns, scene, calls = setup("self.pet")
+  add(ns, scene, "self.pet")
+  WORLD.pet = { name = "Rex", guid = "Pet-1-0001" }
+  enter()
+  local function away(set, unset)
+    set(); WORLD.pet = nil
+    fire("UNIT_PET", "player")   -- the game puts the pet away
+    advance(90)
+    unset(); WORLD.pet = { name = "Rex", guid = "Pet-1-0001" }
+    fire("UNIT_PET", "player")   -- and brings it back
+  end
+  away(function() WORLD.taxi = true end, function() WORLD.taxi = false end)
+  eq(#calls, 0, "after a flight path")
+  away(function() WORLD.vehicle = true end, function() WORLD.vehicle = false end)
+  eq(#calls, 0, "after a vehicle")
+  away(function() WORLD.player.dead = true end, function() WORLD.player.dead = false end)
+  eq(#calls, 0, "after I died and came back")
+  away(function() WORLD.player.ghost = true end, function() WORLD.player.ghost = false end)
+  eq(#calls, 0, "after I ran back as a ghost")
+  WORLD.taxi = true; WORLD.pet = nil
+  fire("UNIT_PET", "player")
+  WORLD.taxi = false; WORLD.pet = { name = "Fang", guid = "Pet-1-0002" }
+  fire("UNIT_PET", "player")
+  eq(#calls, 1, "another pet after the flight")
+  WORLD.taxi = true; WORLD.pet = nil
+  fire("UNIT_PET", "player")
+  advance(301)
+  WORLD.taxi = false; WORLD.pet = { name = "Fang", guid = "Pet-1-0002" }
+  fire("UNIT_PET", "player")
+  eq(#calls, 2, "called again long after")
+  WORLD.pet = nil
+  fire("UNIT_PET", "player")   -- dismissed
+  WORLD.pet = { name = "Fang", guid = "Pet-1-0002" }
+  fire("UNIT_PET", "player")
+  eq(#calls, 3, "dismissed and called again")
+  WORLD.pet = nil
+end)
+
 test("drunk fires for each drunk message and the stage filter picks the stage", function()
   local ns, scene, calls = setup()
   add(ns, scene, "self.drunk", { stage = "smashed" })
@@ -628,6 +680,37 @@ test("eat skips the aura scan in combat and never hears another unit's auras", f
   WORLD.combat = false
   fire("UNIT_AURA", "player")
   truthy(scans > 0); eq(#calls, 1)
+end)
+
+test("an aura update that only refreshes durations or stacks is not scanned", function()
+  local ns, scene, calls = setup()
+  for _, kind in ipairs({ "social.buffed", "self.eat", "self.auraGained", "self.auraEnded" }) do add(ns, scene, kind) end
+  WORLD.auras = { { name = "Mark of the Wild", spellId = 1126, auraInstanceID = 5 } }
+  enter()
+  fire("UNIT_AURA", "player")   -- every watcher now has its state
+  local scans, real = 0, C_UnitAuras.GetAuraDataByIndex
+  C_UnitAuras.GetAuraDataByIndex = function(...) scans = scans + 1 return real(...) end
+  fire("UNIT_AURA", "player", { isFullUpdate = false, updatedAuraInstanceIDs = { 5 } })
+  eq(scans, 0, "a refreshed buff added and removed nothing")
+  fire("UNIT_AURA", "player", MOCK.secret())
+  truthy(scans > 0, "hidden update info is looked at"); scans = 0
+  fire("UNIT_AURA", "player", { isFullUpdate = true })
+  truthy(scans > 0, "a full update is looked at"); scans = 0
+  fire("UNIT_AURA", "player")
+  truthy(scans > 0, "no update info (older clients) is looked at"); scans = 0
+  WORLD.auras[2] = { name = "Food", spellId = 433, auraInstanceID = 6 }
+  WORLD.auras[3] = { name = "Power Word: Fortitude", spellId = 21562, auraInstanceID = 7, isFromPlayerOrPlayerPet = true }
+  fire("UNIT_AURA", "player", { addedAuras = { WORLD.auras[2], WORLD.auras[3] } })
+  truthy(scans > 0, "an added aura is looked at")
+  eq(#calls, 3, "eat, aura gained and the buff each heard it")
+  scans = 0
+  WORLD.auras[2], WORLD.auras[3] = nil, nil
+  fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 6, 7 } })
+  truthy(scans > 0, "a removed aura is looked at")
+  eq(#calls, 4, "the buffs ended")
+  C_UnitAuras.GetAuraDataByIndex = real
+  WORLD.auras = nil
+  eq(#printed(), 0)
 end)
 
 test("eating broken off by a fight fires again when the player sits to eat after it", function()
@@ -1472,6 +1555,29 @@ test("memory keeps 1,000 people, forgetting the ones seen longest ago, in one pa
   eq(ns.Memory.countForName("Kira"), 1, "the newcomers are kept")
   for i = 1, 4 do WORLD["party" .. i] = nil end
   WORLD.group = false
+end)
+
+test("joining a raid of 39 strangers at the memory limit sorts the memory once, not once a member", function()
+  local ns = setup()
+  meetings(ns)
+  enter()
+  local memory = ns.Store.char().memory
+  local now = time()
+  for i = 1, 1000 do memory["Old" .. i .. "-TestRealm"] = { name = "Old" .. i, count = 1, last = now - 100000 + i } end
+  local sorts, realSort = 0, table.sort
+  table.sort = function(list, by) sorts = sorts + 1; return realSort(list, by) end
+  WORLD.group, WORLD.raid = true, true
+  for i = 1, 39 do WORLD["raid" .. i] = { name = "Stranger" .. i, guid = "Player-1-02" .. i } end
+  fire("GROUP_ROSTER_UPDATE")
+  table.sort = realSort
+  local count = 0
+  for _ in pairs(memory) do count = count + 1 end
+  eq(sorts, 1)
+  eq(count, 1000)
+  eq(memory["Old39-TestRealm"], nil); truthy(memory["Old40-TestRealm"])
+  eq(ns.Memory.countForName("Stranger39"), 1, "every newcomer is kept")
+  for i = 1, 39 do WORLD["raid" .. i] = nil end
+  WORLD.group, WORLD.raid = false, false
 end)
 
 test("a group join's meeting line says when we last met, not today", function()

@@ -143,8 +143,16 @@ local function auraMoment(momentType, gained)
         return false
       end
       Client.listen("PLAYER_ENTERING_WORLD", function() if wanted() then previous = auraSet() end end)
-      Client.listenUnit("UNIT_AURA", "player", function(unit)
+      -- Retail hides aura names in combat, which leaves no state: the auras at its end are the
+      -- baseline, so the first change after the fight is heard rather than only seeding it.
+      Client.listen("PLAYER_REGEN_ENABLED", function()
+        if not wanted() then return end
+        local now = auraSet()
+        if now then previous = now end
+      end)
+      Client.listenUnit("UNIT_AURA", "player", function(unit, info)
         if unit ~= "player" or not wanted() then return end
+        if previous and not Client.auraListChanged(info) then return end   -- only a refresh: no name came or went
         local now = auraSet()
         local before = previous
         previous = now

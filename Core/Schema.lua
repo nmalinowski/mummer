@@ -18,6 +18,8 @@ local PACINGS = { quiet = true, moderate = true, chatty = true, custom = true }
 local PREMADES = { starter = true, class = true, race = true, personality = true }
 local MAX_NAME = 64       -- bytes in a scene name
 Schema.MAX_NAME = MAX_NAME
+local MAX_WORD = 32       -- bytes in the voice's fallback target and neutral honorific
+Schema.MAX_WORD = MAX_WORD
 
 -- Words the slash command handles itself: no scene name may begin with one, or /mum <name>
 -- would run the command instead of playing the scene.
@@ -165,6 +167,9 @@ local function isNumber(v) return type(v) == "number" and v == v and v ~= math.h
 local function isString(v) return type(v) == "string" end
 local function isBoolean(v) return type(v) == "boolean" end
 local function isTable(v) return type(v) == "table" end
+-- An emote token as the game names one (WAVE, BATTLE_SHOUT): letters, digits and underscores.
+local function isToken(v) return type(v) == "string" and v:match("^[%w_]+$") ~= nil end
+Schema.isToken = isToken
 local function isId(v)
   return type(v) == "number" and v == math.floor(v) and v >= 1 and v < 2 ^ 53
 end
@@ -285,7 +290,7 @@ local function repairLine(ctx, line)
   if not isTable(line) then return nil end
   field(ctx, line, "text", isString, "")
   if #line.text > MAX_TEXT then line.text = Schema.cut(line.text, MAX_TEXT); note(ctx, "cut") end
-  field(ctx, line, "emote", isString, nil)
+  field(ctx, line, "emote", isToken, nil)
   field(ctx, line, "enabled", isBoolean, true)
   if line.fragments ~= nil then
     if not isTable(line.fragments) then
@@ -328,7 +333,7 @@ local function repairScript(ctx, script)
         clean.text = #step.text > MAX_TEXT and Schema.cut(step.text, MAX_TEXT) or step.text
         if #step.text > MAX_TEXT then note(ctx, "cut") end
       end
-      if isString(step.emote) and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
+      if isToken(step.emote) then clean.emote = step.emote end
       if Schema.isCommand(step.command) then
         clean.command = Schema.cut(step.command, MAX_TEXT)
         if #step.command > MAX_TEXT then note(ctx, "cut") end
@@ -346,7 +351,7 @@ local function repairScene(ctx, scene)
     scene.channel = nil; note(ctx, "channel")
   end
   if scene.channel == nil then scene.channel = "SAY" end
-  field(ctx, scene, "emote", isString, nil)
+  field(ctx, scene, "emote", isToken, nil)
   field(ctx, scene, "cooldown", isNumber, 0)
   clamp(ctx, scene, "cooldown", 0, MAX_COOLDOWN)
   field(ctx, scene, "enabled", isBoolean, true)
@@ -442,7 +447,7 @@ local function repairSlot(ctx, slot, sceneIds)
   if isTable(slot) then
     if slot.icon ~= nil and not Schema.isIcon(slot.icon) then slot.icon = nil; note(ctx, "type") end
     if slot.kind == "scene" and isId(slot.id) and sceneIds[slot.id] then return slot end
-    if slot.kind == "emote" and isString(slot.token) then return slot end
+    if slot.kind == "emote" and isToken(slot.token) then return slot end
   end
   note(ctx, "wheel")
   return false
@@ -515,7 +520,7 @@ local function repairFavourites(ctx, voice)
   end
   if isTable(usage.emotes) then
     for token, n in pairs(usage.emotes) do
-      if isString(token) and token:match("^[%w_]+$") and isNumber(n) and n > 0 then emotes[token] = math.floor(n) end
+      if isToken(token) and isNumber(n) and n > 0 then emotes[token] = math.floor(n) end
     end
   end
   voice.usage = { scenes = scenes, emotes = emotes }
@@ -570,12 +575,31 @@ local function repairDialect(ctx, voice)
   field(ctx, voice, "dialectLive", isBoolean, false)
 end
 
+-- The personality whose scenes the voice installed (Personality.lua), or nil. Data saved before it
+-- was kept reads it from the voice's untouched personality scenes, which is what it was then.
+local function repairInstalledPersonality(ctx, voice)
+  local Personality = ns.Personality
+  local installed = voice.personalityInstalled
+  if installed ~= nil and not (isString(installed) and Personality and Personality.known(installed)) then
+    voice.personalityInstalled = nil
+    note(ctx, "type")
+  end
+  if voice.personalityInstalled == nil and Personality then
+    voice.personalityInstalled = Personality.installedIn(voice)
+  end
+end
+
 local function repairVoice(ctx, key, voice)
   if not isTable(voice) then return nil end
   voice.key = key
   field(ctx, voice, "name", isString, key)
-  field(ctx, voice, "fallbackTarget", isString, "friend")
-  field(ctx, voice, "neutralHonorific", isString, "friend")
+  for _, word in ipairs({ "fallbackTarget", "neutralHonorific" }) do
+    field(ctx, voice, word, isString, "friend")
+    if #voice[word] > MAX_WORD then
+      voice[word] = Schema.trim(Schema.cut(voice[word], MAX_WORD))
+      note(ctx, "cut")
+    end
+  end
   repairDialect(ctx, voice)
   field(ctx, voice, "speechDrunk", isBoolean, false)
   field(ctx, voice, "speechHurt", isBoolean, false)
@@ -600,6 +624,7 @@ local function repairVoice(ctx, key, voice)
   voice.rpProfiles = names
   voice.scenes = repairEach(ctx, list(ctx, voice, "scenes"), repairScene)
   voice.moments = repairEach(ctx, list(ctx, voice, "moments"), repairMoment)
+  repairInstalledPersonality(ctx, voice)
   return voice
 end
 
@@ -663,7 +688,7 @@ local function repairTokens(ctx, settings, key, max)
   field(ctx, settings, key, isTable, {})
   local kept, seen = {}, {}
   for _, token in ipairs(settings[key]) do
-    if isString(token) and token:match("^[%w_]+$") and not seen[token] and #kept < max then
+    if isToken(token) and not seen[token] and #kept < max then
       kept[#kept + 1] = token; seen[token] = true
     else
       note(ctx, "dropped")

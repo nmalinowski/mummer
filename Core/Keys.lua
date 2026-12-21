@@ -56,9 +56,17 @@ function Keys.quirk()
   return play(scene)
 end
 
+-- While the game has chat closed to addons an emote is not sent either: says so and returns true.
+local function emoteLocked()
+  if not ns.Client.chatLocked() then return false end
+  print(ns.L("KEYS_EMOTE_LOCKED"))
+  return true
+end
+
 -- Do an emote picked at random from the favourites, or from the friendly, happy and silly ones.
--- Returns the token, or nil.
+-- Returns the token, false when chat is closed to addons (and says so), or nil when there is none.
 function Keys.randomEmote()
+  if emoteLocked() then return false end
   local token = ns.EmoteBook.randomToken()
   if not token then return nil end
   ns.Client.emote(token)
@@ -84,10 +92,10 @@ end
 function Keys.emoteSearch()
   if not ns.Store.ready() or not ns.Pickers then return false end
   return ns.Pickers.emote(nil, nil, function(token)
-    if not token then return end
+    if not token or emoteLocked() then return end
     ns.Client.emote(token)
     ns.Store.countUse("emote", token)
-  end)
+  end, nil, { fromKey = true })
 end
 
 Mummer_RandomLine = ns.Guard.wrap(function() Keys.randomLine() end, "Mummer_RandomLine")

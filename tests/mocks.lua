@@ -463,6 +463,12 @@ function MOCK.install()
     if name then return name, "[" .. name .. "]", 1 end
   end)
   set("C_Item", { GetItemNameByID = function(id) return WORLD.items and WORLD.items[id] or nil end })
+  -- WORLD.files[path in lower case] = file id: a game file the client has. A path it does not know
+  -- gets nil (the game can also answer a negative id for one; a test may give one here).
+  set("GetFileIDFromPath", function(path)
+    if type(path) ~= "string" then return nil end
+    return WORLD.files and WORLD.files[(path:gsub("/", "\\")):lower()] or nil
+  end)
   -- WORLD.spellBook[slot] = name: the spellbook as GetSpellBookItemName (Classic) and
   -- C_SpellBook.GetSpellBookItemName (Retail 11+, which takes Enum.SpellBookSpellBank) read it.
   set("GetSpellBookItemName", function(slot) return WORLD.spellBook and WORLD.spellBook[slot] or nil end)

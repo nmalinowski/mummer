@@ -105,12 +105,15 @@ Moments.define({
       for value in pairs(crossed) do spent[value] = true end
     end)
 
-    -- Where health is hidden the client's own warning stands in, fired when it appears.
+    -- Where health is hidden the client's own warning stands in, fired when it appears. warned
+    -- follows the frame itself, so a warning that was already up never fires once the rest allows.
     if Client.flavor == "retail" or Client.flavor == "forever" then   -- elsewhere health is never hidden
       Client.every(1, function()
         local showing = Client.lowHealthWarning()
-        if Client.healthHidden() and showing and not warned then fire({}, always) end
+        local appeared = showing and not warned
         warned = showing
+        if not appeared or not Moments.wanted("combat.lowHealth") then return end
+        if Client.healthHidden() and not Client.fullscreenPanel() then fire({}, always) end
       end)
     end
   end,

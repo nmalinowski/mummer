@@ -17,6 +17,9 @@ local enabled = true
 
 -- A pasted wall of text is left for the send rather than rewritten live.
 local LIVE_SEGMENT_MAX = 250
+-- Bytes in one chat message. A dialected line longer than this is not used: the player's own line
+-- goes out whole rather than losing its end.
+local CHAT_MAX = 255
 -- At least this many numbered chat boxes (ChatFrame1EditBox and up) are looked for, even where
 -- NUM_CHAT_WINDOWS is missing or smaller.
 local MIN_CHAT_WINDOWS = 10
@@ -25,9 +28,11 @@ local MIN_CHAT_WINDOWS = 10
 local translating = false
 
 -- The voice's dialect settings for typed chat, or nil when none applies. Out of character (/mum ooc,
--- or the followed roleplay addon's status) typed chat keeps no accent.
+-- or the followed roleplay addon's status) typed chat keeps no accent. While the game has chat
+-- locked to addons (an encounter or a rated match), the box is never touched: text an addon set
+-- there then could stop the player's own line from being sent.
 local function activeDialect()
-  if enabled == false or not ns.Store.ready() then return nil end
+  if enabled == false or not ns.Store.ready() or ns.Client.chatLocked() then return nil end
   if ns.Persona and not ns.Persona.isIC() then return nil end
   local voice = ns.Store.voice()
   if not voice then return nil end
@@ -165,14 +170,15 @@ function DialectChat.translateBox(box)
   local head, tail = text:sub(1, settled), text:sub(settled + 1)
   -- The tail goes on the sentence the settled head began (an emote's quote starts its own).
   local function translate(piece)
-    local out = ns.Dialect.apply(piece, name, custom, strength, words, sounds, kind ~= "EMOTE" and head or nil)
-    if acceptsExternal() then out = ns.Dialect.external(out) end
+    local out = ns.Dialect.applyWhole(piece, name, custom, strength, words, sounds, kind ~= "EMOTE" and head or nil)
+    if acceptsExternal() then out = ns.Dialect.external(out, true) end
     return out
   end
   -- An emote is stage direction with speech inside it: only the quoted part is translated, so the
   -- action stays readable. Every other channel is speech throughout.
-  local translated = kind == "EMOTE" and ns.Dialect.quoted(tail, translate) or translate(tail)
-  local result = translated == tail and text or settled > 0 and ns.Dialect.fit(head .. translated) or translated
+  local translated = kind == "EMOTE" and ns.Dialect.quoted(tail, translate, true) or translate(tail)
+  local result = translated == tail and text or head .. translated
+  if #result > CHAT_MAX then result = text end
   lastText[box] = result
   if result == text then return end
   remember(box, result)
@@ -232,13 +238,16 @@ function DialectChat.translateLive(box)
   if not lastSpace or lastSpace <= start then return end
   local segment = text:sub(start + 1, lastSpace)
   if #segment > LIVE_SEGMENT_MAX then return end
-  local transformed = ns.Dialect.apply(segment, name, custom, strength, words, sounds, text:sub(1, start))
+  local transformed = ns.Dialect.applyWhole(segment, name, custom, strength, words, sounds, text:sub(1, start))
   local rest = text:sub(lastSpace + 1)
   if transformed == segment then
     state.len = lastSpace
     return
   end
   local newText = text:sub(1, start) .. transformed .. rest
+  -- A rewrite that would overfill the message is skipped, and the words stay unsettled for the send,
+  -- which keeps the player's own line if the dialected one is still too long.
+  if #newText > CHAT_MAX then return end
   setBoxText(box, newText)
   state.text = newText
   state.len = start + #transformed

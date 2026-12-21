@@ -82,6 +82,60 @@ test("the icon picker filters by name, turns pages and closes on Escape without 
   eq(called, 0)
 end)
 
+test("the icon picker takes a typed name only when the game has that icon, and prefers an exact match", function()
+  local ns = loaded()
+  _G.GetMacroIcons = function(list)   -- the game's list, by path name
+    for _, name in ipairs({ "INV_Misc_QuestionMark", "Spell_Holy_Heal02", "Spell_Holy_Heal", "Spell_Holy_HealAll" }) do
+      list[#list + 1] = name
+    end
+  end
+  MOCK.WORLD.files = { ["interface\\icons\\spell_holy_heal"] = 135913, ["interface\\icons\\inv_unlisted_01"] = 4000,
+                       ["interface\\icons\\inv_hashed"] = -12 }
+  local got
+  local function enter(text)
+    got = nil
+    ns.IconPicker.open(nil, nil, function(icon) got = icon end)
+    typeInto(ns.IconPicker.popup().filter.edit, text)
+    press("ENTER")
+  end
+  enter("heal")   -- three listed icons hold it, and the game has no icon called just that
+  eq(got, "Interface\\Icons\\Spell_Holy_Heal02", "the first match is taken, not a made-up path")
+  enter("spell_holy_heal")
+  eq(got, "Interface\\Icons\\Spell_Holy_Heal", "of three matches, the one with that very name")
+  enter("INV_Unlisted_01")   -- not in the list, but the game has it
+  eq(got, "Interface\\Icons\\INV_Unlisted_01")
+
+  local P = ns.IconPicker.popup()
+  for _, unknown in ipairs({ "Not_An_Icon_At_All", "INV_Hashed" }) do
+    enter(unknown)
+    eq(got, nil, unknown .. " is not taken")
+    truthy(ns.IconPicker.isOpen(), "the picker stays up")
+    truthy(visible(P.empty), "and says nothing matches")
+    eq(focused(), P.filter.edit, "the filter keeps the typing")
+    press("ESCAPE")
+  end
+
+  _G.GetFileIDFromPath = nil   -- a client that cannot check: a typed name is taken as before
+  enter("Not_An_Icon_At_All")
+  eq(got, "Interface\\Icons\\Not_An_Icon_At_All")
+  _G.GetMacroIcons = nil
+end)
+
+test("the wheel outside the emote or icon picker goes nowhere, so the camera does not zoom", function()
+  local ns = loaded()
+  ns.Pickers.emote(nil, nil, function() end)
+  local catcher = ns.Pickers.popup().catcher
+  eq(wheel(catcher, 1), catcher)
+  truthy(ns.Pickers.isOpen(), "and the picker stays up")
+  ns.Pickers.close()
+  ns.IconPicker.open(nil, nil, function() end)
+  catcher = ns.IconPicker.popup().catcher
+  eq(wheel(catcher, -1), catcher)
+  truthy(ns.IconPicker.isOpen())
+  ns.IconPicker.close()
+  eq(#printed(), 0)
+end)
+
 test("a wheel page's name is typed in the editor and saved for the ring of pages", function()
   local ns = loaded()
   truthy(ns.Window.open("wheel"))
@@ -99,6 +153,8 @@ end)
 local function macroGame()
   local game = { macros = {}, picked = {} }
   _G.MAX_CHARACTER_MACROS = 2
+  -- The character macros come after the account-wide ones, at MAX_ACCOUNT_MACROS + 1; none here.
+  _G.MAX_ACCOUNT_MACROS = 0
   _G.GetNumMacros = function() return 0, #game.macros end
   _G.GetMacroIndexByName = function(name)
     for i, m in ipairs(game.macros) do if m.name == name then return i end end
@@ -146,6 +202,34 @@ test("a scene's action bar button: made once per character, kept up to date, put
   ok, err = ns.Macro.pickUp(other.id)
   eq(ok, nil); eq(err, ns.L.MACRO_COMBAT)
   MOCK.WORLD.combat = false
+end)
+
+test("renaming a scene renames its action bar button, so the button still plays it", function()
+  local ns = loaded()
+  local game = macroGame()
+  local scene = assert(ns.Store.addScene("Toast"))
+  truthy(ns.Macro.pickUp(scene.id))
+  truthy(ns.Store.updateScene(scene.id, { name = "Raise a glass" }))
+  eq(#game.macros, 1)
+  eq(game.macros[1].name, "Raise a glass"); eq(game.macros[1].body, "/mum Raise a glass")
+  truthy(ns.Macro.pickUp(scene.id))
+  eq(#game.macros, 1, "picking it up again finds the same button")
+  -- In combat the game refuses: the button is renamed once combat ends.
+  MOCK.WORLD.combat = true
+  truthy(ns.Store.updateScene(scene.id, { name = "Cheers" }))
+  eq(game.macros[1].body, "/mum Raise a glass")
+  truthy(ns.Store.updateScene(scene.id, { name = "Bottoms up" }))
+  MOCK.WORLD.combat = false
+  fire("PLAYER_REGEN_ENABLED")
+  eq(game.macros[1].name, "Bottoms up"); eq(game.macros[1].body, "/mum Bottoms up")
+  -- A macro of the player's own is never changed.
+  game.macros[2] = { name = "Mine", icon = "x", body = "/mum Other" }
+  local other = assert(ns.Store.addScene("Other"))
+  truthy(ns.Store.updateScene(other.id, { name = "Another" }))
+  eq(game.macros[2].body, "/mum Another", "a lone /mum line playing the scene is ours")
+  game.macros[2].body = "/mum Another\n/wave"
+  truthy(ns.Store.updateScene(other.id, { name = "Third" }))
+  eq(game.macros[2].body, "/mum Another\n/wave")
 end)
 
 test("the scene page's icon chooses the scene's icon and a drag of it picks up the scene's button", function()
@@ -203,6 +287,19 @@ test("the waiting line card shows the held line, a click on it says it, its clos
   ns.Prime.clear()
   ns.Prime.hold(function() end, nil, { text = "Hidden" })
   truthy(not ns.PrimeCard.isShown(), "switched off, no card")
+  ns.Prime.clear()
+end)
+
+test("the waiting line card shows a pipe once, and a long line is never cut inside one", function()
+  local ns = loaded()
+  -- The held line is chat-safe: its pipe is already doubled, which is how a font string shows one.
+  ns.Prime.hold(function() end, nil, { text = "Ale || Mead", scene = "Bar | Inn" })
+  local C = ns.PrimeCard.parts()
+  eq(C.text.text, "Ale || Mead")
+  truthy(C.title.text:find("Bar || Inn", 1, true), "the scene name is made safe to show")
+  ns.Prime.clear()
+  ns.Prime.hold(function() end, nil, { text = string.rep("a", 119) .. "||" .. string.rep("b", 10) })
+  eq(C.text.text, string.rep("a", 119) .. "...", "the cut drops the pair it would split")
   ns.Prime.clear()
 end)
 
@@ -381,6 +478,25 @@ test("the emote search key opens the emote picker; the emote chosen is done and 
   eq(ns.Store.usage().emotes.WAVE, 1)
 end)
 
+test("the emote search key gives the filter the keyboard a frame later, so the key is not typed in it", function()
+  local ns = loaded()
+  Mummer_Emotes()
+  local filter = ns.Pickers.popup().filter.edit
+  truthy(focused() ~= filter, "not in the key press that opened it")
+  advance(0.01)
+  eq(focused(), filter, "the next frame it has the keyboard")
+  ns.Pickers.close()
+
+  Mummer_Emotes()
+  ns.Pickers.close()   -- closed before the frame passed
+  advance(0.01)
+  truthy(focused() ~= filter, "a closed picker takes no focus")
+
+  ns.Pickers.emote(nil, nil, function() end)   -- opened by a click: at once, as before
+  eq(focused(), filter)
+  ns.Pickers.close()
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- Lore journal
 ----------------------------------------------------------------------------------------------------
@@ -414,6 +530,27 @@ test("the lore journal: a told tale counts as heard, a zone opens to its tales, 
   eq(n, 3)
   truthy(findText(ns.Window.frame, "1 of 237 tales heard"))
   MOCK.WORLD.zone = nil
+end)
+
+test("the lore journal counts only tales a zone has, and an empty zone's count is not lit", function()
+  local ns = loaded({ settings = { loreHeard = { Westfall = { 1, 2, 3, 7, 9 } } } })
+  table.insert(ns.Data.LoreRegions[1].zones, 1, "Nowhere")   -- a zone with no tales yet
+  SlashCmdList.MUMMER("journal")
+  local J = ns.JournalView
+  local function row(zone)
+    for _, r in ipairs(J.rows()) do if r.kind == "zone" and r.zone == zone then return r end end
+  end
+  eq(row("Westfall").count, "3 / 3", "a saved tale number past the zone's tales is not counted")
+  eq(row("Nowhere").count, "0 / 0")
+  eq(select(1, J.totals()), 3)
+  local function shown(zone)
+    for _, r in ipairs(J.list.rows) do if r:IsShown() and r.item and r.item.zone == zone and r.item.kind == "zone" then return r end end
+  end
+  local function colour(fs) return string.format("%g,%g,%g", fs:GetTextColor()) end
+  local muted = string.format("%g,%g,%g", ns.Theme.color("muted"))
+  local accent = string.format("%g,%g,%g", ns.Theme.color("accent"))
+  eq(colour(shown("Nowhere").count), muted, "0 / 0 is not shown as done")
+  eq(colour(shown("Westfall").count), accent, "every tale heard is")
 end)
 
 ----------------------------------------------------------------------------------------------------
@@ -585,6 +722,27 @@ test("first-run setup shows a voice's own dialect by its name", function()
   local parts = ns.Setup.parts()
   eq(parts.dialect.value, "custom")
   eq(parts.dialect.label:GetText(), "Bog talk", "not an empty box")
+end)
+
+test("saving a script with a /e row keeps the box open and says why that row won't play", function()
+  local ns = loaded()
+  local scene = assert(ns.Store.addScene("Toast"))
+  ns.Store.addLine(scene.id, "Cheers")
+  ns.Window.open("scene", scene.id)
+  local Lines = ns.Lines
+  Lines.openScript()
+  local box = Lines.scriptBox
+  box.area:set("/e raises a glass.\nCheers!")
+  click(box.save.frame)
+  eq(#ns.Store.scene(scene.id).script, 2, "saved as written")
+  truthy(visible(box.frame), "the box stays open")
+  truthy(visible(box.note.frame))
+  eq(box.note.text, ns.L("SCRIPT_CHAT_ROW", "/e"))
+  box.area:set("/cheer\nCheers!")
+  click(box.save.frame)
+  eq(visible(box.frame), false, "a script that plays closes the box")
+  Lines.openScript()
+  eq(visible(box.note.frame), false, "the note goes with the row")
 end)
 
 test("Paste many and the script box are never open together", function()

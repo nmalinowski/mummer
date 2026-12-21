@@ -53,7 +53,7 @@ end)
 test("the TOC carries the packaging fields", function()
   local toc = "\n" .. read("Mummer.toc")
   local function field(name) return toc:match("\n## " .. name:gsub("%-", "%%-") .. ":%s*([^\r\n]+)") end
-  eq(field("Interface"), "120107, 11509, 50504, 38002, 20506, 16001")
+  eq(field("Interface"), "120107, 11509, 50504, 38002, 20506, 16001, 16002")
   eq(field("Title"), "Mummer")
   eq(field("Version"), "@project-version@")
   eq(field("Author"), "Nathan Malinowski")
@@ -68,7 +68,9 @@ end)
 test("the packager keeps the repository's own files out of the zip", function()
   local pkg = read(".pkgmeta")
   truthy(pkg:find("package-as: Mummer", 1, true))
-  truthy(pkg:find("manual-changelog: CHANGELOG.md", 1, true))
+  -- The nested form, so CurseForge shows the notes as markdown rather than plain text.
+  truthy(pkg:find("manual%-changelog:%s+filename: CHANGELOG%.md"), ".pkgmeta names the changelog")
+  truthy(pkg:find("\n%s+markup%-type: markdown"), "the changelog is sent as markdown")
   for _, name in ipairs({ "docs", "tests", "tools", "assets", "node_modules", "package.json", ".github",
                           ".superpowers", "CONTRIBUTING.md" }) do
     truthy(pkg:find("\n%s*%-%s*" .. name:gsub("%p", "%%%0") .. "%s*\n"), ".pkgmeta ignores " .. name)
@@ -218,6 +220,16 @@ test("every string key the code uses is in enUS, and enUS has none that nothing 
   eq(#unused, 0, "enUS keys nothing uses: " .. table.concat(unused, ", "))
 end)
 
+test("every glyph the UI draws comes from L, not a literal in the code", function()
+  for _, path in ipairs(luaFiles("UI")) do
+    local n = 0
+    for line in (read(path) .. "\n"):gmatch("(.-)\n") do
+      n = n + 1
+      truthy(not line:find('glyph%s*=%s*"'), path .. ":" .. n .. " gives a glyph as a literal, not from L")
+    end
+  end
+end)
+
 test("every key binding has its name string", function()
   local en = read("Locale/enUS.lua")
   local n = 0
@@ -342,4 +354,12 @@ test("a release tag needs its own CHANGELOG section, checked before anything is 
   truthy(wf:find("CHANGELOG.md", check, true))
   truthy(wf:find("concurrency:%s*\n%s*group: release%-"), "one release run per tag at a time")
   truthy(wf:find("cancel%-in%-progress: false"), "a running release is never cancelled halfway")
+  truthy(wf:find("grep -m1 '^## ' CHANGELOG.md", check, true), "the newest section must be the tag's version")
+end)
+
+test("no dependency installed for the tests runs code of its own, and the tests only read", function()
+  local release, tests = read(".github/workflows/release.yml"), read(".github/workflows/tests.yml")
+  truthy(release:find("npm install --no-save --ignore-scripts fengari@0.1.5", 1, true))
+  truthy(tests:find("npm install --no-save --ignore-scripts fengari@0.1.5", 1, true))
+  truthy(tests:find("\npermissions:%s*\n%s*contents: read"), "tests.yml asks only to read")
 end)

@@ -53,11 +53,14 @@ function Client.chatLocked()
 end
 
 -- Outdoors the game lets an addon /say, /yell or /e only from a key press or click; inside an
--- instance it does not ask for one. (AreOutgoingAddonChatMessagesRestricted is about addon messages,
--- not chat, so it says nothing here.)
+-- instance it does not ask for one. Player housing (a neighbourhood or a house's inside) reads as
+-- an instance but is open world for chat, so it asks for one too.
+-- (AreOutgoingAddonChatMessagesRestricted is about addon messages, not chat, so it says nothing here.)
+local HOUSING = { neighborhood = true, interior = true }
 function Client.chatNeedsHardware()
-  if IsInInstance and IsInInstance() then return false end
-  return true
+  if not IsInInstance then return true end
+  local inside, kind = IsInInstance()
+  return not inside or HOUSING[kind] == true
 end
 
 -- Whether a text box has the keyboard (the chat box, say): key presses go there, not to the game.
@@ -247,6 +250,25 @@ function Client.lowHealthWarning()
   if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
   local ok, shown = pcall(frame.IsShown, frame)
   return ok and shown and true or false
+end
+
+-- Whether a full-screen panel (the maximized world map) is open. The game shows its low-health
+-- warning in combat while one is, at any health.
+function Client.fullscreenPanel()
+  local get = rawget(_G, "GetUIPanel")
+  if type(get) ~= "function" then return false end
+  local ok, panel = pcall(get, "fullscreen")
+  return ok and not Client.isSecret(panel) and panel ~= nil
+end
+
+-- Whether a UNIT_AURA may have added or removed an aura, from its update info (the event's second
+-- argument where the client gives one). Only info that plainly says neither happened (a duration or
+-- stack count refreshed) reads as false; no info, hidden info or a full update reads as true.
+function Client.auraListChanged(info)
+  if Client.isSecret(info) or type(info) ~= "table" then return true end
+  local full, added, removed = rawget(info, "isFullUpdate"), rawget(info, "addedAuras"), rawget(info, "removedAuraInstanceIDs")
+  if Client.isSecret(full) or Client.isSecret(added) or Client.isSecret(removed) then return true end
+  return full == true or added ~= nil or removed ~= nil
 end
 
 -- The readable, non-empty name fn(...) gives first, or nil (also when fn is no function or throws).

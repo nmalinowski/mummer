@@ -69,7 +69,7 @@ local DIALECTS = {
       ["between"] = "between", ["through"] = "thru", ["around"] = "round", ["across"] = "cross",
       ["money"] = "coin", ["kill"] = "send", ["dead"] = "gone to Bwonsamdi", ["death"] = "da crossing",
       ["thank"] = "t'anks", ["thanks"] = "t'anks", ["sorry"] = "my bad, mon",
-      ["angry"] = "hot", ["afraid"] = "skittish", ["hurry"] = "hustle", ["slow"] = "take it easy",
+      ["afraid"] = "skittish", ["hurry"] = "hustle",
       ["strong"] = "tough", ["smart"] = "clever one", ["fool"] = "t'ing what got no sense",
       ["fight"] = "scrap", ["fighting"] = "scrappin'", ["run"] = "hustle", ["walking"] = "walkin'",
       ["don't"] = "don't ya", ["can't"] = "can't, mon", ["won't"] = "won't, mon", ["isn't"] = "ain't",
@@ -81,7 +81,7 @@ local DIALECTS = {
       ["she'll"] = "she goin' to", ["let's"] = "let's roll, mon", ["that's"] = "dat be", ["what's"] = "what be dat",
       ["there's"] = "dere be", ["here's"] = "here be", ["i"] = "me", ["he"] = "he", ["she"] = "she",
       ["it"] = "it", ["we"] = "we", ["they"] = "dey", ["me"] = "me", ["him"] = "him", ["her"] = "her",
-      ["us"] = "us", ["them"] = "dem", ["mine"] = "mine, mon", ["hers"] = "hers, mon", ["ours"] = "ours, mon",
+      ["us"] = "us", ["mine"] = "mine, mon", ["hers"] = "hers, mon", ["ours"] = "ours, mon",
       ["theirs"] = "dems", ["have"] = "got", ["has"] = "got", ["had"] = "had done", ["do"] = "be doin'",
       ["does"] = "do", ["did"] = "done did", ["will"] = "goin' to", ["would"] = "would be", ["can"] = "can, mon",
       ["could"] = "could be", ["shall"] = "shall be", ["should"] = "ought to", ["may"] = "may be",
@@ -103,14 +103,14 @@ local DIALECTS = {
       ["eye"] = "da eye", ["place"] = "da place", ["week"] = "da week", ["case"] = "da case",
       ["point"] = "da point, mon", ["world"] = "da whole world", ["group"] = "da group, mon",
       ["country"] = "da country", ["problem"] = "da problem, mon", ["party"] = "da party, mon",
-      ["information"] = "da word, mon", ["back"] = "da back", ["parent"] = "da parent",
+      ["information"] = "da word, mon", ["parent"] = "da parent",
       ["face"] = "da face", ["level"] = "da level", ["door"] = "da door", ["health"] = "da health",
-      ["person"] = "one mon", ["art"] = "da art", ["history"] = "da old stories", ["result"] = "da result",
-      ["change"] = "da change", ["morning"] = "da mornin'", ["reason"] = "da reason, mon",
+      ["art"] = "da art", ["history"] = "da old stories", ["result"] = "da result",
+      ["morning"] = "da mornin'", ["reason"] = "da reason, mon",
       ["moment"] = "da moment, mon", ["force"] = "da force", ["heart"] = "da heart", ["head"] = "da head",
       ["word"] = "da word", ["business"] = "da business, mon", ["system"] = "da system",
       ["first"] = "first-one", ["last"] = "last-one", ["long"] = "long-long", ["own"] = "own-self",
-      ["other"] = "other one", ["right"] = "right now", ["high"] = "high up", ["different"] = "different-like",
+      ["other"] = "other one", ["high"] = "high up", ["different"] = "different-like",
       ["large"] = "big-big", ["next"] = "next-one", ["early"] = "early-early", ["important"] = "big-big important",
       ["few"] = "a few", ["public"] = "all da peoples", ["same"] = "da same, mon", ["able"] = "able, mon",
       ["half"] = "half-way", ["full"] = "full-full", ["sure"] = "for sure, mon", ["clear"] = "clear as day",
@@ -146,11 +146,11 @@ local DIALECTS = {
       ["dead"] = "gone to da spirits", ["death"] = "da crossing-over", ["die"] = "cross over",
       ["please"] = "do me a favor, mon", ["thank"] = "t'anks, mon", ["thanks"] = "t'anks, mon",
       ["thank you"] = "t'anks, mon. De loa bless ya", ["sorry"] = "my bad, mon",
-      ["hello"] = "howzit, mon", ["good morning"] = "good mornin' from da jungle, mon",
+      ["good morning"] = "good mornin' from da jungle, mon",
       ["good evening"] = "good evenin', mon", ["how are you"] = "howzit be goin', mon",
       ["of course"] = "of course, mon", ["let's go"] = "let's roll into da green, mon",
       ["come on"] = "come on, mon", ["wait"] = "hold up, mon", ["stop"] = "hold dere, mon",
-      ["look"] = "look wit' ya eyes, mon", ["listen"] = "open ya ears, mon", ["help"] = "help a bruddah out, mon",
+      ["listen"] = "open ya ears, mon", ["help"] = "help a bruddah out, mon",
       ["good"] = "good-good", ["bad"] = "rotten bad", ["fine"] = "feelin' fine", ["great"] = "mighty fine, mon",
       ["okay"] = "alright, alright", ["right"] = "dat be right", ["wrong"] = "dat be wrong, mon",
       ["quick"] = "quick-quick, mon", ["fast"] = "swift as da panther", ["slow"] = "slow as da river",
@@ -198,7 +198,7 @@ local DIALECTS = {
       ["before"] = "befo'", ["after"] = "afta'", ["between"] = "between", ["through"] = "thru",
       ["around"] = "round", ["across"] = "cross", ["go"] = "go on, mon", ["come"] = "come here, mon",
       ["walk"] = "be walkin'", ["run"] = "be runnin'", ["running"] = "runnin' wild", ["jump"] = "be leapin'",
-      ["climb"] = "be climbin'", ["swim"] = "be swimmin'", ["eat"] = "be eatin'", ["drink"] = "be drinkin'",
+      ["climb"] = "be climbin'", ["swim"] = "be swimmin'", ["eat"] = "be eatin'",
       ["sleep"] = "be sleepin'", ["dream"] = "be dreamin'", ["talk"] = "be talkin'", ["speak"] = "be speakin'",
       ["say"] = "be sayin'", ["tell"] = "be tellin'", ["ask"] = "be askin'", ["answer"] = "be answerin'",
       ["know"] = "knowin'", ["think"] = "be tinkin'", ["see"] = "be seein'", ["look"] = "be lookin'",
@@ -208,8 +208,7 @@ local DIALECTS = {
       ["make"] = "be makin'", ["do"] = "be doin'", ["work"] = "be workin'", ["play"] = "be playin'",
       ["dance"] = "be dancin'", ["sing"] = "be singin'", ["drum"] = "da drum", ["drums"] = "da war-drums",
       ["blood"] = "da blood", ["bone"] = "da bone", ["bones"] = "da bones", ["skull"] = "da skull",
-      ["heart"] = "da heart", ["soul"] = "da soul", ["eye"] = "da eye", ["eyes"] = "da eyes",
-      ["tree"] = "da great tree",
+      ["heart"] = "da heart", ["eye"] = "da eye", ["eyes"] = "da eyes",
     },
     patterns = {
       ["ing "] = "in' ", ["ing"] = "in'", ["and"] = "an'", ["ever"] = "eva", ["over"] = "ova",
@@ -229,10 +228,10 @@ local DIALECTS = {
       ["good morning"] = "good mornin', lad", ["thank you"] = "much obliged, lad", ["of course"] = "aye, of course",
       ["let's go"] = "let's be off", ["come on"] = "come along", ["wait"] = "hold on a tick", ["stop"] = "hold there",
       ["look"] = "look here", ["listen"] = "listen well, lad", ["good"] = "good an' stout", ["bad"] = "poor stuff",
-      ["happy"] = "merry as ale", ["sad"] = "downcast", ["angry"] = "fit to be tied", ["old"] = "old as the hills",
+      ["happy"] = "merry as ale", ["sad"] = "downcast", ["old"] = "old as the hills",
       ["young"] = "young'un", ["big"] = "great big", ["small"] = "wee", ["fast"] = "swift as an axe fall",
       ["slow"] = "slow as stone", ["hard"] = "tough as iron", ["easy"] = "easy as pie",
-      ["gold"] = "gold coin", ["price"] = "the price o' it", ["deal"] = "a fair deal", ["work"] = "honest craft",
+      ["gold"] = "gold coin", ["price"] = "the price o' it", ["deal"] = "a fair deal",
       ["home"] = "home hall", ["house"] = "stronghold", ["mountain"] = "the mountain", ["forge"] = "the forge",
       ["ale"] = "good ale", ["beer"] = "good beer", ["food"] = "hearty food", ["bread"] = "hearth bread",
       ["meat"] = "roast meat", ["brother"] = "brother", ["sister"] = "sister", ["mother"] = "me ma",
@@ -253,7 +252,7 @@ local DIALECTS = {
       ["will"] = "will", ["would"] = "would", ["can"] = "can", ["could"] = "could", ["shall"] = "shall",
       ["should"] = "should", ["may"] = "may", ["might"] = "might", ["must"] = "must",
       ["get"] = "gettin'", ["make"] = "makin'", ["take"] = "takin'", ["see"] = "seein'", ["know"] = "knowin'",
-      ["think"] = "thinkin'", ["want"] = "wantin'", ["look"] = "lookin'", ["use"] = "usin'", ["find"] = "findin'",
+      ["think"] = "thinkin'", ["want"] = "wantin'", ["use"] = "usin'", ["find"] = "findin'",
       ["give"] = "givin'", ["tell"] = "tellin'", ["call"] = "callin'", ["try"] = "tryin'", ["ask"] = "askin'",
       ["need"] = "needin'", ["feel"] = "feelin'", ["leave"] = "leavin'", ["put"] = "puttin'", ["keep"] = "keepin'",
       ["let"] = "lettin'", ["begin"] = "beginnin'", ["help"] = "helpin'", ["talk"] = "talkin'", ["turn"] = "turnin'",
@@ -269,7 +268,7 @@ local DIALECTS = {
       ["group"] = "that group", ["country"] = "the country", ["problem"] = "that problem, lad",
       ["party"] = "that party", ["information"] = "word on it, lad", ["face"] = "me face", ["door"] = "the door",
       ["health"] = "health, lad", ["person"] = "that one", ["art"] = "the craft", ["history"] = "old tales",
-      ["result"] = "the result", ["change"] = "the change, lad", ["morning"] = "the mornin'", ["reason"] = "the reason, lad",
+      ["result"] = "the result", ["morning"] = "the mornin'", ["reason"] = "the reason, lad",
       ["moment"] = "that moment", ["force"] = "force, lad", ["heart"] = "me heart", ["head"] = "me head",
       ["word"] = "that word", ["business"] = "honest business", ["system"] = "the system",
       ["first"] = "first of all", ["last"] = "last of all", ["long"] = "long enough", ["own"] = "me own",
@@ -364,7 +363,7 @@ local DIALECTS = {
       ["sister"] = "fellow dead", ["mother"] = "mother", ["father"] = "father", ["family"] = "the departed kin",
       ["king"] = "king", ["queen"] = "queen", ["warrior"] = "still-standing warrior", ["enemy"] = "prey",
       ["sword"] = "the slicer", ["axe"] = "the chopper", ["shield"] = "the lid", ["blood"] = "what I miss",
-      ["death"] = "the grave", ["dead"] = "departed", ["life"] = "the former arrangement", ["living"] = "breathing",
+      ["life"] = "the former arrangement", ["living"] = "breathing",
       ["today"] = "this day", ["tomorrow"] = "another rotation", ["now"] = "now", ["later"] = "in time",
       ["here"] = "here, among the stones", ["there"] = "over there, where the breathing happens",
       ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
@@ -462,7 +461,7 @@ local DIALECTS = {
       ["today"] = "today", ["tomorrow"] = "tomorrow", ["now"] = "right now", ["later"] = "later, buddy",
       ["here"] = "right here", ["there"] = "over there", ["quick"] = "quick-quick", ["wow"] = "wowee",
       ["cool"] = "cool beans", ["awesome"] = "the bomb", ["terrible"] = "a rip-off", ["wonderful"] = "fantastic",
-      ["business"] = "business", ["trade"] = "trade", ["buy"] = "pick up", ["sell"] = "move",
+      ["trade"] = "trade",
       ["isn't"] = "ain't", ["aren't"] = "ain't", ["i don't know"] = "I dunno, buddy",
       ["let me know"] = "tell me, buddy", ["by the way"] = "by the way, buddy",
       ["never mind"] = "never mind it, buddy", ["well done"] = "well done, buddy",
@@ -1177,7 +1176,7 @@ local DIALECTS = {
       ["sword"] = "claw-blade", ["shield"] = "scale-ward", ["dragon"] = "dracthyr", ["flight"] = "flight",
       ["sky"] = "the skies", ["wing"] = "wing", ["today"] = "this day", ["tomorrow"] = "the morrow",
       ["now"] = "now", ["later"] = "in time", ["here"] = "here", ["there"] = "there",
-      ["aspect"] = "Aspect", ["flight"] = "flight",
+      ["aspect"] = "Aspect",
       ["i don't know"] = "I do not know, traveler", ["let me know"] = "tell me, traveler",
       ["by the way"] = "by the way, traveler", ["never mind"] = "never mind it, traveler",
       ["well done"] = "well done, traveler", ["good luck"] = "may the flights watch over you, traveler",
@@ -1910,8 +1909,9 @@ end
 
 -- Run transform over the quoted speech in an emote, leaving everything outside the quotes exactly
 -- as written so other players can read what the character is doing. A line with no quotes is all
--- narration and comes back untouched.
-function Dialect.quoted(text, transform)
+-- narration and comes back untouched. With whole, a changed line is not cut to a chat line (typed
+-- chat sends the player's own text instead of a cut one).
+function Dialect.quoted(text, transform, whole)
   if type(text) ~= "string" or text == "" or type(transform) ~= "function" then return text end
   local ranges = protectedRanges(text)
   local out, pos = {}, 1
@@ -1927,7 +1927,7 @@ function Dialect.quoted(text, transform)
   end
   out[#out + 1] = text:sub(pos)
   local result = table.concat(out)
-  if result == text then return text end
+  if result == text or whole then return result end
   return Dialect.fit(result)
 end
 
@@ -2018,7 +2018,9 @@ end
 -- "!roll") is left as typed. before, when given, is what the line already holds ahead of text (the
 -- words typed and rewritten so far): it is not changed, only read, so text goes on the sentence it
 -- continues (a capitalised name there is a name, a lone "I" is not a sentence start).
-function Dialect.apply(text, name, custom, strength, words, sounds, before)
+-- Dialect.applyWhole does the same but never cuts the result, for typed chat, which would rather
+-- send the player's own line than lose its end.
+function Dialect.applyWhole(text, name, custom, strength, words, sounds, before)
   if type(text) ~= "string" or text == "" then return text end
   if type(strength) == "number" and strength <= 0 then return text end
   -- Token marker bytes in the input would be taken for shielded spans.
@@ -2039,7 +2041,11 @@ function Dialect.apply(text, name, custom, strength, words, sounds, before)
   contextMid, contextTail = false, ""
   if not ok then error(dialected, 0) end
   dialected = interject(dialected, DIALECTS[name].interject, strength, before)
-  local result = restore(dialected, kept)
+  return restore(dialected, kept)
+end
+
+function Dialect.apply(text, name, custom, strength, words, sounds, before)
+  local result = Dialect.applyWhole(text, name, custom, strength, words, sounds, before)
   -- A line the dialect left as it was goes back whole: it is cut only when the dialect made it.
   if result == text then return text end
   return Dialect.fit(result)
@@ -2224,7 +2230,8 @@ local HOOKS = {
   { table = "DialectsForever", field = "Translate" },
 }
 
-function Dialect.external(text)
+-- With whole, the translation is not cut to a chat line (as in Dialect.quoted).
+function Dialect.external(text, whole)
   if type(text) ~= "string" or text == "" then return text end
   for _, hook in ipairs(HOOKS) do
     local root = rawget(_G, hook.table)
@@ -2232,7 +2239,7 @@ function Dialect.external(text)
     if type(fn) == "function" then
       local ok, result = pcall(fn, text)
       if ok and type(result) == "string" and result ~= "" then
-        if result == text then return text end
+        if result == text or whole then return result end
         return Dialect.fit(result)
       end
     end

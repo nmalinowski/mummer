@@ -559,9 +559,23 @@ local function pastePaint()
   box.add:setEnabled(count > 0)
 end
 
-function Lines.closePaste()
+-- A box closed by something other than the player's choice (the window closing, another scene)
+-- keeps what is in it for its scene, to come back when it next opens there.
+local function keep(box, text)
+  box.kept = sceneId and text ~= "" and { sceneId = sceneId, text = text } or nil
+end
+
+local function keptFor(box, id)
+  local kept = box.kept
+  return kept and kept.sceneId == id and kept.text or nil
+end
+
+-- discard: the box was answered (added, cancelled), so nothing in it is kept.
+function Lines.closePaste(discard)
   local box = Lines.paste
-  if box and box.frame:IsShown() then box.frame:Hide() end
+  if not (box and box.frame:IsShown()) then return end
+  if discard then box.kept = nil else keep(box, box.area:get()) end
+  box.frame:Hide()
 end
 
 local function layoutPaste()
@@ -574,26 +588,33 @@ local function buildPaste()
   Lines.paste = box
   local f = box.frame
   box.area = UI.TextArea(f, { lines = PASTE_LINES, onChange = function() pastePaint() end })
-  script(box.area.edit, "OnEscapePressed", function() Lines.closePaste() end, "Lines.pasteEscape")
+  script(box.area.edit, "OnEscapePressed", function() Lines.closePaste(true) end, "Lines.pasteEscape")
   box.add = UI.Button(f, { kind = "primary", onClick = function()
     local text, sid = box.area:get(), sceneId
-    Lines.closePaste()
+    Lines.closePaste(true)
     if sid then ns.Store.addLines(sid, text) end
   end })
-  box.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closePaste() end })
-  UI.onEscape(f, function() Lines.closePaste() end)
+  box.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closePaste(true) end })
+  UI.onEscape(f, function() Lines.closePaste(true) end)
   UI.restyle(layoutPaste)
 end
 
 -- The script box: the scene's timed steps, one to a row.
-function Lines.closeScript()
+function Lines.closeScript(discard)
   local box = Lines.scriptBox
-  if box and box.frame:IsShown() then box.frame:Hide() end
+  if not (box and box.frame:IsShown()) then return end
+  local scene = shownScene()
+  local text = box.area:get()
+  -- Only steps changed from the saved ones are worth keeping.
+  if discard or not scene or text == ns.Speaker.scriptText(scene.script) then box.kept = nil else keep(box, text) end
+  box.frame:Hide()
 end
 
 local function layoutScript()
   local box = Lines.scriptBox
-  layoutPopup(box, { box.title, box.help }, { box.cancel, box.clear, box.save })
+  local labels = { box.title, box.help }
+  if box.note.frame:IsShown() then labels[3] = box.note end
+  layoutPopup(box, labels, { box.cancel, box.clear, box.save })
 end
 
 local function buildScript()
@@ -601,20 +622,30 @@ local function buildScript()
   Lines.scriptBox = box
   local f = box.frame
   box.help = UI.Label(f, { text = L.SCRIPT_HELP, color = "muted", wrap = true })
+  -- Why a row of the saved script won't play; shown only then.
+  box.note = UI.Label(f, { color = "danger", wrap = true })
+  box.note.frame:Hide()
   box.area = UI.TextArea(f, { lines = SCRIPT_LINES })
-  script(box.area.edit, "OnEscapePressed", function() Lines.closeScript() end, "Lines.scriptEscape")
+  script(box.area.edit, "OnEscapePressed", function() Lines.closeScript(true) end, "Lines.scriptEscape")
   box.save = UI.Button(f, { text = L.SAVE, kind = "primary", onClick = function()
     local text, sid = box.area:get(), sceneId
-    Lines.closeScript()
-    if sid then ns.Store.updateScene(sid, { script = ns.Speaker.parseScript(text) or false }) end
+    local steps, unplayable = ns.Speaker.parseScript(text)
+    if not unplayable then Lines.closeScript(true) end
+    if sid then ns.Store.updateScene(sid, { script = steps or false }) end
+    if unplayable and box.frame:IsShown() then
+      -- Saved as written, but the box stays open to say which row won't play.
+      box.note:setText(L("SCRIPT_CHAT_ROW", unplayable[1]))
+      box.note.frame:Show()
+      layoutScript()
+    end
   end })
   box.clear = UI.Button(f, { text = L.SCRIPT_CLEAR, kind = "plain", onClick = function()
     local sid = sceneId
-    Lines.closeScript()
+    Lines.closeScript(true)
     if sid then ns.Store.updateScene(sid, { script = false }) end
   end })
-  box.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closeScript() end })
-  UI.onEscape(f, function() Lines.closeScript() end)
+  box.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closeScript(true) end })
+  UI.onEscape(f, function() Lines.closeScript(true) end)
   UI.restyle(layoutScript)
 end
 
@@ -625,7 +656,8 @@ function Lines.openScript()
   if Lines.closePaste then Lines.closePaste() end   -- one box at a time
   if not Lines.scriptBox then buildScript() end
   local box = Lines.scriptBox
-  box.area:set(ns.Speaker.scriptText(scene.script))
+  box.area:set(keptFor(box, scene.id) or ns.Speaker.scriptText(scene.script))
+  box.note.frame:Hide()
   layoutScript()
   box.frame:Show()
   box.frame:Raise()
@@ -634,11 +666,12 @@ end
 
 -- Open the "Paste many" box: one new line for each row pasted that is not blank.
 function Lines.openPaste()
-  if not shownScene() then return end
+  local scene = shownScene()
+  if not scene then return end
   if Lines.closeScript then Lines.closeScript() end   -- one box at a time
   if not Lines.paste then buildPaste() end
   local box = Lines.paste
-  box.area:set("")
+  box.area:set(keptFor(box, scene.id) or "")
   pastePaint()
   layoutPaste()
   box.frame:Show()
@@ -660,11 +693,12 @@ end
 
 local function refresh(scene, changed)
   if changed or scene.id ~= sceneId then
+    -- First, while sceneId still names the scene the boxes were opened for.
+    Lines.closePaste()
+    Lines.closeScript()
     sceneId = scene.id
     if editing then closeEditor() end
     if hoverRow then unhover() end
-    Lines.closePaste()
-    Lines.closeScript()
   elseif editing and editing ~= "new" and not findLine(editing) then
     closeEditor()   -- the line went away underneath
   end

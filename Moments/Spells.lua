@@ -202,6 +202,11 @@ Moments.define({
       local olderName = not modern and type(castOrSpell) == "string" and not castOrSpell:find("^Cast%-") and castOrSpell
       local name = Client.spellName(spellID) or (entry and entry.name) or olderName or nil
       if not name then return end
+      local auto = isAutoAttack(spellID or (entry and entry.spellID), name) or nil
+      -- Every cast the player starts raises a send first; a modern success with none is a spell the
+      -- game set off (a proc, a talent's or an item's effect), unless it is an auto attack's next
+      -- swing or a spell the player knows.
+      if modern and not entry and not auto and Client.knowsSpell(spellID) ~= true then return end
       local cast = entry or aim(nil, spellID, name)
       cast.name = name
       cast.plain = plain(name)   -- once per cast, whatever the number of moments
@@ -209,7 +214,6 @@ Moments.define({
       local liveUnit = cast.unit
       local liveName = liveUnit and UnitExists(liveUnit) and bare((UnitName(liveUnit)))
       if liveUnit and not (liveName and liveName == bare(cast.target)) then liveUnit = nil end
-      local auto = isAutoAttack(spellID or cast.spellID, name) or nil
       fire({ spellName = name, targetName = cast.target, targetUnit = liveUnit, autoAttack = auto },
         function(filters) return fits(filters, cast) end)
     end)

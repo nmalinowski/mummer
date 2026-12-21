@@ -58,6 +58,16 @@ test("chatNeedsHardware is true outdoors, false in an instance, and ignores the 
   C_ChatInfo.AreOutgoingAddonChatMessagesRestricted = function() return false end
   eq(ns.Client.chatNeedsHardware(), true, "addon messages being open does not open chat")
 end)
+test("chatNeedsHardware is true in player housing, which the game counts as an instance", function()
+  local ns = fresh()
+  for _, kind in ipairs({ "neighborhood", "interior" }) do
+    MOCK.WORLD.instance, MOCK.WORLD.instanceType = true, kind
+    eq(ns.Client.chatNeedsHardware(), true, kind)
+  end
+  MOCK.WORLD.instanceType = "party"
+  eq(ns.Client.chatNeedsHardware(), false)
+  MOCK.WORLD.instance, MOCK.WORLD.instanceType = false, nil
+end)
 test("chatNeedsHardware is true outdoors on a client without the restriction API", function()
   MOCK.flavor = "era"
   eq(fresh().Client.chatNeedsHardware(), true)

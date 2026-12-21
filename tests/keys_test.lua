@@ -71,6 +71,24 @@ test("the random emote key picks a playful emote, or one of the favourites", fun
   eq(table.concat(out, ","), "GLARE,GLARE,GLARE")
 end)
 
+test("while the game has chat closed to addons the emote keys do nothing and say why", function()
+  local ns = load()
+  WORLD.chatLockdown = true
+  Mummer_RandomEmote()
+  eq(#emotesSent(), 0)
+  eq(table.concat(printed(), "\n"), ns.L("KEYS_EMOTE_LOCKED"))
+  SlashCmdList.MUMMER("random emote")
+  eq(#emotesSent(), 0)
+  eq(table.concat(printed(), "\n"), ns.L("KEYS_EMOTE_LOCKED"), "said once, not as no emote to pick")
+  ns.Pickers = { emote = function(_, _, chosen) chosen("WAVE") return true end }
+  ns.Keys.emoteSearch()
+  eq(#emotesSent(), 0)
+  eq(table.concat(printed(), "\n"), ns.L("KEYS_EMOTE_LOCKED"))
+  WORLD.chatLockdown = false
+  ns.Keys.emoteSearch()
+  eq(table.concat(emotesSent(), ","), "WAVE")
+end)
+
 test("favourites toggle, and the recent list keeps the newest eight once each", function()
   local ns = load()
   eq(ns.EmoteBook.toggleFavourite("WAVE"), true)

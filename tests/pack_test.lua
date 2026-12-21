@@ -615,7 +615,7 @@ test("the fallback target and neutral honorific are cleaned as lines are", funct
   local plan = assert(Pack.plan(Pack.encode({ kind = "voice", name = "V", scenes = {}, moments = {},
     fallbackTarget = "  my\nfriend\t ", neutralHonorific = string.rep("x", 400) })))
   eq(plan.data.fallbackTarget, "my friend")
-  eq(#plan.data.neutralHonorific, 255)
+  eq(#plan.data.neutralHonorific, 32, "at most a word's 32 bytes, as the window keeps it")
   plan = assert(Pack.plan(Pack.encode({ kind = "voice", name = "V", scenes = {}, moments = {}, fallbackTarget = " \n " })))
   eq(plan.data.fallbackTarget, nil, "an empty one keeps the voice's own")
   truthy(Pack.apply(plan, "newVoice"))
@@ -728,4 +728,95 @@ test("replacing a scene keeps its favourite key, its Most used count, and its ic
   eq(Store.usage().scenes[greet.id], nil)
   eq(scene.icon, "Interface\\Icons\\INV_Drink_05", "a pack with no icon keeps the scene's own")
   eq(scene.currently, "Pouring drinks")
+end)
+
+test("an export a pack could not carry is refused, naming the limit, and every other export imports", function()
+  local ns, Store, Pack = setup()
+  local scene = Store.addScene("Many")
+  local rows = {}
+  for i = 1, 201 do rows[i] = "Line number " .. i end
+  Store.addLines(scene.id, table.concat(rows, "\n"))
+  eq(#Store.scene("Many").lines, 201)
+  local text, err = Pack.exportScene(scene.id)
+  truthy(text == nil, "a scene of 201 lines is not exported")
+  eq(err, ns.L("PACK_EXPORT_LINES", "Many", 201))
+  text, err = Pack.exportVoice(Store.voice().key)
+  truthy(text == nil, "not exported"); eq(err, ns.L("PACK_EXPORT_LINES", "Many", 201))
+  printed()
+  slash("export Many")
+  local out = printed()
+  eq(out[#out], ns.L("PACK_EXPORT_LINES", "Many", 201), "the player is told why")
+  Store.deleteLine(scene.id, Store.scene("Many").lines[201].id)
+  text = assert(Pack.exportScene(scene.id), "200 lines go")
+  truthy(Pack.plan(text), "and import")
+  -- Long lines: each scene fits, the voice is over the size a pack may be.
+  local long = string.rep("x", 250)
+  for i = 1, 9 do
+    local big = Store.addScene("Big " .. i)
+    local r = {}
+    for j = 1, 100 do r[j] = long end
+    Store.addLines(big.id, table.concat(r, "\n"))
+  end
+  text, err = Pack.exportVoice(Store.voice().key)
+  truthy(text == nil, "not exported"); eq(err, ns.L("PACK_EXPORT_BYTES"))
+  text = assert(Pack.exportScene(Store.scene("Big 1").id))
+  truthy(Pack.plan(text), "one of its scenes still goes alone")
+end)
+
+test("an export with more scenes or moments than a pack carries is refused", function()
+  local ns, Store, Pack = setup()
+  local voice = Store.voice()
+  for i = 1, 501 do voice.scenes[i] = { id = 10000 + i, name = "S" .. i, lines = {}, channel = "SAY", enabled = true, tags = {} } end
+  local text, err = Pack.exportVoice(voice.key)
+  truthy(text == nil, "not exported"); eq(err, ns.L("PACK_EXPORT_SCENES", 501))
+  for i = 2, 501 do voice.scenes[i] = nil end
+  for i = 1, 2001 do voice.moments[i] = { id = 20000 + i, type = "combat.enter", sceneId = 10001, chance = 30, cooldown = 60, enabled = true, filters = {} } end
+  text, err = Pack.exportVoice(voice.key)
+  truthy(text == nil, "not exported"); eq(err, ns.L("PACK_EXPORT_MOMENTS", 2001))
+  voice.moments[2001] = nil
+  text = assert(Pack.exportVoice(voice.key))
+  truthy(Pack.plan(text), "2,000 moments go and import")
+end)
+
+test("a pack's script text that reads as a slash command never becomes one", function()
+  local ns, Store, Pack = setup()
+  local pack = Pack.encode({ kind = "scene", scenes = { { name = "Dice", lines = { { text = "hi" } },
+    script = { { wait = 0, command = "/evil wipe" }, { wait = 1, text = "/evil wipe all" }, { wait = 0, text = "  /evil  " },
+               { wait = 0, text = "5 /evil now" }, { wait = 0, text = "fine\n/evil wipe" }, { wait = 2, text = "Well met" },
+               { wait = 0, emote = "WAVE" } } } } })
+  local plan = assert(Pack.plan(pack))
+  truthy(Pack.apply(plan, "merge"))
+  local scene = Store.scene("Dice")
+  local reparsed = ns.Speaker.parseScript(ns.Speaker.scriptText(scene.script))
+  for _, step in ipairs(reparsed) do eq(step.command, nil, "no command once the script box is saved") end
+  local texts = {}
+  for _, step in ipairs(reparsed) do if step.text then texts[#texts + 1] = step.text end end
+  eq(table.concat(texts, "|"), "fine /evil wipe|Well met", "plain text stays, on one row")
+  eq(reparsed[#reparsed].emote, "WAVE", "an emote step stays")
+end)
+
+test("a pack's emote tokens are checked, and its fallback words kept to a word's length", function()
+  local ns, Store, Pack = setup()
+  local pack = Pack.encode({ kind = "voice", name = "X", fallbackTarget = string.rep("a", 200), neutralHonorific = "mate",
+    scenes = { { name = "S", emote = "WAVE|cff", lines = { { text = "hi", emote = "<script>" }, { text = "ho", emote = "BOW" } } } },
+    wheel = { pages = { { { kind = "emote", token = "not a token |cff" }, { kind = "emote", token = "DANCE" } } } } })
+  local plan = assert(Pack.plan(pack))
+  truthy(Pack.apply(plan, "newVoice"))
+  local voice
+  for _, v in ipairs(Store.voices()) do if v.name == "X" then voice = v end end
+  eq(#voice.fallbackTarget, 32); eq(voice.neutralHonorific, "mate")
+  eq(voice.scenes[1].emote, nil, "a scene emote that is no token goes")
+  eq(voice.scenes[1].lines[1].emote, nil, "so does a line's")
+  eq(voice.scenes[1].lines[2].emote, "BOW")
+  eq(voice.wheel.pages[1][1], false, "a wheel slot whose token is no token is empty")
+  eq(voice.wheel.pages[1][2].token, "DANCE")
+  -- Saved data is repaired the same way.
+  local db = { voices = { v = { fallbackTarget = string.rep("b", 100), neutralHonorific = "x y",
+    scenes = { { id = 1, name = "S", emote = "a b", lines = { { id = 2, text = "hi", emote = "%%" } } } },
+    wheel = { pages = { { { kind = "emote", token = "bad token" }, { kind = "emote", token = "WAVE" } } } } } }, chars = {}, settings = {} }
+  ns.Schema.repair(db, {})
+  local v = db.voices.v
+  eq(#v.fallbackTarget, 32); eq(v.neutralHonorific, "x y")
+  eq(v.scenes[1].emote, nil); eq(v.scenes[1].lines[1].emote, nil)
+  eq(v.wheel.pages[1][1], false); eq(v.wheel.pages[1][2].token, "WAVE")
 end)

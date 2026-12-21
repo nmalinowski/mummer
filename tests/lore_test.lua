@@ -57,6 +57,18 @@ test("/mum lore prints a tale and /mum lore say tells it in /say", function()
   truthy(table.concat(printed(), "\n"):find("no tales of Nowhere At All", 1, true))
 end)
 
+test("/mum lore say while the game has chat locked tells nothing and marks no tale heard", function()
+  local ns = load()
+  MOCK.WORLD.zone = "Westfall"
+  ns.Client.chatLocked = function() return true end
+  printed()
+  ns.Slash.handle("lore say")
+  eq(#sent(), 0)
+  truthy(table.concat(printed(), "\n"):find(ns.L("SLASH_LORE_LOCKED"), 1, true))
+  local heard = ns.Store.settings().loreHeard
+  eq(next(heard or {}), nil, "no tale was marked heard")
+end)
+
 test("a preview of a {lore} line marks no tale as heard; saying it does", function()
   local ns = load()
   MOCK.WORLD.zone = "Elwynn Forest"
@@ -83,4 +95,31 @@ test("a script whose first step is a {lore} tale says the tale it logs, and hear
   eq(#said, 1)
   eq(said[1].text, text, "the tale said is the tale reported")
   eq(#ns.Store.loreHeard()["Elwynn Forest"], 1, "one tale told, one heard")
+end)
+
+test("a {lore} line held for a key press marks its tale heard only once it is said", function()
+  local ns = load()
+  MOCK.WORLD.zone = "Elwynn Forest"
+  local scene = ns.Store.addScene("Tale")
+  ns.Store.addLine(scene.id, "{lore}")
+  eq(ns.Speaker.play(ns.Store.scene(scene.id), {}, {}), "primed")
+  eq(ns.Store.loreHeard()["Elwynn Forest"], nil, "waiting is not hearing it")
+  ns.Prime.clear()
+  eq(ns.Store.loreHeard()["Elwynn Forest"], nil, "dropped unsaid, it is still unheard")
+  eq(ns.Speaker.play(ns.Store.scene(scene.id), {}, {}), "primed")
+  ns.Prime.flush()
+  eq(#sent(), 1)
+  eq(#ns.Store.loreHeard()["Elwynn Forest"], 1, "said, it is heard")
+  -- A script's later step, too.
+  MOCK.WORLD.zone = "Westfall"
+  ns.Store.updateScene(scene.id, { script = { { text = "Listen." }, { wait = 1, text = "{lore}" } } })
+  ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true })
+  advance(1)
+  truthy(ns.Prime.pending())
+  ns.Prime.clear()
+  eq(ns.Store.loreHeard()["Westfall"], nil, "the step dropped unsaid is unheard")
+  ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true })
+  advance(1)
+  ns.Prime.flush()
+  eq(#ns.Store.loreHeard()["Westfall"], 1)
 end)

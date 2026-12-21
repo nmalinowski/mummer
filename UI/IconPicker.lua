@@ -129,12 +129,40 @@ local function turn(step)
   paint()
 end
 
--- Enter: an icon's own name typed in full, or the first icon that matches.
+-- The listed icon whose name is text (ignoring case), if any.
+local function listedNamed(text)
+  local want = (ICON_PATH .. text):lower()
+  for _, icon in ipairs(popup.items) do
+    if type(icon) == "string" and icon:lower() == want then return icon end
+  end
+end
+
+-- An icon's own name typed in full, as a path, when the game has it. Where the client cannot
+-- look a path up, the name is taken on trust.
+local function typedIcon(text)
+  if not text:match("^[%w_]+$") then return nil end
+  local path = ICON_PATH .. text
+  if type(GetFileIDFromPath) == "function" then
+    local ok, id = pcall(GetFileIDFromPath, path)
+    if ok and not (type(id) == "number" and id > 0) then return nil end
+  end
+  return path
+end
+
+-- Enter: the one icon that matches; else the icon with that very name, listed or not; else the
+-- first that matches. With none of them, the picker stays up and says nothing matches.
 local function entered(text)
   text = ns.Schema.trim(text or "")
   if text == "" then return end
-  if text:match("^[%w_]+$") and #popup.items ~= 1 then pick(ICON_PATH .. text) return end
-  if popup.items[1] then pick(popup.items[1]) end
+  local icon
+  if #popup.items == 1 then
+    icon = popup.items[1]
+  else
+    icon = listedNamed(text) or typedIcon(text) or popup.items[1]
+  end
+  if icon then pick(icon) return end
+  popup.empty:Show()
+  popup.filter:focus()   -- Enter let the focus go; the player goes on typing
 end
 
 local function layout()
@@ -196,6 +224,7 @@ local function build()
   catcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   catcher:Hide()
   script(catcher, "OnClick", function() IconPicker.close() end, "IconPicker.outside")
+  UI.swallowWheel(catcher)
   script(catcher, "OnUpdate", function()
     if popup.anchor and not popup.anchor:IsVisible() then IconPicker.close() end
   end, "IconPicker.watch")
