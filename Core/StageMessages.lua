@@ -152,7 +152,10 @@ local function takeState(session, value)
   Core.bump()
   if session.state ~= "playing" then Core.dropHeld() end
   if session.state == "places" then Core.say(L("STAGE_PLACES_CHAT", session.name, Core.placesLeft() or 0)) end
-  if session.state == "ended" then Core.say(L("STAGE_THE_END", session.name)) end
+  if session.state == "ended" then
+    Core.say(L("STAGE_THE_END", session.name))
+    Core.emit("ended")
+  end
 end
 
 function handlers.state(value, sender)

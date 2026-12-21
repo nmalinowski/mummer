@@ -43,12 +43,18 @@ local function unitOf(favour)
   return nil
 end
 
--- The favour to offer now and the buff to give: the newest owed one you can give something to.
+-- What to offer now: an ask for water, a portal or a summon (Core/Services.lua), which will not
+-- wait, else the newest owed favour you can give something to. Returns { favour, gift } or
+-- { ask }, or nil.
 function BuffBack.offer()
+  if ns.Services.enabled() then
+    local ask = ns.Services.asks()[1]
+    if ask then return { ask = ask } end
+  end
   if not ns.Favours.enabled() then return nil end
   for _, favour in ipairs(ns.Favours.owed()) do
     local gift = ns.Favours.giftFor(unitOf(favour))
-    if gift then return favour, gift end
+    if gift then return { favour = favour, gift = gift } end
   end
   return nil
 end
@@ -113,8 +119,12 @@ local function build()
   frame:SetAttribute("type", "macro")
   frame:Hide()
   script(frame, "PreClick", function()
-    if shown then ns.Favours.pressed(shown.favour, shown.gift) end
+    if shown and shown.favour then ns.Favours.pressed(shown.favour, shown.gift) end
   end, "BuffBack.press")
+  -- An ask is answered by the press: it goes, and the card shows what is next.
+  script(frame, "PostClick", function()
+    if shown and shown.ask then ns.Services.letGo(shown.ask) end
+  end, "BuffBack.answered")
   script(frame, "OnDragStart", function() if not locked() then frame:StartMoving() end end, "BuffBack.drag")
   script(frame, "OnDragStop", function()
     frame:StopMovingOrSizing()
@@ -126,7 +136,10 @@ local function build()
   card.text = UI.Label(frame, { wrap = true })
   card.hint = UI.Label(frame, { font = "small", color = "muted", wrap = true })
   card.close = UI.IconButton(frame, { glyph = L.GLYPH_CLOSE, tooltip = L.BUFF_BACK_LET_GO_TIP,
-    onClick = function() if shown then ns.Favours.letGo(shown.favour.id) end end })
+    onClick = function()
+      if shown and shown.ask then ns.Services.letGo(shown.ask)
+      elseif shown then ns.Favours.letGo(shown.favour.id) end
+    end })
   UI.Tooltip.attach(frame, L.BUFF_BACK_TIP)
   UI.restyle(function() if card.frame:IsShown() then layout() end end)
 end
@@ -139,14 +152,30 @@ local function hide()
   end
 end
 
-local function fill(favour, gift)
+local ASK_KEYS = { water = "SERVICE_WATER", portal = "SERVICE_PORTAL", summon = "SERVICE_SUMMON" }
+
+local function nameOf(full) return ns.ScenePage.inert(ns.Comm.shortName(full) or full) end
+
+-- The macro, icon and words for what the card offers.
+local function wordsFor(entry, hadTarget)
+  if entry.ask then
+    local ask = entry.ask
+    return ns.Services.macro(ask, hadTarget), ask.spellId, L(ASK_KEYS[ask.kind], nameOf(ask.name)),
+      L(ask.kind == "water" and "SERVICE_TEXT_WATER" or "SERVICE_TEXT", ask.spell)
+  end
+  local favour, gift = entry.favour, entry.gift
+  return ns.Favours.macro(favour, gift, hadTarget), gift.id, L("BUFF_BACK_TITLE", nameOf(favour.name)),
+    favour.buff and L("BUFF_BACK_TEXT", ns.ScenePage.inert(favour.buff), gift.spell) or L("BUFF_BACK_TEXT_PLAIN", gift.spell)
+end
+
+local function fill(entry)
   if not card then build() end
-  shown = { favour = favour, gift = gift }
-  card.frame:SetAttribute("macrotext", ns.Favours.macro(favour, gift, UnitExists("target") and true or false))
-  card.icon:SetTexture(spellIcon(gift.id))
-  card.title:setText(L("BUFF_BACK_TITLE", ns.ScenePage.inert(ns.Comm.shortName(favour.name) or favour.name)))
-  card.text:setText(favour.buff and L("BUFF_BACK_TEXT", ns.ScenePage.inert(favour.buff), gift.spell)
-    or L("BUFF_BACK_TEXT_PLAIN", gift.spell))
+  shown = entry
+  local macro, icon, title, text = wordsFor(entry, UnitExists("target") and true or false)
+  card.frame:SetAttribute("macrotext", macro)
+  card.icon:SetTexture(spellIcon(icon))
+  card.title:setText(title)
+  card.text:setText(text)
   card.hint:setText(hint())
   layout()
   place()
@@ -157,8 +186,8 @@ end
 function BuffBack.refresh()
   if locked() then behind = true return end
   behind = false
-  local favour, gift = BuffBack.offer()
-  if favour then fill(favour, gift) else hide() end
+  local entry = BuffBack.offer()
+  if entry then fill(entry) else hide() end
 end
 
 function BuffBack.isShown() return card ~= nil and card.frame:IsShown() end
@@ -167,8 +196,9 @@ function BuffBack.isShown() return card ~= nil and card.frame:IsShown() end
 function BuffBack.parts() return card, shown end
 
 ns.Bus.on("store.changed", function(what) if what == "favours" then BuffBack.refresh() end end)
+ns.Bus.on("services.changed", function() BuffBack.refresh() end)
 ns.Bus.on("settings.changed", function(what)
-  if what == "buffBack" or what == "blessings" then BuffBack.refresh() end
+  if what == "buffBack" or what == "blessings" or what == "services" then BuffBack.refresh() end
 end)
 ns.Client.listen("PLAYER_TARGET_CHANGED", function() if shown or behind then BuffBack.refresh() end end)
 ns.Client.listen("PLAYER_REGEN_ENABLED", function() if behind then BuffBack.refresh() end end)

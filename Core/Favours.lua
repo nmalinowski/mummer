@@ -17,7 +17,10 @@ local REZ_SECONDS = 120           -- coming back to life this soon after an offe
 local CAST_SECONDS = 5            -- a cast this soon after a press of the card is the return
 
 local function settings() return ns.Store.settings() end
-function Favours.enabled() return settings().buffBack ~= false end
+-- The card and the ledger are on, unless switched off or Manners does the buffing back.
+function Favours.enabled()
+  return settings().buffBack ~= false and not (ns.Manners and ns.Manners.handlesBuffBack())
+end
 
 ----------------------------------------------------------------------------------------------------
 -- What you can give
@@ -241,6 +244,7 @@ function Favours.ask(unit)
   elseif SendChatMessage then
     ns.Debug.run("SendChatMessage WHISPER", SendChatMessage, line, "WHISPER", nil, to)
   end
+  ns.Bus.emit("favour.asked", to)
   return true, L("FAVOUR_ASKED", name, spell)
 end
 

@@ -293,3 +293,48 @@ test("buffing somebody back says a line to them, in your voice", function()
   local said = sent()
   eq(said[1] and said[1].text, "A spark of wit for you, Bob.")
 end)
+
+-- Services: water, portals and summons asked for in chat ------------------------------------------
+
+test("an ask for a portal you know puts it on the card, ahead of a favour", function()
+  local ns = loaded("MAGE", { [AI] = true, [10059] = true })
+  WORLD.spells[10059] = { name = "Portal: Stormwind", helpful = true }
+  buffedByBob()
+  fire("CHAT_MSG_SAY", "anyone port to SW please?", "Ann-TestRealm")
+  local parts, shown = card(ns)
+  truthy(shown.ask)
+  eq(parts.frame:GetAttribute("macrotext"), "/target Ann\n/cast Portal: Stormwind\n/cleartarget")
+  truthy(findText(parts.frame, ns.L("SERVICE_PORTAL", "Ann")))
+  parts.frame:GetScript("PostClick")(parts.frame, "LeftButton")
+  local _, after = card(ns)
+  truthy(after.favour, "answered: the favour comes back")
+end)
+
+test("a summon and water are read, and what you cannot give is not offered", function()
+  local ns = loaded("WARLOCK", { [698] = true })
+  WORLD.spells[698] = { name = "Ritual of Summoning", helpful = true }
+  WORLD.spells[5504] = { name = "Conjure Water", helpful = true }
+  eq(ns.Services.read("LF summon to the dungeon pls"), "summon")
+  eq(ns.Services.read("wtb water"), nil, "a warlock conjures no water")
+  eq(ns.Services.read("I summon the courage"), nil, "no ask in it")
+  eq(ns.Services.read("port to org?"), nil, "no portal known")
+  WORLD.known[5504] = true
+  eq(ns.Services.read("any water please"), "water")
+  fire("CHAT_MSG_WHISPER", "need water pls", "Ann-OtherRealm")
+  local parts = card(ns)
+  eq(parts.frame:GetAttribute("macrotext"), "/target Ann-OtherRealm\n/cast Conjure Water", "water stays targeted, for the trade")
+end)
+
+test("an ask is offered for two minutes, and none with the switch off", function()
+  local ns = loaded("WARLOCK", { [698] = true })
+  WORLD.spells[698] = { name = "Ritual of Summoning", helpful = true }
+  fire("CHAT_MSG_PARTY", "summon please", "Ann-TestRealm")
+  eq(#ns.Services.asks(), 1)
+  advance(ns.Services.ASK_SECONDS + 1)
+  eq(#ns.Services.asks(), 0)
+  ns.Store.setSetting("services", false)
+  fire("CHAT_MSG_PARTY", "summon please", "Ann-TestRealm")
+  eq(#ns.Services.asks(), 0)
+  fire("CHAT_MSG_PARTY", "summon please", "Tester-TestRealm")
+  eq(#ns.Services.asks(), 0, "never your own")
+end)

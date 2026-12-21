@@ -197,6 +197,7 @@ local SETTING_CHECKS = {
   newsSeen = function(v) return type(v) == "string" end,
   stageAccent = function(v) return type(v) == "boolean" end,
   buffBack = function(v) return type(v) == "boolean" end,
+  services = function(v) return type(v) == "boolean" end,
 }
 function Store.setSetting(what, value)
   local check = SETTING_CHECKS[what]

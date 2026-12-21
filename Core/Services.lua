@@ -1,0 +1,140 @@
+local _, ns = ...
+
+-- Services, after Manners: Services (Manners by Sacha, MIT licence): somebody asks in chat for
+-- water, a portal or a summon that you can give, and the buff back card (UI/BuffBack.lua) offers
+-- it. A click targets them and casts the portal or the summoning ritual; for water it targets
+-- them and casts your conjuring spell, and the trade is yours to open. An ask is offered for
+-- ASK_SECONDS, and only where you know the spell. With Manners' own Services module on, Mummer
+-- leaves this to Manners. Lua 5.1 only.
+local Services = {}
+local Client = ns.Client
+local L = ns.L
+
+Services.ASK_SECONDS = 120
+
+-- What an ask is for, by words in it (enUS; lower case, matched as whole words).
+local WORDS = {
+  water = { "water", "drink", "drinks", "mana water", "refreshment", "table" },
+  portal = { "port", "portal", "porting", "tele", "teleport" },
+  summon = { "summon", "summons", "summ", "sum", "summoning" },
+}
+local ASKING = { "wtb", "lf", "lfm", "need", "any", "anyone", "pls", "plz", "please", "can", "could", "?" }
+
+-- Water: the conjuring spells, the best known first (Conjure Refreshment, then Conjure Water).
+local WATER = { 190336, 42955, 5504 }
+local SUMMON = { 698 }   -- Ritual of Summoning
+-- Portals by the words that name where they go.
+local PORTALS = {
+  { words = { "sw", "stormwind" }, ids = { 10059 } },
+  { words = { "if", "ironforge" }, ids = { 11416 } },
+  { words = { "darn", "darnassus" }, ids = { 11419 } },
+  { words = { "exo", "exodar" }, ids = { 32266 } },
+  { words = { "org", "orgrimmar", "orgri" }, ids = { 11417 } },
+  { words = { "uc", "undercity" }, ids = { 11418 } },
+  { words = { "tb", "thunder bluff", "thunderbluff" }, ids = { 11420 } },
+  { words = { "smc", "silvermoon" }, ids = { 32267 } },
+  { words = { "shatt", "shattrath" }, ids = { 33691, 35717 } },
+  { words = { "dal", "dala", "dalaran" }, ids = { 53142 } },
+  { words = { "oribos" }, ids = { 344597 } },
+  { words = { "vald", "valdrakken" }, ids = { 395289 } },
+  { words = { "dornogal" }, ids = { 446534 } },
+}
+
+local CHANNELS = { "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_WHISPER", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
+  "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_GUILD", "CHAT_MSG_CHANNEL", "CHAT_MSG_INSTANCE_CHAT" }
+
+local asks = {}   -- newest first: { name, target, kind, spellId, spell, at }
+
+function Services.enabled()
+  return ns.Store.settings().services ~= false and not (ns.Manners and ns.Manners.handlesServices())
+end
+
+local function padded(text) return " " .. text:lower():gsub("[%p]", function(c) return c == "?" and " ? " or " " end) .. " " end
+
+local function has(text, words)
+  for _, word in ipairs(words) do
+    if text:find(" " .. word .. " ", 1, true) then return true end
+  end
+  return false
+end
+
+local function firstKnown(ids)
+  for _, id in ipairs(ids) do
+    local name = Client.knowsSpell(id) and Client.spellName(id)
+    if name then return id, name end
+  end
+  return nil
+end
+
+local function portalFor(text)
+  for _, portal in ipairs(PORTALS) do
+    if has(text, portal.words) then return firstKnown(portal.ids) end
+  end
+  return nil
+end
+
+-- What a chat line asks you for: kind, spellId, spell; or nil when it asks nothing you can give.
+function Services.read(message)
+  local text = padded(message)
+  if not has(text, ASKING) then return nil end
+  if has(text, WORDS.summon) then
+    local id, name = firstKnown(SUMMON)
+    if id then return "summon", id, name end
+  end
+  if has(text, WORDS.portal) then
+    local id, name = portalFor(text)
+    if id then return "portal", id, name end
+  end
+  if has(text, WORDS.water) then
+    local id, name = firstKnown(WATER)
+    if id then return "water", id, name end
+  end
+  return nil
+end
+
+-- The asks still standing, newest first.
+function Services.asks()
+  local out, now = {}, GetTime()
+  for _, ask in ipairs(asks) do
+    if now - ask.at <= Services.ASK_SECONDS then out[#out + 1] = ask end
+  end
+  return out
+end
+
+function Services.letGo(ask)
+  for i, one in ipairs(asks) do
+    if one == ask then table.remove(asks, i) break end
+  end
+  ns.Bus.emit("services.changed")
+end
+
+-- Somebody's chat line: an ask you can answer becomes one, replacing their earlier one.
+function Services.heard(message, sender)
+  if not Services.enabled() then return end
+  message, sender = Client.readString(message), Client.readString(sender)
+  if not (message and sender and sender ~= "") then return end
+  local full = ns.Comm.fullName(sender)
+  if full == ns.Comm.me() then return end
+  local kind, spellId, spell = Services.read(message)
+  if not kind then return end
+  for i = #asks, 1, -1 do if asks[i].name == full then table.remove(asks, i) end end
+  -- Somebody of your own realm is targeted by name alone, as /target finds them.
+  local short = sender:match("^([^%-]+)") or sender
+  local target = ns.Comm.fullName(short) == full and short or sender
+  table.insert(asks, 1, { name = full, target = target, kind = kind, spellId = spellId, spell = spell, at = GetTime() })
+  ns.Bus.emit("services.changed")
+end
+
+-- The macro a press runs for an ask: target them and cast; give your own target back after a
+-- portal or a summon. Water stays targeted, for the trade.
+function Services.macro(ask, hadTarget)
+  local lines = { "/target " .. ask.target, "/cast " .. ask.spell }
+  if ask.kind ~= "water" then lines[#lines + 1] = hadTarget and "/targetlasttarget" or "/cleartarget" end
+  return table.concat(lines, "\n")
+end
+
+for _, event in ipairs(CHANNELS) do
+  ns.Client.listen(event, function(message, sender) Services.heard(message, sender) end)
+end
+
+ns.Services = Services

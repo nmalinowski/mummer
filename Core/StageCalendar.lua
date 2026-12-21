@@ -174,10 +174,12 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function remember(spec, via)
-  return ns.Store.addShowing({
+  local id = ns.Store.addShowing({
     owner = ns.Comm.me(), playId = spec.playId, title = spec.title, at = spec.at, kind = spec.kind,
     names = spec.names, mods = spec.mayInvite and spec.names or {}, via = via, seen = false,
   })
+  ns.Bus.emit("showing.added", id)
+  return id
 end
 
 -- This character's showings still to come, the soonest first.

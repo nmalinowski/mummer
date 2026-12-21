@@ -791,6 +791,7 @@ local function repairSettings(ctx, db)
   field(ctx, s, "nextShowing", isId, 1)
   -- Favours (Core/Favours.lua): the buff back card, where it was dragged, and the next id.
   field(ctx, s, "buffBack", isBoolean, true)
+  field(ctx, s, "services", isBoolean, true)   -- offer water, portals and summons asked for (Core/Services.lua)
   local back = s.buffBackAt
   if back ~= nil and not (isTable(back) and isNumber(back.x) and isNumber(back.y)
       and math.abs(back.x) < FAR and math.abs(back.y) < FAR) then
@@ -1042,6 +1043,18 @@ local function repairCharDb(ctx, charDb)
   field(ctx, charDb, "memory", isTable, {})         -- people met, by qualified name (Core/Memory)
   field(ctx, charDb, "metRP", isTable, {})
   field(ctx, charDb, "grouped", isTable, {})        -- party or raid members already counted as met (Core/Memory)
+  -- Goals (Core/Achievements.lua): counts of deeds, the goals reached, and this week's record.
+  for _, key in ipairs({ "deeds", "goals" }) do field(ctx, charDb, key, isTable, {}) end
+  for deed, count in pairs(charDb.deeds) do
+    if not (isString(deed) and isNumber(count) and count >= 0) then charDb.deeds[deed] = nil; note(ctx, "type") end
+  end
+  for key, reached in pairs(charDb.goals) do
+    if not (isString(key) and reached == true) then charDb.goals[key] = nil; note(ctx, "type") end
+  end
+  local week = charDb.week
+  if week ~= nil and not (isTable(week) and isNumber(week.number) and isTable(week.counts)) then
+    charDb.week = nil; note(ctx, "type")
+  end
   -- The voice picked for each kind of place (Core/Places.lua): world, dungeon, raid, pvp.
   field(ctx, charDb, "placeVoices", isTable, {})
   for kind, key in pairs(charDb.placeVoices) do

@@ -1,0 +1,144 @@
+local _, ns = ...
+
+-- Goals, after Manners' achievements (Manners by Sacha, MIT licence): counts of what this
+-- character did (deeds), goals that each want a count of one deed, points for every goal reached
+-- and a rank from the points, and three weekly goals that change every Monday. Reaching a goal
+-- prints one line. Deeds come from the favours (Core/Favours.lua) and the plays (Core/Stage.lua).
+-- Saved per character: charDb.deeds[deed] = count, charDb.goals[key] = true, charDb.week =
+-- { number, counts, done, streak }. Lua 5.1 only.
+local Achievements = {}
+local L = ns.L
+
+Achievements.DEEDS = { "returned", "received", "raised", "cured", "asked", "plays", "scheduled" }
+
+-- Each goal: its key, the deed it counts, how many, and its points. Its name is GOAL_<key>.
+Achievements.GOALS = {
+  { key = "kind1", deed = "returned", count = 1, points = 10 },
+  { key = "kind10", deed = "returned", count = 10, points = 25 },
+  { key = "kind50", deed = "returned", count = 50, points = 50 },
+  { key = "kind200", deed = "returned", count = 200, points = 100 },
+  { key = "liked10", deed = "received", count = 10, points = 10 },
+  { key = "liked100", deed = "received", count = 100, points = 50 },
+  { key = "raised1", deed = "raised", count = 1, points = 10 },
+  { key = "cured5", deed = "cured", count = 5, points = 25 },
+  { key = "asked5", deed = "asked", count = 5, points = 10 },
+  { key = "plays1", deed = "plays", count = 1, points = 25 },
+  { key = "plays10", deed = "plays", count = 10, points = 50 },
+  { key = "plays50", deed = "plays", count = 50, points = 100 },
+  { key = "season1", deed = "scheduled", count = 1, points = 10 },
+  { key = "season10", deed = "scheduled", count = 10, points = 50 },
+}
+
+-- The ranks, by the points they start at. Each is named RANK_<n>.
+Achievements.RANKS = { 0, 30, 80, 150, 300, 500 }
+
+-- The weekly goals are three from this list, chosen by the week's number.
+Achievements.WEEKLY = {
+  { key = "w_returned", deed = "returned", count = 5 },
+  { key = "w_received", deed = "received", count = 10 },
+  { key = "w_plays", deed = "plays", count = 1 },
+  { key = "w_asked", deed = "asked", count = 2 },
+  { key = "w_scheduled", deed = "scheduled", count = 1 },
+  { key = "w_thanked", deed = "raised", count = 1 },
+  { key = "w_cured", deed = "cured", count = 2 },
+}
+
+local WEEK_SECONDS = 604800
+local MONDAY = 345600   -- the first Monday after the epoch (a Thursday), in seconds
+
+local function char() return ns.Store.char() end
+
+-- This week's number, counting Mondays (UTC) since 1970.
+function Achievements.weekNumber(at)
+  return math.floor(((at or time()) - MONDAY) / WEEK_SECONDS)
+end
+
+-- This week's three goals.
+function Achievements.weekly()
+  local n, list = Achievements.weekNumber(), Achievements.WEEKLY
+  local out = {}
+  for i = 0, 2 do out[#out + 1] = list[(n * 3 + i) % #list + 1] end
+  return out
+end
+
+-- The week record, started afresh on a new week: a week with all three done keeps the streak.
+local function week()
+  local c = char()
+  local n = Achievements.weekNumber()
+  local w = c.week
+  if w and w.number == n then return w end
+  local streak = 0
+  if w and w.number == n - 1 and w.done then streak = (w.streak or 0) + 1 end
+  c.week = { number = n, counts = {}, done = false, streak = streak }
+  return c.week
+end
+
+function Achievements.count(deed) return char().deeds[deed] or 0 end
+function Achievements.weekCount(deed) return week().counts[deed] or 0 end
+function Achievements.reached(key) return char().goals[key] == true end
+function Achievements.streak() return week().streak or 0 end
+function Achievements.weekDone() return week().done == true end
+
+function Achievements.points()
+  local total = 0
+  for _, goal in ipairs(Achievements.GOALS) do
+    if Achievements.reached(goal.key) then total = total + goal.points end
+  end
+  return total
+end
+
+-- The rank's number (1 is the first) for these points, or for this character's.
+function Achievements.rank(points)
+  points = points or Achievements.points()
+  local rank = 1
+  for i, from in ipairs(Achievements.RANKS) do if points >= from then rank = i end end
+  return rank
+end
+
+function Achievements.rankName(rank) return L["RANK_" .. (rank or Achievements.rank())] end
+
+local function reach(goal)
+  local before = Achievements.rank()
+  char().goals[goal.key] = true
+  print(L("GOAL_REACHED", L["GOAL_" .. goal.key], goal.count))
+  local after = Achievements.rank()
+  if after > before then print(L("GOAL_RANK", Achievements.rankName(after))) end
+end
+
+local function weekDone(w)
+  for _, goal in ipairs(Achievements.weekly()) do
+    if (w.counts[goal.deed] or 0) < goal.count then return false end
+  end
+  return true
+end
+
+-- Count one deed, and reach any goal it completes.
+function Achievements.add(deed)
+  local c = char()
+  if not c then return end
+  c.deeds[deed] = (c.deeds[deed] or 0) + 1
+  local w = week()
+  w.counts[deed] = (w.counts[deed] or 0) + 1
+  if not w.done and weekDone(w) then
+    w.done = true
+    print(L("GOAL_WEEK_DONE", (w.streak or 0) + 1))
+  end
+  for _, goal in ipairs(Achievements.GOALS) do
+    if goal.deed == deed and not Achievements.reached(goal.key) and c.deeds[deed] >= goal.count then reach(goal) end
+  end
+  ns.Bus.emit("goals.changed", deed)
+end
+
+ns.Bus.on("favour.returned", function() Achievements.add("returned") end)
+-- With Manners on, its own ears count the buffs you get (Integrations/Manners.lua).
+ns.Bus.on("favour.gift", function(info)
+  if ns.Manners and ns.Manners.present() then return end
+  if type(info) == "table" and info.name then Achievements.add("received") end
+end)
+ns.Bus.on("favour.raised", function() Achievements.add("raised") end)
+ns.Bus.on("favour.cured", function() Achievements.add("cured") end)
+ns.Bus.on("favour.asked", function() Achievements.add("asked") end)
+ns.Bus.on("stage.changed", function(what) if what == "ended" then Achievements.add("plays") end end)
+ns.Bus.on("showing.added", function() Achievements.add("scheduled") end)
+
+ns.Achievements = Achievements
