@@ -2,7 +2,7 @@
 
 Mummer gives your World of Warcraft character a voice. You write the lines your character would say, gather them into scenes, and Mummer speaks them at fitting moments: when you mount up, enter a city, target an innkeeper, win a duel. Or hold a key, flick the mouse towards a scene on the context wheel, and let go.
 
-It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3 or Kinship loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
+It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3, Kinship or XRP loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
 ## What's new in 3.0.0
 
@@ -12,7 +12,8 @@ It is for roleplayers who want their character to talk without typing every line
 - **Perform in public**: the cast is in a party or raid so their lines stay in step, but every line goes out in /say, /yell or /e, so anyone nearby watches the play, Mummer or not.
 - **Rehearse in private**: stage it as a private rehearsal and the same play runs with every line in party or raid chat, for the cast alone. Or rehearse on your own client, as one role or reading it through, with nothing said aloud.
 - **Manners: buff them back**: when somebody buffs you, a small card names them and the buff you can give back. One click (or the "Buff them back" key) targets them, casts it and hands your own target back. A favour ledger keeps who buffed, raised or cured you, `/mum ask` politely asks your target for a buff you lack, and two new moments thank whoever resurrects or cures you. After [Manners](https://github.com/fpsacha/Manners) by Sacha.
-- **More from Manners**: a paladin picks the blessing each class gets first; water, portals and summons asked for in chat go on the same card; thirty looks for the card; a voice for the world, dungeons, raids and battlegrounds that Mummer switches to by itself; goals with weekly goals and a rank; and pet moments (a hungry pet, a companion called out). With Manners itself installed, Mummer works alongside it.
+- **More from Manners**: a paladin picks the blessing each class gets first; water, portals and summons asked for in chat go on the same card; a voice for the world, dungeons, raids and battlegrounds that Mummer switches to by itself; goals with weekly goals and a rank; and pet moments (a hungry pet, a companion called out). With Manners itself installed, Mummer works alongside it.
+- **XRP Roleplay Profiles**: XRP joins Total RP 3, Kinship and MyRolePlay. RP names, titles and pronouns in lines, silence while out of character, Currently text, and XRP profiles linked to voices.
 - **Put a play on the calendar**: the Schedule tab makes a calendar event for the play, inviting the players you name or open to your guild's sign-ups, and can let the invited actors invite more people. It uses the game's calendar, or Ultimate Calendar on Classic when it is installed.
 - An example scene from Romeo and Juliet to try it with, and `/mumplay` for everything from chat. Nothing about scenes, scripts and moments changes.
 
@@ -85,7 +86,7 @@ Screenshots to take for this page and the CurseForge page:
 - **Sharing.** Export a voice or a single scene as text and import it on another account; nothing is overwritten without asking.
 - **Themes.** Storybook (parchment and ink), Modern Dark, and Blizzard, the game's own look.
 - **Escape menu button.** A "Mummer" button in the game menu opens straight into Settings, chained below other addons' menu buttons (such as EllesmereUI's) and given room by the menu.
-- **MyRolePlay, Total RP 3 and Kinship.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. Setting IC or OOC in Mummer (or `/mum ic` / `/mum ooc`) sets it in the followed addon as well. When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay. A scene's RP Currently box sets the Currently text on your Total RP 3 or MyRolePlay profile each time the scene is said.
+- **MyRolePlay, Total RP 3, Kinship and XRP.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. Setting IC or OOC in Mummer (or `/mum ic` / `/mum ooc`) sets it in the followed addon as well. When several are installed, Total RP 3 is followed first, then Kinship, then XRP, then MyRolePlay. A scene's RP Currently box sets the Currently text on your Total RP 3, XRP or MyRolePlay profile each time the scene is said.
 - **EllesmereUI.** With EllesmereUI installed, Mummer draws in its look and follows its accent colour.
 - **Personality presets.** Twelve personalities (Noble, Brute, Scholar, Trickster, Reveler, Mystic, Gentle soul, Mercenary, Nervous wreck, Zealot, Stoic veteran and Outlaw), each six scenes with their moments: a greeting, an arrival line, a battle cry, a victory line, a cry when badly hurt and an idle emote. Pick one in Settings or with `/mum personality`, or tick "Use my RP profile's personality traits" and the traits on your Total RP 3, Kinship or MyRolePlay profile choose it, with your pick as the fallback. Untouched personality scenes are swapped when the personality changes; ones you edited are yours to keep.
 - **Small comforts.** A launcher for data bar addons such as Titan Panel, ChocolateBar and Bazooka (when one of them is installed), the window closing itself in combat and coming back after (Settings can turn that off), and `/mum last` to open the line you just said in the editor. Right-click the minimap button for a quick menu of your favourite scenes and the scenes on your wheel (shift-right-click mutes). When a line waits outdoors for your next key press, a small card shows it: click it to say the line, drag it where you like, or drop the line.
@@ -119,7 +120,7 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum test <scene>` | Show the scene's next line in your own chat, without saying it. |
 | `/mum export` | Export the active voice as text; `/mum export <scene>` exports one scene. |
 | `/mum import` | Paste a voice or scene someone shared. |
-| `/mum link` | Link your current roleplay profile (MyRolePlay, Total RP 3 or Kinship) to the active voice; `/mum link dismiss` carries on without linking. |
+| `/mum link` | Link your current roleplay profile (MyRolePlay, Total RP 3, Kinship or XRP) to the active voice; `/mum link dismiss` carries on without linking. |
 | `/mum classes on` | Add the premade scenes for your class (`/mum classes off` removes them). |
 | `/mum personality <name>` | Give this voice a personality preset; `/mum personality` lists them, `profile` takes it from your RP profile's traits and `off` removes it. |
 | `/mum lore` | Print a tale about the zone you stand in; `/mum lore say` tells it in /say. |
@@ -178,11 +179,10 @@ When somebody else's buff lands on you and your class has a buff for others (Arc
 - **Thanks**: the "Someone resurrects me" and "Someone cures me" moments say a line of your choice to whoever did it, as "Someone buffs me" already does.
 - **Blessings**: a paladin's Blessings button on the Favours page picks the blessing each class is given first (Might for those who fight with weapons and Wisdom for those who live by mana, until you pick).
 - **Services**: when somebody asks in chat for water, a portal or a summon that you can give, the card offers it for two minutes, ahead of any favour. A click casts the portal or the summoning ritual on them; for water it targets them and casts your conjuring spell, and you open the trade.
-- **Looks**: the card can follow your theme or take one of thirty looks named after Manners' own (Arcane, Frost, Fel, Lightbringer, Warchief, Letter and more), drawn in Mummer's style.
 - **Lines**: `/mum classes on` adds a scene for your class that thanks whoever you buff back, in your voice's accent and with your RP name. The "I buff someone back" moment can say any scene of yours.
 - **Goals** (the Favours page's Goals tab): buffing back, being buffed, raised or cured, asking, and finishing and scheduling plays count toward goals. Each goal gives points, the points give a rank (Stranger to Paragon), and three weekly goals change every Monday.
 - **With Manners installed and enabled**, its own button buffs back and Mummer's card stays off. Mummer still says your buff back lines in your voice and counts your goals from what Manners does, and the Favours page opens Manners' ledger. With Manners' Services module on, Mummer's services step aside.
-- Switch the card or the services off on the Favours page. Buffing back, blessings, services, looks and goals are adapted from Manners by Sacha (MIT licence).
+- Switch the card or the services off on the Favours page. Buffing back, blessings, services and goals are adapted from Manners by Sacha (MIT licence).
 
 ## Can Mummer switch voice by itself?
 
@@ -202,7 +202,7 @@ If the game says Mummer "has been blocked from an action only available to the B
 
 For more detail, type `/console taintLog 1`, `/reload`, play until the message appears, then look in `Logs/taint.log` in your World of Warcraft folder. `/console taintLog 0` turns it off again. Please include the report and the log in a GitHub issue.
 
-## MyRolePlay, Total RP 3 and Kinship
+## MyRolePlay, Total RP 3, Kinship and XRP
 
 Both are optional. When any is loaded:
 
@@ -212,7 +212,7 @@ Both are optional. When any is loaded:
 - A scene with text in its RP Currently box puts that text in your Total RP 3 or MyRolePlay profile's Currently field each time it is said.
 - Pronouns come from the target's profile when Mummer recognises them, otherwise they/them and a neutral word you choose per voice ("friend" by default). They are never guessed from a character's looks.
 
-When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay. Profiles are followed by name, so renaming a profile in any of them breaks its link until you link it again with `/mum link`. In Total RP 3, pronouns are read from the profile's pronouns misc info entry, and your status is its In Character switch. In Kinship, your status counts as in character while it is In Character or Looking for RP, and other players are read from the MSP fields they broadcast, with Kinship's title-before-the-name put back in front of their name.
+When several are installed, Total RP 3 is followed first, then Kinship, then XRP, then MyRolePlay. Profiles are followed by name, so renaming a profile in any of them breaks its link until you link it again with `/mum link`. In Total RP 3, pronouns are read from the profile's pronouns misc info entry, and your status is its In Character switch. In Kinship, your status counts as in character while it is In Character or Looking for RP, and other players are read from the MSP fields they broadcast, with Kinship's title-before-the-name put back in front of their name. In XRP, your status counts as in character for In Character, Looking for Contact and Storyteller, and setting IC or OOC in Mummer sets it through XRP's own status.
 
 ## EllesmereUI
 

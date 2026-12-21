@@ -281,10 +281,11 @@ local function voiceOptions()
 end
 
 -- The roleplay integration in use, and which it is ("trp3", "kinship" or "mrp"), in the order they
--- are followed: Total RP 3 when present, else Kinship, else MyRolePlay, else nil.
+-- are followed: Total RP 3 when present, else Kinship, else XRP, else MyRolePlay, else nil.
 local function rpIntegration()
   if ns.TotalRP3 and ns.TotalRP3.present() then return ns.TotalRP3, "trp3" end
   if ns.Kinship and ns.Kinship.present() then return ns.Kinship, "kinship" end
+  if ns.XRP and ns.XRP.present() then return ns.XRP, "xrp" end
   if ns.MyRolePlay and ns.MyRolePlay.present() then return ns.MyRolePlay, "mrp" end
   return nil, nil
 end
@@ -345,7 +346,8 @@ local function buildInCharacter()
     widgets.intro.frame:SetShown(present); widgets.optional.frame:SetShown(not present)
     if present then
       widgets.intro:setText(kind == "trp3" and L.SETTINGS_TRP3_PROFILES
-        or kind == "kinship" and L.SETTINGS_KINSHIP_PROFILES or L.SETTINGS_MRP_PROFILES)
+        or kind == "kinship" and L.SETTINGS_KINSHIP_PROFILES
+        or kind == "xrp" and L.SETTINGS_XRP_PROFILES or L.SETTINGS_MRP_PROFILES)
     end
     widgets.profiles = {}
     local names = present and rp.profiles() or {}

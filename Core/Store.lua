@@ -198,7 +198,6 @@ local SETTING_CHECKS = {
   stageAccent = function(v) return type(v) == "boolean" end,
   buffBack = function(v) return type(v) == "boolean" end,
   services = function(v) return type(v) == "boolean" end,
-  buffBackLook = function(v) return type(v) == "string" and #v <= 32 end,
 }
 function Store.setSetting(what, value)
   local check = SETTING_CHECKS[what]
