@@ -21,6 +21,14 @@ Plays for several players: stage a script with your party or raid, each player s
 - **The favour ledger**: a Favours page (and `/mum favours`) lists who buffed, raised or cured you and what became of each, with a switch for the card and Clear the ledger.
 - **Asking politely**: `/mum ask`, a key binding and the Favours page whisper your target one line asking for a buff their class gives and you lack.
 - **New moments**: "Someone resurrects me" and "Someone cures me" (where the combat log is open), naming who did it as `{target.name}`.
+- **Blessings by class**: a paladin picks on the Favours page the blessing each class gets first when buffed back.
+- **Services**: asks in chat for water, a portal or a summon you can give go on the buff back card for two minutes.
+- **Looks**: thirty looks for the buff back card, after Manners' own, drawn in code; the default follows your theme.
+- **Buff back lines**: each class with a buff for others gets a fourth class scene, on the new "I buff someone back" moment, thanking whoever you returned the favour to.
+- **A voice for each place**: Settings picks a voice for the world, dungeons, raids and battlegrounds; Mummer switches to it on going in.
+- **Goals**: a Goals tab with goals for buffing back, being buffed, raised and cured, asking and plays, points, six ranks and three weekly goals each Monday.
+- **Pets**: "My pet grows hungry" (a hunter's pet on Classic Era and Burning Crusade) and "My companion comes out" moments.
+- **Manners**: with Manners installed and enabled, its own button buffs back, and Mummer voices and counts what it does; with its Services module on, Mummer's services step aside.
 - **Plays on the calendar**: a Schedule tab on the Stage page makes a calendar event for a play at a day and time (realm time), for players you name (with Add my group) or as a guild sign-up event. "Actors may invite others" makes the invited players the event's moderators once the calendar has it. On Retail and Mists the game's calendar is filled in by Schedule and saved by Save to calendar (the game saves an event only from a click); with Ultimate Calendar installed (Classic Era, Season of Discovery, Burning Crusade Classic, Forever), its own event window opens filled in and you press Create there. The plays you scheduled are listed until their time passes.
 - **`/mumplay`** shows or hides the prompter, and `/mumplay stage`, `join`, `leave`, `cue`, `places`, `start`, `pause`, `back`, `skip` and `end` do the rest from chat. A new key binding shows or hides the prompter.
 

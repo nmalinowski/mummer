@@ -12,6 +12,7 @@ It is for roleplayers who want their character to talk without typing every line
 - **Perform in public**: the cast is in a party or raid so their lines stay in step, but every line goes out in /say, /yell or /e, so anyone nearby watches the play, Mummer or not.
 - **Rehearse in private**: stage it as a private rehearsal and the same play runs with every line in party or raid chat, for the cast alone. Or rehearse on your own client, as one role or reading it through, with nothing said aloud.
 - **Manners: buff them back**: when somebody buffs you, a small card names them and the buff you can give back. One click (or the "Buff them back" key) targets them, casts it and hands your own target back. A favour ledger keeps who buffed, raised or cured you, `/mum ask` politely asks your target for a buff you lack, and two new moments thank whoever resurrects or cures you. After [Manners](https://github.com/fpsacha/Manners) by Sacha.
+- **More from Manners**: a paladin picks the blessing each class gets first; water, portals and summons asked for in chat go on the same card; thirty looks for the card; a voice for the world, dungeons, raids and battlegrounds that Mummer switches to by itself; goals with weekly goals and a rank; and pet moments (a hungry pet, a companion called out). With Manners itself installed, Mummer works alongside it.
 - **Put a play on the calendar**: the Schedule tab makes a calendar event for the play, inviting the players you name or open to your guild's sign-ups, and can let the invited actors invite more people. It uses the game's calendar, or Ultimate Calendar on Classic when it is installed.
 - An example scene from Romeo and Juliet to try it with, and `/mumplay` for everything from chat. Nothing about scenes, scripts and moments changes.
 
@@ -175,7 +176,17 @@ When somebody else's buff lands on you and your class has a buff for others (Arc
 - **The favour ledger** (the Favours page, or `/mum favours`) lists who buffed, raised or cured you and what became of each: owed, returned (and with what), let go or thanked. Cures are heard from the combat log, so on Retail 12 and Forever, where it is closed to addons, they are not kept.
 - **Asking**: `/mum ask`, the "Ask my target for a buff" key or the Favours page's Ask my target whispers your target one polite line for a buff their class gives and you lack.
 - **Thanks**: the "Someone resurrects me" and "Someone cures me" moments say a line of your choice to whoever did it, as "Someone buffs me" already does.
-- Switch the card off on the Favours page. Buffing back is adapted from Manners by Sacha (MIT licence).
+- **Blessings**: a paladin's Blessings button on the Favours page picks the blessing each class is given first (Might for those who fight with weapons and Wisdom for those who live by mana, until you pick).
+- **Services**: when somebody asks in chat for water, a portal or a summon that you can give, the card offers it for two minutes, ahead of any favour. A click casts the portal or the summoning ritual on them; for water it targets them and casts your conjuring spell, and you open the trade.
+- **Looks**: the card can follow your theme or take one of thirty looks named after Manners' own (Arcane, Frost, Fel, Lightbringer, Warchief, Letter and more), drawn in Mummer's style.
+- **Lines**: `/mum classes on` adds a scene for your class that thanks whoever you buff back, in your voice's accent and with your RP name. The "I buff someone back" moment can say any scene of yours.
+- **Goals** (the Favours page's Goals tab): buffing back, being buffed, raised or cured, asking, and finishing and scheduling plays count toward goals. Each goal gives points, the points give a rank (Stranger to Paragon), and three weekly goals change every Monday.
+- **With Manners installed and enabled**, its own button buffs back and Mummer's card stays off. Mummer still says your buff back lines in your voice and counts your goals from what Manners does, and the Favours page opens Manners' ledger. With Manners' Services module on, Mummer's services step aside.
+- Switch the card or the services off on the Favours page. Buffing back, blessings, services, looks and goals are adapted from Manners by Sacha (MIT licence).
+
+## Can Mummer switch voice by itself?
+
+Yes: Settings, "A voice for each place", picks a voice for the world, dungeons, raids, and battlegrounds and arenas. Mummer switches this character to it on going into that kind of place. A voice you choose by hand stays until you go somewhere else, and a place with no voice picked keeps the voice you have.
 
 ## How do I put a play on the calendar?
 

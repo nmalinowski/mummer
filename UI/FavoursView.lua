@@ -170,6 +170,15 @@ function FavoursView.blessingMenu()
   return entries
 end
 
+local LOOK_W = 150
+
+local function lookOptions()
+  local Looks = ns.BuffBackLooks
+  local out = { { value = Looks.THEME, text = Looks.name(Looks.THEME) } }
+  for _, key in ipairs(Looks.keys()) do out[#out + 1] = { value = key, text = Looks.name(key) } end
+  return out
+end
+
 local function isPaladin()
   local _, class = UnitClass("player")
   return ns.Client.readString(class) == "PALADIN" and #knownBlessings() > 0
@@ -201,6 +210,7 @@ local function layout()
   put(V.enable, "TOPLEFT", V.summary.frame, "BOTTOMLEFT", 0, -gap)
   put(V.mannersLedger, "TOPRIGHT", V.askButton.frame, "BOTTOMRIGHT", 0, -gap)
   put(V.services, "LEFT", V.enable.frame, "RIGHT", gap * 2, 0)
+  put(V.look, "RIGHT", V.blessings.frame:IsShown() and V.blessings.frame or V.askButton.frame, "LEFT", -gap, 0)
   put(V.manners, "TOPLEFT", V.enable.frame, "BOTTOMLEFT", 0, -gap / 2)
   also(V.manners, "RIGHT", V.mannersLedger.frame, "LEFT", -gap, 0)
   V.manners:fit()
@@ -219,6 +229,7 @@ function FavoursView.refresh()
   V.enable:set(ns.Favours.enabled())
   V.enable:setEnabled(not manners)
   V.services:set(ns.Services.enabled())
+  V.look:set(ns.Store.settings().buffBackLook)
   V.services:setEnabled(not (ns.Manners and ns.Manners.handlesServices()))
   V.manners.frame:SetShown(manners and true or false)
   V.mannersLedger.frame:SetShown(manners and true or false)
@@ -252,6 +263,8 @@ function FavoursView.build(parent)
   V.summary = UI.Label(f, { text = "", font = "small", color = "muted" })
   V.enable = UI.Check(f, { label = L.FAVOUR_ENABLE, tooltip = L.FAVOUR_ENABLE_TIP,
     onChange = function(on) ns.Store.setSetting("buffBack", on) end })
+  V.look = UI.Dropdown(f, { width = LOOK_W, tooltip = L.LOOK_TIP, options = lookOptions,
+    onChange = function(value) ns.Store.setSetting("buffBackLook", value) end })
   V.services = UI.Check(f, { label = L.FAVOUR_SERVICES, tooltip = L.FAVOUR_SERVICES_TIP,
     onChange = function(on) ns.Store.setSetting("services", on) end })
   V.askButton = UI.Button(f, { kind = "plain", text = L.FAVOUR_ASK, tooltip = L.FAVOUR_ASK_TIP, onClick = ask })

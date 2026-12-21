@@ -20,6 +20,7 @@ local WIDTH = 240
 local ICON = 32
 local DEFAULT_TOP = 220    -- below the screen's top, until the player drags the card elsewhere
 local TICK_SECONDS = 30    -- how often an owed favour's age is looked at again
+local STRIPE = 3           -- the width of a look's stripe at the card's left
 
 local card        -- { frame, icon, title, text, hint, close }
 local shown       -- { favour, gift } on the card now
@@ -92,6 +93,11 @@ local function layout()
     y = y + label.frame:GetHeight() + gap / 2
   end
   card.frame:SetSize(WIDTH, math.max(y, pad + ICON) + pad)
+  card.stripe:ClearAllPoints()
+  card.stripe:SetPoint("TOPLEFT", card.frame, "TOPLEFT", 0, 0)
+  card.stripe:SetPoint("BOTTOMLEFT", card.frame, "BOTTOMLEFT", 0, 0)
+  card.stripe:SetWidth(STRIPE)
+  ns.BuffBackLooks.apply(card, ns.BuffBackLooks.current())
 end
 
 local function place()
@@ -132,6 +138,8 @@ local function build()
     place()
   end, "BuffBack.drop")
   card.icon = frame:CreateTexture(nil, "ARTWORK")
+  card.stripe = frame:CreateTexture(nil, "BORDER")
+  card.stripe:Hide()
   card.title = UI.Label(frame, { font = "small", color = "accent", wrap = true })
   card.text = UI.Label(frame, { wrap = true })
   card.hint = UI.Label(frame, { font = "small", color = "muted", wrap = true })
@@ -198,7 +206,7 @@ function BuffBack.parts() return card, shown end
 ns.Bus.on("store.changed", function(what) if what == "favours" then BuffBack.refresh() end end)
 ns.Bus.on("services.changed", function() BuffBack.refresh() end)
 ns.Bus.on("settings.changed", function(what)
-  if what == "buffBack" or what == "blessings" or what == "services" then BuffBack.refresh() end
+  if what == "buffBack" or what == "blessings" or what == "services" or what == "buffBackLook" then BuffBack.refresh() end
 end)
 ns.Client.listen("PLAYER_TARGET_CHANGED", function() if shown or behind then BuffBack.refresh() end end)
 ns.Client.listen("PLAYER_REGEN_ENABLED", function() if behind then BuffBack.refresh() end end)

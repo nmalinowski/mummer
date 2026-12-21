@@ -791,7 +791,8 @@ local function repairSettings(ctx, db)
   field(ctx, s, "nextShowing", isId, 1)
   -- Favours (Core/Favours.lua): the buff back card, where it was dragged, and the next id.
   field(ctx, s, "buffBack", isBoolean, true)
-  field(ctx, s, "services", isBoolean, true)   -- offer water, portals and summons asked for (Core/Services.lua)
+  field(ctx, s, "services", isBoolean, true)
+  field(ctx, s, "buffBackLook", isString, "theme")   -- the card's look (UI/BuffBackLooks.lua)   -- offer water, portals and summons asked for (Core/Services.lua)
   local back = s.buffBackAt
   if back ~= nil and not (isTable(back) and isNumber(back.x) and isNumber(back.y)
       and math.abs(back.x) < FAR and math.abs(back.y) < FAR) then

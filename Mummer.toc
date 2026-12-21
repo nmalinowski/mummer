@@ -109,6 +109,7 @@ UI/DialectView.lua
 UI/WheelView.lua
 UI/StageSchedule.lua
 UI/StageView.lua
+UI/BuffBackLooks.lua
 UI/BuffBack.lua
 UI/FavoursView.lua
 UI/Prompter.lua

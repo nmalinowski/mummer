@@ -30,7 +30,7 @@ local function validDb()
                  theme = "auto", window = { w = 820, h = 520, scale = 1 }, minimapAngle = 225, minimapHidden = false,
                  seenWelcome = false, wheelScale = 1, debug = false, hideInCombat = true, emoteFavourites = { "WAVE" }, emoteRecent = {},
                  wheelTap = "play", wheelPageRing = true, primeCard = true, newsSeen = "", setupDone = true, loreHeard = {},
-                 stageAccent = false, nextPlay = 1, nextShowing = 1, buffBack = true, services = true, nextFavour = 1, blessings = {} },
+                 stageAccent = false, nextPlay = 1, nextShowing = 1, buffBack = true, services = true, buffBackLook = "theme", nextFavour = 1, blessings = {} },
     diagnostics = { { event = "ADDON_ACTION_FORBIDDEN", func = "SetBinding()", during = "SetBinding", at = 1700000000,
                       date = "2026-12-07 10:00:00", build = "12.0.7.65000", flavor = "retail", lasting = true } },
     blocked = { ["12.0.7.65000"] = { SetBinding = true } },
