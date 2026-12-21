@@ -337,6 +337,47 @@ function Slash.handle(message)
   if command then command(trim(rest)) else playScene(message) end
 end
 
+-- /mumplay: plays (Core/Stage.lua). With nothing after it, the prompter shows or hides; else one
+-- word: stage (the Stage view), join (the newest offer), leave, cue (the player's line again), and
+-- for the director places, start, pause, back, skip and end. A separate command, so no word of it
+-- is kept from scene names.
+local playCommands = {
+  stage = function() ns.Window.open("stage") end,
+  join = function()
+    local offer = ns.Stage.offers()[1]
+    if not offer then say(ns.L("SLASH_PLAY_NO_OFFER")) return end
+    local ok, err = ns.Stage.join(offer.id)
+    if not ok then say(err) end
+  end,
+  leave = function() ns.Stage.leave() end,
+  cue = function() if not ns.Stage.cueAgain() then say(ns.L("SLASH_PLAY_NO_CUE")) end end,
+  places = function(arg) return ns.Stage.places(tonumber(arg)) end,
+  start = function() return ns.Stage.start() end,
+  pause = function() return ns.Stage.pause() end,
+  back = function() return ns.Stage.back() end,
+  skip = function() return ns.Stage.skip() end,
+  ["end"] = function() return ns.Stage.finish() end,
+}
+local DIRECTOR_ONLY = { places = true, start = true, pause = true, back = true, skip = true, ["end"] = true }
+
+function Slash.handlePlay(message)
+  message = trim(message)
+  if message == "" then
+    if ns.Prompter then ns.Prompter.toggle() end
+    return
+  end
+  local word, rest = message:match("^(%S+)%s*(.*)$")
+  word = word:lower()
+  local command = playCommands[word]
+  if not command then say(ns.L("SLASH_PLAY_USAGE")) return end
+  local ok = command(trim(rest))
+  if DIRECTOR_ONLY[word] and not ok then say(ns.L("SLASH_PLAY_DIRECTOR_ONLY")) end
+end
+
+SLASH_MUMMERPLAY1 = "/mumplay"
+SLASH_MUMMERPLAY2 = "/mummerplay"
+SlashCmdList.MUMMERPLAY = ns.Guard.wrap(Slash.handlePlay, "SlashPlay")
+
 SLASH_MUMMER1 = "/mummer"
 SLASH_MUMMER2 = "/mum"
 SlashCmdList.MUMMER = ns.Guard.wrap(Slash.handle, "Slash")

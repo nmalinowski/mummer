@@ -60,6 +60,7 @@ function MOCK.reset()
   -- Actions the game forbids this addon (see forbid below); the client's build (GetBuildInfo);
   -- every ADDON_ACTION_FORBIDDEN the mock raised, as { addon, func }.
   MOCK.forbidden, MOCK.buildInfo, MOCK.forbids = nil, nil, {}
+  MOCK.addonResult, MOCK.addonPrefixes = nil, nil
   MOCK.install()
 end
 
@@ -151,6 +152,23 @@ function MOCK.install()
     end,
     -- Chat closed to addons (an encounter or a rated match on Retail 12): WORLD.chatLockdown.
     InChatMessagingLockdown = function() return WORLD.chatLockdown == true end,
+    -- Addon messages: recorded in sent() as { kind = "addon", prefix, text, channel, target }.
+    -- MOCK.addonResult (a function of the message, or a number) is what the game answers: 0 sent,
+    -- 3 the allowance ran out, 11 lockdown, 12 the target is offline.
+    SendAddonMessage = function(prefix, text, channel, target)
+      local answer = MOCK.addonResult
+      if type(answer) == "function" then answer = answer(prefix, text, channel, target) end
+      answer = answer or 0
+      if answer == 0 then
+        sentList[#sentList + 1] = { kind = "addon", prefix = prefix, text = text, channel = channel, target = target, via = "C_ChatInfo" }
+      end
+      return answer
+    end,
+    RegisterAddonMessagePrefix = function(prefix)
+      MOCK.addonPrefixes = MOCK.addonPrefixes or {}
+      MOCK.addonPrefixes[prefix] = true
+      return true
+    end,
   })
   set("SlashCmdList", {})
   -- A click on a link in chat: the game's own handler (here it only records the link). Addons

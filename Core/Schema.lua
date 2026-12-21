@@ -778,6 +778,47 @@ local function repairSettings(ctx, db)
   -- Only a first install is offered the setup; data saved by an earlier version counts as set up.
   field(ctx, s, "setupDone", isBoolean, not fresh)
   repairLoreHeard(ctx, s)
+  -- Plays (Core/Stage.lua): whether a play's lines go out in the voice's accent, and where the
+  -- prompter was dragged to.
+  field(ctx, s, "stageAccent", isBoolean, false)
+  local at = s.stagePrompterAt
+  if at ~= nil and not (isTable(at) and isNumber(at.x) and isNumber(at.y)
+      and math.abs(at.x) < FAR and math.abs(at.y) < FAR) then
+    s.stagePrompterAt = nil; note(ctx, "type")
+  end
+  if s.stagePrompterAt then s.stagePrompterAt = { x = s.stagePrompterAt.x, y = s.stagePrompterAt.y } end
+  field(ctx, s, "nextPlay", isId, 1)
+end
+
+-- The account's plays (Core/Play.lua): { id, name, roles, rows }, each cleaned as a play from
+-- anywhere is, with a unique id and a name.
+local MAX_PLAYS = 100
+local function repairPlays(ctx, db)
+  field(ctx, db, "plays", isTable, {})
+  local kept, seen = {}, {}
+  local highest = 0
+  for _, raw in ipairs(db.plays) do
+    local play = #kept < MAX_PLAYS and isTable(raw) and ns.Play and ns.Play.clean(raw) or nil
+    if play then
+      play.id = isId(raw.id) and not seen[raw.id] and raw.id or nil
+      play.name = isString(raw.name) and ns.Play.cleanName(raw.name) or ""
+      if play.name == "" then play.name = "Play"; note(ctx, "names") end
+      if play.id then seen[play.id] = true; if play.id > highest then highest = play.id end end
+      kept[#kept + 1] = play
+    else
+      note(ctx, "dropped")
+    end
+  end
+  local settings = db.settings
+  if settings.nextPlay <= highest then settings.nextPlay = highest + 1 end
+  for _, play in ipairs(kept) do
+    if not play.id then
+      play.id = settings.nextPlay
+      settings.nextPlay = settings.nextPlay + 1
+      note(ctx, "ids")
+    end
+  end
+  db.plays = kept
 end
 
 -- What the game blocked (Core/Debug.lua): diagnostics, the newest first, at most MAX_DIAGNOSTICS,
@@ -849,6 +890,7 @@ local function repairDb(ctx, db)
   local fromVersion = db.version
   repairSettings(ctx, db)
   repairDiagnostics(ctx, db)
+  repairPlays(ctx, db)
 
   field(ctx, db, "voices", isTable, {})
   local voices = {}

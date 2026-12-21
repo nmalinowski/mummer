@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.0.0
+
+Plays for several players: stage a script with your party or raid, each player saying their own role's lines when their cue comes. Scenes, scripts and moments work as before.
+
+**Plays**
+
+- **A Stage page** in the window keeps plays for the whole account. Paste or write a script, one row each: `ROMEO: a line`, a row with no name going on with the same speaker, `JULIET: /e kneels.` for an emote, `/y` for a yell, `[Exit Romeo]` for a stage direction and `# Act 2, Scene 1` for a scene. Long speeches are split at spaces into lines that fit one chat message, and the page says what the script holds as you type. Edits stay when the window closes, until you save or revert.
+- **Stage it**: the play is offered to your party or raid. Players with Mummer get the offer on their prompter (and a line in chat), join as the role they ask for or any role, and are sent the play; a player who already keeps the same play is not sent it again. The Company page shows every role, who plays it and how many lines it has, and who in the group has the play.
+- **Casting**: the director clicks a role to give it to anyone in the group, themselves included, or to nobody, and the director then reads it. A player who leaves the group is uncast, and players who join the group are offered the play.
+- **Performing**: when the play reaches a player's line, it waits for their key press or click with no time running out, as the game asks of every line an addon says outdoors. Once it is said, everyone's place moves on and the next actor's line waits for them. Stage directions and scene headings are shown, never said, and the play moves past them on its own.
+- **The prompter**: a card you can drag anywhere shows the line before, the line now and the next three, your own lines marked, and when your line comes. The director's buttons call places (a countdown everyone sees), start, pause and go on, go back, skip and jump to a scene. A line put away (going out of character, switching voice, or chat closed in an encounter) can be cued again.
+- **Rehearse alone**, as one role or reading the play through: your lines wait for your key and show only in your own chat, and the others go by on their own.
+- **Use my accent**: a play's lines are said in the script's own words unless you tick it, and then in your voice's accent.
+- **Keep a copy** of a play someone else directed, and **an example play** (a short scene from Romeo and Juliet) to try it with.
+- **Moments keep quiet** while a play you are in is under way.
+- **`/mumplay`** shows or hides the prompter, and `/mumplay stage`, `join`, `leave`, `cue`, `places`, `start`, `pause`, `back`, `skip` and `end` do the rest from chat. A new key binding shows or hides the prompter.
+
+**How it works with the game's rules**
+
+- Mummer's copies talk with addon messages, which the game delivers to a group: everyone in a play must be in the director's party or raid. Messages go out within the game's allowance (about ten at once, then one a second), and a long play is sent to each player by whisper, which the game does not count, falling back to the group where a whisper cannot go.
+- During a boss fight, a Mythic+ run or a rated match the game sends no chat or addon messages for addons, so a play waits there.
+- Trial and veteran accounts cannot send addon messages since 12.1.7: when the director casts one, the others follow them by what they say.
+- Everything a play brings from another player is checked as an imported pack is: read, never run, with escape codes and slash commands left plain text, and every line is shown to you before your key sends it.
+
 ## 2.4.7
 
 A third review: your own lines are never pushed aside, drafts survive closing the window, cleaner accents, player housing, and less work on every buff change.

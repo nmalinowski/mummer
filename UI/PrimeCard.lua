@@ -39,6 +39,7 @@ local function hint()
 end
 
 local function leftText(seconds, kept)
+  if ns.Prime.endless() then return L.PRIME_CARD_ENDLESS end
   seconds = seconds or ns.Prime.left() or 0
   return kept and L("PRIME_CARD_KEPT", seconds) or L("PRIME_CARD_LEFT", seconds)
 end

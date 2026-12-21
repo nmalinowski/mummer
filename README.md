@@ -4,7 +4,15 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3 or Kinship loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-## What's new in 2.4.7
+## What's new in 3.0.0
+
+- **Plays together**: stage a play for your party or raid, from Hamlet to a guild drama of your own. Each player is cast in a role, sees the script on a prompter, and says their own lines with a key press when their cue comes; everyone's place moves on as each line is said.
+- **Write or paste a script** on the new Stage page: `ROMEO: But soft...`, emotes and yells, stage directions and scenes. Long speeches are split into chat-sized lines for you.
+- **Direct the show**: cast roles from your group, call places with a countdown, pause, go back, skip or jump to a scene. Roles nobody plays are read by the director.
+- **Rehearse alone**: run a play on your own client, as one role or reading it through, with nothing said aloud.
+- An example scene from Romeo and Juliet to try it with, and `/mumplay` for everything from chat. Nothing about scenes, scripts and moments changes.
+
+### New in 2.4.7
 
 - **Your lines come first**: a moment never pushes aside a line or script step you started, and pausing moments keeps your own waiting line.
 - **Player housing**: neighbourhoods and houses count as the open world, for moments and for lines that wait for a key press.
@@ -69,6 +77,7 @@ Screenshots to take for this page and the CurseForge page:
 - **Composed and scripted scenes.** A line can be assembled from lead, speech and close pools, so it sounds freshly worded every time; a scene can instead play timed steps in order (say this, wait, emote that). A step can also run a slash command that another addon added, such as one that summons a mount or changes an outfit; the game's own commands and `/mum` are never run, and steps like these are dropped from scenes you import. Lines can also carry conditions — only at a level, only in combat, only for strangers or old friends, only in a mood — written as `!level`, `!combat`, `!target`, `!met` and `!moodmin` rows in the line editor.
 - **Memory and mood.** Mummer remembers the players your character has met: first meetings and reunions are moments of their own (a meeting is an emote or words exchanged out in the world, never just a click, and never with your own group or inside an instance; joining a party or raid counts once as a meeting with each member, and again only if they leave and rejoin; "I meet a roleplayer" takes the same emote or words), and lines can say how often you have met someone or when you last saw them. A session mood, moved by wins, deaths and drinks and settling back to calm, can colour lines through `{mood}` and mood conditions.
 - **More variables and a kill counter.** `{lore}`, `{boss}`, `{faction}`, `{standing}`, `{weather}`, `{buff}`, `{whisper}`, `{skill}`, `{kills}`, `{killsTotal}`, `{mood}`, `{memory.times}`, `{memory.lastSeen}`, `{memory.ago}` and your own pronouns `{player.they}`, `{player.them}` and `{player.their}` join the existing variables (write one with a capital, `{Target.they}`, to start a sentence), and "I reach a kill count" fires every Nth kill where the combat log is open to addons.
+- **Plays for several players.** The Stage page keeps plays for your whole account: paste or write a script, one row each (`ROMEO: a line`, a row with no name goes on with the same speaker, `JULIET: /e kneels.` for an emote, `/y` for a yell, `[Exit Romeo]` for a stage direction and `# Act 2` for a scene). Stage it, and the play is offered to your party or raid; players with Mummer join, ask for a role, get the play and are cast. When the director starts it, every line waits for the key press of the player who plays its role, with a prompter showing the line before, the line now and what comes next, and your own lines marked. As each line is said, everyone's place moves on. The director can call places, pause, go back, skip and jump to a scene, and reads any role nobody plays. Rehearse alone to practise: your lines show only in your chat and the others go by on their own. A play's lines are said in the script's own words unless you tick "Use my accent", and moments keep quiet while a play is on.
 - **Sharing.** Export a voice or a single scene as text and import it on another account; nothing is overwritten without asking.
 - **Themes.** Storybook (parchment and ink), Modern Dark, and Blizzard, the game's own look.
 - **Escape menu button.** A "Mummer" button in the game menu opens straight into Settings, chained below other addons' menu buttons (such as EllesmereUI's) and given room by the menu.
@@ -122,8 +131,14 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum debug` | Turn debug messages on or off (`/mum debug on`, `/mum debug off`): a chat line for each moment that fires or is skipped and why, and each line sent. `/mum debug report` prints the client, the moments it cannot have and anything the game blocked; `/mum debug reset` forgets what was blocked. |
 | `/mum debug menu` | Show what Mummer sees of the Escape menu and its Mummer button (and make the button if it can be made). |
 | `/mum debug dialect` | Show what the Dialect page is doing: build it, then report its frame, list and rule counts. |
+| `/mumplay` | Show or hide the play prompter (`/mummerplay` works too). |
+| `/mumplay stage` | Open the Stage page: your plays, and the company of the play you are in. |
+| `/mumplay join`, `/mumplay leave` | Join the play someone in your group offers, or leave the one you are in. |
+| `/mumplay cue` | Have your line wait for your key press again after it was put away. |
+| `/mumplay places [seconds]` | Director: count down to curtain up (10 seconds unless you give a number). |
+| `/mumplay start`, `pause`, `back`, `skip`, `end` | Director: start or go on, pause, go back one row, skip one, or end the play. |
 
-Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel", "Say the waiting line", "Say a random line", "Show a quirk", "Do a random emote", "Search emotes" and "Favourite scene 1" to "Favourite scene 10".
+Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel", "Say the waiting line", "Say a random line", "Show a quirk", "Do a random emote", "Search emotes", "Show or hide the play prompter" and "Favourite scene 1" to "Favourite scene 10". "Say the waiting line" also says your line in a play.
 
 ## Supported clients
 
@@ -134,6 +149,16 @@ One download runs on all six: Retail (12.x), Mists of Pandaria Classic, Wrath of
 Outdoors, the game only lets an addon /say, /yell or /e straight from a key press or a mouse click; a moment is an event, which does not count. So when a moment fires outdoors with a Say, Yell or Emote scene (or a line that is only an emote such as /wave), Mummer holds the line for your next key press or click and sends it then, on its own channel and with its emote. If you do nothing it expires after 20 seconds, or up to 2 minutes if you choose (Settings, Speaking outdoors: how long, and whether only the "Say the waiting line" key sends it) and the Activity view says so. If the game blocks a line anyway, the Activity view says that too, and the scene's cooldown does not start.
 
 Inside dungeons and raids, and on Party, Raid and Instance channels, lines go out at once as they are. The context wheel and `/mum <scene>` are key presses themselves, so they say and yell aloud at once everywhere.
+
+## How do plays work with other players?
+
+Every player in the play needs Mummer and must be in the director's party or raid: Mummer's copies talk to each other with addon messages, which the game sends only to a group, a guild or one player. The game also asks for a key press for every line an addon says outdoors, so a play can never run by itself: when your cue comes, your line waits on the prompter and the waiting line card until you press any key or click (or the "Say the waiting line" key), however long you take.
+
+- **Where it works**: anywhere out in the world, in cities and in player housing. During a boss fight, a Mythic+ run or a rated match the game closes chat and addon messages to addons, so a play waits until it is over.
+- **Trial and veteran accounts** cannot send addon messages since 12.1.7. They can still join when the director casts them: the others follow them by hearing what they say.
+- **Horde and Alliance** cannot read each other's /say, only emotes, so a mixed-faction cast reads best in emotes.
+- **Big plays** arrive in pieces, within the game's allowance for addon messages, so a long script takes a little while to reach everyone. A player who already keeps the same play gets nothing sent again. Up to 500 rows and 40 roles a play, and 100 plays an account.
+- **Sharing a script** outside the game is plain text: copy it from the script box and paste it into a new play.
 
 ## If something is blocked
 

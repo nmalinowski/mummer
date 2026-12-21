@@ -20,6 +20,7 @@ Core/Bus.lua
 Core/Debug.lua
 Core/Client.lua
 Core/Schema.lua
+Core/Play.lua
 Core/Store.lua
 Core/Rotation.lua
 Core/Persona.lua
@@ -47,6 +48,8 @@ Moments/Life.lua
 Moments/Thresholds.lua
 Core/Suggest.lua
 Core/Pack.lua
+Core/Comm.lua
+Core/Stage.lua
 Data/Starter.lua
 Data/Races.lua
 Data/Combos.lua
@@ -55,6 +58,7 @@ Core/Premades.lua
 Data/Personalities.lua
 Core/Personality.lua
 Data/Lore.lua
+Data/Plays.lua
 Core/Lore.lua
 Data/EmoteMoods.lua
 Core/EmoteBook.lua
@@ -94,6 +98,8 @@ UI/JournalView.lua
 UI/SettingsView.lua
 UI/DialectView.lua
 UI/WheelView.lua
+UI/StageView.lua
+UI/Prompter.lua
 UI/Transfer.lua
 UI/Launcher.lua
 UI/GameMenu.lua

@@ -125,8 +125,8 @@ local function heldBack(moment, scene, cooldown, now)
   end
   -- A scripted scene holds the floor until its last step, and a line the player played that waits
   -- for its key press keeps its place: no moment talks over the one or takes the place of the
-  -- other. The wait is the least it will be: the floor after that.
-  if ns.Speaker.scriptPlaying() or ns.Prime.heldByPlayer() then
+  -- other. A play the player is in (Core/Stage.lua) holds the floor while it runs. The wait is the least it will be: the floor after that.
+  if ns.Speaker.scriptPlaying() or ns.Prime.heldByPlayer() or (ns.Stage and ns.Stage.performing()) then
     log(moment, "global", { wait = FLOOR_SECONDS })
     return { outcome = "global", wait = FLOOR_SECONDS }
   end

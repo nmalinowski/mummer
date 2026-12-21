@@ -9,7 +9,7 @@ local Theme = ns.Theme
 local L = ns.L
 
 -- The release the note describes. Change it, and the NEWS_ lines, with each release that has one.
-News.VERSION = "2.4.0"
+News.VERSION = "3.0.0"
 local ITEMS = { "NEWS_1", "NEWS_2", "NEWS_3", "NEWS_4", "NEWS_5", "NEWS_6" }
 
 local WIDTH = 380

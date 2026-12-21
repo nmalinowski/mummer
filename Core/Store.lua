@@ -195,6 +195,7 @@ local SETTING_CHECKS = {
   primeCard = function(v) return type(v) == "boolean" end,
   setupDone = function(v) return type(v) == "boolean" end,
   newsSeen = function(v) return type(v) == "string" end,
+  stageAccent = function(v) return type(v) == "boolean" end,
 }
 function Store.setSetting(what, value)
   local check = SETTING_CHECKS[what]
@@ -208,6 +209,86 @@ end
 function Store.setPrimeCardAt(x, y)
   if isNumber(x) and isNumber(y) then db.settings.primeCardAt = { x = x, y = y }
   else db.settings.primeCardAt = nil end
+end
+
+-- Where the play prompter was dragged to (its centre, in UIParent units); nil puts it back.
+function Store.setStagePrompterAt(x, y)
+  if isNumber(x) and isNumber(y) then db.settings.stagePrompterAt = { x = x, y = y }
+  else db.settings.stagePrompterAt = nil end
+end
+
+-- Plays ----------------------------------------------------------------
+-- The account's plays (Core/Play.lua), shared by every character. Each change announces
+-- store.changed ("plays", nil, id).
+
+local MAX_PLAYS = 100
+
+function Store.plays() return db.plays end
+
+function Store.play(id)
+  for _, play in ipairs(db.plays) do
+    if play.id == id then return play end
+  end
+  return nil
+end
+
+local function playNameTaken(name, exceptId)
+  local lower = name:lower()
+  for _, play in ipairs(db.plays) do
+    if play.id ~= exceptId and play.name:lower() == lower then return true end
+  end
+  return false
+end
+
+-- A play's name with " 2", " 3"... added when another play already has it.
+function Store.uniquePlayName(name, exceptId)
+  name = ns.Play.cleanName(name)
+  if name == "" then name = L("STAGE_UNTITLED") end
+  if not playNameTaken(name, exceptId) then return name end
+  local n = 2
+  local function numberedName() return ns.Play.cleanName(ns.Schema.cut(name, ns.Play.MAX_NAME - 4)) .. " " .. n end
+  while playNameTaken(numberedName(), exceptId) do n = n + 1 end
+  return numberedName()
+end
+
+-- Save a play (from Play.parse or another player): a new one when id is nil. Returns its id, or
+-- nil and a message.
+function Store.savePlay(id, name, play)
+  local clean = ns.Play.clean(play)
+  if not clean then return nil, L("STAGE_PLAY_EMPTY") end
+  local existing = id and Store.play(id)
+  if id and not existing then return nil, L("STAGE_PLAY_GONE") end
+  if not existing and #db.plays >= MAX_PLAYS then return nil, L("STAGE_PLAY_FULL") end
+  clean.name = Store.uniquePlayName(name, id)
+  if existing then
+    clean.id = existing.id
+    for i, other in ipairs(db.plays) do if other == existing then db.plays[i] = clean end end
+  else
+    clean.id = db.settings.nextPlay
+    db.settings.nextPlay = clean.id + 1
+    db.plays[#db.plays + 1] = clean
+  end
+  emit("plays", nil, clean.id)
+  return clean.id
+end
+
+function Store.deletePlay(id)
+  for i, play in ipairs(db.plays) do
+    if play.id == id then
+      table.remove(db.plays, i)
+      emit("plays", nil, id)
+      return true
+    end
+  end
+  return false
+end
+
+-- The saved play with this fingerprint (Play.fingerprint), or nil.
+function Store.playByFingerprint(fingerprint)
+  for _, play in ipairs(db.plays) do
+    if ns.Play.fingerprint(play) == fingerprint then return play end
+  end
+  return nil
 end
 
 -- A zone tale was heard (the lore journal). zone: the English zone name; n: the tale's number.
