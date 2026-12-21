@@ -53,6 +53,7 @@ Core/Stage.lua
 Core/StageMessages.lua
 Core/StageWatch.lua
 Core/StageCalendar.lua
+Core/Favours.lua
 Data/Starter.lua
 Data/Races.lua
 Data/Combos.lua
@@ -62,6 +63,7 @@ Data/Personalities.lua
 Core/Personality.lua
 Data/Lore.lua
 Data/Plays.lua
+Data/Courtesy.lua
 Core/Lore.lua
 Data/EmoteMoods.lua
 Core/EmoteBook.lua
@@ -103,6 +105,8 @@ UI/DialectView.lua
 UI/WheelView.lua
 UI/StageSchedule.lua
 UI/StageView.lua
+UI/BuffBack.lua
+UI/FavoursView.lua
 UI/Prompter.lua
 UI/Transfer.lua
 UI/Launcher.lua

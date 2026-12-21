@@ -789,6 +789,15 @@ local function repairSettings(ctx, db)
   if s.stagePrompterAt then s.stagePrompterAt = { x = s.stagePrompterAt.x, y = s.stagePrompterAt.y } end
   field(ctx, s, "nextPlay", isId, 1)
   field(ctx, s, "nextShowing", isId, 1)
+  -- Favours (Core/Favours.lua): the buff back card, where it was dragged, and the next id.
+  field(ctx, s, "buffBack", isBoolean, true)
+  local back = s.buffBackAt
+  if back ~= nil and not (isTable(back) and isNumber(back.x) and isNumber(back.y)
+      and math.abs(back.x) < FAR and math.abs(back.y) < FAR) then
+    s.buffBackAt = nil; note(ctx, "type")
+  end
+  if s.buffBackAt then s.buffBackAt = { x = s.buffBackAt.x, y = s.buffBackAt.y } end
+  field(ctx, s, "nextFavour", isId, 1)
 end
 
 -- The account's plays (Core/Play.lua): { id, name, roles, rows }, each cleaned as a play from
@@ -876,6 +885,40 @@ local function repairShowings(ctx, db)
   db.showings = kept
 end
 
+-- Favours (Core/Favours.lua): { id, owner, kind, name, target, buff, gave, at, state }, the newest
+-- MAX_FAVOURS. One that does not read as a favour is dropped.
+local MAX_FAVOURS = 300
+local FAVOUR_KINDS = { buff = true, rez = true, cure = true }
+local FAVOUR_STATES = { owed = true, returned = true, letgo = true, thanked = true }
+
+local function repairFavour(raw)
+  if not (isTable(raw) and isId(raw.id) and isString(raw.owner) and FAVOUR_KINDS[raw.kind]
+      and isString(raw.name) and raw.name ~= "" and isNumber(raw.at) and FAVOUR_STATES[raw.state]) then
+    return nil
+  end
+  local function text(v) return isString(v) and v ~= "" and Schema.cut(v, 64) or nil end
+  return { id = raw.id, owner = raw.owner, kind = raw.kind, name = Schema.cut(raw.name, 64),
+    target = text(raw.target) or Schema.cut(raw.name, 64), buff = text(raw.buff), gave = text(raw.gave),
+    at = raw.at, state = raw.state }
+end
+
+local function repairFavours(ctx, db)
+  field(ctx, db, "favours", isTable, {})
+  local kept, seen = {}, {}
+  local raws = db.favours
+  for i = math.max(1, #raws - MAX_FAVOURS + 1), #raws do
+    local favour = repairFavour(raws[i])
+    if favour and not seen[favour.id] then
+      seen[favour.id] = true
+      kept[#kept + 1] = favour
+      if favour.id >= db.settings.nextFavour then db.settings.nextFavour = favour.id + 1 end
+    else
+      note(ctx, "dropped")
+    end
+  end
+  db.favours = kept
+end
+
 -- What the game blocked (Core/Debug.lua): diagnostics, the newest first, at most MAX_DIAGNOSTICS,
 -- each { event, func, during, at, date, build, flavor, combat, lasting }; and blocked[build][name]
 -- = true for each feature the game forbade on a client build.
@@ -947,6 +990,7 @@ local function repairDb(ctx, db)
   repairDiagnostics(ctx, db)
   repairPlays(ctx, db)
   repairShowings(ctx, db)
+  repairFavours(ctx, db)
 
   field(ctx, db, "voices", isTable, {})
   local voices = {}

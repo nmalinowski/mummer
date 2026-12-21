@@ -18,9 +18,9 @@ local INSET_EXTRA = 2         -- the sidebar's inset is the theme's gap plus thi
 local LINE_PAD = 6            -- added to a font's size for the voice and status lines' height
 local NAME_ARROW_GAP = 4      -- between the voice's name and its dropdown arrow
 local DOT_TEXT_GAP = 5        -- between the status dot and its word
-local NAV = { "wheel", "activity", "journal", "dialect", "stage", "settings" }
+local NAV = { "wheel", "activity", "journal", "dialect", "stage", "favours", "settings" }
 local NAV_TEXT = { wheel = "NAV_WHEEL", activity = "NAV_ACTIVITY", dialect = "NAV_DIALECT", journal = "NAV_JOURNAL",
-  stage = "NAV_STAGE", settings = "NAV_SETTINGS" }
+  stage = "NAV_STAGE", favours = "NAV_FAVOURS", settings = "NAV_SETTINGS" }
 
 local selectedId      -- the scene selected (it may be filtered out of view)
 local filterText = ""

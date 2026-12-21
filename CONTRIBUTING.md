@@ -27,7 +27,7 @@ To try it in the game, copy the folder to `Interface/AddOns/Mummer` (the folder 
 ## Rules
 
 - Lua 5.1 only in addon files: no `goto`, `//`, bit operators, `utf8` or `table.unpack`.
-- No libraries, no XML templates, no secure templates; plain `CreateFrame` and the addon's own widgets.
+- No libraries, no XML templates, no secure templates; plain `CreateFrame` and the addon's own widgets. One exception: the buff back card (`UI/BuffBack.lua`) is a `SecureActionButtonTemplate` button, because only the game's secure button may cast a spell from a click. It sets its attributes out of combat only, and nothing else is secure.
 - Every function the game calls (scripts, events, timers, bindings, slash commands) is wrapped with `ns.Guard.wrap`. A Lua error popup is a bug.
 - Never call a protected function, and never show, move or re-parent anything in a way that taints.
 - Every string the player sees comes from `ns.L` (`Locale/enUS.lua`), with format strings rather than joined pieces, so it can be translated. `tests/release_test.lua` fails on a key that is used but missing, or defined but never used.

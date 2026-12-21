@@ -1076,7 +1076,8 @@ local TYPES = { Button = Button, EditBox = EditBox, Slider = Slider, ScrollFrame
 
 -- Turn the event-only frame the mock made into a modelled one.
 function F.adopt(f, frameType, parent, template)
-  if template ~= nil and not (MOCK and MOCK.allowTemplates) then
+  -- The buff back card's secure button (UI/BuffBack.lua) is the one template the addon uses.
+  if template ~= nil and template ~= "SecureActionButtonTemplate" and not (MOCK and MOCK.allowTemplates) then
     error("CreateFrame: template " .. tostring(template) .. ": this addon uses no templates (MOCK.allowTemplates lets a test)", 3)
   end
   if type(parent) == "string" then parent = _G[parent] end

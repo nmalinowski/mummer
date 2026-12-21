@@ -238,6 +238,17 @@ function commands.news()
   ns.News.open()
 end
 
+-- Opens the favour ledger: who buffed, raised or cured you, and what you gave back.
+function commands.favours()
+  ns.Window.open("favours")
+end
+
+-- Whispers your target one polite line asking for a buff their class gives and you lack.
+function commands.ask()
+  local _, message = ns.Favours.ask("target")
+  if message then say(message) end
+end
+
 -- Opens the lore journal: the zone tales heard so far.
 function commands.journal()
   ns.Window.open("journal")

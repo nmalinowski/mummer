@@ -11,6 +11,7 @@ It is for roleplayers who want their character to talk without typing every line
 - **Direct the show**: cast roles from your group, call places with a countdown, pause, go back, skip or jump to a scene. Roles nobody plays are read by the director.
 - **Perform in public**: the cast is in a party or raid so their lines stay in step, but every line goes out in /say, /yell or /e, so anyone nearby watches the play, Mummer or not.
 - **Rehearse in private**: stage it as a private rehearsal and the same play runs with every line in party or raid chat, for the cast alone. Or rehearse on your own client, as one role or reading it through, with nothing said aloud.
+- **Manners: buff them back**: when somebody buffs you, a small card names them and the buff you can give back. One click (or the "Buff them back" key) targets them, casts it and hands your own target back. A favour ledger keeps who buffed, raised or cured you, `/mum ask` politely asks your target for a buff you lack, and two new moments thank whoever resurrects or cures you. After [Manners](https://github.com/fpsacha/Manners) by Sacha.
 - **Put a play on the calendar**: the Schedule tab makes a calendar event for the play, inviting the players you name or open to your guild's sign-ups, and can let the invited actors invite more people. It uses the game's calendar, or Ultimate Calendar on Classic when it is installed.
 - An example scene from Romeo and Juliet to try it with, and `/mumplay` for everything from chat. Nothing about scenes, scripts and moments changes.
 
@@ -122,6 +123,8 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum personality <name>` | Give this voice a personality preset; `/mum personality` lists them, `profile` takes it from your RP profile's traits and `off` removes it. |
 | `/mum lore` | Print a tale about the zone you stand in; `/mum lore say` tells it in /say. |
 | `/mum journal` | Open the lore journal: the zone tales you have heard, region by region. |
+| `/mum favours` | Open the favour ledger: who buffed, raised or cured you, and what you gave back. |
+| `/mum ask` | Whisper your target one polite line asking for a buff their class gives and you lack. |
 | `/mum setup` | Open the first-run setup again: personality, dialect and the wheel key. |
 | `/mum news` | Show what's new in this release again. |
 | `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Local lore, Quirks, Critter and Corpse scenes new in 2.3.0. |
@@ -140,7 +143,7 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mumplay places [seconds]` | Director: count down to curtain up (10 seconds unless you give a number). |
 | `/mumplay start`, `pause`, `back`, `skip`, `end` | Director: start or go on, pause, go back one row, skip one, or end the play. |
 
-Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel", "Say the waiting line", "Say a random line", "Show a quirk", "Do a random emote", "Search emotes", "Show or hide the play prompter" and "Favourite scene 1" to "Favourite scene 10". "Say the waiting line" also says your line in a play.
+Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel", "Say the waiting line", "Say a random line", "Show a quirk", "Do a random emote", "Search emotes", "Show or hide the play prompter", "Buff them back", "Ask my target for a buff" and "Favourite scene 1" to "Favourite scene 10". "Say the waiting line" also says your line in a play.
 
 ## Supported clients
 
@@ -161,6 +164,18 @@ Every player in the play needs Mummer and must be in the director's party or rai
 - **Horde and Alliance** cannot read each other's /say, only emotes, so a mixed-faction cast reads best in emotes.
 - **Big plays** arrive in pieces, within the game's allowance for addon messages, so a long script takes a little while to reach everyone. A player who already keeps the same play gets nothing sent again. Up to 500 rows and 40 roles a play, and 100 plays an account.
 - **Sharing a script** outside the game is plain text: copy it from the script box and paste it into a new play.
+
+## How does buffing back work?
+
+When somebody else's buff lands on you and your class has a buff for others (Arcane Intellect, Power Word: Fortitude, Mark of the Wild, a paladin's blessings, Skyfury, Blessing of the Bronze, Battle Shout and the like), the buff back card shows who it was and what you can give them. Click it, or press the "Buff them back" key (Key Bindings, under Mummer), and it targets them, casts your buff and gives your own target back. Its close button lets the favour go; drag it with the right button to move it.
+
+- **Only a key press or a click casts.** The game lets an addon cast only through its own secure button, so the card is Mummer's one secure frame. In a fight the game freezes it: whoever it showed at the pull stays until the fight ends.
+- **Targeting is by name**, then your target comes back. Somebody the game has no name for (a passer-by it gives no unit for) cannot be buffed back.
+- **A favour is offered for an hour.** Mana-only buffs are not offered to somebody with no mana bar, nor a buff they already wear.
+- **The favour ledger** (the Favours page, or `/mum favours`) lists who buffed, raised or cured you and what became of each: owed, returned (and with what), let go or thanked. Cures are heard from the combat log, so on Retail 12 and Forever, where it is closed to addons, they are not kept.
+- **Asking**: `/mum ask`, the "Ask my target for a buff" key or the Favours page's Ask my target whispers your target one polite line for a buff their class gives and you lack.
+- **Thanks**: the "Someone resurrects me" and "Someone cures me" moments say a line of your choice to whoever did it, as "Someone buffs me" already does.
+- Switch the card off on the Favours page. Buffing back is adapted from Manners by Sacha (MIT licence).
 
 ## How do I put a play on the calendar?
 
@@ -200,4 +215,4 @@ Ideas and moment requests are welcome as GitHub issues.
 
 ## Credits and license
 
-Mummer is released under the MIT licence (see `LICENSE`). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+Mummer is released under the MIT licence (see `LICENSE`). Buffing back, the favour ledger and the class buff list are adapted from [Manners](https://github.com/fpsacha/Manners) by Sacha, also under the MIT licence (Copyright (c) 2026 Sacha). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).

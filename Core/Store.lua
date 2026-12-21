@@ -196,6 +196,7 @@ local SETTING_CHECKS = {
   setupDone = function(v) return type(v) == "boolean" end,
   newsSeen = function(v) return type(v) == "string" end,
   stageAccent = function(v) return type(v) == "boolean" end,
+  buffBack = function(v) return type(v) == "boolean" end,
 }
 function Store.setSetting(what, value)
   local check = SETTING_CHECKS[what]
@@ -334,6 +335,55 @@ function Store.forgetShowing(id)
     end
   end
   return false
+end
+
+-- Favours ----------------------------------------------------------------
+-- Who buffed, raised or cured the player (Core/Favours.lua), oldest first. Each change announces
+-- store.changed ("favours", nil, id).
+
+local MAX_FAVOURS = 300
+
+function Store.favours() return db.favours end
+
+function Store.favour(id)
+  for _, favour in ipairs(db.favours) do
+    if favour.id == id then return favour end
+  end
+  return nil
+end
+
+-- Keep a favour; the oldest goes when there are MAX_FAVOURS already. Returns its id.
+function Store.addFavour(favour)
+  if #db.favours >= MAX_FAVOURS then table.remove(db.favours, 1) end
+  favour.id = db.settings.nextFavour
+  db.settings.nextFavour = favour.id + 1
+  db.favours[#db.favours + 1] = favour
+  emit("favours", nil, favour.id)
+  return favour.id
+end
+
+function Store.updateFavour(id, changes)
+  local favour = Store.favour(id)
+  if not favour then return false end
+  for key, value in pairs(changes) do favour[key] = value end
+  emit("favours", nil, id)
+  return true
+end
+
+function Store.forgetFavour(id)
+  for i, favour in ipairs(db.favours) do
+    if favour.id == id then
+      table.remove(db.favours, i)
+      emit("favours", nil, id)
+      return true
+    end
+  end
+  return false
+end
+
+function Store.setBuffBackAt(x, y)
+  if isNumber(x) and isNumber(y) then db.settings.buffBackAt = { x = x, y = y }
+  else db.settings.buffBackAt = nil end
 end
 
 -- A zone tale was heard (the lore journal). zone: the English zone name; n: the tale's number.

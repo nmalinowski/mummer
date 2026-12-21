@@ -1,0 +1,259 @@
+-- Favours, after Manners: who buffed, raised or cured you (Core/Favours.lua), the buff back card
+-- with its secure button (UI/BuffBack.lua), asking politely, the two thanks moments and the
+-- Favours view.
+local test = guardedTest
+
+local AI, FORT, SHOUT = 1459, 21562, 6673
+
+-- A mage who knows Arcane Intellect, in a party with Bob the priest (party1), in the world.
+local function loaded(class, known)
+  local ns = fresh()
+  speakAtOnce(ns)
+  ns.Store.load({}, {}, "Tester-TestRealm")
+  ns.Bus.emit("addon.loaded")
+  WORLD.player.class, WORLD.player.classLocal = class or "MAGE", "Mage"
+  WORLD.spells[AI] = { name = "Arcane Intellect", helpful = true }
+  WORLD.spells[FORT] = { name = "Power Word: Fortitude", helpful = true }
+  WORLD.spells[SHOUT] = { name = "Battle Shout", helpful = true }
+  WORLD.known = known or { [AI] = true }
+  IsPlayerSpell = function(id) return WORLD.known[id] == true end
+  UnitPowerType = function(u) local info = WORLD[u]; return info and info.power or 0 end
+  WORLD.group = true
+  WORLD.party1 = { name = "Bob", guid = "Player-1-0002", class = "PRIEST", classLocal = "Priest" }
+  WORLD.auras = {}
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  advance(6)
+  return ns
+end
+
+-- Bob's buff lands on the player.
+local function buffedByBob(name, id)
+  WORLD.auras = { { name = name or "Power Word: Fortitude", spellId = id or FORT, sourceUnit = "party1",
+    isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+end
+
+local function card(ns)
+  local parts, shown = ns.BuffBack.parts()
+  return parts, shown
+end
+
+test("a buff from somebody you can buff back is owed, and the card offers your buff", function()
+  local ns = loaded()
+  buffedByBob()
+  local owed = ns.Favours.owed()
+  eq(#owed, 1)
+  eq(owed[1].name, "Bob-TestRealm")
+  eq(owed[1].buff, "Power Word: Fortitude")
+  truthy(ns.BuffBack.isShown())
+  local parts = card(ns)
+  eq(parts.frame:GetAttribute("type"), "macro")
+  eq(parts.frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Arcane Intellect\n/cleartarget")
+  truthy(findText(parts.frame, ns.L("BUFF_BACK_TITLE", "Bob")))
+  truthy(findText(parts.frame, ns.L("BUFF_BACK_TEXT", "Power Word: Fortitude", "Arcane Intellect")))
+end)
+
+test("with a target of your own, the macro gives it back", function()
+  local ns = loaded()
+  WORLD.target = { name = "Wolf", guid = "Creature-0-1", hostile = true }
+  buffedByBob()
+  eq(card(ns).frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Arcane Intellect\n/targetlasttarget")
+  WORLD.target = nil
+  fire("PLAYER_TARGET_CHANGED")
+  eq(card(ns).frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Arcane Intellect\n/cleartarget",
+    "a cleared target is not brought back")
+end)
+
+test("a shout is cast as it is", function()
+  local ns = loaded("WARRIOR", { [SHOUT] = true })
+  buffedByBob()
+  eq(card(ns).frame:GetAttribute("macrotext"), "/cast Battle Shout")
+end)
+
+test("with no buff to give, the favour is only thanked and no card shows", function()
+  local ns = loaded("ROGUE", {})
+  buffedByBob()
+  eq(#ns.Favours.owed(), 0)
+  eq(ns.Favours.ledger()[1].state, "thanked")
+  truthy(not ns.BuffBack.isShown())
+end)
+
+test("a buff that needs mana is not offered to somebody with none", function()
+  local ns = loaded()
+  WORLD.party1.power = 1   -- rage
+  buffedByBob()
+  eq(#ns.Favours.owed(), 0, "Arcane Intellect is no use to them")
+  eq(ns.Favours.ledger()[1].state, "thanked")
+  truthy(not ns.BuffBack.isShown())
+end)
+
+test("a press and then the cast mark the favour returned, and the card goes", function()
+  local ns = loaded()
+  buffedByBob()
+  local parts = card(ns)
+  parts.frame:GetScript("PreClick")(parts.frame, "LeftButton")
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", AI)
+  local favour = ns.Favours.ledger()[1]
+  eq(favour.state, "returned")
+  eq(favour.gave, "Arcane Intellect")
+  truthy(not ns.BuffBack.isShown())
+end)
+
+test("a cast long after the press, or of another spell, returns nothing", function()
+  local ns = loaded()
+  buffedByBob()
+  local parts = card(ns)
+  parts.frame:GetScript("PreClick")(parts.frame, "LeftButton")
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", FORT)
+  advance(10)
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", AI)
+  eq(ns.Favours.ledger()[1].state, "owed")
+end)
+
+test("the close button lets the favour go", function()
+  local ns = loaded()
+  buffedByBob()
+  click(card(ns).close.frame)
+  eq(ns.Favours.ledger()[1].state, "letgo")
+  truthy(not ns.BuffBack.isShown())
+end)
+
+test("in a fight the card stays as it was, and catches up when the fight ends", function()
+  local ns = loaded()
+  buffedByBob()
+  WORLD.combat = true
+  ns.Favours.letGo(ns.Favours.ledger()[1].id)
+  truthy(ns.BuffBack.isShown(), "a secure frame is not hidden in combat")
+  WORLD.combat = false
+  fire("PLAYER_REGEN_ENABLED")
+  truthy(not ns.BuffBack.isShown())
+end)
+
+test("a favour is owed once per person, and an hour later no longer offered", function()
+  local ns = loaded()
+  buffedByBob()
+  WORLD.auras = {}
+  fire("UNIT_AURA", "player")
+  buffedByBob()
+  eq(#ns.Favours.owed(), 1)
+  eq(#ns.Favours.ledger(), 2)
+  advance(ns.Favours.OWED_SECONDS + 1)
+  eq(#ns.Favours.owed(), 0)
+end)
+
+test("with the card switched off, buffs are not kept and the card never shows", function()
+  local ns = loaded()
+  ns.Store.setSetting("buffBack", false)
+  buffedByBob()
+  eq(#ns.Favours.ledger(), 0)
+  truthy(not ns.BuffBack.isShown())
+end)
+
+test("somebody who raises you is kept and thanked by the resurrected moment", function()
+  local ns = loaded()
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  local scene = ns.Store.addScene("Thanks")
+  ns.Store.addLine(scene.id, "Thank you, {target.name}!")
+  local m = ns.Store.addMoment("social.resurrected", scene.id)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  WORLD.player.dead = true
+  fire("RESURRECT_REQUEST", "Bob")
+  advance(3)
+  WORLD.player.dead = false
+  fire("PLAYER_ALIVE")
+  local favour = ns.Favours.ledger()[1]
+  eq(favour.kind, "rez")
+  eq(favour.name, "Bob-TestRealm")
+  local said = sent()
+  truthy(said[1] and said[1].text == "Thank you, Bob!", "the thanks names who raised you")
+end)
+
+test("an offer long past, or a release to the graveyard, thanks nobody", function()
+  local ns = loaded()
+  fire("RESURRECT_REQUEST", "Bob")
+  advance(200)
+  fire("PLAYER_ALIVE")
+  eq(#ns.Favours.ledger(), 0)
+  fire("RESURRECT_REQUEST", "Bob")
+  WORLD.player.ghost = true
+  fire("PLAYER_ALIVE")
+  eq(#ns.Favours.ledger(), 0)
+end)
+
+test("on a client with the combat log, a dispel from another player is a cure", function()
+  MOCK.flavor = "era"
+  local ns = loaded()
+  local scene = ns.Store.addScene("Thanks")
+  ns.Store.addLine(scene.id, "My thanks.")
+  ns.Store.addMoment("social.cured", scene.id)
+  WORLD.cleu = { 0, "SPELL_DISPEL", false, "Player-1-0002", "Bob", 0, 0, "Player-1-0001", "Tester", 0, 0, 527,
+    "Dispel Magic" }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  local favour = ns.Favours.ledger()[1]
+  eq(favour.kind, "cure")
+  eq(favour.buff, "Dispel Magic")
+  WORLD.cleu = { 0, "SPELL_DISPEL", false, "Player-1-0001", "Tester", 0, 0, "Player-1-0001", "Tester", 0, 0, 527 }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(#ns.Favours.ledger(), 1, "your own dispel is no favour")
+end)
+
+test("asking whispers your target one polite line for a buff you lack", function()
+  local ns = loaded()
+  WORLD.target = { name = "Bob", guid = "Player-1-0002", class = "PRIEST", classLocal = "Priest" }
+  sent()
+  local ok, message = ns.Favours.ask("target")
+  truthy(ok)
+  eq(message, ns.L("FAVOUR_ASKED", "Bob", "Power Word: Fortitude"))
+  local whisper = sent()[1]
+  eq(whisper.channel, "WHISPER")
+  eq(whisper.target, "Bob")
+  eq(whisper.text, ns.L("FAVOUR_ASK_LINE", "Power Word: Fortitude"))
+  WORLD.auras = { { name = "Power Word: Fortitude", spellId = FORT } }
+  local _, nothing = ns.Favours.ask("target")
+  eq(nothing, ns.L.FAVOUR_ASK_NOTHING, "you already wear it")
+  WORLD.target = nil
+  local _, nobody = ns.Favours.ask("target")
+  eq(nobody, ns.L.FAVOUR_ASK_NOBODY)
+end)
+
+test("/mum ask and /mum favours", function()
+  local ns = loaded()
+  printed()
+  ns.Slash.handle("ask")
+  eq(printed()[1], ns.L.FAVOUR_ASK_NOBODY)
+  ns.Slash.handle("favours")
+  eq(ns.Window.current(), "favours")
+end)
+
+test("the Favours view lists the ledger, lets an owed favour go and clears it", function()
+  local ns = loaded()
+  buffedByBob()
+  ns.Window.open("favours")
+  local V = ns.FavoursView
+  truthy(findText(V.frame, ns.L("FAVOUR_SUMMARY", 1, 1, 0)))
+  local favour = ns.Favours.ledger()[1]
+  eq(V.rowText(favour), ns.L("FAVOUR_ROW", "Bob", "Power Word: Fortitude", ns.L.AGO_NOW))
+  eq(V.stateText(favour), ns.L.FAVOUR_STATE_OWED)
+  local confirm, onYes = ns.UI.Confirm, nil
+  ns.UI.Confirm = function(_, _, fn) onYes = fn end
+  click(V.clear.frame)
+  ns.UI.Confirm = confirm
+  truthy(onYes, "clearing asks first")
+  onYes()
+  eq(#ns.Favours.ledger(), 0)
+  truthy(findText(V.frame, ns.L.FAVOUR_EMPTY))
+end)
+
+test("saved favours are repaired: the broken are dropped and the newest kept", function()
+  local ns = fresh()
+  local db = { favours = {
+    { id = 2, owner = "Tester-TestRealm", kind = "buff", name = "Bob-TestRealm", buff = "Fortitude", at = 5, state = "owed" },
+    { id = 3, owner = "Tester-TestRealm", kind = "dance", name = "Bob-TestRealm", at = 5, state = "owed" },
+    { id = 4, owner = "Tester-TestRealm", kind = "rez", name = "", at = 5, state = "thanked" },
+  } }
+  ns.Store.load(db, {}, "Tester-TestRealm")
+  eq(#ns.Store.favours(), 1)
+  eq(ns.Store.favours()[1].target, "Bob-TestRealm")
+  eq(db.settings.nextFavour, 3)
+end)

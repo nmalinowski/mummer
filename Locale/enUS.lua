@@ -201,6 +201,8 @@ L["MOMENT_social.emoteAtMe"] = "Someone emotes at me"
 L["MOMENT_social.gesture"] = "Someone gestures at me"
 L["MOMENT_social.firstMeet"] = "I meet someone for the first time"
 L["MOMENT_social.buffed"] = "Someone buffs me"
+L["MOMENT_social.resurrected"] = "Someone resurrects me"
+L["MOMENT_social.cured"] = "Someone cures me"
 L["MOMENT_social.whisper"] = "Someone whispers to me"
 L["MOMENT_social.meetAgain"] = "I meet someone again"
 L["FILTER_gesture"] = "Gesture"
@@ -350,6 +352,8 @@ L["MOMENT_SENTENCE_social.firstMeet"] = "I meet someone for the first time"
 L["MOMENT_SENTENCE_social.meetAgain"] = "I meet someone again"
 L["MOMENT_SENTENCE_social.buffed"] = "Someone buffs me"
 L["MOMENT_SENTENCE_social.buffedNamed"] = "Someone casts %s on me"
+L["MOMENT_SENTENCE_social.resurrected"] = "Someone resurrects me"
+L["MOMENT_SENTENCE_social.cured"] = "Someone cures me of a curse, poison, disease or magic"
 L["MOMENT_SENTENCE_social.whisper"] = "Someone whispers to me"
 L["MOMENT_SENTENCE_social.nameSpoken"] = "Someone says my name"
 L["MOMENT_SENTENCE_social.nameSpokenWords"] = "Someone says my name or %s"
@@ -705,6 +709,7 @@ L.NAV_DIALECT = "Dialect"
 L.NAV_SETTINGS = "Settings"
 L.NAV_JOURNAL = "Journal"
 L.NAV_STAGE = "Stage"
+L.NAV_FAVOURS = "Favours"
 -- The minimap button's tooltip; the first %s is LAUNCHER_MUTE or LAUNCHER_UNMUTE, the second
 -- LAUNCHER_WHEEL or LAUNCHER_NO_WHEEL.
 L.LAUNCHER_TOOLTIP = "Mummer\nLeft-click: open or close the window\n%s\n%s\nDrag to move this button"
@@ -879,6 +884,7 @@ L.JUST_NOW_NONE = "Nothing yet"
 L.AGO_NOW = "Just now"
 L.AGO_MINUTES = "%d min ago"
 L.AGO_HOURS = "%d h ago"
+L.AGO_DAYS = "%d d ago"
 
 -- The Activity view.
 L.ACTIVITY_HEADING = "Activity"
@@ -1175,7 +1181,41 @@ L.BINDING_QUIRK = "Show a quirk"
 L.BINDING_RANDOM_EMOTE = "Do a random emote"
 L.BINDING_EMOTES = "Search emotes"
 L.BINDING_PROMPTER = "Show or hide the play prompter"
+L.BINDING_BUFF_BACK = "Buff them back"
+L.BINDING_ASK = "Ask my target for a buff"
 L.BINDING_SCENE = "Favourite scene %d"
+
+-- Favours (Core/Favours.lua, UI/BuffBack.lua, UI/FavoursView.lua), after Manners by Sacha.
+L.BUFF_BACK_TITLE = "Buff %s back"
+L.BUFF_BACK_TEXT = "They gave you %s. Give them %s."
+L.BUFF_BACK_TEXT_PLAIN = "Give them %s."
+L.BUFF_BACK_HINT = "Click to cast it. Drag with the right button to move."
+L.BUFF_BACK_HINT_KEY = "Click or press %s to cast it."
+L.BUFF_BACK_TIP = "Targets them, casts the buff and gives your own target back."
+L.BUFF_BACK_LET_GO_TIP = "Let this favour go"
+L.FAVOUR_HEADING = "Favours"
+L.FAVOUR_SUMMARY = "%d favours: %d owed, %d returned."
+L.FAVOUR_ENABLE = "Show the buff back card"
+L.FAVOUR_ENABLE_TIP = "When somebody buffs you and you know a buff to give them, a card offers it. One click casts it on them."
+L.FAVOUR_EMPTY = "Nobody has buffed, raised or cured you yet."
+L.FAVOUR_ROW = "%s: %s, %s"
+L.FAVOUR_KIND_BUFF = "a buff"
+L.FAVOUR_KIND_REZ = "raised you"
+L.FAVOUR_KIND_CURE = "cured you"
+L.FAVOUR_STATE_OWED = "Owed"
+L.FAVOUR_STATE_RETURNED = "Returned"
+L.FAVOUR_STATE_GAVE = "Returned: %s"
+L.FAVOUR_STATE_LETGO = "Let go"
+L.FAVOUR_STATE_THANKED = "Thanked"
+L.FAVOUR_LET_GO = "Let this favour go"
+L.FAVOUR_CLEAR = "Clear the ledger"
+L.FAVOUR_CLEAR_CONFIRM = "Clear this character's favour ledger?"
+L.FAVOUR_ASK = "Ask my target"
+L.FAVOUR_ASK_TIP = "Whispers your target one polite line asking for a buff their class gives and you lack."
+L.FAVOUR_ASK_LINE = "Pardon me, could you spare a %s? I'd be most grateful."
+L.FAVOUR_ASKED = "Mummer: asked %s for %s."
+L.FAVOUR_ASK_NOBODY = "Mummer: target a friendly player to ask."
+L.FAVOUR_ASK_NOTHING = "Mummer: your target's class has no buff you lack."
 
 -- The lore journal.
 L.JOURNAL_HEADING = "Lore journal"
@@ -1247,6 +1287,8 @@ BINDING_NAME_MUMMER_QUIRK = L.BINDING_QUIRK
 BINDING_NAME_MUMMER_RANDOM_EMOTE = L.BINDING_RANDOM_EMOTE
 BINDING_NAME_MUMMER_EMOTES = L.BINDING_EMOTES
 BINDING_NAME_MUMMER_PROMPTER = L.BINDING_PROMPTER
+_G["BINDING_NAME_CLICK MummerBuffBack:LeftButton"] = L.BINDING_BUFF_BACK
+BINDING_NAME_MUMMER_ASK = L.BINDING_ASK
 BINDING_NAME_MUMMER_SCENE_1 = L("BINDING_SCENE", 1)
 BINDING_NAME_MUMMER_SCENE_2 = L("BINDING_SCENE", 2)
 BINDING_NAME_MUMMER_SCENE_3 = L("BINDING_SCENE", 3)
