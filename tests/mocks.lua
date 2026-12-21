@@ -12,12 +12,13 @@ local NO_EVENT = { era = { ACHIEVEMENT_EARNED = true }, tbc = { ACHIEVEMENT_EARN
 local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
 -- APIs a flavour lacks, removed after install.
 local MISSING = {
-  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName", "C_Weather" },
-  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather" },
-  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather" },
-  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather" },
-  mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_SpellBook", "C_Weather" },
-  forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName" },
+  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName", "C_Weather",
+              "GetPetHappiness" },
+  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather", "C_PetJournal" },
+  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather", "C_PetJournal" },
+  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather", "C_PetJournal" },
+  mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_SpellBook", "C_Weather", "GetPetHappiness" },
+  forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName", "C_PetJournal" },
 }
 
 local function set(name, value) installed[#installed + 1] = name; _G[name] = value end
@@ -493,6 +494,13 @@ function MOCK.install()
     GetNumInvites = function() return #(WORLD.invites or {}) end,
     EventGetInvite = function(i) return WORLD.invites and WORLD.invites[i] end,
     EventSetModerator = recorder("EventSetModerator"),
+  })
+  -- Pets: a hunter pet's happiness on the Classic clients (WORLD.petHappiness), and the companion
+  -- out where the pet journal says (WORLD.companion = { guid, name }).
+  set("GetPetHappiness", function() return WORLD.petHappiness end)
+  set("C_PetJournal", {
+    GetSummonedPetGUID = function() return WORLD.companion and WORLD.companion.guid end,
+    GetPetInfoByPetID = function() if WORLD.companion then return true, nil, WORLD.companion.name end end,
   })
   -- WORLD.quests[id] = title (retail and Mists read it by id); WORLD.questLog[index] = title (the others).
   set("C_QuestLog", { GetTitleForQuestID = function(id) return WORLD.quests and WORLD.quests[id] end })

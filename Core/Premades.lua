@@ -170,15 +170,18 @@ installClassSet = function()
     local taken = ns.Store.scene(def.name)
     if spell and not taken then
       local scene = addScene(def, "class")
-      if scene then ns.Store.addMoment("spell.cast", scene.id, { spell = spell }) end
+      if scene and def.moment then ns.Store.addMoment(def.moment.type, scene.id, {})
+      elseif scene then ns.Store.addMoment("spell.cast", scene.id, { spell = spell }) end
     end
   end
 end
 
--- A moment that arrived with its class scene: the spell cast it was installed with, unpinned, with
--- no other filter.
+-- A moment that arrived with its class scene: the spell cast it was installed with (or its own
+-- moment, with no filters), unpinned, with no other filter.
 local function installedMoment(moment)
-  if moment.type ~= "spell.cast" or moment.pinned then return false end
+  if moment.pinned then return false end
+  if moment.type == "social.buffedBack" then return next(moment.filters) == nil end
+  if moment.type ~= "spell.cast" then return false end
   for key in pairs(moment.filters) do
     if key ~= "spell" then return false end
   end

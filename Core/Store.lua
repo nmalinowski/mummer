@@ -381,6 +381,13 @@ function Store.forgetFavour(id)
   return false
 end
 
+-- The blessing a paladin gives a class first (Core/Favours.lua); nil goes back to the default.
+function Store.setBlessing(class, spellId)
+  if type(class) ~= "string" then return end
+  db.settings.blessings[class] = type(spellId) == "number" and spellId or nil
+  ns.Bus.emit("settings.changed", "blessings")
+end
+
 function Store.setBuffBackAt(x, y)
   if isNumber(x) and isNumber(y) then db.settings.buffBackAt = { x = x, y = y }
   else db.settings.buffBackAt = nil end
@@ -467,6 +474,8 @@ function Store.voices()
   end)
   return list
 end
+
+function Store.voiceByKey(key) return db.voices[key] end
 
 function Store.useVoice(key)
   if not db.voices[key] then return false, L("VOICE_MISSING") end

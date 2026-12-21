@@ -343,6 +343,58 @@ Moments.define({
   end,
 })
 
+-- self.petHungry and self.companionOut ----------------------------------------------------------------
+-- Pet care and companions, after Manners by Sacha (MIT licence). A hunter's pet on Classic Era and
+-- Burning Crusade grows hungry and then unhappy (GetPetHappiness: 3 happy, 2 content, 1 unhappy):
+-- the moment fires each time it falls a step, so a line can remind you to feed it (Feed Pet and a
+-- food it eats). A companion pet called out to follow you fires the other, where the pet journal
+-- says which is out; {pet.name} names either.
+
+local function happiness()
+  if not (GetPetHappiness and Client.readable(UnitExists("pet"))) then return nil end
+  local ok, value = pcall(GetPetHappiness)
+  return ok and readNumber(value) or nil
+end
+
+Moments.define({
+  type = "self.petHungry", group = "self", family = "alarm", label = "MOMENT_self.petHungry",
+  sentence = Moments.plain("MOMENT_SENTENCE_self.petHungry"),
+  available = function() return Client.has("GetPetHappiness") and Client.supports("UNIT_HAPPINESS", "UNIT_PET") end,
+  start = function(fire)
+    local last
+    local function remember() last = happiness() end
+    Client.listen("PLAYER_ENTERING_WORLD", remember)
+    Client.listenUnit("UNIT_PET", "player", remember)
+    Client.listenUnit("UNIT_HAPPINESS", "pet", function()
+      local now, before = happiness(), last
+      last = now
+      if now and before and now < before and Moments.wanted("self.petHungry") then fire({}) end
+    end)
+  end,
+})
+
+local function companion()
+  if not Client.has("C_PetJournal.GetSummonedPetGUID") then return nil end
+  local ok, guid = pcall(C_PetJournal.GetSummonedPetGUID)
+  guid = ok and readString(guid) or nil
+  return guid ~= "" and guid or nil
+end
+
+Moments.define({
+  type = "self.companionOut", group = "self", family = "routine", label = "MOMENT_self.companionOut",
+  sentence = Moments.plain("MOMENT_SENTENCE_self.companionOut"),
+  available = function() return Client.has("C_PetJournal.GetSummonedPetGUID") and Client.supports("COMPANION_UPDATE") end,
+  start = function(fire)
+    local out
+    Client.listen("PLAYER_ENTERING_WORLD", function() out = companion() end)
+    Client.listen("COMPANION_UPDATE", function()
+      local now, before = companion(), out
+      out = now
+      if now and now ~= before and Moments.wanted("self.companionOut") then fire({}) end
+    end)
+  end,
+})
+
 -- combat.crit and combat.interrupt ---------------------------------------------------------------------
 
 -- One combat-log listener serves both. The log runs for every swing and tick in a raid, so with

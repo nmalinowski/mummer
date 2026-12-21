@@ -167,7 +167,9 @@ function BuffBack.isShown() return card ~= nil and card.frame:IsShown() end
 function BuffBack.parts() return card, shown end
 
 ns.Bus.on("store.changed", function(what) if what == "favours" then BuffBack.refresh() end end)
-ns.Bus.on("settings.changed", function(what) if what == "buffBack" then BuffBack.refresh() end end)
+ns.Bus.on("settings.changed", function(what)
+  if what == "buffBack" or what == "blessings" then BuffBack.refresh() end
+end)
 ns.Client.listen("PLAYER_TARGET_CHANGED", function() if shown or behind then BuffBack.refresh() end end)
 ns.Client.listen("PLAYER_REGEN_ENABLED", function() if behind then BuffBack.refresh() end end)
 ns.Client.listen("PLAYER_ENTERING_WORLD", function()

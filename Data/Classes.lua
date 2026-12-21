@@ -1,7 +1,9 @@
 local _, ns = ...
 
 -- Class scenes, per class token and locale. Each scene is tied to one signature spell id: the
--- installer asks the client for the spell's own name and drops the scene when it has none. A later
+-- installer asks the client for the spell's own name and drops the scene when it has none. A scene
+-- with a moment is said on that moment rather than on the spell's cast: the "I buff someone back"
+-- scenes (after Manners by Sacha) thank whoever you return a favour to, in your voice's accent. A later
 -- locale file replaces ns.Data.Classes[locale]; the installer falls back to enUS. Original text.
 -- Lua 5.1 only.
 ns.Data = ns.Data or {}
@@ -39,6 +41,16 @@ ns.Data.Classes = {
           "Let the earth answer.",
         },
       },
+      {
+        name = "A Shout for Friends", spell = 6673, moment = { type = "social.buffedBack" },
+        lines = {
+          "Lift your heads, {target.name}!",
+          "On your feet, {target.name}. We fight together.",
+          "Here, {target.name}: take some of my fire.",
+          "Hear that, {target.name}? That one is for you.",
+          "Shoulder to shoulder, {target.name}.",
+        },
+      },
     },
     PALADIN = {
       {
@@ -69,6 +81,16 @@ ns.Data.Classes = {
           "Justice has weight. Feel it.",
           "Stand down, {target.name}.",
           "That is the end of that.",
+        },
+      },
+      {
+        name = "A Blessing Returned", spell = 19740, moment = { type = "social.buffedBack" },
+        lines = {
+          "The Light keep you, {target.name}.",
+          "A blessing for a blessing, {target.name}.",
+          "Walk in the Light, {target.name}.",
+          "Go with my thanks, {target.name}.",
+          "Kindness repaid, {target.name}.",
         },
       },
     },
@@ -167,6 +189,16 @@ ns.Data.Classes = {
           "A second breath is a gift.",
         },
       },
+      {
+        name = "Kindness Repaid", spell = 21562, moment = { type = "social.buffedBack" },
+        lines = {
+          "Be well, {target.name}.",
+          "A little strength for you, {target.name}.",
+          "May this keep you, {target.name}.",
+          "Thank you, {target.name}. Take this in return.",
+          "Go gently, {target.name}.",
+        },
+      },
     },
     SHAMAN = {
       {
@@ -197,6 +229,16 @@ ns.Data.Classes = {
           "The wild road is open.",
           "Swift as a shadow on the hill.",
           "Follow me, if you can keep up.",
+        },
+      },
+      {
+        name = "Gift of the Sky", spell = 462854, moment = { type = "social.buffedBack" },
+        lines = {
+          "The winds go with you, {target.name}.",
+          "The storm owes you one, {target.name}.",
+          "Carry the sky with you, {target.name}.",
+          "The spirits thank you, {target.name}.",
+          "Fly true, {target.name}.",
         },
       },
     },
@@ -231,6 +273,16 @@ ns.Data.Classes = {
           "Do not worry, it wears off.",
         },
       },
+      {
+        name = "A Spark of Wit", spell = 1459, moment = { type = "social.buffedBack" },
+        lines = {
+          "A little clarity for you, {target.name}.",
+          "Think quickly, {target.name}.",
+          "Some insight, {target.name}, with my thanks.",
+          "Your mind, sharpened, {target.name}.",
+          "Knowledge shared, {target.name}.",
+        },
+      },
     },
     WARLOCK = {
       {
@@ -261,6 +313,16 @@ ns.Data.Classes = {
           "You are late. Mischief awaits.",
           "Another set of hands is always welcome.",
           "Do try not to set anything on fire.",
+        },
+      },
+      {
+        name = "A Dark Courtesy", spell = 5697, moment = { type = "social.buffedBack" },
+        lines = {
+          "A small favour, {target.name}. Do not drown.",
+          "Consider us even, {target.name}.",
+          "Breathe easy, {target.name}.",
+          "My thanks, {target.name}. Such as they are.",
+          "I pay my debts, {target.name}.",
         },
       },
     },
@@ -295,6 +357,16 @@ ns.Data.Classes = {
           "Go well, and walk gently.",
         },
       },
+      {
+        name = "Wild Thanks", spell = 1126, moment = { type = "social.buffedBack" },
+        lines = {
+          "The wild keeps you, {target.name}.",
+          "Grow strong, {target.name}.",
+          "Root and leaf for you, {target.name}.",
+          "Nature's thanks, {target.name}.",
+          "Run free, {target.name}.",
+        },
+      },
     },
     DEATHKNIGHT = {
       {
@@ -327,6 +399,16 @@ ns.Data.Classes = {
           "Death walks here.",
         },
       },
+      {
+        name = "Cold Courtesy", spell = 57330, moment = { type = "social.buffedBack" },
+        lines = {
+          "Take the cold, {target.name}. It sharpens.",
+          "A debt paid, {target.name}.",
+          "Fight on, {target.name}.",
+          "Hear the horn, {target.name}.",
+          "You have my thanks, {target.name}. Such as I am.",
+        },
+      },
     },
     MONK = {
       {
@@ -357,6 +439,16 @@ ns.Data.Classes = {
           "Peace in, pain out.",
           "Slow and easy.",
           "You are well. Breathe easy.",
+        },
+      },
+      {
+        name = "Balance Returned", spell = 115921, moment = { type = "social.buffedBack" },
+        lines = {
+          "Balance in all things, {target.name}.",
+          "A gift returned, {target.name}.",
+          "Be at peace, {target.name}.",
+          "Strength and calm, {target.name}.",
+          "The way is shared, {target.name}.",
         },
       },
     },
@@ -421,6 +513,16 @@ ns.Data.Classes = {
           "Strike like a falling star.",
           "A blade of the sky.",
           "Swift as the tide.",
+        },
+      },
+      {
+        name = "Gift of the Bronze", spell = 364342, moment = { type = "social.buffedBack" },
+        lines = {
+          "Time is on your side, {target.name}.",
+          "A moment saved for you, {target.name}.",
+          "The flight thanks you, {target.name}.",
+          "Go swiftly, {target.name}.",
+          "A kindness returned, {target.name}.",
         },
       },
     },

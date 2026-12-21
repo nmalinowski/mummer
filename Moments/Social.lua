@@ -412,6 +412,13 @@ Moments.define({
 })
 
 Moments.define({
+  type = "social.buffedBack", group = "social", family = "social", label = "MOMENT_social.buffedBack",
+  sentence = Moments.plain("MOMENT_SENTENCE_social.buffedBack"), tags = { "friendlyTarget" },
+  available = function() return Client.supports("UNIT_SPELLCAST_SUCCEEDED") end,
+  start = function(fire) ns.Bus.on("favour.returned", function(name) thank(fire, name) end) end,
+})
+
+Moments.define({
   type = "social.cured", group = "social", family = "social", label = "MOMENT_social.cured",
   sentence = Moments.plain("MOMENT_SENTENCE_social.cured"), tags = { "friendlyTarget" },
   available = logOpen,

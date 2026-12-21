@@ -798,6 +798,10 @@ local function repairSettings(ctx, db)
   end
   if s.buffBackAt then s.buffBackAt = { x = s.buffBackAt.x, y = s.buffBackAt.y } end
   field(ctx, s, "nextFavour", isId, 1)
+  field(ctx, s, "blessings", isTable, {})
+  for class, id in pairs(s.blessings) do
+    if not (isString(class) and class:match("^%u+$") and isId(id)) then s.blessings[class] = nil; note(ctx, "type") end
+  end
 end
 
 -- The account's plays (Core/Play.lua): { id, name, roles, rows }, each cleaned as a play from
@@ -1025,6 +1029,8 @@ local function repairDb(ctx, db)
   return db
 end
 
+local PLACE_KINDS = { world = true, dungeon = true, raid = true, pvp = true }
+
 local function repairCharDb(ctx, charDb)
   if not isTable(charDb) then
     if charDb ~= nil then note(ctx, "reset") end
@@ -1036,6 +1042,11 @@ local function repairCharDb(ctx, charDb)
   field(ctx, charDb, "memory", isTable, {})         -- people met, by qualified name (Core/Memory)
   field(ctx, charDb, "metRP", isTable, {})
   field(ctx, charDb, "grouped", isTable, {})        -- party or raid members already counted as met (Core/Memory)
+  -- The voice picked for each kind of place (Core/Places.lua): world, dungeon, raid, pvp.
+  field(ctx, charDb, "placeVoices", isTable, {})
+  for kind, key in pairs(charDb.placeVoices) do
+    if not (PLACE_KINDS[kind] and isString(key)) then charDb.placeVoices[kind] = nil; note(ctx, "type") end
+  end
   return charDb
 end
 

@@ -54,6 +54,7 @@ Core/StageMessages.lua
 Core/StageWatch.lua
 Core/StageCalendar.lua
 Core/Favours.lua
+Core/Places.lua
 Data/Starter.lua
 Data/Races.lua
 Data/Combos.lua

@@ -867,6 +867,48 @@ local function buildFavourites()
 end
 
 ----------------------------------------------------------------------------------------------------
+-- A voice for each kind of place (Core/Places.lua)
+----------------------------------------------------------------------------------------------------
+
+local PLACE_LABELS = { world = "SETTINGS_PLACE_WORLD", dungeon = "SETTINGS_PLACE_DUNGEON", raid = "SETTINGS_PLACE_RAID",
+  pvp = "SETTINGS_PLACE_PVP" }
+
+local function placeVoiceOptions()
+  local out = { { value = false, text = L.SETTINGS_PLACE_KEEP } }
+  for _, voice in ipairs(ns.Store.voices()) do out[#out + 1] = { value = voice.key, text = inert(voice.name) } end
+  return out
+end
+
+local function buildPlaces()
+  local group = addGroup("places", L.SETTINGS_PLACES)
+  local widgets = { rows = {} }
+  S.places = widgets
+  widgets.why = UI.Label(group.frame, { text = L.SETTINGS_PLACES_WHY, color = "muted", wrap = true })
+  for _, kind in ipairs(ns.Places.KINDS) do
+    local row = { kind = kind }
+    row.caption = UI.Label(group.frame, { text = L[PLACE_LABELS[kind]], wrap = true })
+    row.pick = UI.Dropdown(group.frame, { width = WIDGET_W, options = placeVoiceOptions, onChange = function(value)
+      ns.Places.pick(kind, value or nil)
+    end })
+    widgets.rows[#widgets.rows + 1] = row
+  end
+
+  function group.refresh()
+    for _, row in ipairs(widgets.rows) do row.pick:set(ns.Places.voiceFor(row.kind) or false) end
+  end
+
+  function group.layout(width)
+    local y = start(group)
+    y = para(group, widgets.why, width, y)
+    for _, row in ipairs(widgets.rows) do
+      row.pick.width = math.min(WIDGET_W, width); row.pick:paint()
+      y = pair(group, row.caption, row.pick.frame, width, y)
+    end
+    return y
+  end
+end
+
+----------------------------------------------------------------------------------------------------
 -- Share and About
 ----------------------------------------------------------------------------------------------------
 
@@ -1050,6 +1092,7 @@ function Settings.build(parent)
   buildPacing()
   buildInCharacter()
   buildVoices()
+  buildPlaces()
   buildOutdoors()
   buildLook()
   buildFavourites()

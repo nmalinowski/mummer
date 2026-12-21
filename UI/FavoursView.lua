@@ -94,6 +94,38 @@ local function ask()
   V.status:setColor(ok and "muted" or "danger")
 end
 
+-- A paladin's menu: each class, and under it the blessings this paladin knows for it.
+local CLASS_KEYS = {}
+for _, class in ipairs(ns.Data.Blessings.classes) do CLASS_KEYS[class] = "FAVOUR_CLASS_" .. class end
+
+local function knownBlessings()
+  local out = {}
+  for _, id in ipairs(ns.Data.Blessings.spells) do
+    local name = ns.Client.knowsSpell(id) and ns.Client.spellName(id)
+    if name then out[#out + 1] = { id = id, name = name } end
+  end
+  return out
+end
+
+function FavoursView.blessingMenu()
+  local known, entries = knownBlessings(), {}
+  for _, class in ipairs(ns.Data.Blessings.classes) do
+    local current = ns.Favours.blessingFor(class)
+    local sub = {}
+    for _, blessing in ipairs(known) do
+      sub[#sub + 1] = { text = blessing.name, checked = current == blessing.id,
+        onClick = function() ns.Favours.pickBlessing(class, blessing.id) end }
+    end
+    entries[#entries + 1] = { text = L[CLASS_KEYS[class]], submenu = sub }
+  end
+  return entries
+end
+
+local function isPaladin()
+  local _, class = UnitClass("player")
+  return ns.Client.readString(class) == "PALADIN" and #knownBlessings() > 0
+end
+
 local function clear()
   UI.Confirm(L.FAVOUR_CLEAR_CONFIRM, L.FAVOUR_CLEAR, function() ns.Favours.clear() end)
 end
@@ -112,6 +144,7 @@ local function layout()
   local pad, gap, row = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
   put(V.heading, "TOPLEFT", f, "TOPLEFT", pad, -pad)
   put(V.askButton, "TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
+  put(V.blessings, "RIGHT", V.askButton.frame, "LEFT", -gap, 0)
   put(V.summary, "TOPLEFT", V.heading.frame, "BOTTOMLEFT", 0, -gap / 2)
   also(V.summary, "RIGHT", f, "RIGHT", -pad, 0)
   put(V.enable, "TOPLEFT", V.summary.frame, "BOTTOMLEFT", 0, -gap)
@@ -129,6 +162,7 @@ function FavoursView.refresh()
   V.enable:set(ns.Favours.enabled())
   V.list:setItems(list)
   V.clear:setEnabled(#list > 0)
+  V.blessings.frame:SetShown(isPaladin())
 end
 
 function FavoursView.build(parent)
@@ -139,6 +173,8 @@ function FavoursView.build(parent)
   V.enable = UI.Check(f, { label = L.FAVOUR_ENABLE, tooltip = L.FAVOUR_ENABLE_TIP,
     onChange = function(on) ns.Store.setSetting("buffBack", on) end })
   V.askButton = UI.Button(f, { kind = "plain", text = L.FAVOUR_ASK, tooltip = L.FAVOUR_ASK_TIP, onClick = ask })
+  V.blessings = UI.Button(f, { kind = "plain", text = L.FAVOUR_BLESSINGS, tooltip = L.FAVOUR_BLESSINGS_TIP,
+    onClick = function() UI.Menu.open(V.blessings.frame, FavoursView.blessingMenu()) end })
   V.list = UI.List(f, { create = createRow, render = renderRow, onClick = onClick, empty = L.FAVOUR_EMPTY })
   V.status = UI.Label(f, { text = "", font = "small", color = "muted" })
   V.clear = UI.Button(f, { kind = "danger", text = L.FAVOUR_CLEAR, onClick = clear })

@@ -51,15 +51,44 @@ function Favours.wears(unit, spellName)
   return false
 end
 
+-- A blessing a paladin knows for a class: the one picked for it on the Favours page, else Might
+-- or Wisdom as the class lives by weapons or by mana.
+function Favours.blessingFor(class)
+  local data = ns.Data.Blessings
+  local picked = settings().blessings[class]
+  if picked and Client.knowsSpell(picked) then return picked end
+  local default = data.wisdom[class] and data.WISDOM or data.MIGHT
+  if Client.knowsSpell(default) then return default end
+  return nil
+end
+
+-- Pick the blessing a class is offered first (nil: back to the default).
+function Favours.pickBlessing(class, spellId) ns.Store.setBlessing(class, spellId) end
+
+local function unitClass(unit)
+  if not (unit and UnitExists(unit)) then return nil end
+  local _, class = UnitClass(unit)
+  return Client.readString(class)
+end
+
+local function giftOf(id, unit, buff)
+  local spell = Client.knowsSpell(id) and Client.spellName(id)
+  if not spell or (buff and buff.manaOnly and not hasMana(unit)) or Favours.wears(unit, spell) then return nil end
+  return { id = id, spell = spell, selfCast = buff ~= nil and buff.selfCast == true }
+end
+
 -- The buff to give somebody: { id, spell, selfCast }, or nil when you know none they would want.
--- unit, when known, rules out a buff they already wear or one that needs a mana bar they lack.
+-- unit, when known, rules out a buff they already wear or one that needs a mana bar they lack; a
+-- paladin gives a class its own blessing first.
 function Favours.giftFor(unit)
-  local list = ns.Data.Courtesy[myClass() or ""]
-  for _, buff in ipairs(list or {}) do
-    local spell = Client.knowsSpell(buff.id) and Client.spellName(buff.id)
-    if spell and not (buff.manaOnly and not hasMana(unit)) and not Favours.wears(unit, spell) then
-      return { id = buff.id, spell = spell, selfCast = buff.selfCast == true }
-    end
+  local class = myClass()
+  local theirs = class == "PALADIN" and unitClass(unit)
+  local blessing = theirs and Favours.blessingFor(theirs)
+  local gift = blessing and giftOf(blessing, unit, nil)
+  if gift then return gift end
+  for _, buff in ipairs(ns.Data.Courtesy[class or ""] or {}) do
+    gift = giftOf(buff.id, unit, buff)
+    if gift then return gift end
   end
   return nil
 end
@@ -131,7 +160,9 @@ local function castSeen(spellId)
   local name = spellId and Client.spellName(spellId)
   if name ~= pressed.spell then return end
   ns.Store.updateFavour(pressed.id, { state = "returned", gave = pressed.spell })
+  local favour = ns.Store.favour(pressed.id)
   pressed = nil
+  if favour then ns.Bus.emit("favour.returned", favour.name, favour.gave) end
 end
 
 -- The macro a press runs: target them, cast, and give your own target back (or clear it when you

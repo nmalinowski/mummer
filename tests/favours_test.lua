@@ -257,3 +257,39 @@ test("saved favours are repaired: the broken are dropped and the newest kept", f
   eq(ns.Store.favours()[1].target, "Bob-TestRealm")
   eq(db.settings.nextFavour, 3)
 end)
+
+test("a paladin gives each class its own blessing, and can pick another", function()
+  local ns = loaded("PALADIN", { [19740] = true, [19742] = true, [20217] = true })
+  WORLD.spells[19740] = { name = "Blessing of Might", helpful = true }
+  WORLD.spells[19742] = { name = "Blessing of Wisdom", helpful = true }
+  WORLD.spells[20217] = { name = "Blessing of Kings", helpful = true }
+  buffedByBob()
+  eq(card(ns).frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Blessing of Wisdom\n/cleartarget",
+    "a priest lives by mana")
+  ns.Window.open("favours")
+  truthy(ns.FavoursView.blessings.frame:IsShown())
+  local menu = ns.FavoursView.blessingMenu()
+  local priest
+  for _, entry in ipairs(menu) do if entry.text == ns.L.FAVOUR_CLASS_PRIEST then priest = entry end end
+  eq(#priest.submenu, 3)
+  for _, item in ipairs(priest.submenu) do if item.text == "Blessing of Kings" then item.onClick() end end
+  ns.BuffBack.refresh()
+  eq(card(ns).frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Blessing of Kings\n/cleartarget")
+end)
+
+test("buffing somebody back says a line to them, in your voice", function()
+  local ns = loaded()
+  ns.random = function() return 1 end
+  ns.Pacing.set("custom")
+  local scene = ns.Store.addScene("Back")
+  ns.Store.addLine(scene.id, "A spark of wit for you, {target.name}.")
+  local m = ns.Store.addMoment("social.buffedBack", scene.id)
+  ns.Store.updateMoment(m.id, { chance = 100, cooldown = 0 })
+  buffedByBob()
+  local parts = card(ns)
+  parts.frame:GetScript("PreClick")(parts.frame, "LeftButton")
+  sent()
+  fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", AI)
+  local said = sent()
+  eq(said[1] and said[1].text, "A spark of wit for you, Bob.")
+end)

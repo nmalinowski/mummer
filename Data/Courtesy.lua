@@ -21,3 +21,15 @@ ns.Data.Courtesy = {
   WARRIOR = { { id = 6673, selfCast = true } },                       -- Battle Shout
   DEATHKNIGHT = { { id = 57330, selfCast = true } },                  -- Horn of Winter (Mists)
 }
+
+-- A paladin's blessings (Classic Era, Burning Crusade, Mists), and the one each class is offered
+-- first until the paladin picks another on the Favours page: Might for those who fight with
+-- weapons, Wisdom for those who live by mana. Kings, where known, is offered to a class with no
+-- pick only after these.
+ns.Data.Blessings = {
+  spells = { 19740, 19742, 20217, 1038, 19977, 20911 },   -- Might, Wisdom, Kings, Salvation, Light, Sanctuary
+  MIGHT = 19740, WISDOM = 19742,
+  classes = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN", "MAGE", "WARLOCK",
+    "MONK", "DRUID", "DEMONHUNTER", "EVOKER" },
+  wisdom = { PALADIN = true, PRIEST = true, SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true, EVOKER = true },
+}
