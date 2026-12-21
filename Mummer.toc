@@ -9,7 +9,7 @@
 ## IconTexture: Interface\AddOns\Mummer\Media\icon
 ## SavedVariables: MummerDB
 ## SavedVariablesPerCharacter: MummerCharDB
-## OptionalDeps: MyRolePlay, totalRP3, KinshipRP, EllesmereUI
+## OptionalDeps: MyRolePlay, totalRP3, KinshipRP, EllesmereUI, ClassicCalendar
 ## X-Curse-Project-ID: 1857565
 ## X-Wago-ID: rNkezzKa
 
@@ -52,6 +52,7 @@ Core/Comm.lua
 Core/Stage.lua
 Core/StageMessages.lua
 Core/StageWatch.lua
+Core/StageCalendar.lua
 Data/Starter.lua
 Data/Races.lua
 Data/Combos.lua
@@ -100,6 +101,7 @@ UI/JournalView.lua
 UI/SettingsView.lua
 UI/DialectView.lua
 UI/WheelView.lua
+UI/StageSchedule.lua
 UI/StageView.lua
 UI/Prompter.lua
 UI/Transfer.lua

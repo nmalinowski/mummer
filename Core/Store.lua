@@ -291,6 +291,51 @@ function Store.playByFingerprint(fingerprint)
   return nil
 end
 
+-- Showings ---------------------------------------------------------------
+-- Plays put on the calendar (Core/StageCalendar.lua). Each change announces store.changed
+-- ("showings", nil, id).
+
+local MAX_SHOWINGS = 50
+
+function Store.showings() return db.showings end
+
+function Store.showing(id)
+  for _, showing in ipairs(db.showings) do
+    if showing.id == id then return showing end
+  end
+  return nil
+end
+
+-- Keep a showing; the oldest goes when there are MAX_SHOWINGS already. Returns its id.
+function Store.addShowing(showing)
+  if #db.showings >= MAX_SHOWINGS then table.remove(db.showings, 1) end
+  showing.id = db.settings.nextShowing
+  db.settings.nextShowing = showing.id + 1
+  db.showings[#db.showings + 1] = showing
+  emit("showings", nil, showing.id)
+  return showing.id
+end
+
+-- Change a showing's fields: changes = { seen = true }, { mods = {} } and the like.
+function Store.updateShowing(id, changes)
+  local showing = Store.showing(id)
+  if not showing then return false end
+  for key, value in pairs(changes) do showing[key] = value end
+  emit("showings", nil, id)
+  return true
+end
+
+function Store.forgetShowing(id)
+  for i, showing in ipairs(db.showings) do
+    if showing.id == id then
+      table.remove(db.showings, i)
+      emit("showings", nil, id)
+      return true
+    end
+  end
+  return false
+end
+
 -- A zone tale was heard (the lore journal). zone: the English zone name; n: the tale's number.
 function Store.markLoreHeard(zone, n)
   if type(zone) ~= "string" or not isNumber(n) or n < 1 or n > LORE_TALES_MAX or n ~= math.floor(n) then

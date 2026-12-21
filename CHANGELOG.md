@@ -17,6 +17,7 @@ Plays for several players: stage a script with your party or raid, each player s
 - **Use my accent**: a play's lines are said in the script's own words unless you tick it, and then in your voice's accent.
 - **Keep a copy** of a play someone else directed, and **an example play** (a short scene from Romeo and Juliet) to try it with.
 - **Moments keep quiet** while a play you are in is under way.
+- **Plays on the calendar**: a Schedule tab on the Stage page makes a calendar event for a play at a day and time (realm time), for players you name (with Add my group) or as a guild sign-up event. "Actors may invite others" makes the invited players the event's moderators once the calendar has it. On Retail and Mists the game's calendar is filled in by Schedule and saved by Save to calendar (the game saves an event only from a click); with Ultimate Calendar installed (Classic Era, Season of Discovery, Burning Crusade Classic, Forever), its own event window opens filled in and you press Create there. The plays you scheduled are listed until their time passes.
 - **`/mumplay`** shows or hides the prompter, and `/mumplay stage`, `join`, `leave`, `cue`, `places`, `start`, `pause`, `back`, `skip` and `end` do the rest from chat. A new key binding shows or hides the prompter.
 
 **How it works with the game's rules**

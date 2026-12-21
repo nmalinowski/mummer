@@ -7,6 +7,7 @@ local _, ns = ...
 --   Company: the play the player is in: its roles and who plays each (the director clicks a role
 --   to cast it from the group), who has joined and has the play, and the ways to go on: the
 --   prompter, offering the play again, keeping a copy, leaving or ending it.
+--   Schedule: plays put on the calendar for players or the guild (UI/StageSchedule.lua).
 -- An edit that is not saved stays when the window closes or another view comes in front, until
 -- Save, another play is chosen, or Revert. Built on the window's first use of the view. Lua 5.1 only.
 local StageView = {}
@@ -19,7 +20,7 @@ local ROLE_W = 130            -- the rehearse-as dropdown
 local SCRIPT_LINES = 12
 
 local V = StageView
-local page = "plays"         -- "plays" or "company"
+local page = "plays"         -- "plays", "company" or "schedule"
 local selectedId             -- the play chosen on the Plays page (nil: a new one)
 local draft                  -- { id, name, text } while an edit is not saved
 local rehearseRole           -- the role index to rehearse as (nil: read it through)
@@ -363,7 +364,8 @@ end
 
 local function layoutHeader(f, pad, gap, row)
   put(V.heading, "TOPLEFT", f, "TOPLEFT", pad, -(pad + (row - V.heading.frame:GetHeight()) / 2))
-  put(V.tabCompany, "TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
+  put(V.tabSchedule, "TOPRIGHT", f, "TOPRIGHT", -pad, -pad)
+  put(V.tabCompany, "RIGHT", V.tabSchedule.frame, "LEFT", -gap, 0)
   put(V.tabPlays, "RIGHT", V.tabCompany.frame, "LEFT", -gap, 0)
 end
 
@@ -425,13 +427,17 @@ local function layout()
   layoutEditor(V.playsPage, gap, row)
   fillBelowHeader(V.companyPage, f, top, pad)
   layoutCompany(V.companyPage, gap, row)
+  fillBelowHeader(V.schedulePage, f, top, pad)
+  ns.StageSchedule.layout()
 end
 
 local function paintTabs()
   V.tabPlays:setEnabled(page ~= "plays")
   V.tabCompany:setEnabled(page ~= "company")
+  V.tabSchedule:setEnabled(page ~= "schedule")
   V.playsPage:SetShown(page == "plays")
   V.companyPage:SetShown(page == "company")
+  V.schedulePage:SetShown(page == "schedule")
 end
 
 local function buildPlaysPage(f)
@@ -487,7 +493,10 @@ function StageView.build(parent)
   V.tabPlays = UI.Button(f, { kind = "plain", text = L.STAGE_TAB_PLAYS, onClick = function() StageView.page("plays") end })
   V.tabCompany = UI.Button(f, { kind = "plain", text = L.STAGE_TAB_COMPANY, onClick = function() StageView.page("company") end })
   buildPlaysPage(f)
+  V.tabSchedule = UI.Button(f, { kind = "plain", text = L.STAGE_TAB_SCHEDULE,
+    onClick = function() StageView.page("schedule") end })
   buildCompanyPage(f)
+  V.schedulePage = ns.StageSchedule.build(f)
   UI.restyle(layout)
   f:SetScript("OnSizeChanged", ns.Guard.wrap(layout, "StageView.size"))
   return f
@@ -499,20 +508,24 @@ function StageView.refresh()
   if page == "plays" then
     V.list:setItems(playItems())
     paintPlays()
-  else
+  elseif page == "company" then
     paintCompany()
+  else
+    ns.StageSchedule.refresh()
   end
 end
 
--- Show a page: "plays" or "company".
+local PAGES = { plays = true, company = true, schedule = true }
+
+-- Show a page: "plays", "company" or "schedule".
 function StageView.page(name)
-  if name ~= "plays" and name ~= "company" then return end
+  if not PAGES[name] then return end
   page = name
   StageView.refresh()
 end
 
 function StageView.show(arg)
-  if arg == "plays" or arg == "company" then page = arg
+  if PAGES[arg] then page = arg
   elseif ns.Stage.current() then page = "company" end
   if page == "plays" and not selectedId and not draft then
     local first = playItems()[1]

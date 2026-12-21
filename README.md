@@ -11,6 +11,7 @@ It is for roleplayers who want their character to talk without typing every line
 - **Direct the show**: cast roles from your group, call places with a countdown, pause, go back, skip or jump to a scene. Roles nobody plays are read by the director.
 - **Perform in public**: the cast is in a party or raid so their lines stay in step, but every line goes out in /say, /yell or /e, so anyone nearby watches the play, Mummer or not.
 - **Rehearse in private**: stage it as a private rehearsal and the same play runs with every line in party or raid chat, for the cast alone. Or rehearse on your own client, as one role or reading it through, with nothing said aloud.
+- **Put a play on the calendar**: the Schedule tab makes a calendar event for the play, inviting the players you name or open to your guild's sign-ups, and can let the invited actors invite more people. It uses the game's calendar, or Ultimate Calendar on Classic when it is installed.
 - An example scene from Romeo and Juliet to try it with, and `/mumplay` for everything from chat. Nothing about scenes, scripts and moments changes.
 
 ### New in 2.4.7
@@ -160,6 +161,14 @@ Every player in the play needs Mummer and must be in the director's party or rai
 - **Horde and Alliance** cannot read each other's /say, only emotes, so a mixed-faction cast reads best in emotes.
 - **Big plays** arrive in pieces, within the game's allowance for addon messages, so a long script takes a little while to reach everyone. A player who already keeps the same play gets nothing sent again. Up to 500 rows and 40 roles a play, and 100 plays an account.
 - **Sharing a script** outside the game is plain text: copy it from the script box and paste it into a new play.
+
+## How do I put a play on the calendar?
+
+Open the Stage page's Schedule tab, pick the play, the day and the time (realm time, as the calendar shows it), and who it is for: the players you name (Add my group fills in your party or raid) or your guild, as a sign-up event. Tick "Actors may invite others" and the invited players are made the event's moderators once the calendar has it, so they can invite more people.
+
+- **Retail and Mists**: Schedule fills in the event on the game's own calendar, and Save to calendar puts it there. The game lets an addon save an event only from a click, so it is a second button.
+- **Classic Era, Season of Discovery, Burning Crusade Classic and Forever**: with [Ultimate Calendar](https://www.curseforge.com/wow/addons/ultimatecalendar) installed, Schedule opens its event window filled in, with the invites, and you press Create there. Without it, Mummer uses the game's calendar functions where the client has them.
+- The plays you scheduled are listed on the left until their time has passed. Click one to fill in the form from it again, open its play, or forget it.
 
 ## If something is blocked
 

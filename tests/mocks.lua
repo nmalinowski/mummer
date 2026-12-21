@@ -463,11 +463,36 @@ function MOCK.install()
   set("C_Weather", { GetCurrentWeather = function() return WORLD.weather or { type = 0, intensity = 0 } end })
   -- World and progress state a test sets on WORLD: hour, date, calendar, quests, questLog, itemQuality.
   set("C_DateAndTime", { GetCurrentCalendarTime = function() return WORLD.date or { month = 12, monthDay = 25, year = 2026 } end })
+  -- Making events: each call is kept in WORLD.calendarCalls as { name, args... }; WORLD.openEvent
+  -- is the event the calendar has open (GetEventInfo), WORLD.invites its invite list.
+  local function call(name, ...)
+    WORLD.calendarCalls = WORLD.calendarCalls or {}
+    WORLD.calendarCalls[#WORLD.calendarCalls + 1] = { name, ... }
+  end
+  local function recorder(name) return function(...) call(name, ...) end end
   set("C_Calendar", {
     OpenCalendar = function() WORLD.calendarOpened = true end,
     SetAbsMonth = function(month, year) WORLD.calendarMonth = { month, year } end,
     GetNumDayEvents = function() return #(WORLD.calendar or {}) end,
     GetDayEvent = function(_, _, i) return WORLD.calendar and WORLD.calendar[i] end,
+    GetMonthInfo = function() local d = WORLD.date or { month = 12, year = 2026 } return { month = d.month, year = d.year } end,
+    GetMaxCreateDate = function() return WORLD.maxCreateDate end,
+    CreatePlayerEvent = recorder("CreatePlayerEvent"),
+    CreateGuildSignUpEvent = recorder("CreateGuildSignUpEvent"),
+    EventSetTitle = function(title) call("EventSetTitle", title); WORLD.openEvent = { title = title } end,
+    EventSetDescription = recorder("EventSetDescription"),
+    EventSetType = recorder("EventSetType"),
+    EventSetDate = recorder("EventSetDate"),
+    EventSetTime = recorder("EventSetTime"),
+    CanSendInvite = function() return WORLD.cannotInvite ~= true end,
+    EventInvite = recorder("EventInvite"),
+    AddEvent = recorder("AddEvent"),
+    GetEventInfo = function() return WORLD.openEvent end,
+    OpenEvent = recorder("OpenEvent"),
+    CloseEvent = recorder("CloseEvent"),
+    GetNumInvites = function() return #(WORLD.invites or {}) end,
+    EventGetInvite = function(i) return WORLD.invites and WORLD.invites[i] end,
+    EventSetModerator = recorder("EventSetModerator"),
   })
   -- WORLD.quests[id] = title (retail and Mists read it by id); WORLD.questLog[index] = title (the others).
   set("C_QuestLog", { GetTitleForQuestID = function(id) return WORLD.quests and WORLD.quests[id] end })

@@ -788,6 +788,7 @@ local function repairSettings(ctx, db)
   end
   if s.stagePrompterAt then s.stagePrompterAt = { x = s.stagePrompterAt.x, y = s.stagePrompterAt.y } end
   field(ctx, s, "nextPlay", isId, 1)
+  field(ctx, s, "nextShowing", isId, 1)
 end
 
 -- The account's plays (Core/Play.lua): { id, name, roles, rows }, each cleaned as a play from
@@ -819,6 +820,60 @@ local function repairPlays(ctx, db)
     end
   end
   db.plays = kept
+end
+
+-- Plays put on the calendar (Core/StageCalendar.lua): { id, owner, playId, title, at, kind, names,
+-- mods, via, seen }, at most MAX_SHOWINGS. One that does not read as a showing is dropped.
+local MAX_SHOWINGS = 50
+local MAX_GUESTS = 100
+local SHOWING_KINDS = { players = true, guild = true }
+local SHOWING_WAYS = { ultimate = true, game = true }
+
+local function isCalendarTime(at)
+  if not isTable(at) then return false end
+  for _, key in ipairs({ "year", "month", "day", "hour", "minute" }) do
+    if not isId(at[key]) and at[key] ~= 0 then return false end
+  end
+  return at.month >= 1 and at.month <= 12 and at.day >= 1 and at.day <= 31 and at.hour <= 23 and at.minute <= 59
+end
+
+local function names(list)
+  local out = {}
+  if not isTable(list) then return out end
+  for _, name in ipairs(list) do
+    if isString(name) and name ~= "" and #name <= 64 and #out < MAX_GUESTS then out[#out + 1] = name end
+  end
+  return out
+end
+
+local function repairShowing(raw)
+  if not (isTable(raw) and isId(raw.id) and isString(raw.owner) and isString(raw.title) and raw.title ~= ""
+      and isCalendarTime(raw.at) and SHOWING_KINDS[raw.kind] and SHOWING_WAYS[raw.via]) then
+    return nil
+  end
+  local at = raw.at
+  return {
+    id = raw.id, owner = raw.owner, playId = isId(raw.playId) and raw.playId or nil,
+    title = Schema.cut(raw.title, 31), kind = raw.kind, via = raw.via, seen = raw.seen == true,
+    at = { year = at.year, month = at.month, day = at.day, hour = at.hour, minute = at.minute },
+    names = names(raw.names), mods = names(raw.mods),
+  }
+end
+
+local function repairShowings(ctx, db)
+  field(ctx, db, "showings", isTable, {})
+  local kept, seen = {}, {}
+  for _, raw in ipairs(db.showings) do
+    local showing = #kept < MAX_SHOWINGS and repairShowing(raw) or nil
+    if showing and not seen[showing.id] then
+      seen[showing.id] = true
+      kept[#kept + 1] = showing
+      if showing.id >= db.settings.nextShowing then db.settings.nextShowing = showing.id + 1 end
+    else
+      note(ctx, "dropped")
+    end
+  end
+  db.showings = kept
 end
 
 -- What the game blocked (Core/Debug.lua): diagnostics, the newest first, at most MAX_DIAGNOSTICS,
@@ -891,6 +946,7 @@ local function repairDb(ctx, db)
   repairSettings(ctx, db)
   repairDiagnostics(ctx, db)
   repairPlays(ctx, db)
+  repairShowings(ctx, db)
 
   field(ctx, db, "voices", isTable, {})
   local voices = {}
