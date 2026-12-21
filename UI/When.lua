@@ -369,7 +369,9 @@ local function build(parent)
   When.empty = UI.Label(frame, { text = L.WHEN_EMPTY, color = "muted", wrap = true })
   When.empty.frame:Hide()
   every(frame, DOTS_EVERY, function() When.updateDots() end, "When.tick")
-  script(frame, "OnHide", function() if ns.MomentEditor then ns.MomentEditor.close() end end, "When.hide")
+  -- The window closing (or another view taking its place) keeps what was edited, as scrolling the
+  -- row away does; Escape in the editor is the way to give it up.
+  script(frame, "OnHide", function() if ns.MomentEditor then ns.MomentEditor.commit() end end, "When.hide")
   -- The editor hangs beside its row: it follows when the page scrolls, and closes (keeping what
   -- was edited) once the row has left the page's view.
   if Page.scroll then

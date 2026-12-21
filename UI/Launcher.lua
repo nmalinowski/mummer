@@ -75,7 +75,9 @@ local function toggleMute(owner)
   if owner and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(owner) then UI.Tooltip.show(owner, tip()) end
 end
 
-local function quickMenu(owner)
+-- owner is the frame whose tooltip shows the mute state; anchor is where the menu hangs (nil or
+-- false: the middle of the screen).
+local function quickMenu(owner, anchor)
   local slots, favourites = Launcher.quickItems()
   local items = { { text = favourites and L.LAUNCHER_FAVOURITES or L.LAUNCHER_WHEEL_PAGE, header = true } }
   for _, slot in ipairs(slots) do
@@ -86,15 +88,16 @@ local function quickMenu(owner)
   items[#items + 1] = { text = settings().muted and L.LAUNCHER_MENU_UNMUTE or L.LAUNCHER_MENU_MUTE,
                         onClick = function() toggleMute(owner) end }
   items[#items + 1] = { text = L.LAUNCHER_MENU_OPEN, onClick = function() ns.Window.toggle() end }
-  UI.Menu.open(frameOrNil(owner), items)
+  UI.Menu.open(frameOrNil(anchor), items)
 end
 
 -- What a click with this mouse button does. A right click opens the quick menu; with shift held it
 -- mutes or unmutes quietly: the new state shows in the tooltip (redrawn if it is up) and in the
--- window's sidebar, not in chat.
-local function act(mouseButton, owner)
+-- window's sidebar, not in chat. The menu hangs from menuAnchor, or from owner when none is given.
+local function act(mouseButton, owner, menuAnchor)
   if mouseButton == "RightButton" then
-    if shift() then toggleMute(owner) else quickMenu(owner) end
+    if menuAnchor == nil then menuAnchor = owner end
+    if shift() then toggleMute(owner) else quickMenu(owner, menuAnchor) end
   else
     ns.Window.toggle()
   end
@@ -178,6 +181,14 @@ local function compartmentButton(first, second)
   return "LeftButton"
 end
 
+-- The compartment's own menu row hides once it is clicked, and a menu closes when its anchor
+-- hides, so the quick menu hangs from the compartment's button instead (or the screen's middle).
+local function compartmentAnchor()
+  local compartment = frameOrNil(AddonCompartmentFrame)
+  if compartment and compartment.IsVisible and compartment:IsVisible() then return compartment end
+  return false
+end
+
 local function registerCompartment()
   local compartment = AddonCompartmentFrame
   if type(compartment) ~= "table" or type(compartment.RegisterAddon) ~= "function" then return end
@@ -187,7 +198,7 @@ local function registerCompartment()
     notCheckable = true,
     registerForAnyClick = true,
     func = Guard.wrap(function(first, second)
-      act(compartmentButton(first, second), frameOrNil(first))
+      act(compartmentButton(first, second), frameOrNil(first), compartmentAnchor())
     end, "Launcher.compartment"),
     funcOnEnter = Guard.wrap(function(button)
       if frameOrNil(button) then UI.Tooltip.show(button, tip()) end

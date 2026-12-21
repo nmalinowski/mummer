@@ -116,19 +116,53 @@ Moments.define({
 
 -- self.pet --------------------------------------------------------------------------------------------
 
+-- The game puts the pet away by itself for a flight path, a vehicle or the player's death, and brings
+-- the same pet back after; that pet never left, so its return within this long is not a new pet.
+local PET_AWAY_SECONDS = 300
+
+-- Whether the client answers yes to fn("player"); false when fn is missing or the answer is hidden.
+local function playerIs(fn)
+  if type(fn) ~= "function" then return false end
+  return Client.readable((fn("player"))) and true or false
+end
+
+-- Whether the game, not the player, has just put the pet away.
+local function petPutAway()
+  return playerIs(rawget(_G, "UnitOnTaxi")) or playerIs(rawget(_G, "UnitInVehicle"))
+    or playerIs(rawget(_G, "UnitHasVehicleUI")) or playerIs(rawget(_G, "UnitIsDead"))
+    or playerIs(rawget(_G, "UnitIsGhost"))
+end
+
+local function petName()
+  if not Client.readable(UnitExists("pet")) then return nil end
+  return readString((UnitName("pet")))
+end
+
 Moments.define({
   type = "self.pet", group = "self", family = "routine", label = "MOMENT_self.pet",
   sentence = Moments.plain("MOMENT_SENTENCE_self.pet"),
   available = function() return Client.supports("UNIT_PET") end,
   start = function(fire)
     local present   -- whether a pet was there at the last look; nil before the world is entered
-    Client.listen("PLAYER_ENTERING_WORLD", function() present = Client.readable(UnitExists("pet")) and true or false end)
+    local name      -- the pet's name at the last look, while one was there
+    local away      -- { name, at } of the pet the game put away, until it is back or a new one comes
+    Client.listen("PLAYER_ENTERING_WORLD", function()
+      present = Client.readable(UnitExists("pet")) and true or false
+      name = petName()
+    end)
     Client.listenUnit("UNIT_PET", "player", function(unit)
       if unit ~= "player" then return end
       local now = Client.readable(UnitExists("pet")) and true or false
-      local before = present
-      present = now
-      if before == false and now then fire({}) end
+      local before, lastName = present, name
+      present, name = now, petName()
+      if before and not now then
+        away = (lastName and petPutAway()) and { name = lastName, at = GetTime() } or nil
+        return
+      end
+      if before ~= false or not now then return end
+      local back = away and name == away.name and GetTime() - away.at < PET_AWAY_SECONDS
+      away = nil
+      if not back then fire({}) end
     end)
   end,
 })
@@ -282,8 +316,9 @@ Moments.define({
       local now = eating()
       if now then previous = now end
     end)
-    Client.listenUnit("UNIT_AURA", "player", function(unit)
+    Client.listenUnit("UNIT_AURA", "player", function(unit, info)
       if unit ~= "player" or not entered or not wanted() or Client.readable(UnitAffectingCombat("player")) then return end
+      if previous and not Client.auraListChanged(info) then return end   -- only a refresh: nothing eaten
       local now = eating()
       if not now then return end
       local before = previous

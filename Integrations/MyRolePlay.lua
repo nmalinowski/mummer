@@ -153,6 +153,11 @@ function provider.setCurrently(text)
   return true
 end
 
+function provider.currently()
+  local my = ownFields()
+  return my and fieldOf(my, "CU") or nil
+end
+
 -- The profile's personality traits, from the MSP PS field MyRolePlay keeps.
 function provider.myTraits()
   local own = ownFields()

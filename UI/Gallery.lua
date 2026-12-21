@@ -111,7 +111,7 @@ local function build()
     value = Theme.setting(), options = themeOptions,
     onChange = function(value) Theme.use(value) end,
   })
-  local close = UI.IconButton(themeRow.frame, { glyph = "x", tooltip = L.CLOSE, onClick = Gallery.close })
+  local close = UI.IconButton(themeRow.frame, { glyph = L.GLYPH_CLOSE, tooltip = L.CLOSE, onClick = Gallery.close })
   themeRow.parts = { title, themeLabel, Gallery.theme, close }
 
   -- Buttons of every kind.
@@ -124,7 +124,7 @@ local function build()
     UI.Button(parent, { text = L.GALLERY_PLAIN, kind = "plain" }),
     UI.Button(parent, { text = L.GALLERY_DANGER, kind = "danger" }),
     disabled,
-    UI.IconButton(parent, { glyph = "+", tooltip = L.GALLERY_TIP }),
+    UI.IconButton(parent, { glyph = L.GLYPH_ADD, tooltip = L.GALLERY_TIP }),
   }
 
   -- Checks and a slider.

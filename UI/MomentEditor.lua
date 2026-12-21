@@ -530,7 +530,8 @@ function MomentEditor.runTest()
   lastResult = result
   local text
   if result.outcome == "said" then
-    local said = result.text and result.text ~= "" and inert(result.text) or nil
+    -- The line comes as chat will send it, its pipes already doubled: shown as it will read.
+    local said = result.text and result.text ~= "" and result.text or nil
     local emote = result.emote and ns.ScenePage.emoteText(tostring(result.emote)) or nil
     if said and emote then text = L("PREVIEW_SAYS_EMOTE", said, emote)
     elseif said then text = L("PREVIEW_SAYS", said)

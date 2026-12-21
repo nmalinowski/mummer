@@ -216,10 +216,12 @@ end
 -- Prints a tale about the zone you stand in; "say" tells it in /say instead.
 function commands.lore(arg)
   local zone = ns.Client.readString(GetRealZoneText()) or ""
+  local aloud = arg:lower() == "say"
+  -- Checked before a tale is picked: picking one marks it heard.
+  if aloud and ns.Client.chatLocked() then say(ns.L("SLASH_LORE_LOCKED")) return end
   local tale = ns.Lore.tale()
   if not tale then say(ns.L("SLASH_LORE_NONE", zone)) return end
-  if arg:lower() == "say" then
-    if ns.Client.chatLocked() then say(ns.L("SLASH_LORE_LOCKED")) return end
+  if aloud then
     ns.Client.chat(tale, "SAY")
   else
     say(ns.L("SLASH_LORE", zone, tale))
@@ -243,7 +245,7 @@ end
 
 function commands.random(arg)
   if arg:lower() == "emote" then
-    if not ns.Keys.randomEmote() then say(ns.L("KEYS_NO_EMOTE")) end
+    if ns.Keys.randomEmote() == nil then say(ns.L("KEYS_NO_EMOTE")) end
     return
   end
   ns.Keys.randomLine()

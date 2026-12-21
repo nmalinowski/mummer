@@ -186,9 +186,10 @@ end
 -- Record an encounter. Returns the entry, whether it is a first meeting, whether it is the same
 -- encounter still (a signal less than RECOUNT_SECONDS after the last one from the same person:
 -- nothing is counted then), and when they last met before (nil for a first meeting); or nil when
--- the character's memory is not there.
+-- the character's memory is not there. With keepAll, the memory is not pruned to its limit: a group
+-- join records everyone first and prunes once after.
 local recent = {}   -- [key] = GetTime() of the latest signal from that person
-local function record(bareName, key)
+local function record(bareName, key, keepAll)
   local memory = entries()
   if not memory then return nil end
   local now = GetTime()
@@ -200,7 +201,7 @@ local function record(bareName, key)
   if type(entry) ~= "table" then
     entry = { name = bareName, count = 0, last = time() }
     memory[key] = entry
-    prune(memory)
+    if not keepAll then prune(memory) end
   else
     before = tonumber(entry.last)
   end
@@ -297,11 +298,12 @@ local function rosterChanged(silent)
   for key in pairs(counted) do
     if not present[key] then counted[key] = nil end
   end
-  local first, again
+  local first, again, added
   for _, member in ipairs(members) do
     if not counted[member.key] then
       counted[member.key] = true
-      local entry, isNew, same, before = record(member.bareName, member.key)
+      local entry, isNew, same, before = record(member.bareName, member.key, true)
+      added = added or isNew
       if entry and not same then
         local met = { entry = entry, unit = member.unit, isNew = isNew, before = before }
         if isNew and not first then first = met end
@@ -309,6 +311,8 @@ local function rosterChanged(silent)
       end
     end
   end
+  -- One prune for the whole join: the newcomers were met last, so none of them is the one to go.
+  if added then prune(entries()) end
   local pick = first or again
   if not pick or silent or not Memory.meetingsHere() then return end
   local fire = meetFires[pick.isNew and "social.firstMeet" or "social.meetAgain"]

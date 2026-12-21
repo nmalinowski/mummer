@@ -82,6 +82,46 @@ test("choosing the same personality again changes nothing", function()
   for i, s in ipairs(again) do eq(s.id, ids[i]) end
 end)
 
+test("a personality's scenes the player deleted, renamed or edited are never put back", function()
+  local _, Store, P = load()
+  P.choose("noble")
+  local moments = #Store.voice().moments
+  Store.deleteScene(named(Store, "Noble: Idle")[1].id)
+  Store.updateScene(named(Store, "Noble: Greeting")[1].id, { name = "My hello" })
+  for _, s in ipairs(named(Store, "Noble: ")) do Store.updateScene(s.id, { cooldown = 5 }) end
+  P.apply()
+  Store.updateVoice(Store.voice().key, { dialect = "troll" })   -- any voice change applies again
+  eq(#named(Store, "Noble: "), 4, "neither the deleted nor the renamed scene comes back")
+  eq(#named(Store, "My hello"), 1)
+  local greetings = 0
+  for _, m in ipairs(Store.voice().moments) do if m.type == "target.npc" then greetings = greetings + 1 end end
+  eq(greetings, 1, "the greeting moment is not added twice")
+  truthy(#Store.voice().moments <= moments, "no moment is added")
+  eq(Store.voice().personalityInstalled, "noble", "the voice remembers what it installed")
+  P.choose("brute")
+  eq(#named(Store, "Brute: "), 6, "another personality still installs")
+  eq(Store.voice().personalityInstalled, "brute")
+  P.choose(nil)
+  eq(Store.voice().personalityInstalled, nil, "none installed once removed")
+end)
+
+test("the installed personality is repaired, and read from the scenes for older saved data", function()
+  local ns, Store, P = load()
+  P.choose("noble")
+  local voice = Store.voice()
+  local db = { voices = { v = { personality = "noble", personalityInstalled = "nonsense", scenes = voice.scenes } }, chars = {}, settings = {} }
+  ns.Schema.repair(db, {})
+  eq(db.voices.v.personalityInstalled, "noble", "an unknown key is read again from the untouched scenes")
+  local older = { voices = { v = { personality = "noble", scenes = voice.scenes } }, chars = {}, settings = {} }
+  ns.Schema.repair(older, {})
+  eq(older.voices.v.personalityInstalled, "noble", "a voice saved before the field is migrated")
+  local plain = { voices = { v = { personality = "noble", personalityInstalled = 5, scenes = {} } }, chars = {}, settings = {} }
+  ns.Schema.repair(plain, {})
+  eq(plain.voices.v.personalityInstalled, nil, "nothing installed: no key")
+  local copy = Store.duplicateVoice(voice.key, "Copy")
+  eq(copy.personalityInstalled, "noble", "a copied voice keeps it with its copied scenes")
+end)
+
 test("traits are matched to the personality they lean to most, by id or by name either way round", function()
   local _, _, P = load()
   -- Gentle, Forgiving, Altruistic: the healer

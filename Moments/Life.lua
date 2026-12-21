@@ -291,8 +291,9 @@ Moments.define({
   sentence = function(filters)
     return ns.L("MOMENT_SENTENCE_self.petLowHealth", Moments.filterNumber(filters, "below") or PET_LOW_HEALTH_DEFAULT)
   end, tags = { "combat" },
-  filters = { { key = "below", kind = "number", min = 5, max = 90, default = PET_LOW_HEALTH_DEFAULT, label = "FILTER_below" } },
-  available = function() return Client.supports("UNIT_HEALTH", "UNIT_PET") end,
+  filters = { { key = "below", kind = "number", min = 5, max = 90, default = PET_LOW_HEALTH_DEFAULT, label = "FILTER_petBelow" } },
+  -- Clients with secret values hide the pet's health (UnitHealth("pet") is secret), so it could never fire there.
+  available = function() return not Client.secretValues() and Client.supports("UNIT_HEALTH", "UNIT_PET") end,
   start = function(fire)
     local last
     local function look()

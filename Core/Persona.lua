@@ -26,9 +26,13 @@ local function ask(name, ...)
   return nil
 end
 
--- Set the RP profile's Currently text (Total RP 3 or MyRolePlay); true when a provider took it.
+-- Set the RP profile's Currently text (Total RP 3 or MyRolePlay); true when a provider took it or
+-- the profile already says it. Each line a scene says sets it, and every set makes the roleplay
+-- addon publish the profile again; one it already says is left as it is. The profile's own text is
+-- asked each time rather than remembered, so a Currently the player wrote there is still replaced.
 function Persona.setCurrently(text)
   if type(text) ~= "string" or text == "" then return false end
+  if ask("currently") == text then return true end
   return ask("setCurrently", text) == true
 end
 

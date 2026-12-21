@@ -484,6 +484,33 @@ test("the kind filter picks party, raid, pvp and scenario instances", function()
   end
 end)
 
+test("travel.instance takes a housing neighborhood or house for home, not an instance", function()
+  local ns, scene, calls = setup("travel.instance")
+  add(ns, scene, "travel.instance")
+  enter(true)
+  for _, kind in ipairs({ "neighborhood", "interior" }) do
+    WORLD.instance, WORLD.instanceType = true, kind
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    advance(7)
+    eq(#calls, 0, kind)
+    WORLD.instance, WORLD.instanceType = false, nil
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    advance(7)
+  end
+end)
+
+test("travel.instance speaks for a dungeon entered straight from home", function()
+  local ns, scene, calls = setup("travel.instance")
+  add(ns, scene, "travel.instance", { kind = "party" })
+  WORLD.instance, WORLD.instanceType = true, "neighborhood"
+  enter(true)   -- logged in at home
+  WORLD.instance, WORLD.instanceType, WORLD.instanceID = true, "party", 36
+  fire("PLAYER_ENTERING_WORLD", false, false)   -- the dungeon finder ports me in
+  advance(7)
+  eq(#calls, 1)
+  eq(calls[1].ctx.instanceType, "party")
+end)
+
 test("travel.hearth fires on the bind confirmation and the place filter matches the new bind", function()
   local ns, scene, calls = setup("travel.hearth")
   add(ns, scene, "travel.hearth")
@@ -1169,5 +1196,17 @@ test("the campfire is found behind more than 64 other buffs", function()
   WORLD.auras = auras
   advance(1)
   eq(#calls, 1, "sitting down by the fire")
+  eq(#printed(), 0)
+end)
+
+test("a hidden aura ends the campfire look without an error", function()
+  MOCK.flavor = "forever"
+  local ns, scene, calls = setup("travel.campfire")
+  WORLD.auras = {}
+  add(ns, scene, "travel.campfire", { every = 5 })
+  enter(true)
+  WORLD.auras = { MOCK.secret(), { spellId = 1229739, name = "Welcoming Campfire" } }
+  advance(1)
+  eq(#calls, 0, "nothing past a hidden aura is read")
   eq(#printed(), 0)
 end)

@@ -125,10 +125,12 @@ local function sameFilters(a, b)
   return true
 end
 
--- The personality whose untouched scenes the active voice holds now, or nil.
-local function installedKey()
+-- The personality whose untouched scenes a voice holds, or nil. A voice keeps the personality it
+-- installed (voice.personalityInstalled), since the player may edit, rename or delete every one of its
+-- scenes; this reads it from the scenes only for data saved before that was kept (Schema).
+function Personality.installedIn(voice)
   local data = localised()
-  for _, scene in ipairs(ns.Store.voice().scenes) do
+  for _, scene in ipairs(voice.scenes) do
     if scene.premade == "personality" then
       for _, key in ipairs(data.order) do
         local label = data.sets[key].label
@@ -193,9 +195,14 @@ local applying = false
 
 local function sync()
   local want, from = Personality.effective()
-  if want ~= installedKey() then
+  local voice = ns.Store.voice()
+  if want ~= voice.personalityInstalled then
     remove()
-    if want then install(want) end
+    voice.personalityInstalled = nil
+    if want then
+      install(want)
+      voice.personalityInstalled = want
+    end
   end
   return want, from
 end

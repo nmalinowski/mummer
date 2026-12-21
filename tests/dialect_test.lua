@@ -533,13 +533,13 @@ test("the chat hook replaces no game function or box script, and dialects what E
   -- Hooked once: more logins, world entries and voice changes add no second hook.
   fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD")
   ns.Store.updateVoice(voice.key, { dialectStrength = 100 })
-  local calls, real = 0, ns.Dialect.apply
-  ns.Dialect.apply = function(...) calls = calls + 1 return real(...) end
+  local calls, real = 0, ns.Dialect.applyWhole
+  ns.Dialect.applyWhole = function(...) calls = calls + 1 return real(...) end
   typeKeys(box, "Hello, my friend!")
   press("ENTER")
   eq(calls, 1, "one send, one translation")
   eq(sends[3].text, "Howzit, me bruddah!")
-  ns.Dialect.apply = real
+  ns.Dialect.applyWhole = real
   unhookChat()
 end)
 
@@ -548,14 +548,14 @@ test("an error in the dialect never stops the player's message", function()
   local voice = ns.Store.voice()
   ns.Store.updateVoice(voice.key, { dialect = "troll", dialectLive = true })
   local box, sends = chatBox()
-  local real = ns.Dialect.apply
-  ns.Dialect.apply = function() error("boom") end
+  local real = ns.Dialect.applyWhole
+  ns.Dialect.applyWhole = function() error("boom") end
   typeKeys(box, "Hello, my friend!")
   press("ENTER")
   eq(#sends, 1, "the message is still sent")
   eq(sends[1].text, "Hello, my friend!", "as typed")
   truthy(#printed() > 0, "the error is reported, not thrown")
-  ns.Dialect.apply = real
+  ns.Dialect.applyWhole = real
   typeKeys(box, "Hello, my friend!")
   press("ENTER")
   eq(sends[2].text, "Howzit, me bruddah!", "nothing is left stuck: the next line is dialected")
@@ -1016,4 +1016,119 @@ test("the dialect's word lists are built once and used again while the rules rea
   eq(ns.Dialect.apply("hello there", "custom", "", 100, words), "hiya there", "no sound rules at all")
   eq(ns.Dialect.apply("You are my friend.", "troll"), "Ya be me bruddah.", "another dialect is built for itself")
   ns.Dialect.parseRules = real
+end)
+
+local function plainBox(text, chatType)
+  local box = { text = text, chatType = chatType or "SAY", focused = false }
+  function box:GetText() return self.text end
+  function box:SetText(t) self.text = t end
+  function box:GetCursorPosition() return #self.text end
+  function box:HasFocus() return self.focused end
+  return box
+end
+
+test("typed chat is left as typed while the game has chat locked to addons", function()
+  local ns = setup()
+  ns.Store.updateVoice(ns.Store.voice().key, { dialect = "troll", dialectLive = true })
+  ns.DialectChat.enable(true)
+  WORLD.chatLockdown = true
+  local box = plainBox("Hello, my friend!")
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Hello, my friend!", "Enter changes nothing during the lockdown")
+  local live = plainBox("Hello my fri")
+  ns.DialectChat.translateLive(live)
+  eq(live.text, "Hello my fri", "nor does live rewriting")
+  WORLD.chatLockdown = false
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Howzit, me bruddah!", "the accent is back once chat opens again")
+end)
+
+test("a typed line the dialect would make too long goes out as typed, never cut", function()
+  local ns = setup()
+  ns.Store.updateVoice(ns.Store.voice().key, { dialect = "troll" })
+  ns.DialectChat.enable(true)
+  local text = string.rep("help ", 40) .. "END OF MY SENTENCE"
+  truthy(#text <= 255, "the typed line fits one message")
+  truthy(#ns.Dialect.applyWhole(text, "troll") > 255, "its dialected form does not")
+  local box = plainBox(text)
+  ns.DialectChat.translateBox(box)
+  eq(box.text, text, "the player's own line is sent whole")
+  local emote = plainBox('nods. "' .. string.rep("help ", 38) .. 'END"', "EMOTE")
+  local typed = emote.text
+  ns.DialectChat.translateBox(emote)
+  eq(emote.text, typed, "an emote's speech too")
+  local short = plainBox("help me")
+  ns.DialectChat.translateBox(short)
+  truthy(short.text ~= "help me", "a line that still fits is dialected")
+  eq(ns.Dialect.apply(text, "troll"), ns.Dialect.fit(ns.Dialect.applyWhole(text, "troll")),
+    "Mummer's own lines are still cut to a chat line")
+end)
+
+test("live rewriting never pushes the box past one chat message", function()
+  local ns = setup()
+  ns.Store.updateVoice(ns.Store.voice().key, { dialect = "troll", dialectLive = true })
+  ns.DialectChat.enable(true)
+  local box = plainBox("")
+  local rewrites = 0
+  while #box.text + 5 <= 255 do   -- the game's box takes no more than one message
+    local typed = box.text .. "help "
+    box.text = typed
+    ns.DialectChat.translateLive(box)
+    if box.text ~= typed then rewrites = rewrites + 1 end
+    truthy(#box.text <= 255, "the box holds at most 255 bytes, not " .. #box.text)
+  end
+  truthy(rewrites > 0, "words are still rewritten while they fit")
+end)
+
+-- Every ["key"] = written twice inside one table of the dialect source, as "key (line n)". In a table
+-- constructor the later entry silently replaces the earlier one.
+local function repeatedKeys(src, firstLine)
+  local found, stack, line, i = {}, {}, firstLine or 1, 1
+  while i <= #src do
+    local c = src:sub(i, i)
+    if c == "\n" then
+      line = line + 1
+    elseif src:sub(i, i + 1) == "--" then
+      i = (src:find("\n", i, true) or #src + 1) - 1
+    elseif c == '"' or c == "'" then
+      local j = i + 1
+      while src:sub(j, j) ~= c do j = j + (src:sub(j, j) == "\\" and 2 or 1) end
+      local key = src:sub(i + 1, j - 1)
+      local keyed = src:sub(i - 1, i - 1) == "[" and src:find("^%]%s*=", j + 1) ~= nil
+      local seen = stack[#stack]
+      if keyed and seen then
+        if seen[key] then found[#found + 1] = key .. " (line " .. line .. ")" end
+        seen[key] = true
+      end
+      i = j
+    elseif c == "{" then
+      stack[#stack + 1] = {}
+    elseif c == "}" then
+      stack[#stack] = nil
+    end
+    i = i + 1
+  end
+  return found
+end
+
+test("no dialect word table lists a word twice", function()
+  local src = READ_FILE("Core/Dialect.lua")
+  local a = src:find("local DIALECTS = {", 1, true)
+  local b = src:find("\n-- A rule list the player builds", 1, true)
+  truthy(a and b, "the dialect table is found")
+  eq(#repeatedKeys('{ ["a"] = 1, ["b"] = { ["a"] = 2 }, ["a"] = 3 }'), 1, "the scan finds a repeat")
+  local firstLine = select(2, src:sub(1, a):gsub("\n", "")) + 1
+  eq(table.concat(repeatedKeys(src:sub(a, b), firstLine), ", "), "", "words listed twice")
+end)
+
+test("words once listed twice now read as the sentence means", function()
+  local ns = setup()
+  eq(ns.Dialect.apply("I will be right back.", "troll"), "Me goin' to be right on back again.")
+  eq(ns.Dialect.apply("You are right.", "troll"), "Ya be right on.")
+  eq(ns.Dialect.apply("You are slow.", "troll"), "Ya be easy-easy.")
+  eq(ns.Dialect.apply("I will change.", "troll"), "Me goin' to be changin'.")
+  eq(ns.Dialect.apply("I need a drink.", "stranglethorn"), "I be needin' a rum.")
+  eq(ns.Dialect.apply("I look at you.", "stranglethorn"), "I be lookin' at ya.")
+  eq(ns.Dialect.apply("Things change.", "dwarf"), "Thin's changin'.")
+  eq(ns.Dialect.apply("Back to work.", "dwarf"), "Back to craft.")
 end)

@@ -315,6 +315,8 @@ local function copyVoiceSettings(voice, source)
   voice.dialectStrength, voice.dialectChannels = source.dialectStrength, copyTable(source.dialectChannels or {})
   voice.speechDrunk, voice.speechHurt = source.speechDrunk == true, source.speechHurt == true
   voice.personality, voice.personalityFromProfile = source.personality, source.personalityFromProfile == true
+  -- The copied scenes are the installed personality's, so the copy has it installed too.
+  voice.personalityInstalled = source.personalityInstalled
 end
 
 -- Copies the source's scenes (with their lines) and then its moments under new ids. Returns the map
@@ -392,7 +394,7 @@ end
 -- A voice's own words: fields = { fallbackTarget, neutralHonorific }, either or both. Each is one
 -- short word or phrase, trimmed, with no escape codes; an empty one is refused and nothing changes.
 local VOICE_WORDS = { "fallbackTarget", "neutralHonorific" }
-local MAX_WORD = 32
+local MAX_WORD = ns.Schema.MAX_WORD
 local MAX_CUSTOM = 255
 local MAX_CUSTOM_NAME = 32   -- bytes in the custom dialect's name
 -- Bytes in each side of a dialect builder rule: the word or sound, and what it becomes.
@@ -620,7 +622,14 @@ function Store.deleteScene(id)
     if keyed == id then voice.sceneKeys[n] = false end
   end
   if voice.usage then voice.usage.scenes[id] = nil end
-  -- Moments that used the scene stay; they report "noscene" until pointed elsewhere.
+  -- Its moments go too: they are only seen, edited and deleted under their scene, so left behind
+  -- they would keep firing into nothing with no way to reach them.
+  local kept, gone = {}, {}
+  for _, moment in ipairs(voice.moments) do
+    if moment.sceneId == id then gone[#gone + 1] = moment.id else kept[#kept + 1] = moment end
+  end
+  voice.moments = kept
+  for _, momentId in ipairs(gone) do emit("moment", voice.key, momentId) end
   emit("scene", voice.key, id)
   return true
 end

@@ -22,10 +22,12 @@ local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
 end
 
+-- The held line is chat-safe, its pipes already doubled (as a font string shows one): the cut
+-- keeps every "||" pair whole.
 local function shorten(text)
   text = tostring(text or "")
   if #text <= TEXT_MAX then return text end
-  return ns.Schema.cut(text, TEXT_MAX) .. "..."
+  return ns.Variables.fit(text, TEXT_MAX) .. "..."
 end
 
 local function hint()
@@ -118,7 +120,7 @@ function PrimeCard.show(text, sceneName)
   if ns.Store.settings().primeCard == false then return end
   if not card then build() end
   card.title:setText(sceneName and L("PRIME_CARD_TITLE", ns.ScenePage.inert(sceneName)) or L.PRIME_CARD_TITLE_PLAIN)
-  card.text:setText(text and text ~= "" and ns.ScenePage.inert(shorten(text)) or L.PRIME_CARD_EMOTE)
+  card.text:setText(text and text ~= "" and shorten(text) or L.PRIME_CARD_EMOTE)
   card.hint:setText(hint())
   card.kept = ns.Prime.kept() and true or false
   card.left:setText(leftText(nil, card.kept))

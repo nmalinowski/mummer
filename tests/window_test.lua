@@ -658,6 +658,21 @@ test("the addon compartment entry toggles the window and mute where the client h
   eq(#printed(), 0)
 end)
 
+test("a right click on the compartment entry opens a quick menu that outlives the compartment's own menu", function()
+  local ns = loaded()
+  local entry = AddonCompartmentFrame.registered[1]
+  local row = CreateFrame("Button", nil, UIParent)   -- the compartment menu's row for our entry
+  row:SetSize(150, 20); row:SetPoint("CENTER", UIParent, "CENTER", 0, 0); row:Show()
+  entry.func(row, { buttonName = "RightButton" })
+  truthy(ns.UI.Menu.isOpen())
+  row:Hide()                                         -- the game closes its menu after the click
+  advance(0.05)
+  local catcher = ns.UI.Menu.catcher
+  catcher:GetScript("OnUpdate")(catcher, 0.016)
+  truthy(ns.UI.Menu.isOpen(), "the quick menu is still up")
+  ns.UI.Menu.close()
+end)
+
 test("Schema keeps the minimap angle a number from 0 to 360 and hidden a boolean", function()
   local ns = fresh()
   local db = ns.Store.load({ settings = { minimapAngle = "x", minimapHidden = "yes" } }, {}, "Aria-Realm")

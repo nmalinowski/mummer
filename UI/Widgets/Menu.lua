@@ -40,11 +40,13 @@ local function dropFocus()
   if focused and focused.ClearFocus then focused:ClearFocus() end
 end
 
--- A frame that takes the mouse wheel and does nothing with it, so what lies behind never scrolls.
-local function swallowWheel(frame)
+-- A frame that takes the mouse wheel and does nothing with it, so what lies behind never scrolls
+-- (nor does the game's camera zoom). Shared with the pickers' click catchers.
+function UI.swallowWheel(frame)
   frame:EnableMouseWheel(true)
   script(frame, "OnMouseWheel", function() end, "UI.wheel")
 end
+local swallowWheel = UI.swallowWheel
 
 local function inCombat()
   return InCombatLockdown ~= nil and InCombatLockdown() and true or false

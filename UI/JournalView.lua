@@ -21,15 +21,19 @@ local function fontSize(object)
   return size or 12
 end
 
-local function heardSet(zone)
-  local set, count = {}, 0
-  for _, taleIndex in ipairs(ns.Store.loreHeard()[zone] or {}) do set[taleIndex] = true count = count + 1 end
-  return set, count
-end
-
 local function talesOf(zone)
   local data = ns.Data and ns.Data.Lore
   return data and data.enUS and data.enUS[zone] or {}
+end
+
+-- The tales of a zone heard, and how many. A saved number past the zone's own tales (a tale the
+-- data no longer has) is not counted, so the count never passes the total.
+local function heardSet(zone, total)
+  local set, count = {}, 0
+  for _, taleIndex in ipairs(ns.Store.loreHeard()[zone] or {}) do
+    if taleIndex <= total then set[taleIndex] = true count = count + 1 end
+  end
+  return set, count
 end
 
 -- The rows: a region heading, then each zone, then the tales of an open zone.
@@ -38,8 +42,8 @@ local function collect()
   for _, region in ipairs(ns.Data and ns.Data.LoreRegions or {}) do
     items[#items + 1] = { kind = "region", key = region.key }
     for _, zone in ipairs(region.zones) do
-      local heard, count = heardSet(zone)
       local tales = talesOf(zone)
+      local heard, count = heardSet(zone, #tales)
       items[#items + 1] = { kind = "zone", zone = zone, heard = count, total = #tales }
       if openZones[zone] and count > 0 then
         for taleIndex, text in ipairs(tales) do
@@ -56,8 +60,9 @@ function Journal.totals()
   local heard, total = 0, 0
   for _, region in ipairs(ns.Data and ns.Data.LoreRegions or {}) do
     for _, zone in ipairs(region.zones) do
-      local _, count = heardSet(zone)
-      heard, total = heard + count, total + #talesOf(zone)
+      local tales = talesOf(zone)
+      local _, count = heardSet(zone, #tales)
+      heard, total = heard + count, total + #tales
     end
   end
   return heard, total
@@ -104,7 +109,9 @@ local function renderRow(row, item, index)
   row.text:SetTextColor(Theme.color(color))
   row.count:ClearAllPoints()
   row.count:SetPoint("TOPRIGHT", row, "TOPRIGHT", -gap, -ROW_PAD / 2)
-  row.count:SetTextColor(Theme.color(item.heard == item.total and "accent" or "muted"))
+  -- Lit once every tale is heard; a zone with no tales has nothing to finish.
+  local done = item.kind == "zone" and item.total > 0 and item.heard >= item.total
+  row.count:SetTextColor(Theme.color(done and "accent" or "muted"))
   row.count:SetText(item.kind == "zone" and L("JOURNAL_COUNT", item.heard, item.total) or "")
 end
 

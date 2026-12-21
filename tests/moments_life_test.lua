@@ -241,6 +241,7 @@ test("a new moment speaks its scene", function()
 end)
 
 test("my pet is badly hurt: fires when its health crosses below the filter's share", function()
+  MOCK.flavor = "era"   -- Retail and the Forever client hide the pet's health (below)
   local ns, scene, calls = setup()
   add(ns, scene, "self.petLowHealth", { below = 30 })
   WORLD.pet = { name = "Fang", dead = false, health = 100, healthMax = 100 }
@@ -255,6 +256,25 @@ test("my pet is badly hurt: fires when its health crosses below the filter's sha
   fire("UNIT_HEALTH", "pet")
   eq(last(calls, "self.petLowHealth").match({ below = 30 }), false, "once on the way down")
   WORLD.pet = nil
+end)
+
+test("my pet is badly hurt: unavailable where the client hides the pet's health, and its filter says so", function()
+  local function unavailable(ns)
+    for _, item in ipairs(ns.Moments.unavailable()) do
+      if item.def.type == "self.petLowHealth" then return true end
+    end
+    return false
+  end
+  for _, flavor in ipairs({ "retail", "forever", "era", "mop" }) do
+    MOCK.flavor = flavor
+    local ns = setup()
+    local hidden = flavor == "retail" or flavor == "forever"
+    eq(unavailable(ns), hidden, flavor)
+    if not hidden then
+      local filter = ns.Moments.def("self.petLowHealth").filters[1]
+      eq(ns.L(filter.label), "Pet health below (%)", "not the low-mana label")
+    end
+  end
 end)
 
 test("my pet levels up: the same pet a level higher, not a new pet", function()
@@ -399,4 +419,23 @@ test("a buff on me ends: many buffs at once get one roll, and a named moment tak
   eq(last(calls, "self.auraEnded").ctx.buffName, "Mark")
   eq(ns.Moments.def("self.auraEnded").sentence({ name = "Ward" }), "Ward ends on me")
   WORLD.auras = nil
+end)
+
+test("a buff on me ends right after a fight whose auras were hidden: heard, not only seeded", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "self.auraEnded")
+  WORLD.auras = { { name = "Well Fed" } }
+  enter()
+  WORLD.combat = true
+  WORLD.auras = { { name = MOCK.secret() }, { name = "Well Fed" } }   -- the client hides auras in combat
+  fire("UNIT_AURA", "player")
+  WORLD.combat = false
+  WORLD.auras = { { name = "Well Fed" }, { name = "Arcane Ward" } }
+  fire("PLAYER_REGEN_ENABLED")
+  WORLD.auras = { { name = "Arcane Ward" } }
+  fire("UNIT_AURA", "player")
+  eq(count(calls, "self.auraEnded"), 1, "the first change after the fight")
+  eq(last(calls, "self.auraEnded").ctx.buffName, "Well Fed")
+  WORLD.auras = nil
+  eq(#printed(), 0)
 end)

@@ -438,6 +438,20 @@ test("keys 1 to 9 jump to a page while open, never set or cleared in combat", fu
   eq(MOCK.overrideInCombat, nil, "never touched while InCombatLockdown()")
 end)
 
+test("a wheel bound to a bare number key keeps that key, so it hears its own release", function()
+  local ns = loaded()
+  ns.Store.addPage()
+  WORLD.bindings = { MUMMER_WHEEL = "1" }
+  pin(ns, 1, 1, scene(ns, "Greeting"))
+  down()
+  eq(MOCK.overrides["1"], nil, "the wheel's own key is left to the wheel")
+  truthy(MOCK.overrides["2"], "the other number keys still turn pages")
+  point(0); up()
+  eq(sent()[1].text, "Greeting line")
+  tick(0)
+  eq(next(MOCK.overrides), nil)
+end)
+
 test("a page key held as the wheel closes keeps its override until it is let go", function()
   local ns = loaded()
   ns.Store.addPage()

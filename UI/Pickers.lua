@@ -184,6 +184,7 @@ local function build()
   catcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")   -- either button outside closes it
   catcher:Hide()
   script(catcher, "OnClick", function() Pickers.close() end, "Pickers.outside")
+  UI.swallowWheel(catcher)
   -- The anchor went away (its window closed): so does the picker.
   script(catcher, "OnUpdate", function()
     if popup.anchor and not popup.anchor:IsVisible() then Pickers.close() end
@@ -272,8 +273,9 @@ end
 -- text, ignoring case; Enter takes the first match. Escape, a click elsewhere, or the anchor
 -- hiding closes it without a call, and so does another voice being chosen or, when still is given,
 -- a change to the saved data after which still() is false (the scene or line it is for went away).
--- The filter box has the keyboard while it is open.
-function Pickers.emote(anchor, current, onPick, still)
+-- The filter box has the keyboard while it is open. opts.fromKey: opened by a key binding, so the
+-- filter takes the keyboard a frame later; given it in the same key press, it would type that key.
+function Pickers.emote(anchor, current, onPick, still, opts)
   if not popup then build() end
   UI.Menu.close()
   Pickers.close()
@@ -292,7 +294,13 @@ function Pickers.emote(anchor, current, onPick, still)
   for i, item in ipairs(popup.list.items) do
     if item.current then popup.list:scrollTo(i) break end
   end
-  popup.filter:focus()
+  if opts and opts.fromKey then
+    ns.Client.after(0, function()
+      if Pickers.isOpen() and popup.onPick == onPick then popup.filter:focus() end
+    end)
+  else
+    popup.filter:focus()
+  end
   return true
 end
 

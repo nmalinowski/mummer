@@ -38,7 +38,8 @@ end
 
 function Moments.setPaused(value)
   paused = value and true or false
-  if paused then ns.Prime.clear() end   -- a held line is not sent once moments are paused
+  -- A line a moment chose is not sent once moments are paused; the player's own still waits.
+  if paused then ns.Prime.clear(true) end
 end
 function Moments.paused() return paused end
 
@@ -122,9 +123,10 @@ local function heldBack(moment, scene, cooldown, now)
     log(moment, "global", { wait = wait })
     return { outcome = "global", wait = wait }
   end
-  -- A scripted scene a moment started holds the floor until its last step: no moment, this one
-  -- included, talks over it. The wait is the least it will be: the floor after that last step.
-  if ns.Speaker.momentScriptPlaying() then
+  -- A scripted scene holds the floor until its last step, and a line the player played that waits
+  -- for its key press keeps its place: no moment talks over the one or takes the place of the
+  -- other. The wait is the least it will be: the floor after that.
+  if ns.Speaker.scriptPlaying() or ns.Prime.heldByPlayer() then
     log(moment, "global", { wait = FLOOR_SECONDS })
     return { outcome = "global", wait = FLOOR_SECONDS }
   end

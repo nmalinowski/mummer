@@ -36,6 +36,7 @@ jobs:
           done
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 45 # a stalled upload must not hold the runner for hours
     env:
       CF_API_KEY: ${{ secrets.CF_API_KEY }}
       WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
@@ -54,10 +55,19 @@ jobs:
             echo "::error::CHANGELOG.md has no \"## $base\" section for $GITHUB_REF_NAME. Add one, then move the tag."
             exit 1
           fi
+          # The newest section must be this version's too, or an older tag on newer code would ship
+          # the newer code under the older number.
+          newest=$(grep -m1 '^## ' CHANGELOG.md | cut -c4-)
+          if [ "$newest" != "$version" ] && [ "$newest" != "$base" ]; then
+            echo "::error::The newest CHANGELOG.md section is $newest, but the tag is $GITHUB_REF_NAME. Tag the newest version, or add its section first."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save fengari@0.1.5
+      # --ignore-scripts: no dependency runs code of its own at install time, with the release
+      # secrets in the environment.
+      - run: npm install --no-save --ignore-scripts fengari@0.1.5
       - name: Run the tests
         run: npm test
         timeout-minutes: 20

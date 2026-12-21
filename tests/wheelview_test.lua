@@ -365,6 +365,28 @@ test("a replaced key is named as the game writes it, and the Meta key is part of
   WORLD.meta = false
 end)
 
+test("Set key takes a middle or side mouse button, with its modifiers; a left or right click cancels", function()
+  local ns = loaded()
+  local V = wheelView(ns)
+  click(V.setKey.frame)
+  truthy(visible(V.catcher), "the catcher covers the screen while waiting")
+  click(V.catcher, "Button4")
+  eq(V.capturing(), false)
+  eq(GetBindingKey("MUMMER_WHEEL"), "BUTTON4")
+  eq(visible(V.catcher), false)
+  WORLD.shift = true
+  click(V.setKey.frame)
+  click(V.catcher, "MiddleButton")
+  WORLD.shift = false
+  eq(GetBindingKey("MUMMER_WHEEL"), "SHIFT-BUTTON3", "the middle button with its modifier")
+  for _, button in ipairs({ "LeftButton", "RightButton" }) do
+    click(V.setKey.frame)
+    click(V.catcher, button)
+    eq(V.capturing(), false, button .. " ends the wait")
+    eq(GetBindingKey("MUMMER_WHEEL"), "SHIFT-BUTTON3", button .. " is never bound")
+  end
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- Layout
 ----------------------------------------------------------------------------------------------------

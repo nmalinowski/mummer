@@ -120,6 +120,13 @@ test("parseScript reads waits, says and emotes; scriptText writes them back", fu
   eq(steps[3].wait, 3)
   eq(ns.Speaker.parseScript(""), nil)
   eq(ns.Speaker.scriptText(steps):find("2 Well met", 7), 7)
+  -- A number at the start of a row is its wait; "0 " in front says the number at once, and the
+  -- row is written back that way, so the box shows it as it plays.
+  local coppers = ns.Speaker.parseScript("2 coppers for your thoughts?\n0 2 coppers for your thoughts?")
+  eq(coppers[1].wait, 2); eq(coppers[1].text, "coppers for your thoughts?")
+  eq(coppers[2].wait, 0); eq(coppers[2].text, "2 coppers for your thoughts?")
+  eq(ns.Speaker.scriptText({ coppers[2] }), "0 2 coppers for your thoughts?")
+  truthy(ns.L.SCRIPT_HELP:find("0 2 coppers", 1, true), "the help says how")
 end)
 
 test("a scripted scene plays its steps in order with their waits, then reports said", function()
@@ -139,6 +146,26 @@ test("a scripted scene plays its steps in order with their waits, then reports s
   advance(1)
   local out = sent()
   eq(#out, 1); eq(out[1].text, "Last step.")
+  eq(results[1], "said")
+end)
+
+test("a step straight after an emote waits a moment, as the game drops emotes sent too close together", function()
+  local ns, scene = setup()
+  ns.Store.updateScene(scene.id, { channel = "SAY", script = ns.Speaker.parseScript("/wave\n/bow\nWell met.\nAnd again.") })
+  local results = {}
+  ns.Speaker.play(ns.Store.scene(scene.id), {}, { hardware = true, onResult = function(o) results[#results + 1] = o end })
+  local first = sent()
+  eq(#first, 1); eq(first[1].token, "wave")
+  advance(0.2)
+  eq(#sent(), 0, "not yet")
+  advance(0.1)
+  local second = sent()
+  eq(#second, 1); eq(second[1].token, "bow")
+  advance(0.3)
+  local words = sent()
+  eq(#words, 2, "a step after words goes at once")
+  eq(words[1].text, "Well met."); eq(words[2].text, "And again.")
+  advance(0)
   eq(results[1], "said")
 end)
 
@@ -610,6 +637,17 @@ test("a script step can run another addon's slash command, never the game's own 
   _G.issecurevariable = nil
   eq(ns.Speaker.findCommand("/db"), nil, "a client that cannot tell secure from not runs nothing")
   SlashCmdList.DICEBAG, SlashCmdList.SCRIPT = nil, nil
+end)
+
+test("a script row in the game's own chat commands (/e, /s, /y and the rest) is named as one that won't play", function()
+  local ns = setup()
+  local steps, unplayable = ns.Speaker.parseScript("/e bows deeply.\n/wave\n2 /SAY Well met.\n/me grins.\nHello.")
+  eq(#steps, 5, "every row is kept as written")
+  eq(steps[1].command, "/e bows deeply.")
+  eq(#unplayable, 3)
+  eq(unplayable[1], "/e"); eq(unplayable[2], "/SAY"); eq(unplayable[3], "/me")
+  local _, none = ns.Speaker.parseScript("/wave\n/db 2d6\nWell met.")
+  eq(none, nil)
 end)
 
 test("a pack never brings command steps in", function()

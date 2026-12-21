@@ -7,7 +7,7 @@ Thank you for helping. Bug reports, moment ideas, translations and code are all 
 You need Node.js (20 or later). The tests run the addon's Lua under Fengari with the game's API mocked, so no Lua install or game client is needed.
 
 ```
-npm install --no-save fengari pngjs
+npm install --no-save --ignore-scripts fengari@0.1.5 pngjs
 npm test                                  # every tests/*_test.lua, side by side; each prints ALL PASSED (about three minutes)
 node tests/run.js tests/wheel_test.lua    # one file
 MUMMER_TEST_JOBS=1 npm test               # every file one after another, in one process

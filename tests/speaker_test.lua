@@ -495,9 +495,9 @@ test("going out of character drops a held line; going in character does not", fu
   ns.Prime.flush(); eq(#sent(), 0)
 end)
 
-test("pausing moments drops a held line", function()
+test("pausing moments drops a held line a moment chose", function()
   local ns, scene = setup()
-  local results = holdOne(ns, scene)
+  local results = holdOne(ns, scene, true)
   ns.Moments.setPaused(false)
   truthy(ns.Prime.pending())
   ns.Moments.setPaused(true)

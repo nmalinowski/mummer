@@ -11,6 +11,7 @@ local L = ns.L
 local NAME_MAX = 16        -- the game's longest macro name
 local BODY_MAX = 255       -- the game's longest macro text
 local CHARACTER_MACROS = 18   -- per-character macro slots, where the client does not say
+local ACCOUNT_MACROS = 120     -- account-wide slots, before the character ones, where the client does not say
 local MAX_NUMBERED = 9     -- the highest number a clashing macro name is given
 local DEFAULT_ICON = "INV_Misc_QuestionMark"
 local PREFIX = "/mum "
@@ -86,5 +87,59 @@ function Macro.pickUp(sceneId)
   pickup(index)
   return true
 end
+
+-- Renaming a scene renames its button, or the button would go on playing a name no scene has and
+-- the next pick-up would make a second one. Only a character macro of ours playing the old name is
+-- changed (an account-wide one may be another character's button); its name follows when it is the
+-- one Mummer gave it and the new one is free. In combat this waits for it to end.
+local names = {}     -- [sceneId] = the scene's name when last seen, to tell a rename
+local renames = {}   -- [sceneId] = { old name, voice key }, waiting for combat to end
+
+local function remember()
+  names = {}
+  if not ns.Store.ready() then return end
+  for _, scene in ipairs(ns.Store.voice().scenes) do names[scene.id] = scene.name end
+end
+
+local function follow(sceneId, oldName)
+  local scene = ns.Store.scene(sceneId)
+  local edit, info, find = api("EditMacro"), api("GetMacroInfo"), api("GetMacroIndexByName")
+  if not (scene and edit and info and find) or scene.name == oldName then return end
+  local oldBody, body = PREFIX .. oldName, Macro.bodyFor(scene)
+  if #body > BODY_MAX then return end
+  local first = tonumber(_G.MAX_ACCOUNT_MACROS) or ACCOUNT_MACROS
+  local _, have = characterRoom()
+  for i = first + 1, first + have do
+    local name, _, text = info(i)
+    if text == oldBody then
+      local newName, wanted = name, Macro.nameFor(scene)
+      local taken = find(wanted)
+      if name == Macro.nameFor({ name = oldName }) and (not taken or taken == 0 or taken == i) then newName = wanted end
+      edit(i, newName, scene.icon or DEFAULT_ICON, body)
+    end
+  end
+end
+
+ns.Bus.on("store.loaded", remember)
+ns.Bus.on("store.changed", function(what, voiceKey, id)
+  if what == "active" or what == "voice" then remember() return end
+  if what ~= "scene" then return end
+  local scene = ns.Store.scene(id)
+  local old = names[id]
+  names[id] = scene and scene.name or nil
+  if not (scene and old and old ~= scene.name) then return end
+  if inCombat() then
+    renames[id] = renames[id] or { old, voiceKey }
+  else
+    follow(id, old)
+  end
+end)
+ns.Client.listen("PLAYER_REGEN_ENABLED", function()
+  local list = renames
+  renames = {}
+  for id, item in pairs(list) do
+    if ns.Store.ready() and ns.Store.voice().key == item[2] then follow(id, item[1]) end
+  end
+end)
 
 ns.Macro = Macro

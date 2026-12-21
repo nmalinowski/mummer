@@ -292,7 +292,10 @@ local function delete()
   local scene = shownScene()
   if not scene then return end
   local id = scene.id
-  P.lastConfirm = UI.Confirm(L("SCENE_DELETE_Q", inert(scene.name), #scene.lines), L.DELETE, function()
+  local moments = #ns.Store.momentsFor(id)
+  local question = moments > 0 and L("SCENE_DELETE_MOMENTS_Q", inert(scene.name), #scene.lines, moments)
+    or L("SCENE_DELETE_Q", inert(scene.name), #scene.lines)
+  P.lastConfirm = UI.Confirm(question, L.DELETE, function()
     ns.Store.deleteScene(id)
   end)
 end
@@ -608,9 +611,10 @@ end
 -- Show a scene (nil: none). opts.rename starts renaming it; opts.editLine opens that line's editor.
 function ScenePage.show(sceneId, opts)
   local changed = sceneId ~= current
-  -- A cooldown being typed belongs to the scene it was typed for: let it go (and so save it there)
+  -- A cooldown or RP Currently being typed belongs to the scene it was typed for: let it go (and so save it there)
   -- before another scene comes in.
   if changed and P.header and P.header.cooldown.edit:HasFocus() then P.header.cooldown.edit:ClearFocus() end
+  if changed and P.header and P.header.currently.edit:HasFocus() then P.header.currently.edit:ClearFocus() end
   -- So does a new name half typed: letting the box go saves it on the scene it was typed for.
   if changed and P.header and renaming and P.header.nameEdit.edit:HasFocus() then P.header.nameEdit.edit:ClearFocus() end
   current = sceneId

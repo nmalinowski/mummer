@@ -36,6 +36,9 @@ local DISC_SPAN = 252 / 256      -- (tools/make_textures.js)
 -- Keys that are only a modifier: pressed alone they are not the key the player means.
 local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
                     LMETA = true, RMETA = true, UNKNOWN = true }
+-- The mouse buttons the wheel can be bound to, as the game writes them. The left and right buttons
+-- are not among them: they click and turn the camera.
+local MOUSE_KEYS = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
 
 V.page = 1          -- the page shown; remembered for the session
 V.slots, V.dots = {}, {}
@@ -457,6 +460,7 @@ local function stopCapture()
   local catcher = V.catcher
   if catcher then
     catcher:EnableKeyboard(false)
+    catcher:EnableMouse(false)
     catcher:Hide()
   end
 end
@@ -493,21 +497,20 @@ local function startCapture()
   -- Out of combat only: every key stops here, none goes on.
   ns.Debug.run("SetPropagateKeyboardInput", catcher.SetPropagateKeyboardInput, catcher, false)
   catcher:EnableKeyboard(true)
+  catcher:EnableMouse(true)
   setStatus(L.WHEELVIEW_CAPTURE)
   paintAll()
 end
 
--- The key press while capturing: Escape cancels, a modifier alone waits for the key it goes with.
-local function captured(key)
-  if not capturing or type(key) ~= "string" then return end
-  if key == "ESCAPE" then
-    stopCapture()
-    setStatus(nil)
-    paintAll()
-    return
-  end
-  if MODIFIERS[key] then return end
-  -- Written as the game writes a key: ALT-CTRL-SHIFT-META-K.
+local function cancelCapture()
+  stopCapture()
+  setStatus(nil)
+  paintAll()
+end
+
+-- Bind the key (or mouse button) with the modifiers held, written as the game writes a key:
+-- ALT-CTRL-SHIFT-META-K.
+local function bindHeld(key)
   local combo = key
   if IsMetaKeyDown and IsMetaKeyDown() then combo = "META-" .. combo end
   if IsShiftKeyDown and IsShiftKeyDown() then combo = "SHIFT-" .. combo end
@@ -516,6 +519,23 @@ local function captured(key)
   stopCapture()
   if inCombat() then setStatus(L.WHEELVIEW_COMBAT) else bind(combo) end
   paintAll()
+end
+
+-- The key press while capturing: Escape cancels, a modifier alone waits for the key it goes with.
+local function captured(key)
+  if not capturing or type(key) ~= "string" then return end
+  if key == "ESCAPE" then cancelCapture() return end
+  if MODIFIERS[key] then return end
+  bindHeld(key)
+end
+
+-- A mouse button pressed while capturing: the middle and side buttons are bound; a left or right
+-- click lands on the catcher that covers the screen, so it ends the wait, as a click outside a
+-- menu closes it.
+local function capturedMouse(button)
+  if not capturing then return end
+  local key = MOUSE_KEYS[button]
+  if key then bindHeld(key) else cancelCapture() end
 end
 
 local function clearKey()
@@ -617,13 +637,17 @@ function View.build(parent)
   V.explain = UI.Label(f, { text = L.WHEELVIEW_SUGGEST, color = "muted", wrap = true })
   V.try = UI.Label(f, { wrap = true })
 
-  -- While "Set key" waits, this frame has the keyboard: the next key comes here and goes no further.
+  -- While "Set key" waits, this frame has the keyboard and covers the screen: the next key or mouse
+  -- button comes here and goes no further.
   local catcher = CreateFrame("Frame", nil, f)
   V.catcher = catcher
   catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+  catcher:SetAllPoints(UIParent)
   catcher:Hide()
   if catcher.EnableKeyboard then catcher:EnableKeyboard(false) end
+  catcher:EnableMouse(false)
   script(catcher, "OnKeyDown", function(_, key) captured(key) end, "WheelView.key")
+  script(catcher, "OnMouseDown", function(_, button) capturedMouse(button) end, "WheelView.mouse")
 
   -- A key bound in the game's own Key Bindings shows at once; combat ends a wait for a key.
   f:RegisterEvent("UPDATE_BINDINGS")

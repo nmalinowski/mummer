@@ -160,6 +160,30 @@ test("a collapsed entry shows how many times it happened", function()
   truthy(findText(shownRows(A.list)[1], ns.L("ACTIVITY_COUNT", 4)))
 end)
 
+test("a row used again for a longer scene name grows to show it", function()
+  local ns = loaded()
+  local id = assert(ns.Store.addScene("Hi")).id
+  ns.Log.add({ outcome = "said", sceneId = id, text = "hello" })
+  truthy(ns.Window.open("activity"))
+  local row = ns.ActivityView.list.rows[1]
+  local short = row.scene:GetWidth()
+  ns.Store.updateScene(id, { name = "Tavern talk" })
+  ns.ActivityView.refresh()
+  truthy(row.scene:GetWidth() > short, "the scene's button is wider")
+  truthy(not row.sceneText:IsTruncated(), "and the name is not cut")
+end)
+
+test("Most used names a scene that went away in words from the locale", function()
+  local ns = loaded()
+  local id = assert(ns.Store.addScene("Toast")).id
+  ns.Store.countUse("scene", id)
+  local scene = ns.Store.scene
+  ns.Store.scene = function() return nil end   -- gone between the count and the menu's drawing
+  local items = ns.ActivityView.mostUsedItems()
+  ns.Store.scene = scene
+  eq(items[2].text, ns.L("ACTIVITY_USED_ROW", ns.L.ACTIVITY_USED_GONE, 1))
+end)
+
 test("clicking a scene's name opens that scene", function()
   local ns = loaded()
   local a, b = ns.Store.addScene("Greeting"), ns.Store.addScene("Tavern")
@@ -547,8 +571,9 @@ test("the Dialect tab builds a dictionary with words, sounds and copy, and previ
 
   click(V.wordsTab.frame)
   typeInto(V.filter.edit, "hello")
-  -- The player's own "hello" and the one copied from Troll (a copy brings the words too).
-  eq(#V.list.items, 2, "the search narrows the list")
+  -- The player's own "hello" only: Troll's is left out of the copy, as the player has one.
+  eq(#V.list.items, 1, "the search narrows the list")
+  eq(V.list.items[1].to, "howzit")
 end)
 
 test("copying a built-in dialect copies its words and its letter sounds, and speaks as it does", function()
@@ -565,6 +590,155 @@ test("copying a built-in dialect copies its words and its letter sounds, and spe
     eq(ns.Dialect.apply(line, "custom", "", 100, voice.dialectWords, voice.dialectSounds),
       ns.Dialect.apply(line, "troll"), "the copy speaks as the built-in: " .. line)
   end
+end)
+
+-- The visible Dialect row showing saved rule index.
+local function dialectRow(V, index)
+  for _, row in ipairs(V.list.rows) do
+    if row:IsShown() and row.item and row.item.index == index then return row end
+  end
+end
+
+-- The player's next key: it reaches the box only while the box still has the keyboard focus.
+local function nextKey(edit, char)
+  if focused() == edit then typeKeys(edit, char) end
+end
+
+local function dialectWords(ns, rules)
+  ns.Store.updateVoice(ns.Store.voice().key, { dialectWords = rules })
+  ns.DialectView.rebuild()
+end
+
+test("Dialect: removing another rule while typing never sends the typing into a different rule", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  dialectWords(ns, { { from = "one", to = "1" }, { from = "two", to = "2" }, { from = "three", to = "3" }, { from = "four", to = "4" } })
+  local row = dialectRow(V, 3)
+  typeInto(row.from.edit, "thre")
+  click(dialectRow(V, 1).del.frame)   -- a click on a button keeps an edit box's focus in the game
+  truthy(focused() ~= row.from.edit, "the box lets the focus go")
+  nextKey(row.from.edit, "e")
+  local w = ns.Store.voice().dialectWords
+  eq(#w, 3); eq(w[2].from, "thre"); eq(w[3].from, "four", "the rule that moved up is untouched")
+  eq(row.from:get(), w[row.item.index].from, "the row shows the rule it holds")
+end)
+
+test("Dialect: editing a rule out of the search lets the focus go rather than type into the next rule", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  dialectWords(ns, { { from = "hello", to = "howzit" }, { from = "hey", to = "oi" } })
+  typeInto(V.filter.edit, "he")
+  local row = dialectRow(V, 1)
+  typeInto(row.from.edit, "xello")
+  nextKey(row.from.edit, "w")
+  local w = ns.Store.voice().dialectWords
+  eq(w[1].from, "xello"); eq(w[2].from, "hey", "rule two is untouched")
+  eq(row.from:get(), "hey", "the reused row shows its new rule")
+end)
+
+test("Dialect: scrolling while typing lets the focus go and every row shows its own rule", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  local rules = {}
+  for i = 1, 40 do rules[i] = { from = "word" .. i, to = "x" .. i } end
+  dialectWords(ns, rules)
+  local row = dialectRow(V, 1)
+  typeInto(row.from.edit, "word1a")
+  wheel(V.list.frame, -1)
+  truthy(row.item.index ~= 1, "the row was reused for another rule")
+  nextKey(row.from.edit, "b")
+  local w = ns.Store.voice().dialectWords
+  eq(w[1].from, "word1a")
+  eq(row.from:get(), w[row.item.index].from, "the reused row shows its new rule")
+  eq(w[row.item.index].from, "word" .. row.item.index, "and that rule is untouched")
+end)
+
+test("Dialect: switching lists or voices while typing lets the focus go", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  ns.Store.updateVoice(ns.Store.voice().key, { dialectSounds = { { from = "th", to = "d" } } })
+  dialectWords(ns, { { from = "hello", to = "howzit" } })
+  local row = dialectRow(V, 1)
+  typeInto(row.to.edit, "hiya")
+  click(V.soundsTab.frame)
+  truthy(focused() ~= row.to.edit, "a tab switch lets the focus go")
+  nextKey(row.to.edit, "!")
+  eq(ns.Store.voice().dialectSounds[1].to, "d", "nothing is typed into the sounds list")
+  eq(row.to:get(), "d", "the row shows the sound rule")
+  click(V.wordsTab.frame)
+  typeInto(row.to.edit, "hiya")
+  local second = ns.Store.newVoice("Second")
+  ns.Store.updateVoice(second.key, { dialectWords = { { from = "bye", to = "laters" } } })
+  ns.Store.useVoice(second.key)
+  nextKey(row.to.edit, "!")
+  eq(row.to:get(), "laters", "the row shows the other voice's rule")
+  eq(ns.Store.voice().dialectWords[1].to, "laters", "the other voice's rule is untouched")
+  truthy(focused() ~= row.to.edit, "choosing another voice lets the focus go")
+end)
+
+test("Dialect: copying a built-in twice, or pasting a word already there, adds no second rule for it", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  V.copyFrom("troll")
+  local words, sounds = #ns.Store.voice().dialectWords, #ns.Store.voice().dialectSounds
+  V.copyFrom("troll")
+  eq(#ns.Store.voice().dialectWords, words, "no word twice")
+  eq(#ns.Store.voice().dialectSounds, sounds, "no sound twice")
+  click(V.pasteButton.frame)
+  typeInto(V.paste.area.edit, "Hello = hey you\nzorp = blorp\nzorp = again\nZORP = shout")
+  click(V.paste.add.frame)
+  local w = ns.Store.voice().dialectWords
+  eq(#w, words + 1, "only the new word is added, once")
+  eq(w[#w].from, "zorp"); eq(w[#w].to, "blorp")
+end)
+
+test("Dialect: a full list says so when a rule is added, copied or pasted", function()
+  local ns = loaded()
+  truthy(ns.Window.open("dialect"))
+  local V = ns.DialectView
+  local max = ns.Schema.MAX_RULES
+  local full = ns.L("DIALECT_FULL", max)
+  local rules = {}
+  for i = 1, max - 1 do rules[i] = { from = "w" .. i, to = "x" } end
+  dialectWords(ns, rules)
+  click(V.addButton.frame)
+  eq(#ns.Store.voice().dialectWords, max, "the last place is taken")
+  truthy(textOf(V.hint.frame) ~= full, "nothing to say yet")
+  click(V.addButton.frame)
+  eq(#ns.Store.voice().dialectWords, max)
+  eq(textOf(V.hint.frame), full, "a full list says so")
+
+  dialectWords(ns, { { from = "a", to = "b" } })
+  V.copyFrom("troll")
+  truthy(textOf(V.hint.frame) ~= full, "the notice goes once there is room again")
+  rules = {}
+  for i = 1, max - 2 do rules[i] = { from = "w" .. i, to = "x" } end
+  dialectWords(ns, rules)
+  V.copyFrom("troll")
+  eq(#ns.Store.voice().dialectWords, max, "a copy fills the list to the top")
+  eq(textOf(V.hint.frame), full)
+
+  dialectWords(ns, rules)
+  click(V.pasteButton.frame)
+  typeInto(V.paste.area.edit, "one = 1\ntwo = 2\nthree = 3")
+  click(V.paste.add.frame)
+  local w = ns.Store.voice().dialectWords
+  eq(#w, max); eq(w[max].from, "two")
+  eq(textOf(V.hint.frame), full)
+  click(V.soundsTab.frame); click(V.wordsTab.frame)
+  truthy(textOf(V.hint.frame) ~= full, "the notice goes with another list")
+  click(V.pasteButton.frame)
+  typeInto(V.paste.area.edit, "four = 4")
+  click(V.paste.add.frame)
+  eq(#ns.Store.voice().dialectWords, max)
+  eq(textOf(V.hint.frame), full, "a paste into a full list says so")
+  click(dialectRow(V, 1).del.frame)
+  truthy(textOf(V.hint.frame) ~= full, "a removal makes room")
 end)
 
 test("the Speech dialect list still names the player's own dialect when its name is cleared", function()
