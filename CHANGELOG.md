@@ -2,14 +2,28 @@
 
 ## 3.0.0
 
-Plays for several players: stage a script with your party or raid, each player saying their own role's lines when their cue comes. Scenes, scripts and moments work as before.
+The biggest Mummer release yet.
+
+- **Plays for the whole group**: stage a script with your party or raid, each player saying their own role's lines when their cue comes, in public in /say, /yell and /e or as a private rehearsal in group chat. Schedule showings on the calendar.
+- **Courtesy, after Manners**: buff people back in one click, a favour ledger, polite asks, thank-you moments, paladin blessings by class, water, portals and summons on request, and goals with weekly goals and ranks.
+- **A voice for each place**, switched as you go into dungeons, raids and battlegrounds, and **pet moments**.
+- **More addons supported**: XRP Roleplay Profiles (new, alongside Total RP 3, Kinship and MyRolePlay), Manners (works alongside it when installed and enabled) and Ultimate Calendar (scheduling on Classic Era, Season of Discovery, Burning Crusade Classic and Forever).
+
+Scenes, scripts and moments work exactly as before.
+
+**Supported addons in 3.0.0** (all optional)
+
+- **New: XRP Roleplay Profiles**: RP names, titles and pronouns, in-character status, Currently text and profiles linked to voices. Followed after Total RP 3 and Kinship, before MyRolePlay.
+- **New: Manners**: when installed and enabled, its button buffs back and Mummer's card steps aside; Mummer still voices your buff back lines, counts your goals and opens Manners' ledger, and its services step aside when Manners' Services module is on.
+- **New: Ultimate Calendar**: scheduling a play opens its event window filled in, with the invites.
+- Still supported: Total RP 3, Kinship, MyRolePlay, EllesmereUI, and the Titan Panel, ChocolateBar and Bazooka data bars.
 
 **Plays**
 
 - **A Stage page** in the window keeps plays for the whole account. Paste or write a script, one row each: `ROMEO: a line`, a row with no name going on with the same speaker, `JULIET: /e kneels.` for an emote, `/y` for a yell, `[Exit Romeo]` for a stage direction and `# Act 2, Scene 1` for a scene. Long speeches are split at spaces into lines that fit one chat message, and the page says what the script holds as you type. Edits stay when the window closes, until you save or revert.
 - **Stage it**: the play is offered to your party or raid. Players with Mummer get the offer on their prompter (and a line in chat), join as the role they ask for or any role, and are sent the play; a player who already keeps the same play is not sent it again. The Company page shows every role, who plays it and how many lines it has, and who in the group has the play.
 - **Casting**: the director clicks a role to give it to anyone in the group, themselves included, or to nobody, and the director then reads it. A player who leaves the group is uncast, and players who join the group are offered the play.
-- **Performing**: when the play reaches a player's line, it waits for their key press or click with no time running out, as the game asks of every line an addon says outdoors. Once it is said, everyone's place moves on and the next actor's line waits for them. Stage directions and scene headings are shown, never said, and the play moves past them on its own.
+- **Performing**: when the play reaches a player's line, it waits on the waiting line card with no time running out, as the game asks for a key press or click for every line an addon says outdoors. A play's line goes only with a click on the card or the "Say the waiting line" key, never with any key, so walking or turning the camera says nothing and an actor can read the line first. Once it is said, everyone's place moves on and the next actor's line waits for them. Stage directions and scene headings are shown, never said, and the play moves past them on its own.
 - **The prompter**: a card you can drag anywhere shows the line before, the line now and the next three, your own lines marked, and when your line comes. The director's buttons call places (a countdown everyone sees), start, pause and go on, go back, skip and jump to a scene. A line put away (going out of character, switching voice, or chat closed in an encounter) can be cued again.
 - **Public performances**: the cast is in a group so their lines stay in step, but each line goes out in /say, /yell or /e, so anyone nearby can watch, with or without Mummer.
 - **Private rehearsals**: tick "Private rehearsal in group chat" before Stage it, and the same play runs with every line in party or raid chat (an emote written as *one*), for the cast alone.
@@ -17,15 +31,15 @@ Plays for several players: stage a script with your party or raid, each player s
 - **Use my accent**: a play's lines are said in the script's own words unless you tick it, and then in your voice's accent.
 - **Keep a copy** of a play someone else directed, and **an example play** (a short scene from Romeo and Juliet) to try it with.
 - **Moments keep quiet** while a play you are in is under way.
-- **Buff them back** (after Manners by Sacha, MIT licence): when somebody buffs you and you know a buff for others, a card names them and your buff. A click or the new "Buff them back" key targets them, casts it and hands your target back; the close button lets the favour go. It is Mummer's one secure button (the game casts only through one), frozen in a fight. Mana-only buffs skip players with no mana, and a favour is offered for an hour.
+- **Buff them back** (after Manners by Sacha, MIT licence): when somebody buffs you and you know a buff for others, a card names them and your buff. A click or the new "Buff them back" key targets them, casts it and hands your target back; the close button lets the favour go. It is Mummer's one secure button (the game casts only through one), frozen in a fight. Mana-only buffs skip players with no mana (a druid in cat or bear form still counts as having mana), a favour is offered for an hour, and the macro uses `/targetexact`, so a player whose name starts the same is never buffed by mistake. The card is on for everyone by default, so Mummer now looks at the buffs that land on you even with no "Someone buffs me" scene; switch the card off on the Favours page to stop that. A pet's buff is thanked but owes nothing.
 - **The favour ledger**: a Favours page (and `/mum favours`) lists who buffed, raised or cured you and what became of each, with a switch for the card and Clear the ledger.
 - **Asking politely**: `/mum ask`, a key binding and the Favours page whisper your target one line asking for a buff their class gives and you lack.
 - **New moments**: "Someone resurrects me" and "Someone cures me" (where the combat log is open), naming who did it as `{target.name}`.
 - **Blessings by class**: a paladin picks on the Favours page the blessing each class gets first when buffed back.
-- **Services**: asks in chat for water, a portal or a summon you can give go on the buff back card for two minutes.
+- **Services**: asks in chat for water, a portal or a summon you can give go on the buff back card for two minutes. A summon is offered only to your own party or raid, and a line counts as an ask only with words such as "need", "please", "anyone" or "can I".
 - **Buff back lines**: each class with a buff for others gets a fourth class scene, on the new "I buff someone back" moment, thanking whoever you returned the favour to.
-- **A voice for each place**: Settings picks a voice for the world, dungeons, raids and battlegrounds; Mummer switches to it on going in.
-- **Goals**: a Goals tab with goals for buffing back, being buffed, raised and cured, asking and plays, points, six ranks and three weekly goals each Monday.
+- **A voice for each place**: Settings picks a voice for the world, dungeons, raids and battlegrounds; Mummer switches to it on going in. A voice you choose by hand stays through a /reload.
+- **Goals**: a Goals tab with goals for buffing back, being buffed, raised and cured, asking and plays, points, six ranks and three weekly goals each Monday. Goals that name people count each person once, and a play counts once it is played to its end.
 - **Pets**: "My pet grows hungry" (a hunter's pet on Classic Era and Burning Crusade) and "My companion comes out" moments.
 - **Manners**: with Manners installed and enabled, its own button buffs back, and Mummer voices and counts what it does; with its Services module on, Mummer's services step aside.
 - **XRP Roleplay Profiles**: followed like Total RP 3, Kinship and MyRolePlay (after Kinship, before MyRolePlay): RP names, titles and pronouns, in-character status (Looking for Contact and Storyteller count as in character), Currently text and profiles linked to voices.
