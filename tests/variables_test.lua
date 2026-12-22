@@ -156,7 +156,7 @@ test("newlines and runs of spaces are tidied, escapes removed and a lone pipe se
   local _, V = setup()
   eq(resolve(V, "a\nb"), "a b")
   eq(resolve(V, "  a \r\n  b   c  "), "a b c")
-  eq(resolve(V, "x||y |cffff0000z"), "x||y z", "an escaped pipe stays, a colour code goes")
+  eq(resolve(V, "x||y |cffff0000z"), "x||y z", "an escaped pipe stays, a color code goes")
   eq(resolve(V, "this | that"), "this || that")
   eq(resolve(V, "|cffff0000red|r and |cnPURE_RED_COLOR:red|r"), "red and red")
   eq(resolve(V, "a |Hitem:19019::::|h[Thunderfury]|h b"), "a [Thunderfury] b")

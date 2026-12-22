@@ -238,10 +238,11 @@ function commands.news()
   ns.News.open()
 end
 
--- Opens the favour ledger: who buffed, raised or cured you, and what you gave back.
-function commands.favours()
+-- Opens the favor ledger: who buffed, raised or cured you, and what you gave back.
+function commands.favors()
   ns.Window.open("favours")
 end
+commands.favours = commands.favors   -- the British spelling, as 3.0.0 named it, still works
 
 -- Whispers your target one polite line asking for a buff their class gives and you lack.
 function commands.ask()

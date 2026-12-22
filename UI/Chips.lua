@@ -2,11 +2,11 @@ local _, ns = ...
 
 -- Variables in a line, as the player sees them. A wrapping font string cannot hold real chip frames,
 -- so a chip is the variable's label in the theme's chip ink, in thin brackets, inside the text; a
--- variable the addon does not know stays as typed, in the danger colour.
+-- variable the addon does not know stays as typed, in the danger color.
 local Chips = {}
 local L = ns.L
 
--- A colour token as the six hex digits of a |c colour code.
+-- A color token as the six hex digits of a |c color code.
 local function hex(colorKey)
   local r, g, b = ns.Theme.color(colorKey)
   local function byte(channel)
@@ -22,8 +22,8 @@ local function inert(text)
   return (tostring(text):gsub("|", "||"))
 end
 
--- The line text for showing: each known {key} as its coloured label, each unknown one marked, and
--- the player's own text drawn exactly as typed (no colour, link or texture code in it takes effect).
+-- The line text for showing: each known {key} as its colored label, each unknown one marked, and
+-- the player's own text drawn exactly as typed (no color, link or texture code in it takes effect).
 function Chips.display(text)
   if text == nil then return "" end
   local parts = {}

@@ -4,7 +4,7 @@ local _, ns = ...
 -- place is saved, and Settings can hide it) and, where the client has the addon compartment, an
 -- entry there, and a launcher for data bar addons (Titan Panel, ChocolateBar, Bazooka and the like)
 -- wherever another addon has loaded LibDataBroker. Left click opens or closes the window, right
--- click opens a quick menu (the favourite scenes, or the wheel's first page, and mute), shift and
+-- click opens a quick menu (the favorite scenes, or the wheel's first page, and mute), shift and
 -- right click mutes or unmutes at once; the tooltip also names the key held for the wheel. Made
 -- when the saved data has loaded.
 local Launcher = {}
@@ -54,7 +54,7 @@ local function slotText(slot)
   return ns.ScenePage.emoteText(slot.token)
 end
 
--- What the quick menu offers to play: the favourite scenes in their order, or, with none, what is
+-- What the quick menu offers to play: the favorite scenes in their order, or, with none, what is
 -- on the wheel's first page.
 function Launcher.quickItems()
   local out = {}

@@ -6,7 +6,7 @@ ns.Data = ns.Data or {}
 
 ns.Data.EmoteMoods = {
   order = { "friendly", "happy", "silly", "romantic", "sad", "angry", "rude", "combat" },
-  -- The moods the random emote key draws from when there are no favourites.
+  -- The moods the random emote key draws from when there are no favorites.
   playful = { friendly = true, happy = true, silly = true },
   tokens = {
     WAVE = "friendly", BOW = "friendly", HELLO = "friendly", GREET = "friendly", WELCOME = "friendly",

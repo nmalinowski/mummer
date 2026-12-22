@@ -180,7 +180,7 @@ test("the character key falls back to the realm name without spaces", function()
   eq(MummerDB.chars["Tester-TestRealm"], "v1")
 end)
 
-test("login (no normalised realm yet) and /reload give one key on hyphenated and spaced realms", function()
+test("login (no normalized realm yet) and /reload give one key on hyphenated and spaced realms", function()
   for _, case in ipairs({ { "Azjol-Nerub", "Tester-AzjolNerub" }, { "Area 52", "Tester-Area52" } }) do
     fresh()
     WORLD.realm = case[1]
@@ -192,7 +192,7 @@ test("login (no normalised realm yet) and /reload give one key on hyphenated and
     fresh()
     WORLD.realm = case[1]
     MummerDB, MummerCharDB = saved, savedChar
-    fire("ADDON_LOADED", "Mummer")   -- after /reload the normalised name answers
+    fire("ADDON_LOADED", "Mummer")   -- after /reload the normalized name answers
     eq(normalised(), case[2]:sub(8))
     eq(MummerDB.chars[case[2]], "v1", case[1] .. " after reload")
     local count = 0

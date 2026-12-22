@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Variable registry, tokeniser and resolver. Stored text uses {key}. Lua 5.1 only.
+-- Variable registry, tokenizer and resolver. Stored text uses {key}. Lua 5.1 only.
 local Variables = {}
 
 local MAX_TEXT = 255

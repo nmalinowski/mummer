@@ -3,7 +3,7 @@ local _, ns = ...
 -- The EllesmereUI theme. Through EllesmereUI's public skinning API (SKINNING_API.md,
 -- EllesmereUI.RegisterSkin) Mummer is handed the skin facade S once per session at login, and
 -- only while the user has EllesmereUI's skinning on for Mummer. From it a fourth theme,
--- "ellesmere", is made: Modern's tokens with EllesmereUI's accent colour, panel colour and UI font
+-- "ellesmere", is made: Modern's tokens with EllesmereUI's accent color, panel color and UI font
 -- put over them, made again whenever S.OnLooksChanged says the user changed them. The theme is
 -- available while S.IsEnabled() says yes, so "auto" falls back to Storybook when the user turns
 -- our skin off. Our own frames are drawn by our own widgets from these tokens; no S primitive is
@@ -18,12 +18,12 @@ local DARK_INK = { 0.05, 0.05, 0.06, 1 }
 local skin    -- the facade S
 local theme   -- the registered theme's table, changed in place
 
-local LIGHT = 0.5   -- a colour above this luminance is a light one: text on it goes dark
+local LIGHT = 0.5   -- a color above this luminance is a light one: text on it goes dark
 
 local function isUnit(v) return type(v) == "number" and v >= 0 and v <= 1 end
 
--- r, g, b, a from one of the facade's colour getters, or nil when it is missing, fails or answers
--- something that is not a colour. a is nil when the getter gives none or a bad one.
+-- r, g, b, a from one of the facade's color getters, or nil when it is missing, fails or answers
+-- something that is not a color. a is nil when the getter gives none or a bad one.
 local function color(getter)
   if type(getter) ~= "function" then return nil end
   local ok, r, g, b, a = pcall(getter)
@@ -31,18 +31,18 @@ local function color(getter)
   return r, g, b, isUnit(a) and a or nil
 end
 
--- The colour from, moved toward the colour to by amount (0 to 1); opaque.
+-- The color from, moved toward the color to by amount (0 to 1); opaque.
 local function mix(from, to, amount)
   return { from[1] + (to[1] - from[1]) * amount, from[2] + (to[2] - from[2]) * amount,
            from[3] + (to[3] - from[3]) * amount, 1 }
 end
 
--- The colour c moved toward white by amount, its alpha kept.
+-- The color c moved toward white by amount, its alpha kept.
 local function lighten(c, amount)
   return { c[1] + (1 - c[1]) * amount, c[2] + (1 - c[2]) * amount, c[3] + (1 - c[3]) * amount, c[4] }
 end
 
--- The colour c with each channel scaled by factor, its alpha kept.
+-- The color c with each channel scaled by factor, its alpha kept.
 local function darken(c, factor)
   return { c[1] * factor, c[2] * factor, c[3] * factor, c[4] }
 end
@@ -51,8 +51,8 @@ local function luminance(c) return 0.299 * c[1] + 0.587 * c[2] + 0.114 * c[3] en
 
 local function copy(c) return { c[1], c[2], c[3], c[4] } end
 
--- Colour the panels after the skin's panel colour, and the text the opposite lightness to them.
--- Returns whether the panel is a light one (false when the skin gives no panel colour).
+-- Color the panels after the skin's panel color, and the text the opposite lightness to them.
+-- Returns whether the panel is a light one (false when the skin gives no panel color).
 local function paintPanel(colors)
   local r, g, b, a = color(skin.GetPanelColor)
   if not r then return false end
@@ -88,7 +88,7 @@ local function paintPanel(colors)
   return light
 end
 
--- Colour the accent, buttons, selections and chips after the skin's accent colour.
+-- Color the accent, buttons, selections and chips after the skin's accent color.
 local function paintAccent(colors, light)
   local r, g, b = color(skin.GetAccentColor)
   if not r then return end

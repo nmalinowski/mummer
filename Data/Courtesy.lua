@@ -1,9 +1,9 @@
 local _, ns = ...
 
--- The buffs each class can put on somebody else, for returning a favour (Core/Favours.lua) and for
--- asking for one. Ids from Manners by Sacha (MIT licence, github.com/fpsacha/Manners, Buffs.lua),
+-- The buffs each class can put on somebody else, for returning a favor (Core/Favours.lua) and for
+-- asking for one. Ids from Manners by Sacha (MIT license, github.com/fpsacha/Manners, Buffs.lua),
 -- one list for every client: a spell this client does not have is simply not known, and is
--- skipped. Each class's list is in the order a favour is returned: the first one known.
+-- skipped. Each class's list is in the order a favor is returned: the first one known.
 --   id        the spell cast. On Classic Era and Burning Crusade the first rank: the macro casts
 --             by name, so the game picks the best rank the player knows.
 --   selfCast  cast with no target: it reaches the caster's party (a shout).
@@ -25,7 +25,7 @@ ns.Data.Courtesy = {
 }
 
 -- A paladin's blessings (Classic Era, Burning Crusade, Mists), and the one each class is offered
--- first until the paladin picks another on the Favours page: Might for those who fight with
+-- first until the paladin picks another on the Favors page: Might for those who fight with
 -- weapons, Wisdom for those who live by mana. Kings, where known, is offered to a class with no
 -- pick only after these.
 ns.Data.Blessings = {

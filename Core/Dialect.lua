@@ -9,7 +9,7 @@ local Dialect = {}
 local MAX_TEXT = 255
 
 -- Each dialect has its label's locale key and its replacements, all plain text (never Lua patterns):
---   words     whole words and phrases; keys lowercase, values keep their casing for capitalised input
+--   words     whole words and phrases; keys lowercase, values keep their casing for capitalized input
 --   patterns  substrings replaced where no letter touches them, after the words
 --   sounds    { from, to } letter sounds, replaced inside words (names are left alone)
 --   starts    { from, to } sounds replaced only at the start of a long word (see START_MIN)
@@ -427,7 +427,7 @@ local DIALECTS = {
       ["blood"] = "blood", ["life"] = "life", ["living"] = "living", ["dead"] = "fallen",
       ["today"] = "this day", ["tomorrow"] = "the morrow", ["now"] = "now", ["later"] = "in time",
       ["here"] = "here", ["there"] = "there", ["beautiful"] = "fair", ["terrible"] = "dire",
-      ["wonderful"] = "marvellous", ["strange"] = "strange", ["dangerous"] = "perilous",
+      ["wonderful"] = "marvelous", ["strange"] = "strange", ["dangerous"] = "perilous",
       ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
       ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
       ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
@@ -582,7 +582,7 @@ local DIALECTS = {
       ["enemy"] = "the vulgar foe", ["sword"] = "the elegant blade", ["shield"] = "the ward",
       ["today"] = "this lovely day", ["tomorrow"] = "tomorrow, darling", ["now"] = "immediately, darling",
       ["later"] = "later, darling", ["here"] = "here, darling", ["there"] = "over there, darling",
-      ["beautiful"] = "ravishing", ["wonderful"] = "marvellous, darling", ["magic"] = "the finest magic",
+      ["beautiful"] = "ravishing", ["wonderful"] = "marvelous, darling", ["magic"] = "the finest magic",
       ["i don't know"] = "I don't know, darling", ["let me know"] = "tell me, darling",
       ["by the way"] = "by the way, darling", ["never mind"] = "never mind it, darling",
       ["well done"] = "well done, darling", ["good luck"] = "good luck, darling",
@@ -609,7 +609,7 @@ local DIALECTS = {
       ["warrior"] = "vindicator", ["enemy"] = "the darkened one", ["sword"] = "blade of the Light",
       ["shield"] = "the Light's ward", ["today"] = "this day", ["tomorrow"] = "the morrow",
       ["now"] = "now", ["later"] = "in time", ["here"] = "here", ["there"] = "there",
-      ["light"] = "the Light", ["dark"] = "the shadow", ["beautiful"] = "radiant", ["wonderful"] = "marvellous",
+      ["light"] = "the Light", ["dark"] = "the shadow", ["beautiful"] = "radiant", ["wonderful"] = "marvelous",
       ["don't"] = "do not", ["can't"] = "cannot", ["won't"] = "will not", ["isn't"] = "is not",
       ["aren't"] = "are not", ["wasn't"] = "was not", ["couldn't"] = "could not", ["wouldn't"] = "would not",
       ["didn't"] = "did not", ["doesn't"] = "does not", ["haven't"] = "have not", ["i'm"] = "I am",
@@ -702,7 +702,7 @@ local DIALECTS = {
       ["enemy"] = "the uncouth foe", ["sword"] = "the elegant blade", ["shield"] = "the ward",
       ["today"] = "this evening", ["tomorrow"] = "tomorrow night", ["now"] = "immediately, mortal",
       ["later"] = "later, mortal", ["here"] = "here in Suramar", ["there"] = "over there, mortal",
-      ["magic"] = "arcane majesty", ["beautiful"] = "ravishing", ["wonderful"] = "marvellous",
+      ["magic"] = "arcane majesty", ["beautiful"] = "ravishing", ["wonderful"] = "marvelous",
       ["i don't know"] = "I do not know, mortal", ["let me know"] = "tell me, mortal",
       ["by the way"] = "by the way, mortal", ["never mind"] = "never mind it, mortal",
       ["well done"] = "well done, mortal", ["good luck"] = "the Nightwell provides, mortal",
@@ -1220,7 +1220,7 @@ local DIALECTS = {
       ["wings"] = "wings", ["fly"] = "take wing", ["flying"] = "riding the wind", ["glide"] = "glide",
       ["fall"] = "fall, then catch the wind", ["storm"] = "the sky's temper", ["isle"] = "the isle",
       ["high order"] = "the High Order", ["windshaper"] = "Windshaper",
-      ["beautiful"] = "fair as dawn over Zephras", ["wonderful"] = "marvellous as a tailwind",
+      ["beautiful"] = "fair as dawn over Zephras", ["wonderful"] = "marvelous as a tailwind",
       ["strange"] = "strange as the rift winds", ["dangerous"] = "perilous as a downdraft",
       ["quick"] = "swift with the current", ["slowly"] = "drift slowly",
       ["i don't know"] = "I do not know, traveler", ["let me know"] = "tell me, traveler",
@@ -1361,7 +1361,7 @@ function Dialect.parseRules(text)
 end
 
 -- For words, a letter, digit or apostrophe on either side means a part of another word. For plain
--- substrings (the "patterns") any neighbouring letter counts, but punctuation and spaces do not.
+-- substrings (the "patterns") any neighboring letter counts, but punctuation and spaces do not.
 -- Text is UTF-8: an accented letter is a letter ("no" is not a word inside "noël"), while
 -- typographic punctuation and symbols (… — “ ” « » ¡ ¿ and the like) are not, and a curly
 -- apostrophe joins a word only between two letters ("I’m").
@@ -1460,9 +1460,9 @@ local function capitalise(s) return s:sub(1, 1):upper() .. s:sub(2) end
 local function allCapitals(letters) return #letters >= 2 and letters:upper() == letters end
 
 -- Give the replacement the casing of the source: shouted (two or more letters, all capitals) stays
--- shouted, a capitalised word stays capitalised. A lone "I" is a lowercase word that English always
--- capitalises, so it only capitalises its replacement at the start of a sentence. Shorthand (short)
--- written in capitals is an abbreviation (BRB, LOL), not shouting: its words are only capitalised.
+-- shouted, a capitalized word stays capitalized. A lone "I" is a lowercase word that English always
+-- capitalizes, so it only capitalizes its replacement at the start of a sentence. Shorthand (short)
+-- written in capitals is an abbreviation (BRB, LOL), not shouting: its words are only capitalized.
 local function likeCase(source, replacement, atStart, short)
   if source == "I" then return atStart and capitalise(replacement) or replacement end
   local letters = source:gsub("%A", "")
@@ -1472,7 +1472,7 @@ local function likeCase(source, replacement, atStart, short)
   return replacement
 end
 
--- Letter sounds leave names alone: a capitalised word that does not start a sentence is a name
+-- Letter sounds leave names alone: a capitalized word that does not start a sentence is a name
 -- (Thrall stays Thrall), so no sound rule touches it. Dictionary words are matched as whole words
 -- and are not held back this way.
 local function soundAllowed(text, a)
@@ -1761,7 +1761,7 @@ end
 -- Chat links are parsed by the client from the code inside them: items, quests, spells,
 -- achievements, professions, players and battle.net all use the same |H...|h form for their
 -- clickable span, with |K for a battle.net link, |T for a texture, |A for an atlas, |W for a waypoint,
--- and colour codes (|cffRRGGBB, the named |cnNAME:, and |r). Web addresses and raid markers
+-- and color codes (|cffRRGGBB, the named |cnNAME:, and |r). Web addresses and raid markers
 -- ({star}, {rt1}) are left as typed too. URLs go first, before anything inside them is set aside.
 local SHIELDS = {
   "%a+://[^%s|]+", "[Ww][Ww][Ww]%.[^%s|]+", "{[^{}|]*}",
@@ -1818,8 +1818,8 @@ local function restore(text, kept)
 end
 
 -- Cut a line to one chat message (255 bytes) without breaking anything in it: links, textures and
--- colour codes stay whole or go whole, the cut falls between words where it can (else between
--- characters), and a colour left open by the cut is closed with |r.
+-- color codes stay whole or go whole, the cut falls between words where it can (else between
+-- characters), and a color left open by the cut is closed with |r.
 function Dialect.fit(text, limit)
   limit = limit or MAX_TEXT
   if type(text) ~= "string" or #text <= limit then return text end
@@ -2017,7 +2017,7 @@ end
 -- they apply only when that dialect is chosen. A line that is a client or bot command (".gm on",
 -- "!roll") is left as typed. before, when given, is what the line already holds ahead of text (the
 -- words typed and rewritten so far): it is not changed, only read, so text goes on the sentence it
--- continues (a capitalised name there is a name, a lone "I" is not a sentence start).
+-- continues (a capitalized name there is a name, a lone "I" is not a sentence start).
 -- Dialect.applyWhole does the same but never cuts the result, for typed chat, which would rather
 -- send the player's own line than lose its end.
 function Dialect.applyWhole(text, name, custom, strength, words, sounds, before)
@@ -2053,7 +2053,7 @@ end
 
 -- Speech effects -----------------------------------------------------------------------------------
 -- What the body does to a voice, laid over the line after its dialect: drink slurs the words and a
--- bad wound breaks them up. Both run on the shielded text, so a link, colour code, raid marker or
+-- bad wound breaks them up. Both run on the shielded text, so a link, color code, raid marker or
 -- web address is never touched, and like letter sounds they leave names alone (Thrall stays Thrall).
 -- Each change is rolled on its own; ns.random makes the rolls, so a line slurs a little differently
 -- each time it is said.

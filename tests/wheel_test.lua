@@ -131,7 +131,7 @@ test("at a UI scale of 0.75 the wheel opens at the pointer, stays on screen and 
   down()
   local cx, cy = W.body:GetCenter()
   local s = W.body:GetEffectiveScale()
-  truthy(math.abs(cx * s - CX) < 0.01 and math.abs(cy * s - CY) < 0.01, "centred on the pointer")
+  truthy(math.abs(cx * s - CX) < 0.01 and math.abs(cy * s - CY) < 0.01, "centered on the pointer")
   point(30, 30); tick(0.01)
   eq(W.selected(), 0, "30 screen units out is inside the hub (45 at this scale)")
   point(0, 100); tick(0.01)

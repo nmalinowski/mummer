@@ -44,11 +44,11 @@ To try it in the game, copy the folder to `Interface/AddOns/Mummer` (the folder 
 
 ## Adding a theme
 
-A theme is one token table registered with `ns.Theme.register(name, def)`: colours, fonts, textures and metrics, every key defined (see `UI/Themes/Modern.lua`). Add its label to `Locale/enUS.lua` as `THEME_<NAME>` and its file to `Mummer.toc` after the other themes. Widgets repaint themselves on `theme.changed`; nothing else is needed. Use only fonts and textures every client ships, or ones in `Media/`.
+A theme is one token table registered with `ns.Theme.register(name, def)`: colors, fonts, textures and metrics, every key defined (see `UI/Themes/Modern.lua`). Add its label to `Locale/enUS.lua` as `THEME_<NAME>` and its file to `Mummer.toc` after the other themes. Widgets repaint themselves on `theme.changed`; nothing else is needed. Use only fonts and textures every client ships, or ones in `Media/`.
 
 ## Translating
 
-Translate on the CurseForge project's localisation page; the packager writes the translations into `Locale/locales.lua` when it builds a release. Do not edit the generated blocks in `Locale/locales.lua`. New English phrases go in `Locale/enUS.lua`, which is the source of every phrase.
+Translate on the CurseForge project's localization page; the packager writes the translations into `Locale/locales.lua` when it builds a release. Do not edit the generated blocks in `Locale/locales.lua`. New English phrases go in `Locale/enUS.lua`, which is the source of every phrase.
 
 ## Commits and pull requests
 
@@ -58,6 +58,6 @@ Commit messages are one plain sentence saying what the change does ("Add a mailb
 
 Open a GitHub issue with your client (Retail, Classic Era, ...) and its version, what you did, what you expected, and what happened. If a line was not said, include the output of `/mum log`. If a moment never fires on your client, please say so: some can only be checked in the game.
 
-## Licence
+## License
 
-Mummer is MIT licensed. By contributing you agree that your contribution is released under the same licence.
+Mummer is MIT licensed. By contributing you agree that your contribution is released under the same license.

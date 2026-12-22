@@ -50,7 +50,7 @@ test("every def has the pacing family the table gives, a label and a group", fun
   eq(ns.Moments.def("combat.lowHealth").tags[1], "combat")
 end)
 
-test("every def is available on retail and the five other flavours", function()
+test("every def is available on retail and the five other flavors", function()
   for _, flavor in ipairs({ "retail", "era", "tbc", "wrath", "mop", "forever" }) do
     MOCK.flavor = flavor
     local ns = setup()
@@ -752,7 +752,7 @@ test("detector state is not carried over a reload of the addon", function()
   eq(#calls2, 1)
 end)
 
-test("spell names normalise without backtracking, and the old forms still match", function()
+test("spell names normalize without backtracking, and the old forms still match", function()
   local ns = setup("spell.cast")
   local plain = ns.Spells.plain
   eq(plain("Fireball (Rank 3)"), "fireball")

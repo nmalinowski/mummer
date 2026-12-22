@@ -154,7 +154,7 @@ test("token lookups follow the theme, and an unknown key gives a safe value", fu
   Theme.use("blizzard")
   eq(select("#", Theme.tex("bg")), 1)
   eq(Theme.tex("bg"), "Interface\\DialogFrame\\UI-DialogBox-Background")
-  eq(Theme.texTint("bg"), false, "the game's own art keeps its colours")
+  eq(Theme.texTint("bg"), false, "the game's own art keeps its colors")
   eq(Theme.texTint("nope"), false); eq(select("#", Theme.tex("nope")), 1)
   local r, g, b, a = Theme.color("nope"); eq(r, 1); eq(g, 0); eq(b, 1); eq(a, 1)
   eq(Theme.tex("nope"), false); eq(Theme.metric("nope"), 0)
@@ -245,7 +245,7 @@ test("a textured background is tiled by wrap mode, and by the tile setters where
   eq(bg.horizTile, false, "a flat fill does not tile"); eq(bg:GetTexture(), nil)
 end)
 
-test("UI.border draws a background and four edges inside the frame and recolours them with the theme", function()
+test("UI.border draws a background and four edges inside the frame and recolors them with the theme", function()
   local _, Theme, UI = loaded()
   local f = CreateFrame("Frame", nil, UIParent); f:SetSize(200, 100); f:SetPoint("BOTTOMLEFT", 50, 50)
   local border = UI.border(f, "line", "page", "page")
@@ -335,7 +335,7 @@ test("UI.font uses the game's own font whenever the standard font is not the Lat
   eq(#printed(), 0)
 end)
 
-test("UI.fill paints a flat colour with or without SetColorTexture", function()
+test("UI.fill paints a flat color with or without SetColorTexture", function()
   local _, _, UI = loaded()
   local t = UIParent:CreateTexture()
   UI.fill(t, 0.1, 0.2, 0.3, 0.4); eq(t.color[2], 0.2)
@@ -363,8 +363,8 @@ test("each TGA in Media has a valid 18-byte header, power-of-two sizes and all i
     eq(name:match("%.tga$") ~= nil, true, name .. " is a TGA")
     local bytes = READ_BINARY("Media/" .. name)
     truthy(bytes and #bytes > 18, name .. " is readable")
-    eq(bytes:byte(1), 0, name .. " id length"); eq(bytes:byte(2), 0, name .. " colour map")
-    eq(bytes:byte(3), 2, name .. " is uncompressed true colour")
+    eq(bytes:byte(1), 0, name .. " id length"); eq(bytes:byte(2), 0, name .. " color map")
+    eq(bytes:byte(3), 2, name .. " is uncompressed true color")
     local w = bytes:byte(13) + bytes:byte(14) * 256
     local h = bytes:byte(15) + bytes:byte(16) * 256
     truthy(isPowerOfTwo(w), name .. " width " .. w); truthy(isPowerOfTwo(h), name .. " height " .. h)

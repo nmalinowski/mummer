@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Theme registry and token lookup. A theme is a table of tokens (colours, fonts, textures, metrics);
+-- Theme registry and token lookup. A theme is a table of tokens (colors, fonts, textures, metrics);
 -- every widget reads its look through Theme.color/font/tex/metric and repaints on "theme.changed".
 -- The saved choice is Store.settings().theme: a theme's name, or "auto" (EllesmereUI's theme when it
 -- has been registered and is available, otherwise Storybook).
@@ -39,7 +39,7 @@ local function isFont(font)
     and type(font[2]) == "number" and font[2] > 0 and type(font[3]) == "string"
 end
 
--- A file path, or false for a flat colour.
+-- A file path, or false for a flat color.
 local function isTexture(texture)
   return texture == false or (type(texture) == "string" and texture ~= "")
 end
@@ -79,8 +79,8 @@ local function canDraw(name)
 end
 
 -- Register (or replace) a theme. def = { label = locale key, colors, fonts, textures, metrics,
--- untinted = { [textureKey] = true } (optional: textures drawn in their own colours rather than
--- multiplied by the colour token), available = function() -> bool (optional: a theme that can come
+-- untinted = { [textureKey] = true } (optional: textures drawn in their own colors rather than
+-- multiplied by the color token), available = function() -> bool (optional: a theme that can come
 -- and go, such as one another addon supplies; while it answers false the theme is not listed, cannot
 -- be chosen and "auto" passes it by) }. Every token must be there; returns false when one is not.
 -- The table is kept as given, not copied.
@@ -93,7 +93,7 @@ function Theme.register(name, def)
 end
 
 -- { { name = , label = }, ... } in the order registered, of the themes available now; label is the
--- localised text.
+-- localized text.
 function Theme.list()
   local out = {}
   for _, name in ipairs(order) do
@@ -189,13 +189,13 @@ function Theme.font(key)
   return font[1], font[2], font[3]
 end
 
--- path, or false for a flat colour (and for an unknown key).
+-- path, or false for a flat color (and for an unknown key).
 function Theme.tex(key)
   local theme = active()
   return theme and theme.textures[key] or false
 end
 
--- Whether the colour token should tint the texture of key: true unless the theme lists it as
+-- Whether the color token should tint the texture of key: true unless the theme lists it as
 -- untinted. false where there is no texture to tint.
 function Theme.texTint(key)
   local theme = active()

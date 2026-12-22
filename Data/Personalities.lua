@@ -26,7 +26,7 @@ ns.Data.Personalities = {
       noble = {
         label = "Noble",
         weights = { [1] = -1, [4] = 1, [5] = 1, [8] = -1, [11] = 1 },
-        blurb = "Upright, courteous and brave. Talks of duty and honour.",
+        blurb = "Upright, courteous and brave. Talks of duty and honor.",
         greet = {
           "Well met, {target.name}. May the Light keep you and yours.",
           "Good day to you, {target.name}. If trouble finds this place, call on me.",
@@ -38,11 +38,11 @@ ns.Data.Personalities = {
           "A fine {time} to take up the oath again. {zone}, I am at your service.",
           "Duty does not sleep, and neither shall I. Onward.",
           "I return to {zone}. Let no one here want for a defender.",
-          "The road calls, and honour answers. Let us be about it.",
+          "The road calls, and honor answers. Let us be about it.",
           "May this {time} find the weak protected and the wicked uneasy.",
         },
         fight = {
-          "Stand fast! For honour!",
+          "Stand fast! For honor!",
           "You will not pass while I draw breath!",
           "Face me, and leave the innocent be!",
           "By the Light, have at you!",
@@ -52,7 +52,7 @@ ns.Data.Personalities = {
           "It is done. Is anyone hurt?",
           "A fair fight, fairly won.",
           "Rest now. The quarrel is ended.",
-          "Honour is satisfied. Let us move on.",
+          "Honor is satisfied. Let us move on.",
           "The Light was with us today.",
         },
         hurt = {
@@ -63,7 +63,7 @@ ns.Data.Personalities = {
           "Still standing! Still sworn!",
         },
         idle = {
-          "polishes a scuff from their armour with careful, patient strokes.",
+          "polishes a scuff from their armor with careful, patient strokes.",
           "stands at attention, gazing out over the land as if on watch.",
           "recites a few lines of an old oath under their breath.",
           "straightens a crooked banner nearby, then nods in approval.",
@@ -134,7 +134,7 @@ ns.Data.Personalities = {
           "{zone} at {time}. The light falls at quite a peculiar angle here. Noted.",
           "Now, where did I leave my notes? Ah. In my hand. Of course.",
           "Back to {zone}. The texts describe it rather differently, I must say.",
-          "A good {time} for fieldwork. The Titans left us so much to catalogue.",
+          "A good {time} for fieldwork. The Titans left us so much to catalog.",
           "Hmm. I was in the middle of a thought. It will come back to me.",
         },
         fight = {
@@ -154,7 +154,7 @@ ns.Data.Personalities = {
         hurt = {
           "This was not in the texts!",
           "Ah! Data I did not want!",
-          "Statistically, this is unfavourable!",
+          "Statistically, this is unfavorable!",
           "Must... finish... chapter...!",
           "Note to self: retreat earlier!",
         },
@@ -174,7 +174,7 @@ ns.Data.Personalities = {
         greet = {
           "{target.name}! Did I ever tell you about the time I outran a gryphon? On foot. Backwards.",
           "Psst, {target.name}. Don't look now, but your shadow is following you.",
-          "Ah, {target.name}, my favourite person standing in this exact spot. Don't tell the others.",
+          "Ah, {target.name}, my favorite person standing in this exact spot. Don't tell the others.",
           "Hello there! No, I didn't touch anything. Why do you ask?",
           "{target.name}! Lend me a copper and I'll tell you a secret worth two.",
         },
@@ -211,7 +211,7 @@ ns.Data.Personalities = {
           "whistles innocently while hiding something behind their back.",
           "makes a small pebble vanish, then pretends to find it behind an ear.",
           "winks at no one in particular.",
-          "practises a dramatic bow, then an even more dramatic one.",
+          "practices a dramatic bow, then an even more dramatic one.",
         },
       },
 
@@ -229,7 +229,7 @@ ns.Data.Personalities = {
         login = {
           "Good {time}, {zone}! Who's buying breakfast? Or second breakfast?",
           "Back on the road! The next inn can't be far.",
-          "Ah, {zone}! I hope the cooks here are as good as the rumours.",
+          "Ah, {zone}! I hope the cooks here are as good as the rumors.",
           "What a {time} for a song! Ahem. Maybe after a drink.",
           "Up and about! Stomach first, adventure second.",
         },
@@ -444,7 +444,7 @@ ns.Data.Personalities = {
           "I am dying! I am definitely dying!",
           "Tell my lucky charm I loved it!",
           "Retreat! Strategic retreat! Running away!",
-          "That was my favourite blood!",
+          "That was my favorite blood!",
           "Help! Somebody! Anybody! Even you!",
         },
         idle = {
@@ -459,7 +459,7 @@ ns.Data.Personalities = {
       zealot = {
         label = "Zealot",
         weights = { [1] = -1, [3] = -1, [7] = 1, [11] = 0.5 },
-        blurb = "Fervent and rule-bound. Judgement waits for every wrongdoer.",
+        blurb = "Fervent and rule-bound. Judgment waits for every wrongdoer.",
         greet = {
           "{target.name}. Walk in the Light, and you have nothing to fear from me.",
           "Greetings, {target.name}. I trust your conscience is as clean as your boots.",
@@ -471,18 +471,18 @@ ns.Data.Personalities = {
           "Another {time} granted by the Light. It shall not be squandered.",
           "{zone}. Somewhere here, wickedness hides. It will not hide for long.",
           "I have returned to {zone}. Let the unrighteous take note.",
-          "Rise and be vigilant. Sin does not sleep, and neither shall judgement.",
+          "Rise and be vigilant. Sin does not sleep, and neither shall judgment.",
           "The Light burns bright this {time}. A fitting hour for a reckoning.",
         },
         fight = {
-          "Judgement has come for you!",
+          "Judgment has come for you!",
           "The Light demands an answer!",
           "Repent, or be swept away!",
           "Your sins end here!",
           "By a higher purpose, I strike!",
         },
         victory = {
-          "Judgement is served. Let the record show it.",
+          "Judgment is served. Let the record show it.",
           "The wicked fall. The righteous endure.",
           "Thus ends every path that strays from the Light.",
           "It was not mercy they needed. It was a lesson.",
@@ -491,7 +491,7 @@ ns.Data.Personalities = {
         hurt = {
           "This pain is a test, and I will pass it!",
           "The Light will not let me fall here!",
-          "My faith is my armour! Hold, faith, hold!",
+          "My faith is my armor! Hold, faith, hold!",
           "Bleed I may, but I do not yield!",
           "Lend me your fire, Light, one more time!",
         },
@@ -559,7 +559,7 @@ ns.Data.Personalities = {
         greet = {
           "{target.name}! If anyone asks, you have not seen me. Since breakfast.",
           "Hey there, {target.name}. Nice place. Pity about the guards.",
-          "{target.name}, my favourite person in this whole town. Today, anyway.",
+          "{target.name}, my favorite person in this whole town. Today, anyway.",
           "Well met, friend. Any back doors around here I should know about?",
           "{target.name}! Relax, I am only here to look. Mostly.",
         },
@@ -595,7 +595,7 @@ ns.Data.Personalities = {
           "flips a coin across scarred knuckles with lazy skill.",
           "eyes the nearest guard, then grins and looks innocently skyward.",
           "leans against a wall, whistling a tune that is definitely not innocent.",
-          "practises a quick bow to an imaginary crowd.",
+          "practices a quick bow to an imaginary crowd.",
           "inspects the lock on a nearby door with suspicious interest.",
         },
       },

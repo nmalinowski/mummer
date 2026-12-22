@@ -154,7 +154,7 @@ local function createRow(row)
   row.text:SetJustifyH("LEFT")
 end
 
--- "25 Dec 19:30 Romeo and Juliet", greyed until the server shows it on the calendar.
+-- "25 Dec 19:30 Romeo and Juliet", grayed until the server shows it on the calendar.
 function Schedule.rowText(showing)
   return L("STAGE_CAL_ROW", showing.at.day, L[MONTH_KEYS[showing.at.month]], Schedule.timeText(showing.at),
     inert(showing.title))

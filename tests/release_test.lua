@@ -261,7 +261,7 @@ end)
 -- Docs and version
 ----------------------------------------------------------------------------------------------------
 
-test("the README names every slash command and the licence", function()
+test("the README names every slash command and the license", function()
   local readme = read("README.md")
   local n = 0
   for name in read("Core/Slash.lua"):gmatch("\nfunction commands%.(%w+)%(") do
@@ -353,7 +353,7 @@ test("a release tag needs its own CHANGELOG section, checked before anything is 
   truthy(check < wf:find("npm test", 1, true), "before the tests and the packager")
   truthy(wf:find("CHANGELOG.md", check, true))
   truthy(wf:find("concurrency:%s*\n%s*group: release%-"), "one release run per tag at a time")
-  truthy(wf:find("cancel%-in%-progress: false"), "a running release is never cancelled halfway")
+  truthy(wf:find("cancel%-in%-progress: false"), "a running release is never canceled halfway")
   truthy(wf:find("grep -m1 '^## ' CHANGELOG.md", check, true), "the newest section must be the tag's version")
 end)
 

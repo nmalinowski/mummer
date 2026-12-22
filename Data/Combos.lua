@@ -27,7 +27,7 @@ ns.Data.Combos = {
       } },
       Scourge = { epithet = "Forsaken", lines = {
         "A Forsaken {class} rises from stillness, the day no heavier than any other.",
-        "The Forsaken {class} walks the grey camp like someone reading a ledger no one else can see.",
+        "The Forsaken {class} walks the gray camp like someone reading a ledger no one else can see.",
         "A {class} of the Forsaken checks a rotting kit with professional care.",
         "The Forsaken {class} keeps watch while the living sleep, patient as the grave.",
         "A Forsaken {class} greets the dawn without warmth, and without complaint.",
@@ -86,7 +86,7 @@ ns.Data.Combos = {
         "The Gilnean {class} walks the camp\'s edge where the mist is thickest, claws flexing.",
         "A {class} of Gilneas checks the perimeter twice. Old curse, old habits.",
         "The Gilnean {class} keeps the dawn watch, ears pricked at every sound.",
-        "A Gilnean {class} shakes fog from a shaggy coat and faces the grey morning.",
+        "A Gilnean {class} shakes fog from a shaggy coat and faces the gray morning.",
       } },
       Goblin = { epithet = "Goblin", lines = {
         "A goblin {class} wakes already calculating. Time is money, even at dawn.",

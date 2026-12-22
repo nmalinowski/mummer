@@ -244,7 +244,7 @@ Moments.define({
 -- social.buffed -------------------------------------------------------------------------------------
 
 -- Someone casts a helpful spell on you: a helpful aura appears that you did not cast yourself.
--- Self-casts are recognised by their source where the client says, and otherwise by a spell you
+-- Self-casts are recognized by their source where the client says, and otherwise by a spell you
 -- just successfully cast yourself. The aura's name travels in ctx.buffName ({buff}).
 local function readAuras()
   local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
@@ -313,7 +313,7 @@ Moments.define({
     local selfCasts = {}   -- [key] = GetTime() of a spell the player just cast successfully
     -- Every aura scan is skipped while no buffed moment is switched on, and the state is forgotten
     -- then: the first look after one is switched on only seeds it, so no old buff fires.
-    -- Favours (Core/Favours.lua) hear every buff too, while the buff back card is on.
+    -- Favors (Core/Favours.lua) hear every buff too, while the buff back card is on.
     local function wanted()
       if Moments.wanted("social.buffed") or (ns.Favours and ns.Favours.enabled()) then return true end
       previous = nil
@@ -384,7 +384,7 @@ Moments.define({
 
 -- Somebody raised you (their offer, then you are alive again: Core/Favours.lua) or took a curse,
 -- poison, disease or magic off you (the combat log, where it is open, read only while the moment
--- is on). {target.name} is who did it; the favour ledger keeps both.
+-- is on). {target.name} is who did it; the favor ledger keeps both.
 local function thank(fire, name)
   local short = bare(name)
   if short then fire({ targetName = short, targetUnit = unitFor(short) }) end

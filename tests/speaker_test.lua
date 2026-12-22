@@ -332,7 +332,7 @@ test("with the speak key on only the binding flushes", function()
   eq(#sent(), 1)
 end)
 
-test("the speak binding is declared and labelled", function()
+test("the speak binding is declared and labeled", function()
   local xml = READ_FILE("Bindings.xml")
   truthy(xml and xml:find('name="MUMMER_SPEAK"', 1, true))
   truthy(xml:find('header="MUMMER"', 1, true))

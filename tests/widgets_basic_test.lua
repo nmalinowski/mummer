@@ -105,7 +105,7 @@ test("a label sizes itself to its text and shows it", function()
   eq(label.fontString:GetJustifyH(), "LEFT")
 end)
 
-test("a label takes its font, colour and justification from its options", function()
+test("a label takes its font, color and justification from its options", function()
   local _, UI, Theme = loaded()
   local parent = host()
   local label = place(UI.Label(parent, { text = "Scene", font = "head", color = "muted", justify = "RIGHT" }), parent)
@@ -113,7 +113,7 @@ test("a label takes its font, colour and justification from its options", functi
   eq(inkOf(label.fontString), token(Theme, "muted")); eq(label.fontString:GetJustifyH(), "RIGHT")
   eq(select(4, rect(label.frame)), 18)
   label:setColor("accent"); eq(inkOf(label.fontString), token(Theme, "accent"))
-  Theme.use("modern"); eq(inkOf(label.fontString), token(Theme, "accent"), "and keeps the colour it was given")
+  Theme.use("modern"); eq(inkOf(label.fontString), token(Theme, "accent"), "and keeps the color it was given")
 end)
 
 test("a label of fixed width truncates on one line, or wraps and grows down", function()
@@ -131,7 +131,7 @@ test("a label of fixed width truncates on one line, or wraps and grows down", fu
   wrapped:setText("short"); eq(select(4, rect(wrapped.frame)), 12)
 end)
 
-test("a theme change recolours a label and gives it the new font", function()
+test("a theme change recolors a label and gives it the new font", function()
   local _, UI, Theme = loaded()
   local parent = host()
   local label = place(UI.Label(parent, { text = "Hello" }), parent)
@@ -173,7 +173,7 @@ test("a disabled button ignores clicks, draws at 40% and comes back", function()
   click(button.frame); eq(calls, 1)
 end)
 
-test("a button is a row high, fits its text and takes its colours from its kind", function()
+test("a button is a row high, fits its text and takes its colors from its kind", function()
   local _, UI, Theme = loaded()
   local parent = host()
   local primary = place(UI.Button(parent, { text = "Play scene" }), parent)
@@ -320,7 +320,7 @@ test("a check lays its box and label out side by side inside itself and follows 
   check:setLabel("Off"); eq(textOf(check.frame), "Off"); eq(select(3, rect(check.frame)), 14 + 6 + 18)
 end)
 
-test("a divider is a line of the theme's colour, heavier when strong", function()
+test("a divider is a line of the theme's color, heavier when strong", function()
   local _, UI, Theme = loaded()
   local parent = host()
   local function across(divider, y)
@@ -521,7 +521,7 @@ local function counted(object, method)
   return count
 end
 
-test("hovering, pressing and hiding repaint colours only: no text, size or border layout", function()
+test("hovering, pressing and hiding repaint colors only: no text, size or border layout", function()
   local _, UI, Theme = loaded()
   local parent = host()
   local button = place(UI.Button(parent, { text = "Play" }), parent)

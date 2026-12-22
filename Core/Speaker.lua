@@ -287,7 +287,7 @@ function Speaker.parseDirectives(text)
       body[#body + 1] = row
     end
   end
-  if failed then return nil, text end   -- an unrecognised directive: the whole text stays a plain line
+  if failed then return nil, text end   -- an unrecognized directive: the whole text stays a plain line
   if not next(conditions) then return nil, text end
   return conditions, table.concat(body, "\n")
 end

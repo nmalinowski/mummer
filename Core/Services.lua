@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Services, after Manners: Services (Manners by Sacha, MIT licence): somebody asks in chat for
+-- Services, after Manners: Services (Manners by Sacha, MIT license): somebody asks in chat for
 -- water, a portal or a summon that you can give, and the buff back card (UI/BuffBack.lua) offers
 -- it. A click targets them and casts the portal or the summoning ritual; for water it targets
 -- them and casts your conjuring spell, and the trade is yours to open. An ask is offered for

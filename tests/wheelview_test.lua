@@ -118,7 +118,7 @@ end)
 -- Pages and the key
 ----------------------------------------------------------------------------------------------------
 
-test("pages: + Page stops at 10, a page with slots asks before it goes, the only page stays; the key is set, refused in combat, cancelled by Escape, cleared", function()
+test("pages: + Page stops at 10, a page with slots asks before it goes, the only page stays; the key is set, refused in combat, canceled by Escape, cleared", function()
   local ns = loaded()
   local V = wheelView(ns)
   local L = ns.L

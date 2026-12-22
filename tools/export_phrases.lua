@@ -1,7 +1,7 @@
--- The English phrases of Locale/enUS.lua as CurseForge's localisation import takes them, one
+-- The English phrases of Locale/enUS.lua as CurseForge's localization import takes them, one
 -- L["KEY"] = "text" row each, sorted by key (the "TableAdditions" format). Run by
 -- tools/export_phrases.js in the release workflow, which uploads the result so translators on the
--- CurseForge localisation page always have every phrase. Works in Lua 5.1 and fengari.
+-- CurseForge localization page always have every phrase. Works in Lua 5.1 and fengari.
 -- EXPORT_SOURCE: the text of Locale/enUS.lua. Returns the rows as one string.
 local source = assert(EXPORT_SOURCE, "EXPORT_SOURCE is not set")
 local load = loadstring or load

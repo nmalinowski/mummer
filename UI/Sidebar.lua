@@ -264,7 +264,7 @@ end
 -- The selected scene's id, or nil when the voice has none.
 function Sidebar.selected() return selectedId end
 
--- Select a scene of the active voice (drawn in the selection colour and scrolled into view).
+-- Select a scene of the active voice (drawn in the selection color and scrolled into view).
 -- Returns true when it is one.
 function Sidebar.select(id)
   if not Sidebar.frame then return false end

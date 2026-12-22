@@ -31,7 +31,7 @@ jobs:
           ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?head_sha=$sha&per_page=100" \
             --jq '.workflow_runs[] | select(.status != "completed") | .id')
           for id in $ids; do
-            echo "Cancelling tests run $id for $sha"
+            echo "Canceling tests run $id for $sha"
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" || echo "Could not cancel run $id"
           done
   release:
@@ -71,7 +71,7 @@ jobs:
       - name: Run the tests
         run: npm test
         timeout-minutes: 20
-      # Sends every English phrase to the CurseForge localisation page, so translators there see new
+      # Sends every English phrase to the CurseForge localization page, so translators there see new
       # ones; the packager then fills each language's file from that page. Only adds phrases (never
       # removes one), skipped without CF_API_KEY, and a failure here never holds up the release.
       - name: Upload the English phrases to CurseForge
@@ -84,7 +84,7 @@ jobs:
             --form-string 'metadata={"language":"enUS","formatType":"TableAdditions","missing-phrase-handling":"DoNothing"}' \
             -F "localizations=<$RUNNER_TEMP/phrases.lua" \
             "https://wow.curseforge.com/api/projects/$project/localization/import"
-      # The packager fills each language's file from the CurseForge localisation page, and stops the
+      # The packager fills each language's file from the CurseForge localization page, and stops the
       # whole release if CurseForge won't let the key read that page. So check first: if the key can't
       # read it, package without translations (the packager's -l) and leave a warning on the run.
       - name: Check the CurseForge translations can be read

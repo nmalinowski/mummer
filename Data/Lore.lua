@@ -70,7 +70,7 @@ ns.Data.Lore = {
     },
     ["Silverpine Forest"] = {
       "An archmage of Dalaran summoned the worgen to Shadowfang Keep, and those beasts have haunted these woods ever since.",
-      "The Forsaken hold the Sepulcher, a crypt turned stronghold, at the heart of this grey and misty forest.",
+      "The Forsaken hold the Sepulcher, a crypt turned stronghold, at the heart of this gray and misty forest.",
       "Pyrewood Village looks peaceful by day, but when night falls its folk become the very beasts that stalk Silverpine.",
     },
     ["The Hinterlands"] = {
@@ -99,7 +99,7 @@ ns.Data.Lore = {
       "The Cauldron at the gorge's heart is a vast pit worked by Dark Iron overseers and their slaves. Stay well clear of its edge.",
     },
     ["Burning Steppes"] = {
-      "These lands were green once, until the Firelord's coming set them ablaze. They have smouldered ever since.",
+      "These lands were green once, until the Firelord's coming set them ablaze. They have smoldered ever since.",
       "Blackrock Mountain looms over the steppes, a fortress split between the Dark Iron dwarves below and the Blackrock orcs above.",
       "Black dragons soar over the steppes, for their brood keeps a lair in the upper spire of Blackrock Mountain.",
     },
@@ -125,7 +125,7 @@ ns.Data.Lore = {
     },
     ["Ghostlands"] = {
       "Tranquillien stands at the edge of the Ghostlands, a town where the Forsaken and the blood elves keep watch together.",
-      "The Ghostlands were once part of Eversong, until the Scourge passed through and left the forest grey and dying.",
+      "The Ghostlands were once part of Eversong, until the Scourge passed through and left the forest gray and dying.",
       "The Amani trolls of Zul'Aman lurk to the east, enemies of the elves since the elves first came to these lands.",
     },
     ["Isle of Quel'Danas"] = {
@@ -158,7 +158,7 @@ ns.Data.Lore = {
     ["Darkshore"] = {
       "Auberdine is the night elves' harbor on Darkshore, where ships sail to Teldrassil and to the Eastern Kingdoms.",
       "Old night elf ruins dot this coast, left from ages long past and now haunted by naga and worse.",
-      "Darkshore's forest is beautiful and sombre, and the Blackwood furbolgs here have fallen to a strange corruption.",
+      "Darkshore's forest is beautiful and somber, and the Blackwood furbolgs here have fallen to a strange corruption.",
     },
     ["Ashenvale"] = {
       "Ashenvale is the ancient forest of the night elves. Orcs first came here to cut its trees, and much blood was spilled over it.",

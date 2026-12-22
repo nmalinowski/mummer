@@ -57,7 +57,7 @@ test("every def has the pacing family the table gives, a label and a group", fun
   eq(ns.Moments.def("target.rpFirst").tags[1], "friendlyTarget")
 end)
 
-test("every def is available on retail and the five other flavours", function()
+test("every def is available on retail and the five other flavors", function()
   for _, flavor in ipairs({ "retail", "era", "tbc", "wrath", "mop", "forever" }) do
     MOCK.flavor = flavor
     local ns = setup()
@@ -271,7 +271,7 @@ test("the delay waits, then fires if the place still matches", function()
   eq(#sent(), 1)
 end)
 
-test("the delay is cancelled when the place stops matching before it elapses", function()
+test("the delay is canceled when the place stops matching before it elapses", function()
   local ns, scene, calls = zoneSetup("custom")
   add(ns, scene, "travel.zone", { zone = "Westfall", delay = 20 })
   place("Westfall", "Sentinel Hill")

@@ -91,7 +91,7 @@ function Suggest.rank(page)
   return best, second
 end
 
--- The slot a centre release plays: the best one, or nil.
+-- The slot a center release plays: the best one, or nil.
 function Suggest.centre(page)
   if type(page) == "number" then page = ns.Store.voice().wheel.pages[page] end
   local best = Suggest.rank(page)

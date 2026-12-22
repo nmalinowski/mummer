@@ -4,7 +4,7 @@ local _, ns = ...
 -- the moment's sentence, kept up to date as you edit; then a control for each of its type's
 -- filters (text: a box; number: a slider, or a box for a wide range; choice: a dropdown; toggle: a
 -- check; a spell name: a box that also takes a spell or an item dropped on it), the chance and
--- cooldown (shown greyed with the pacing preset's numbers unless "Use my own timing" is checked or
+-- cooldown (shown grayed with the pacing preset's numbers unless "Use my own timing" is checked or
 -- pacing is Custom), "Only in character", the scene it plays (choose another to move it), Test,
 -- Delete and Done. Nothing is saved before Done, opening another moment, or scrolling the row out
 -- of view; Escape gives up. Lua 5.1 only.

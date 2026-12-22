@@ -18,15 +18,15 @@ local L = ns.L
 
 local SLOTS = 8
 local STEP = 360 / SLOTS
-local RING_R = 118               -- slot centres from the wheel's centre
+local RING_R = 118               -- slot centers from the wheel's center
 local RING_R_TABS = 150          -- the same with the ring of page tabs inside the slots
-local TAB_R = 86                 -- page tab centres from the wheel's centre
+local TAB_R = 86                 -- page tab centers from the wheel's center
 local TAB_W, TAB_H = 38, 16
 local TAB_DWELL = 0.3            -- seconds pointing at a page tab before the page turns
 local TAP = 0.25                 -- a key let go of sooner than this, never off the hub, is a tap
 local MAX_OPEN_STAYING = 30      -- seconds a wheel left open by a tap waits for a click
 local ICON = 24                  -- a slot's icon
-local HUB_R = 60                 -- inside this the pointer is "in the centre"
+local HUB_R = 60                 -- inside this the pointer is "in the center"
 local RIM_R = 112                -- the drawn rim and body
 local SLOT_W, SLOT_H = 74, 40
 local LABEL_INSET = 3
@@ -129,11 +129,11 @@ local function onTab(x, y)
 end
 
 -- The slot the pointer is in. 0 while it is within the hub's radius of where the key went down,
--- so a tap that never moved is always the centre, unless it has gone onto a drawn slot the press
+-- so a tap that never moved is always the center, unless it has gone onto a drawn slot the press
 -- was not on (a ring moved to stay on screen can put one near the press). A page tab under the
 -- pointer is -(its page). Past that, the slot whose sector holds its angle, measured from the
--- ring's centre as drawn, so the slot the pointer is over is the slot chosen. On a wheel left open
--- by a tap the hub is measured from the ring's centre, where the player now points with a click.
+-- ring's center as drawn, so the slot the pointer is over is the slot chosen. On a wheel left open
+-- by a tap the hub is measured from the ring's center, where the player now points with a click.
 local function pick()
   local scale = W.body:GetEffectiveScale()
   local x, y = GetCursorPosition()
@@ -304,7 +304,7 @@ local function rank()
   W.best, W.second = ns.Suggest.rank(currentPage())
 end
 
--- Fonts and theme colours: on build and on every theme change.
+-- Fonts and theme colors: on build and on every theme change.
 local function restyle()
   if not W.body then return end
   local r, g, b = Theme.color("side")
@@ -540,7 +540,7 @@ end
 -- Opening, choosing, closing
 ----------------------------------------------------------------------------------------------------
 
--- Centre the wheel on the pointer, the whole of it kept on the screen.
+-- Center the wheel on the pointer, the whole of it kept on the screen.
 local function placeAtPointer()
   local body = W.body
   body:SetScale(ns.Store.settings().wheelScale or 1)
@@ -630,7 +630,7 @@ local function play(slot)
 end
 
 -- Play a slot ({ kind = "scene", id } or { kind = "emote", token }) as the wheel does, from a key
--- press or a click: the minimap's quick menu, the favourite scene keys and the emote search key.
+-- press or a click: the minimap's quick menu, the favorite scene keys and the emote search key.
 function Wheel.playSlot(slot) play(slot) end
 
 -- What pointed (from pick) chooses on the page in front: the suggestion for the hub (as last ranked,

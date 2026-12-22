@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Modern Dark: flat panels and one accent. Also the base the EllesmereUI skin recolours.
+-- Modern Dark: flat panels and one accent. Also the base the EllesmereUI skin recolors.
 local FONT = "Fonts\\ARIALN.TTF"
 local side = { 0.08, 0.08, 0.10, 1 }
 local accent = { 0.31, 0.82, 0.71, 1 }

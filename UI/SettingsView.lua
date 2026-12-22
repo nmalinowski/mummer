@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- The Settings view: one scrolling page of groups under headings (how often I speak, in
--- character, voices, speaking outdoors, look, favourite scenes, share, troubleshooting, about).
+-- character, voices, speaking outdoors, look, favorite scenes, share, troubleshooting, about).
 -- Built on the window's first use of the view. Every group reads the saved data afresh each time it
 -- is drawn and changes it only through the Store and friends. Window.open("settings", name) scrolls
 -- to the group of that name. Lua 5.1 only.
@@ -824,7 +824,7 @@ local function buildLook()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Favourite scenes: one place per scene key, each shown in the minimap's quick menu
+-- Favorite scenes: one place per scene key, each shown in the minimap's quick menu
 ----------------------------------------------------------------------------------------------------
 
 local function sceneOptions()

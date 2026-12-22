@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- The emote picker (a popup with a filter box and a list of the client's emotes, "None" first, then
--- the favourites and the recently used ones under their own headings, each emote with its mood) and
+-- the favorites and the recently used ones under their own headings, each emote with its mood) and
 -- the scene picker (a menu of the active voice's scenes). Shared by the line rows, the scene header
 -- and the wheel editor. The popup is built on first use and used again after.
 local Pickers = {}
@@ -59,7 +59,7 @@ local function moodNamed(needle)
   end
 end
 
--- Add the favourites and the recently used emotes to items, each under its heading when it has
+-- Add the favorites and the recently used emotes to items, each under its heading when it has
 -- any, and the heading over every emote when either had some.
 local function addFavouritesAndRecent(items, byToken)
   local sectionsShown = 0
@@ -78,7 +78,7 @@ local function addFavouritesAndRecent(items, byToken)
 end
 
 -- The items for the filter text: "None", then the emotes whose label or token contains it, or
--- whose mood it names. With no text, the favourites and the recently used come first under their
+-- whose mood it names. With no text, the favorites and the recently used come first under their
 -- headings, then every emote under its own.
 local function filtered(text)
   local needle = (text or ""):lower()
@@ -102,7 +102,7 @@ local function refilter(text)
   popup.list:scrollTo(1)
 end
 
--- A right click makes the emote a favourite, or takes it off, and the list is drawn again.
+-- A right click makes the emote a favorite, or takes it off, and the list is drawn again.
 local function toggleFavourite(item)
   if not item.token then return end
   ns.EmoteBook.toggleFavourite(item.token)
@@ -133,7 +133,7 @@ local function createRow(row)
   row.text:SetWordWrap(false)
   row.text:SetJustifyH("LEFT")
   row.text:SetJustifyV("MIDDLE")
-  -- A favourite's mark at the right edge, and the emote's mood just left of it.
+  -- A favorite's mark at the right edge, and the emote's mood just left of it.
   row.fav = row:CreateTexture(nil, "ARTWORK")
   row.fav:SetSize(MARK, MARK)
   row.fav:SetPoint("RIGHT", row, "RIGHT", -ROW_INSET, 0)

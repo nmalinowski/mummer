@@ -1,9 +1,9 @@
 local _, ns = ...
 
--- The buff back card, after Manners by Sacha (MIT licence, github.com/fpsacha/Manners): when
+-- The buff back card, after Manners by Sacha (MIT license, github.com/fpsacha/Manners): when
 -- somebody's buff landed on you and you know one to give them (Core/Favours.lua), a small card
 -- names them and the buff. A click on it, or the "Buff them back" key, targets them, casts it
--- and gives your own target back. Its close button lets the favour go; a right-button drag moves
+-- and gives your own target back. Its close button lets the favor go; a right-button drag moves
 -- the card (the place is kept).
 --
 -- Only the game's own secure button may cast a spell from a click, so this card is the addon's
@@ -19,12 +19,12 @@ local L = ns.L
 local WIDTH = 240
 local ICON = 32
 local DEFAULT_TOP = 220    -- below the screen's top, until the player drags the card elsewhere
-local TICK_SECONDS = 30    -- how often an owed favour's age is looked at again
+local TICK_SECONDS = 30    -- how often an owed favor's age is looked at again
 
 local card        -- { frame, icon, title, text, hint, close }
-local shown       -- { favour, gift } on the card now
+local shown       -- { favor, gift } on the card now
 local behind      -- something changed in a fight: look again when it ends
-local ticker      -- the one timer that looks at an owed favour's age again
+local ticker      -- the one timer that looks at an owed favor's age again
 local clicksBehind -- the game's key-down setting changed in a fight: apply it when it ends
 
 local function script(frame, name, fn, label)
@@ -33,7 +33,7 @@ end
 
 local function locked() return InCombatLockdown and InCombatLockdown() end
 
--- The unit token for a favour's giver, when the client has one: your target, the mouse's, or
+-- The unit token for a favor's giver, when the client has one: your target, the mouse's, or
 -- somebody in your group.
 local function unitOf(favour)
   for _, unit in ipairs({ "target", "mouseover" }) do
@@ -46,7 +46,7 @@ local function unitOf(favour)
 end
 
 -- What to offer now: an ask for water, a portal or a summon (Core/Services.lua), which will not
--- wait, else the newest owed favour you can give something to. Returns { favour, gift } or
+-- wait, else the newest owed favor you can give something to. Returns { favor, gift } or
 -- { ask }, or nil.
 function BuffBack.offer()
   if ns.Services.enabled() then
@@ -185,7 +185,7 @@ local function fill(entry)
   card.frame:Show()
 end
 
--- Show the favour to return now, or hide the card. In a fight nothing changes until it ends.
+-- Show the favor to return now, or hide the card. In a fight nothing changes until it ends.
 function BuffBack.refresh()
   if locked() then behind = true return end
   behind = false

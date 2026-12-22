@@ -4,7 +4,7 @@ local _, ns = ...
 -- nothing needs writing back at logout. Lua 5.1 only.
 local ADDON = "Mummer"
 
--- GetNormalizedRealmName can still be nil at ADDON_LOADED; the fallback removes what the normalised
+-- GetNormalizedRealmName can still be nil at ADDON_LOADED; the fallback removes what the normalized
 -- name drops (spaces, hyphens and dots, as MSP and Chomp do), so login and /reload give one key.
 local function characterKey()
   local read = ns.Client.readString

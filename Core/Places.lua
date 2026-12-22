@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- A voice for each kind of place, after Manners' profiles that switch by themselves (Manners by
--- Sacha, MIT licence): this character can pick a voice for the world, dungeons, raids and
+-- Sacha, MIT license): this character can pick a voice for the world, dungeons, raids and
 -- battlegrounds, and Mummer switches to it on going into that kind of place. Only a change of
 -- place switches: a voice you choose by hand stays until you go somewhere else (a /reload is no
 -- change of place), and a place with no voice picked leaves the voice as it is. Lua 5.1 only.

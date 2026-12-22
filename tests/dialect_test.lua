@@ -26,7 +26,7 @@ end)
 test("whole words are replaced, not parts of words, and case is kept", function()
   local ns = setup()
   eq(ns.Dialect.apply("You are my friend.", "troll"), "Ya be me bruddah.")
-  -- A lone "I" is a lowercase word for casing: it only capitalises its replacement at a sentence start.
+  -- A lone "I" is a lowercase word for casing: it only capitalizes its replacement at a sentence start.
   eq(ns.Dialect.apply("Yesterday I walked there.", "troll"), "Yestaday me walkin' dere.")
   eq(ns.Dialect.apply("I walked there.", "troll"), "Me walkin' dere.")
   eq(ns.Dialect.apply("The THE the.", "troll"), "Da DA da.", "a shouted word stays shouted")
@@ -96,7 +96,7 @@ test("chat links are never touched by a dialect", function()
   eq(ns.Dialect.apply("any1 doing |Hquest:1234|h[The Hunt]|h|r", "custom"),
      "anyone doing |Hquest:1234|h[The Hunt]|h|r", "the quest link comes out exactly as it went in")
   eq(ns.Dialect.apply("|cffa335ee|Hitem:19019|h[Thunderfury]|h|r is sus", "custom"),
-     "|cffa335ee|Hitem:19019|h[Thunderfury]|h|r is suspicious", "colour and item link kept, text around them dialected")
+     "|cffa335ee|Hitem:19019|h[Thunderfury]|h|r is suspicious", "color and item link kept, text around them dialected")
   eq(ns.Dialect.apply("|Kq1|k says hi", "custom"), "|Kq1|k says hi", "a battle.net link is kept")
   eq(ns.Dialect.apply("|Hquest:1|h[The Hunt]|h|r", "custom", "", 100, {}, { { from = "th", to = "d" } }),
      "|Hquest:1|h[The Hunt]|h|r", "letter sounds do not reach inside the link either")
@@ -654,21 +654,21 @@ test("casing: shouted stays shouted, names keep their sounds, accented letters a
   local ns = setup()
   eq(ns.Dialect.apply("HELLO there", "troll"), "HOWZIT dere", "a shouted word is replaced shouted")
   eq(ns.Dialect.apply("I met Thrall there.", "troll"), "Me met Thrall dere.",
-     "a capitalised word in mid-sentence is a name: no letter sound touches it")
+     "a capitalized word in mid-sentence is a name: no letter sound touches it")
   eq(ns.Dialect.apply("Thanks. Thrall there.", "troll"), "T'anks. Drall dere.",
      "at the start of a sentence a capital is just a capital")
   eq(ns.Dialect.apply("noël", "troll"), "noël", "no is not a word inside noël")
 end)
 
-test("raid markers, web addresses, named colours and commands are never dialected", function()
+test("raid markers, web addresses, named colors and commands are never dialected", function()
   local ns = setup()
   eq(ns.Dialect.apply("the {moon} is up", "troll"), "da {moon} be up high", "a raid marker is kept")
   eq(ns.Dialect.apply("see https://example.com/the-thing now", "troll"),
      "see https://example.com/the-thing now, mon", "a web address is kept whole")
   eq(ns.Dialect.apply("go to www.the.com", "troll"), "go on to www.the.com", "so is a www address")
-  eq(ns.Dialect.apply("|cnRED_FONT_COLOR:the|r", "troll"), "|cnRED_FONT_COLOR:da|r", "a named colour is kept")
+  eq(ns.Dialect.apply("|cnRED_FONT_COLOR:the|r", "troll"), "|cnRED_FONT_COLOR:da|r", "a named color is kept")
   eq(ns.Dialect.apply("|cffff0000bad|r", "troll"), "|cffff0000bad news|r",
-     "a colour code is eight digits: the word after it is still a word")
+     "a color code is eight digits: the word after it is still a word")
   eq(ns.Dialect.apply(".gm on", "troll"), ".gm on", "a client command is left alone")
   eq(ns.Dialect.apply("!roll the dice", "troll"), "!roll the dice", "a bot command is left alone")
   eq(ns.Dialect.apply("...the end", "troll"), "...da end", "a line that starts with dots is still speech")
@@ -684,14 +684,14 @@ test("a rule with a digit never breaks a shielded link", function()
      "|Hitem:1|h[A]|h |Hitem:2|h[B]|h two")
 end)
 
-test("a long line is cut between words and never inside a link or colour", function()
+test("a long line is cut between words and never inside a link or color", function()
   local ns = setup()
   local x = string.rep("x", 230)
   eq(ns.Dialect.fit(x .. " |cffa335ee|Hitem:1|h[Sword]|h|r more"), x,
-     "a link that does not fit goes whole, with its colour")
+     "a link that does not fit goes whole, with its color")
   local y = string.rep("y", 200)
   eq(ns.Dialect.fit(y .. " |cffa335ee|Hitem:1|h[Sword]|h " .. string.rep("z", 60)),
-     y .. " |cffa335ee|Hitem:1|h[Sword]|h|r", "a colour left open by the cut is closed")
+     y .. " |cffa335ee|Hitem:1|h[Sword]|h|r", "a color left open by the cut is closed")
   eq(ns.Dialect.fit("short"), "short")
   local out = ns.Dialect.apply(string.rep("good ", 40) .. "|cffa335ee|Hitem:1|h[Sword]|h|r", "troll")
   truthy(#out <= 255, "cut to a chat line")

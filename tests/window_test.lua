@@ -318,7 +318,7 @@ test("a 64-character scene name is cut to fit its row", function()
   truthy(within(row, ns.Sidebar.frame))
 end)
 
-test("clicking a row selects it in the selection colour and shows the scene", function()
+test("clicking a row selects it in the selection color and shows the scene", function()
   local ns = loaded()
   local page = fakeView(ns, "scene")
   local made = scenes(ns, { "Greeting", "Farewell" })
@@ -742,7 +742,7 @@ test("scene and voice names with a \"|\" show as typed in the sidebar, the voice
   local S = ns.Sidebar
   local row = rowFor(S.list, made[1].id)
   truthy(row, "the scene's row")
-  eq(row.name:GetText(), "Red||cffff0000Alert", "the row shows the pipe, not a colour")
+  eq(row.name:GetText(), "Red||cffff0000Alert", "the row shows the pipe, not a color")
   truthy(findText(S.voiceButton, "Bard|r"), "the voice name is drawn as typed")
   click(S.voiceButton)
   truthy(findText(ns.UI.Menu.popup(1).frame, "Bard|r"), "so is the voice menu")

@@ -420,7 +420,7 @@ local function buildWelcome(parent)
   link:SetAllPoints(welcome.lines[3].frame)
   link:RegisterForClicks("LeftButtonUp")
   link:SetScript("OnClick", Guard.wrap(function() ns.Window.open("wheel") end, "ScenePage.welcomeWheel"))
-  -- Under the mouse it reads as a link: the accent colour, underlined, and a tooltip.
+  -- Under the mouse it reads as a link: the accent color, underlined, and a tooltip.
   local under = welcome.frame:CreateTexture(nil, "ARTWORK")
   welcome.wheelUnderline = under
   under:SetHeight(1)
