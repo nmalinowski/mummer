@@ -39,6 +39,8 @@ end
 
 local function tick(held)
   if pending ~= held then stopTicker(held) return end
+  -- A play's line (opts.endless) waits for its actor however long it takes: no time runs out.
+  if held.endless then return end
   local kept = held.kept < MAX_KEPT and Prime.kept()
   if kept then held.kept = held.kept + 1 else held.left = held.left - 1 end
   if held.left <= 0 then expire() return end
@@ -48,10 +50,13 @@ end
 -- opts.fromMoment marks a line a moment chose (not one the player played from the wheel or /mum),
 -- which Prime.clear(true) drops.
 -- opts.text and opts.scene: what the line says and its scene's name, for the waiting line card.
+-- opts.endless: the line waits until it is sent or cleared, with no time running out (a play's
+-- line, Core/Stage.lua). opts.tag: anything the caller knows its own line by (Prime.tag).
 function Prime.hold(sendFn, onExpire, opts)
   local previous = pending
   local held = { send = sendFn, onExpire = onExpire, fromMoment = opts and opts.fromMoment and true or nil,
                  text = opts and opts.text, scene = opts and opts.scene,
+                 endless = opts and opts.endless and true or nil, tag = opts and opts.tag,
                  left = ns.Store.settings().primeExpiry, kept = 0 }
   pending = held
   stopTicker(previous)
@@ -82,6 +87,12 @@ function Prime.waiting()
   return pending.text, pending.scene
 end
 
+-- Whether the waiting line waits with no time running out (opts.endless).
+function Prime.endless() return pending ~= nil and pending.endless == true end
+
+-- The tag the waiting line was held with (opts.tag), or nil.
+function Prime.tag() return pending and pending.tag end
+
 -- Seconds before the waiting line is dropped unsaid, or nil with nothing waiting.
 function Prime.left()
   return pending and pending.left or nil
@@ -105,11 +116,13 @@ end)
 
 ns.Client.listen("PLAYER_DEAD", expire)
 
--- The key binding is the only trigger once the user turns the speak key on.
+-- The key binding is the only trigger once the user turns the speak key on. A play's line
+-- (opts.endless) never goes on any key or click: the actor reads it first, then clicks its card or
+-- presses the Speak key, so walking or turning the camera says nothing.
 -- Runs on every key release and click: with nothing held it returns before any other work.
 local function hardware()
   if not pending then return end
-  if ns.Store.settings().speakKey then return end
+  if pending.endless or ns.Store.settings().speakKey then return end
   Prime.flush()
 end
 

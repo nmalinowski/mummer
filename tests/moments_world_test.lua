@@ -65,6 +65,8 @@ local FAMILY = {
   ["combat.bossKill"] = "milestone",
   ["self.goldReached"] = "milestone", ["self.powerFull"] = "combat", ["self.auraGained"] = "routine",
   ["self.auraEnded"] = "routine",
+  ["social.resurrected"] = "social", ["social.cured"] = "social", ["social.buffedBack"] = "social",
+  ["self.petHungry"] = "alarm", ["self.companionOut"] = "routine",
 }
 
 local MINE = { "world.timeOfDay", "world.mailbox", "world.vendor", "world.holiday", "progress.questAccept",

@@ -152,7 +152,8 @@ test("every class on any flavour has about three class scenes of five lines", fu
   for _, token in ipairs(TOKENS) do
     local sets = ns.Data.Classes.enUS[token]
     truthy(sets, token)
-    eq(#sets, 3, token)
+    -- Three, and a fourth that thanks whoever you buff back where the class has a buff for others.
+    truthy(#sets == 3 or (#sets == 4 and sets[4].moment and sets[4].moment.type == "social.buffedBack"), token)
     local names = {}
     for _, set in ipairs(sets) do
       eq(type(set.spell), "number", token)
@@ -180,7 +181,7 @@ test("turning the class set on adds scenes and spell moments, off restores the v
   ns.Premades.setClassSet(true)
   eq(ns.Premades.hasClassSet(), true)
   local voice = Store.voice()
-  eq(#voice.scenes, 11); eq(#voice.moments, 5)
+  eq(#voice.scenes, 12); eq(#voice.moments, 6)   -- three scenes on spells, and one for buffing back
   local set = ns.Data.Classes.enUS.MAGE[1]
   local scene = sceneNamed(Store, set.name)
   eq(scene.premade, "class"); eq(#scene.lines, 5)
@@ -197,7 +198,7 @@ test("a spell the client cannot name drops only its scene", function()
   knownSpells(ns, "MAGE")
   MOCK.WORLD.spells[ns.Data.Classes.enUS.MAGE[2].spell] = nil
   ns.Premades.setClassSet(true)
-  eq(#Store.voice().scenes, 10); eq(#Store.voice().moments, 4)
+  eq(#Store.voice().scenes, 11); eq(#Store.voice().moments, 5)
   eq(sceneNamed(Store, ns.Data.Classes.enUS.MAGE[2].name), nil)
 end)
 
@@ -232,7 +233,7 @@ test("a name clash skips that scene and installs the rest", function()
   local clash = ns.Data.Classes.enUS.MAGE[1].name
   local own = Store.addScene(clash:upper())
   ns.Premades.setClassSet(true)
-  eq(#Store.voice().scenes, 11); eq(#Store.voice().moments, 4)
+  eq(#Store.voice().scenes, 12); eq(#Store.voice().moments, 5)
   eq(own.premade, nil)
   ns.Premades.setClassSet(false)
   eq(#Store.voice().scenes, 9)
@@ -243,7 +244,7 @@ test("turning the set on twice does not duplicate it", function()
   local ns, Store = load("MAGE")
   knownSpells(ns, "MAGE")
   ns.Premades.setClassSet(true); ns.Premades.setClassSet(true)
-  eq(#Store.voice().scenes, 11)
+  eq(#Store.voice().scenes, 12)
 end)
 
 test("editing a premade scene or its lines clears its premade field", function()
@@ -268,10 +269,10 @@ test("the class set belongs to the voice it was added to", function()
   eq(ns.Premades.hasClassSet(), false)
   ns.Premades.setClassSet(false)   -- nothing to remove here, and nothing removed from the first voice
   Store.useVoice(first)
-  eq(ns.Premades.hasClassSet(), true); eq(#Store.voice().scenes, 11)
+  eq(ns.Premades.hasClassSet(), true); eq(#Store.voice().scenes, 12)
   Store.useVoice(other.key)
   ns.Premades.setClassSet(true)
-  eq(ns.Premades.hasClassSet(), true); eq(#Store.voice().scenes, 3)
+  eq(ns.Premades.hasClassSet(), true); eq(#Store.voice().scenes, 4)
   Store.useVoice(first)
   ns.Premades.setClassSet(false)
   eq(ns.Premades.hasClassSet(), false); eq(#Store.voice().scenes, 8)
@@ -316,7 +317,8 @@ test("class lines for self-cast spells do not name a target", function()
   local selfCast = { PRIEST = true, DRUID = true, MONK = true, ROGUE = true, DEMONHUNTER = true, DEATHKNIGHT = true }
   for token, sets in pairs(ns.Data.Classes.enUS) do
     for _, set in ipairs(sets) do
-      if selfCast[token] and set.spell ~= 49576 then
+      -- A buff back scene names whoever you returned the favour to.
+      if selfCast[token] and set.spell ~= 49576 and not set.moment then
         for _, text in ipairs(set.lines) do truthy(not text:find("{target"), set.name .. ": " .. text) end
       end
     end

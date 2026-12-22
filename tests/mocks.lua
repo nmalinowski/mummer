@@ -12,12 +12,13 @@ local NO_EVENT = { era = { ACHIEVEMENT_EARNED = true }, tbc = { ACHIEVEMENT_EARN
 local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
 -- APIs a flavour lacks, removed after install.
 local MISSING = {
-  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName", "C_Weather" },
-  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather" },
-  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather" },
-  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather" },
-  mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_SpellBook", "C_Weather" },
-  forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName" },
+  retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName", "C_Weather",
+              "GetPetHappiness" },
+  era     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather", "C_PetJournal" },
+  tbc     = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather", "C_PetJournal" },
+  wrath   = { "GetSpecialization", "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_QuestLog", "C_SpellBook", "C_Weather", "C_PetJournal" },
+  mop     = { "C_Spell", "C_ChatInfo", "C_UnitAuras", "C_SpellBook", "C_Weather", "GetPetHappiness" },
+  forever = { "C_Spell", "CombatLogGetCurrentEventInfo", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName", "C_PetJournal" },
 }
 
 local function set(name, value) installed[#installed + 1] = name; _G[name] = value end
@@ -60,6 +61,7 @@ function MOCK.reset()
   -- Actions the game forbids this addon (see forbid below); the client's build (GetBuildInfo);
   -- every ADDON_ACTION_FORBIDDEN the mock raised, as { addon, func }.
   MOCK.forbidden, MOCK.buildInfo, MOCK.forbids = nil, nil, {}
+  MOCK.addonResult, MOCK.addonPrefixes = nil, nil
   MOCK.install()
 end
 
@@ -151,6 +153,23 @@ function MOCK.install()
     end,
     -- Chat closed to addons (an encounter or a rated match on Retail 12): WORLD.chatLockdown.
     InChatMessagingLockdown = function() return WORLD.chatLockdown == true end,
+    -- Addon messages: recorded in sent() as { kind = "addon", prefix, text, channel, target }.
+    -- MOCK.addonResult (a function of the message, or a number) is what the game answers: 0 sent,
+    -- 3 the allowance ran out, 11 lockdown, 12 the target is offline.
+    SendAddonMessage = function(prefix, text, channel, target)
+      local answer = MOCK.addonResult
+      if type(answer) == "function" then answer = answer(prefix, text, channel, target) end
+      answer = answer or 0
+      if answer == 0 then
+        sentList[#sentList + 1] = { kind = "addon", prefix = prefix, text = text, channel = channel, target = target, via = "C_ChatInfo" }
+      end
+      return answer
+    end,
+    RegisterAddonMessagePrefix = function(prefix)
+      MOCK.addonPrefixes = MOCK.addonPrefixes or {}
+      MOCK.addonPrefixes[prefix] = true
+      return true
+    end,
   })
   set("SlashCmdList", {})
   -- A click on a link in chat: the game's own handler (here it only records the link). Addons
@@ -445,11 +464,43 @@ function MOCK.install()
   set("C_Weather", { GetCurrentWeather = function() return WORLD.weather or { type = 0, intensity = 0 } end })
   -- World and progress state a test sets on WORLD: hour, date, calendar, quests, questLog, itemQuality.
   set("C_DateAndTime", { GetCurrentCalendarTime = function() return WORLD.date or { month = 12, monthDay = 25, year = 2026 } end })
+  -- Making events: each call is kept in WORLD.calendarCalls as { name, args... }; WORLD.openEvent
+  -- is the event the calendar has open (GetEventInfo), WORLD.invites its invite list.
+  local function call(name, ...)
+    WORLD.calendarCalls = WORLD.calendarCalls or {}
+    WORLD.calendarCalls[#WORLD.calendarCalls + 1] = { name, ... }
+  end
+  local function recorder(name) return function(...) call(name, ...) end end
   set("C_Calendar", {
     OpenCalendar = function() WORLD.calendarOpened = true end,
     SetAbsMonth = function(month, year) WORLD.calendarMonth = { month, year } end,
     GetNumDayEvents = function() return #(WORLD.calendar or {}) end,
     GetDayEvent = function(_, _, i) return WORLD.calendar and WORLD.calendar[i] end,
+    GetMonthInfo = function() local d = WORLD.date or { month = 12, year = 2026 } return { month = d.month, year = d.year } end,
+    GetMaxCreateDate = function() return WORLD.maxCreateDate end,
+    CreatePlayerEvent = recorder("CreatePlayerEvent"),
+    CreateGuildSignUpEvent = recorder("CreateGuildSignUpEvent"),
+    EventSetTitle = function(title) call("EventSetTitle", title); WORLD.openEvent = { title = title } end,
+    EventSetDescription = recorder("EventSetDescription"),
+    EventSetType = recorder("EventSetType"),
+    EventSetDate = recorder("EventSetDate"),
+    EventSetTime = recorder("EventSetTime"),
+    CanSendInvite = function() return WORLD.cannotInvite ~= true end,
+    EventInvite = recorder("EventInvite"),
+    AddEvent = recorder("AddEvent"),
+    GetEventInfo = function() return WORLD.openEvent end,
+    OpenEvent = recorder("OpenEvent"),
+    CloseEvent = recorder("CloseEvent"),
+    GetNumInvites = function() return #(WORLD.invites or {}) end,
+    EventGetInvite = function(i) return WORLD.invites and WORLD.invites[i] end,
+    EventSetModerator = recorder("EventSetModerator"),
+  })
+  -- Pets: a hunter pet's happiness on the Classic clients (WORLD.petHappiness), and the companion
+  -- out where the pet journal says (WORLD.companion = { guid, name }).
+  set("GetPetHappiness", function() return WORLD.petHappiness end)
+  set("C_PetJournal", {
+    GetSummonedPetGUID = function() return WORLD.companion and WORLD.companion.guid end,
+    GetPetInfoByPetID = function() if WORLD.companion then return true, nil, WORLD.companion.name end end,
   })
   -- WORLD.quests[id] = title (retail and Mists read it by id); WORLD.questLog[index] = title (the others).
   set("C_QuestLog", { GetTitleForQuestID = function(id) return WORLD.quests and WORLD.quests[id] end })

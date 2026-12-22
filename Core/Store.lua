@@ -195,6 +195,9 @@ local SETTING_CHECKS = {
   primeCard = function(v) return type(v) == "boolean" end,
   setupDone = function(v) return type(v) == "boolean" end,
   newsSeen = function(v) return type(v) == "string" end,
+  stageAccent = function(v) return type(v) == "boolean" end,
+  buffBack = function(v) return type(v) == "boolean" end,
+  services = function(v) return type(v) == "boolean" end,
 }
 function Store.setSetting(what, value)
   local check = SETTING_CHECKS[what]
@@ -208,6 +211,206 @@ end
 function Store.setPrimeCardAt(x, y)
   if isNumber(x) and isNumber(y) then db.settings.primeCardAt = { x = x, y = y }
   else db.settings.primeCardAt = nil end
+end
+
+-- Where the play prompter was dragged to (its centre, in UIParent units); nil puts it back.
+function Store.setStagePrompterAt(x, y)
+  if isNumber(x) and isNumber(y) then db.settings.stagePrompterAt = { x = x, y = y }
+  else db.settings.stagePrompterAt = nil end
+end
+
+-- Plays ----------------------------------------------------------------
+-- The account's plays (Core/Play.lua), shared by every character. Each change announces
+-- store.changed ("plays", nil, id).
+
+local MAX_PLAYS = 100
+
+function Store.plays() return db.plays end
+
+function Store.play(id)
+  for _, play in ipairs(db.plays) do
+    if play.id == id then return play end
+  end
+  return nil
+end
+
+local function playNameTaken(name, exceptId)
+  local lower = name:lower()
+  for _, play in ipairs(db.plays) do
+    if play.id ~= exceptId and play.name:lower() == lower then return true end
+  end
+  return false
+end
+
+-- A play's name with " 2", " 3"... added when another play already has it.
+function Store.uniquePlayName(name, exceptId)
+  name = ns.Play.cleanName(name)
+  if name == "" then name = L("STAGE_UNTITLED") end
+  if not playNameTaken(name, exceptId) then return name end
+  local n = 2
+  local function numberedName() return ns.Play.cleanName(ns.Schema.cut(name, ns.Play.MAX_NAME - 4)) .. " " .. n end
+  while playNameTaken(numberedName(), exceptId) do n = n + 1 end
+  return numberedName()
+end
+
+-- Save a play (from Play.parse or another player): a new one when id is nil. Returns its id, or
+-- nil and a message.
+function Store.savePlay(id, name, play)
+  local clean = ns.Play.clean(play)
+  if not clean then return nil, L("STAGE_PLAY_EMPTY") end
+  local existing = id and Store.play(id)
+  if id and not existing then return nil, L("STAGE_PLAY_GONE") end
+  if not existing and #db.plays >= MAX_PLAYS then return nil, L("STAGE_PLAY_FULL") end
+  clean.name = Store.uniquePlayName(name, id)
+  if existing then
+    clean.id = existing.id
+    for i, other in ipairs(db.plays) do if other == existing then db.plays[i] = clean end end
+  else
+    clean.id = db.settings.nextPlay
+    db.settings.nextPlay = clean.id + 1
+    db.plays[#db.plays + 1] = clean
+  end
+  emit("plays", nil, clean.id)
+  return clean.id
+end
+
+function Store.deletePlay(id)
+  for i, play in ipairs(db.plays) do
+    if play.id == id then
+      table.remove(db.plays, i)
+      emit("plays", nil, id)
+      return true
+    end
+  end
+  return false
+end
+
+-- The saved play with this fingerprint (Play.fingerprint), or nil.
+function Store.playByFingerprint(fingerprint)
+  for _, play in ipairs(db.plays) do
+    if ns.Play.fingerprint(play) == fingerprint then return play end
+  end
+  return nil
+end
+
+-- Showings ---------------------------------------------------------------
+-- Plays put on the calendar (Core/StageCalendar.lua). Each change announces store.changed
+-- ("showings", nil, id).
+
+local MAX_SHOWINGS = 50
+
+function Store.showings() return db.showings end
+
+function Store.showing(id)
+  for _, showing in ipairs(db.showings) do
+    if showing.id == id then return showing end
+  end
+  return nil
+end
+
+-- Keep a showing; the oldest goes when there are MAX_SHOWINGS already. Returns its id.
+function Store.addShowing(showing)
+  if #db.showings >= MAX_SHOWINGS then table.remove(db.showings, 1) end
+  showing.id = db.settings.nextShowing
+  db.settings.nextShowing = showing.id + 1
+  db.showings[#db.showings + 1] = showing
+  emit("showings", nil, showing.id)
+  return showing.id
+end
+
+-- Change a showing's fields: changes = { seen = true }, { mods = {} } and the like.
+function Store.updateShowing(id, changes)
+  local showing = Store.showing(id)
+  if not showing then return false end
+  for key, value in pairs(changes) do showing[key] = value end
+  emit("showings", nil, id)
+  return true
+end
+
+function Store.forgetShowing(id)
+  for i, showing in ipairs(db.showings) do
+    if showing.id == id then
+      table.remove(db.showings, i)
+      emit("showings", nil, id)
+      return true
+    end
+  end
+  return false
+end
+
+-- Favours ----------------------------------------------------------------
+-- Who buffed, raised or cured the player (Core/Favours.lua), oldest first. Each change announces
+-- store.changed ("favours", nil, id).
+
+local MAX_FAVOURS = 300   -- for each character: one busy character never pushes out another's
+
+function Store.favours() return db.favours end
+
+function Store.favour(id)
+  for _, favour in ipairs(db.favours) do
+    if favour.id == id then return favour end
+  end
+  return nil
+end
+
+-- Keep a favour; the owner's oldest goes when they have MAX_FAVOURS already. Returns its id.
+function Store.addFavour(favour)
+  local count, oldest = 0, nil
+  for i, kept in ipairs(db.favours) do
+    if kept.owner == favour.owner then
+      count = count + 1
+      oldest = oldest or i
+    end
+  end
+  if count >= MAX_FAVOURS then table.remove(db.favours, oldest) end
+  favour.id = db.settings.nextFavour
+  db.settings.nextFavour = favour.id + 1
+  db.favours[#db.favours + 1] = favour
+  emit("favours", nil, favour.id)
+  return favour.id
+end
+
+function Store.updateFavour(id, changes)
+  local favour = Store.favour(id)
+  if not favour then return false end
+  for key, value in pairs(changes) do favour[key] = value end
+  emit("favours", nil, id)
+  return true
+end
+
+-- Forget every favour of one owner, with one change for everything that shows them.
+function Store.forgetFavoursOf(owner)
+  local kept, gone = {}, 0
+  for _, favour in ipairs(db.favours) do
+    if favour.owner == owner then gone = gone + 1 else kept[#kept + 1] = favour end
+  end
+  if gone == 0 then return 0 end
+  db.favours = kept
+  emit("favours")
+  return gone
+end
+
+function Store.forgetFavour(id)
+  for i, favour in ipairs(db.favours) do
+    if favour.id == id then
+      table.remove(db.favours, i)
+      emit("favours", nil, id)
+      return true
+    end
+  end
+  return false
+end
+
+-- The blessing a paladin gives a class first (Core/Favours.lua); nil goes back to the default.
+function Store.setBlessing(class, spellId)
+  if type(class) ~= "string" then return end
+  db.settings.blessings[class] = type(spellId) == "number" and spellId or nil
+  ns.Bus.emit("settings.changed", "blessings")
+end
+
+function Store.setBuffBackAt(x, y)
+  if isNumber(x) and isNumber(y) then db.settings.buffBackAt = { x = x, y = y }
+  else db.settings.buffBackAt = nil end
 end
 
 -- A zone tale was heard (the lore journal). zone: the English zone name; n: the tale's number.
@@ -291,6 +494,8 @@ function Store.voices()
   end)
   return list
 end
+
+function Store.voiceByKey(key) return db.voices[key] end
 
 function Store.useVoice(key)
   if not db.voices[key] then return false, L("VOICE_MISSING") end

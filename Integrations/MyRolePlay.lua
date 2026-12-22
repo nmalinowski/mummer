@@ -231,10 +231,11 @@ local function profileChanged(name)
   ns.Bus.emit("persona.unlinked", name)
 end
 
--- Total RP 3 or Kinship, when present, is followed instead (Integrations/TotalRP3.lua,
--- Integrations/Kinship.lua).
+-- Total RP 3, Kinship or XRP, when present, is followed instead (Integrations/TotalRP3.lua,
+-- Integrations/Kinship.lua, Integrations/XRP.lua).
 local function outranked()
   return (ns.TotalRP3 and ns.TotalRP3.present()) or (ns.Kinship and ns.Kinship.present())
+    or (ns.XRP and ns.XRP.present())
 end
 
 -- Every second: two reads and two comparisons, no allocation unless something changed. If a

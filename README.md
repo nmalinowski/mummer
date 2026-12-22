@@ -2,9 +2,43 @@
 
 Mummer gives your World of Warcraft character a voice. You write the lines your character would say, gather them into scenes, and Mummer speaks them at fitting moments: when you mount up, enter a city, target an innkeeper, win a duel. Or hold a key, flick the mouse towards a scene on the context wheel, and let go.
 
-It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3 or Kinship loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
+It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3, Kinship or XRP loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-## What's new in 2.4.7
+New in 3.0.0: put on a play with your whole group, buff people back in one click, and use Mummer alongside XRP, Manners and Ultimate Calendar.
+
+## What's new in 3.0.0
+
+Mummer 3.0.0 is the biggest release yet: your whole group can now put on a play together, buffing back from Manners comes built in, and Mummer works with more of the addons roleplayers already use.
+
+### Plays for the whole group
+
+- **Stage a play together.** Put on Hamlet, Romeo and Juliet or a guild drama of your own with your party or raid. Each player is cast in a role, follows the script on a prompter, and says their own lines when their cue comes. As each line is said, everyone's place moves on.
+- **Write or paste a script** on the new Stage page: `ROMEO: But soft...`, emotes and yells, stage directions and scene headings. Long speeches are split into chat-sized lines for you.
+- **Direct the show.** Cast roles from your group, call places with a countdown everyone sees, pause, go back, skip or jump to a scene. Any role nobody plays is read by the director.
+- **Perform in public.** The cast groups up so their lines stay in step, but every line goes out in /say, /yell or /e, so anyone nearby can watch, with or without Mummer.
+- **Rehearse in private.** Run the same play with every line in party or raid chat, for the cast alone. Or rehearse on your own, as one role or reading it through, with nothing said aloud.
+- **Read before you speak.** Your line waits on its card until you click it or press the "Say the waiting line" key, so walking or turning the camera never says it by mistake.
+- **Put it on the calendar.** The Schedule tab makes a calendar event for a showing, for the players you name or as a guild sign-up, and can let the invited actors invite more people.
+- An example scene from Romeo and Juliet to try it with, and `/mumplay` to run everything from chat.
+
+### Courtesy, after Manners
+
+- **Buff them back in one click.** When somebody buffs you, a small card in Mummer's own theme names them and the buff you can give back. A click, or the "Buff them back" key, targets them, casts it and gives your own target back.
+- **A favour ledger** keeps who buffed, raised or cured you and what became of each, and `/mum ask` politely asks your target for a buff you lack.
+- **Thank-you moments** for whoever resurrects or cures you, and class lines in your own accent for when you buff someone back.
+- **Blessings by class**: a paladin picks the blessing each class gets first.
+- **Services**: when somebody in chat asks for water, a portal or a summon you can give, the same card offers it.
+- **Goals**: goals for good manners and for plays, three weekly goals each Monday, and six ranks to climb.
+
+### And more
+
+- **A voice for each place**: pick a voice for the world, dungeons, raids and battlegrounds, and Mummer switches to it as you go.
+- **Pet moments**: a hunter's pet growing hungry, and a companion called out to follow you.
+- **More addons supported**: XRP joins Total RP 3, Kinship and MyRolePlay, and Mummer works with Manners and Ultimate Calendar. See [Works with](#works-with) below.
+
+Scenes, scripts and moments work exactly as before. See [CHANGELOG.md](CHANGELOG.md) for every detail.
+
+### New in 2.4.7
 
 - **Your lines come first**: a moment never pushes aside a line or script step you started, and pausing moments keeps your own waiting line.
 - **Player housing**: neighbourhoods and houses count as the open world, for moments and for lines that wait for a key press.
@@ -69,10 +103,11 @@ Screenshots to take for this page and the CurseForge page:
 - **Composed and scripted scenes.** A line can be assembled from lead, speech and close pools, so it sounds freshly worded every time; a scene can instead play timed steps in order (say this, wait, emote that). A step can also run a slash command that another addon added, such as one that summons a mount or changes an outfit; the game's own commands and `/mum` are never run, and steps like these are dropped from scenes you import. Lines can also carry conditions — only at a level, only in combat, only for strangers or old friends, only in a mood — written as `!level`, `!combat`, `!target`, `!met` and `!moodmin` rows in the line editor.
 - **Memory and mood.** Mummer remembers the players your character has met: first meetings and reunions are moments of their own (a meeting is an emote or words exchanged out in the world, never just a click, and never with your own group or inside an instance; joining a party or raid counts once as a meeting with each member, and again only if they leave and rejoin; "I meet a roleplayer" takes the same emote or words), and lines can say how often you have met someone or when you last saw them. A session mood, moved by wins, deaths and drinks and settling back to calm, can colour lines through `{mood}` and mood conditions.
 - **More variables and a kill counter.** `{lore}`, `{boss}`, `{faction}`, `{standing}`, `{weather}`, `{buff}`, `{whisper}`, `{skill}`, `{kills}`, `{killsTotal}`, `{mood}`, `{memory.times}`, `{memory.lastSeen}`, `{memory.ago}` and your own pronouns `{player.they}`, `{player.them}` and `{player.their}` join the existing variables (write one with a capital, `{Target.they}`, to start a sentence), and "I reach a kill count" fires every Nth kill where the combat log is open to addons.
+- **Plays for several players.** The Stage page keeps plays for your whole account: paste or write a script, one row each (`ROMEO: a line`, a row with no name goes on with the same speaker, `JULIET: /e kneels.` for an emote, `/y` for a yell, `[Exit Romeo]` for a stage direction and `# Act 2` for a scene). Stage it, and the play is offered to your party or raid; players with Mummer join, ask for a role, get the play and are cast. When the director starts it, every line waits for the player who plays its role to click its card or press the "Say the waiting line" key, with a prompter showing the line before, the line now and what comes next, and your own lines marked. As each line is said, everyone's place moves on. The director can call places, pause, go back, skip and jump to a scene, and reads any role nobody plays. The cast must be in a group, but the lines are public: they go out in /say, /yell or /e for everyone around, with or without Mummer. Tick "Private rehearsal in group chat" before Stage it to run the play in party or raid chat instead, for the cast alone. Rehearse alone to practise: your lines show only in your chat and the others go by on their own. A play's lines are said in the script's own words unless you tick "Use my accent", and moments keep quiet while a play is on.
 - **Sharing.** Export a voice or a single scene as text and import it on another account; nothing is overwritten without asking.
 - **Themes.** Storybook (parchment and ink), Modern Dark, and Blizzard, the game's own look.
 - **Escape menu button.** A "Mummer" button in the game menu opens straight into Settings, chained below other addons' menu buttons (such as EllesmereUI's) and given room by the menu.
-- **MyRolePlay, Total RP 3 and Kinship.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. Setting IC or OOC in Mummer (or `/mum ic` / `/mum ooc`) sets it in the followed addon as well. When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay. A scene's RP Currently box sets the Currently text on your Total RP 3 or MyRolePlay profile each time the scene is said.
+- **MyRolePlay, Total RP 3, Kinship and XRP.** RP names, titles and pronouns in lines, silence while Out Of Character, and voices that follow your roleplay profile. Setting IC or OOC in Mummer (or `/mum ic` / `/mum ooc`) sets it in the followed addon as well. When several are installed, Total RP 3 is followed first, then Kinship, then XRP, then MyRolePlay. A scene's RP Currently box sets the Currently text on your Total RP 3, XRP or MyRolePlay profile each time the scene is said.
 - **EllesmereUI.** With EllesmereUI installed, Mummer draws in its look and follows its accent colour.
 - **Personality presets.** Twelve personalities (Noble, Brute, Scholar, Trickster, Reveler, Mystic, Gentle soul, Mercenary, Nervous wreck, Zealot, Stoic veteran and Outlaw), each six scenes with their moments: a greeting, an arrival line, a battle cry, a victory line, a cry when badly hurt and an idle emote. Pick one in Settings or with `/mum personality`, or tick "Use my RP profile's personality traits" and the traits on your Total RP 3, Kinship or MyRolePlay profile choose it, with your pick as the fallback. Untouched personality scenes are swapped when the personality changes; ones you edited are yours to keep.
 - **Small comforts.** A launcher for data bar addons such as Titan Panel, ChocolateBar and Bazooka (when one of them is installed), the window closing itself in combat and coming back after (Settings can turn that off), and `/mum last` to open the line you just said in the editor. Right-click the minimap button for a quick menu of your favourite scenes and the scenes on your wheel (shift-right-click mutes). When a line waits outdoors for your next key press, a small card shows it: click it to say the line, drag it where you like, or drop the line.
@@ -106,11 +141,13 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum test <scene>` | Show the scene's next line in your own chat, without saying it. |
 | `/mum export` | Export the active voice as text; `/mum export <scene>` exports one scene. |
 | `/mum import` | Paste a voice or scene someone shared. |
-| `/mum link` | Link your current roleplay profile (MyRolePlay, Total RP 3 or Kinship) to the active voice; `/mum link dismiss` carries on without linking. |
+| `/mum link` | Link your current roleplay profile (MyRolePlay, Total RP 3, Kinship or XRP) to the active voice; `/mum link dismiss` carries on without linking. |
 | `/mum classes on` | Add the premade scenes for your class (`/mum classes off` removes them). |
 | `/mum personality <name>` | Give this voice a personality preset; `/mum personality` lists them, `profile` takes it from your RP profile's traits and `off` removes it. |
 | `/mum lore` | Print a tale about the zone you stand in; `/mum lore say` tells it in /say. |
 | `/mum journal` | Open the lore journal: the zone tales you have heard, region by region. |
+| `/mum favours` | Open the favour ledger: who buffed, raised or cured you, and what you gave back. |
+| `/mum ask` | Whisper your target one polite line asking for a buff their class gives and you lack. |
 | `/mum setup` | Open the first-run setup again: personality, dialect and the wheel key. |
 | `/mum news` | Show what's new in this release again. |
 | `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Local lore, Quirks, Critter and Corpse scenes new in 2.3.0. |
@@ -122,8 +159,31 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum debug` | Turn debug messages on or off (`/mum debug on`, `/mum debug off`): a chat line for each moment that fires or is skipped and why, and each line sent. `/mum debug report` prints the client, the moments it cannot have and anything the game blocked; `/mum debug reset` forgets what was blocked. |
 | `/mum debug menu` | Show what Mummer sees of the Escape menu and its Mummer button (and make the button if it can be made). |
 | `/mum debug dialect` | Show what the Dialect page is doing: build it, then report its frame, list and rule counts. |
+| `/mumplay` | Show or hide the play prompter (`/mummerplay` works too). |
+| `/mumplay stage` | Open the Stage page: your plays, and the company of the play you are in. |
+| `/mumplay join`, `/mumplay leave` | Join the play someone in your group offers, or leave the one you are in. |
+| `/mumplay cue` | Have your line wait for your key press again after it was put away. |
+| `/mumplay places [seconds]` | Director: count down to curtain up (10 seconds unless you give a number). |
+| `/mumplay start`, `pause`, `back`, `skip`, `end` | Director: start or go on, pause, go back one row, skip one, or end the play. |
 
-Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel", "Say the waiting line", "Say a random line", "Show a quirk", "Do a random emote", "Search emotes" and "Favourite scene 1" to "Favourite scene 10".
+Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel", "Say the waiting line", "Say a random line", "Show a quirk", "Do a random emote", "Search emotes", "Show or hide the play prompter", "Buff them back", "Ask my target for a buff" and "Favourite scene 1" to "Favourite scene 10". "Say the waiting line" also says your line in a play.
+
+## Works with
+
+Every addon here is optional. Mummer finds it when it is installed and enabled, and works on its own without any of them.
+
+| Addon | What Mummer does with it |
+| --- | --- |
+| Total RP 3 | RP names, titles and pronouns in lines, quiet while you are out of character, voices that follow your profile, and Currently text set by a scene. |
+| Kinship | RP names, titles and pronouns, quiet while out of character, and voices that follow your profile (Retail and Forever). |
+| [XRP](https://github.com/wow-rp-addons/XRP) | **New in 3.0.0.** RP names, titles and pronouns, in-character status (Looking for Contact and Storyteller count as in character), Currently text, and profiles linked to voices. |
+| MyRolePlay | RP names, titles and pronouns, quiet while out of character, voices that follow your profile, and Currently text. |
+| [Manners](https://github.com/fpsacha/Manners) | **New in 3.0.0.** Manners' own button buffs back and Mummer's card steps aside. Mummer still says your buff back lines in your voice, counts your goals from what Manners does and opens Manners' ledger. With its Services module on, Mummer's services step aside too. |
+| [Ultimate Calendar](https://www.curseforge.com/wow/addons/ultimatecalendar) | **New in 3.0.0.** On Classic Era, Season of Discovery, Burning Crusade Classic and Forever, scheduling a play opens its event window filled in, with the invites. |
+| EllesmereUI | Mummer draws in its look and follows its accent colour. |
+| Titan Panel, ChocolateBar, Bazooka | A Mummer launcher on your data bar. |
+
+When several roleplay profile addons are installed, Total RP 3 is followed first, then Kinship, then XRP, then MyRolePlay.
 
 ## Supported clients
 
@@ -135,23 +195,62 @@ Outdoors, the game only lets an addon /say, /yell or /e straight from a key pres
 
 Inside dungeons and raids, and on Party, Raid and Instance channels, lines go out at once as they are. The context wheel and `/mum <scene>` are key presses themselves, so they say and yell aloud at once everywhere.
 
+## How do plays work with other players?
+
+Every player in the play needs Mummer and must be in the director's party or raid: Mummer's copies talk to each other with addon messages, which the game sends only to a group, a guild or one player. The audience needs nothing: the lines themselves go out in /say, /yell and /e, so everyone nearby sees the play as ordinary chat. A private rehearsal sends them to party or raid chat instead, where only the cast sees them. The game also asks for a key press for every line an addon says outdoors, so a play can never run by itself: when your cue comes, your line waits on the prompter and the waiting line card until you click the card or press the "Say the waiting line" key, however long you take. Any other key or click leaves it waiting, so you can read it first and walk or turn the camera without saying it.
+
+- **Where it works**: anywhere out in the world, in cities and in player housing. During a boss fight, a Mythic+ run or a rated match the game closes chat and addon messages to addons, so a play waits until it is over.
+- **Trial and veteran accounts** cannot send addon messages since 12.1.7. They can still join when the director casts them: the others follow them by hearing what they say.
+- **Horde and Alliance** cannot read each other's /say, only emotes, so a mixed-faction cast reads best in emotes.
+- **Big plays** arrive in pieces, within the game's allowance for addon messages, so a long script takes a little while to reach everyone. A player who already keeps the same play gets nothing sent again. Up to 500 rows and 40 roles a play, and 100 plays an account.
+- **Sharing a script** outside the game is plain text: copy it from the script box and paste it into a new play.
+
+## How does buffing back work?
+
+When somebody else's buff lands on you and your class has a buff for others (Arcane Intellect, Power Word: Fortitude, Mark of the Wild, a paladin's blessings, Skyfury, Blessing of the Bronze, Battle Shout and the like), the buff back card shows who it was and what you can give them. Click it, or press the "Buff them back" key (Key Bindings, under Mummer), and it targets them, casts your buff and gives your own target back. Its close button lets the favour go; drag it with the right button to move it.
+
+- **Only a key press or a click casts.** The game lets an addon cast only through its own secure button, so the card is Mummer's one secure frame. In a fight the game freezes it: whoever it showed at the pull stays until the fight ends.
+- **Targeting is by name**, then your target comes back. Somebody the game has no name for (a passer-by it gives no unit for) cannot be buffed back.
+- **A favour is offered for an hour.** Mana-only buffs are not offered to somebody with no mana bar, nor a buff they already wear.
+- **The favour ledger** (the Favours page, or `/mum favours`) lists who buffed, raised or cured you and what became of each: owed, returned (and with what), let go or thanked. Cures are heard from the combat log, so on Retail 12 and Forever, where it is closed to addons, they are not kept.
+- **Asking**: `/mum ask`, the "Ask my target for a buff" key or the Favours page's Ask my target whispers your target one polite line for a buff their class gives and you lack.
+- **Thanks**: the "Someone resurrects me" and "Someone cures me" moments say a line of your choice to whoever did it, as "Someone buffs me" already does.
+- **Blessings**: a paladin's Blessings button on the Favours page picks the blessing each class is given first (Might for those who fight with weapons and Wisdom for those who live by mana, until you pick).
+- **Services**: when somebody asks in chat for water, a portal or a summon that you can give, the card offers it for two minutes, ahead of any favour. A click casts the portal or the summoning ritual on them; for water it targets them and casts your conjuring spell, and you open the trade.
+- **Lines**: `/mum classes on` adds a scene for your class that thanks whoever you buff back, in your voice's accent and with your RP name. The "I buff someone back" moment can say any scene of yours.
+- **Goals** (the Favours page's Goals tab): buffing back, being buffed, raised or cured, asking, and finishing and scheduling plays count toward goals. Each goal gives points, the points give a rank (Stranger to Paragon), and three weekly goals change every Monday.
+- **With Manners installed and enabled**, its own button buffs back and Mummer's card stays off. Mummer still says your buff back lines in your voice and counts your goals from what Manners does, and the Favours page opens Manners' ledger. With Manners' Services module on, Mummer's services step aside.
+- Switch the card or the services off on the Favours page. Buffing back, blessings, services and goals are adapted from Manners by Sacha (MIT licence).
+
+## Can Mummer switch voice by itself?
+
+Yes: Settings, "A voice for each place", picks a voice for the world, dungeons, raids, and battlegrounds and arenas. Mummer switches this character to it on going into that kind of place. A voice you choose by hand stays until you go somewhere else, and a place with no voice picked keeps the voice you have.
+
+## How do I put a play on the calendar?
+
+Open the Stage page's Schedule tab, pick the play, the day and the time (realm time, as the calendar shows it), and who it is for: the players you name (Add my group fills in your party or raid) or your guild, as a sign-up event. Tick "Actors may invite others" and the invited players are made the event's moderators once the calendar has it, so they can invite more people.
+
+- **Retail and Mists**: Schedule fills in the event on the game's own calendar, and Save to calendar puts it there. The game lets an addon save an event only from a click, so it is a second button.
+- **Classic Era, Season of Discovery, Burning Crusade Classic and Forever**: with [Ultimate Calendar](https://www.curseforge.com/wow/addons/ultimatecalendar) installed, Schedule opens its event window filled in, with the invites, and you press Create there. Without it, Mummer uses the game's calendar functions where the client has them.
+- The plays you scheduled are listed on the left until their time has passed. Click one to fill in the form from it again, open its play, or forget it.
+
 ## If something is blocked
 
 If the game says Mummer "has been blocked from an action only available to the Blizzard UI", Mummer notes what it was doing at that moment and prints a line saying so. Type `/mum debug report` to see it, with your client's version and build and the moments this client cannot have. A feature the game forbade (a key binding, a keyboard hook, an event) is left off on that game build from then on; `/mum debug reset` lets Mummer try it again. On Retail 12 and the Forever client the combat log is closed to addons, so the kill moments (and the kill counter) are not offered there.
 
 For more detail, type `/console taintLog 1`, `/reload`, play until the message appears, then look in `Logs/taint.log` in your World of Warcraft folder. `/console taintLog 0` turns it off again. Please include the report and the log in a GitHub issue.
 
-## MyRolePlay, Total RP 3 and Kinship
+## MyRolePlay, Total RP 3, Kinship and XRP
 
-Both are optional. When any is loaded:
+All four are optional. When any is loaded:
 
 - Lines can use your RP name and title and your target's RP name, race, class and pronouns, falling back to the game's own names.
 - A voice can be linked to a roleplay profile; switching profile switches voice. Switching to a profile with no linked voice prints a notice with a link (or `/mum link`) and pauses "only in character" moments until you link one or dismiss it.
 - Setting your status to Out Of Character silences "only in character" moments; `/mum ic` and `/mum ooc` override it until your status next changes, and set your status in the followed addon too. Out of character, your typed chat keeps no accent.
-- A scene with text in its RP Currently box puts that text in your Total RP 3 or MyRolePlay profile's Currently field each time it is said.
+- A scene with text in its RP Currently box puts that text in your Total RP 3, XRP or MyRolePlay profile's Currently field each time it is said.
 - Pronouns come from the target's profile when Mummer recognises them, otherwise they/them and a neutral word you choose per voice ("friend" by default). They are never guessed from a character's looks.
 
-When several are installed, Total RP 3 is followed first, then Kinship, then MyRolePlay. Profiles are followed by name, so renaming a profile in any of them breaks its link until you link it again with `/mum link`. In Total RP 3, pronouns are read from the profile's pronouns misc info entry, and your status is its In Character switch. In Kinship, your status counts as in character while it is In Character or Looking for RP, and other players are read from the MSP fields they broadcast, with Kinship's title-before-the-name put back in front of their name.
+When several are installed, Total RP 3 is followed first, then Kinship, then XRP, then MyRolePlay. Profiles are followed by name, so renaming a profile in any of them breaks its link until you link it again with `/mum link`. In Total RP 3, pronouns are read from the profile's pronouns misc info entry, and your status is its In Character switch. In Kinship, your status counts as in character while it is In Character or Looking for RP, and other players are read from the MSP fields they broadcast, with Kinship's title-before-the-name put back in front of their name. In XRP, your status counts as in character for In Character, Looking for Contact and Storyteller, and setting IC or OOC in Mummer sets it through XRP's own status.
 
 ## EllesmereUI
 
@@ -165,4 +264,4 @@ Ideas and moment requests are welcome as GitHub issues.
 
 ## Credits and license
 
-Mummer is released under the MIT licence (see `LICENSE`). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+Mummer is released under the MIT licence (see `LICENSE`). Buffing back, the favour ledger and the class buff list are adapted from [Manners](https://github.com/fpsacha/Manners) by Sacha, also under the MIT licence (Copyright (c) 2026 Sacha). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).

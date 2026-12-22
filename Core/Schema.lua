@@ -778,6 +778,152 @@ local function repairSettings(ctx, db)
   -- Only a first install is offered the setup; data saved by an earlier version counts as set up.
   field(ctx, s, "setupDone", isBoolean, not fresh)
   repairLoreHeard(ctx, s)
+  -- Plays (Core/Stage.lua): whether a play's lines go out in the voice's accent, and where the
+  -- prompter was dragged to.
+  field(ctx, s, "stageAccent", isBoolean, false)
+  local at = s.stagePrompterAt
+  if at ~= nil and not (isTable(at) and isNumber(at.x) and isNumber(at.y)
+      and math.abs(at.x) < FAR and math.abs(at.y) < FAR) then
+    s.stagePrompterAt = nil; note(ctx, "type")
+  end
+  if s.stagePrompterAt then s.stagePrompterAt = { x = s.stagePrompterAt.x, y = s.stagePrompterAt.y } end
+  field(ctx, s, "nextPlay", isId, 1)
+  field(ctx, s, "nextShowing", isId, 1)
+  -- Favours (Core/Favours.lua): the buff back card, where it was dragged, and the next id.
+  field(ctx, s, "buffBack", isBoolean, true)
+  field(ctx, s, "services", isBoolean, true)   -- offer water, portals and summons asked for (Core/Services.lua)
+  local back = s.buffBackAt
+  if back ~= nil and not (isTable(back) and isNumber(back.x) and isNumber(back.y)
+      and math.abs(back.x) < FAR and math.abs(back.y) < FAR) then
+    s.buffBackAt = nil; note(ctx, "type")
+  end
+  if s.buffBackAt then s.buffBackAt = { x = s.buffBackAt.x, y = s.buffBackAt.y } end
+  field(ctx, s, "nextFavour", isId, 1)
+  field(ctx, s, "blessings", isTable, {})
+  for class, id in pairs(s.blessings) do
+    if not (isString(class) and class:match("^%u+$") and isId(id)) then s.blessings[class] = nil; note(ctx, "type") end
+  end
+end
+
+-- The account's plays (Core/Play.lua): { id, name, roles, rows }, each cleaned as a play from
+-- anywhere is, with a unique id and a name.
+local MAX_PLAYS = 100
+local function repairPlays(ctx, db)
+  field(ctx, db, "plays", isTable, {})
+  local kept, seen = {}, {}
+  local highest = 0
+  for _, raw in ipairs(db.plays) do
+    local play = #kept < MAX_PLAYS and isTable(raw) and ns.Play and ns.Play.clean(raw) or nil
+    if play then
+      play.id = isId(raw.id) and not seen[raw.id] and raw.id or nil
+      play.name = isString(raw.name) and ns.Play.cleanName(raw.name) or ""
+      if play.name == "" then play.name = "Play"; note(ctx, "names") end
+      if play.id then seen[play.id] = true; if play.id > highest then highest = play.id end end
+      kept[#kept + 1] = play
+    else
+      note(ctx, "dropped")
+    end
+  end
+  local settings = db.settings
+  if settings.nextPlay <= highest then settings.nextPlay = highest + 1 end
+  for _, play in ipairs(kept) do
+    if not play.id then
+      play.id = settings.nextPlay
+      settings.nextPlay = settings.nextPlay + 1
+      note(ctx, "ids")
+    end
+  end
+  db.plays = kept
+end
+
+-- Plays put on the calendar (Core/StageCalendar.lua): { id, owner, playId, title, at, kind, names,
+-- mods, via, seen }, at most MAX_SHOWINGS. One that does not read as a showing is dropped.
+local MAX_SHOWINGS = 50
+local MAX_GUESTS = 100
+local SHOWING_KINDS = { players = true, guild = true }
+local SHOWING_WAYS = { ultimate = true, game = true }
+
+local function isCalendarTime(at)
+  if not isTable(at) then return false end
+  for _, key in ipairs({ "year", "month", "day", "hour", "minute" }) do
+    if not isId(at[key]) and at[key] ~= 0 then return false end
+  end
+  return at.month >= 1 and at.month <= 12 and at.day >= 1 and at.day <= 31 and at.hour <= 23 and at.minute <= 59
+end
+
+local function names(list)
+  local out = {}
+  if not isTable(list) then return out end
+  for _, name in ipairs(list) do
+    if isString(name) and name ~= "" and #name <= 64 and #out < MAX_GUESTS then out[#out + 1] = name end
+  end
+  return out
+end
+
+local function repairShowing(raw)
+  if not (isTable(raw) and isId(raw.id) and isString(raw.owner) and isString(raw.title) and raw.title ~= ""
+      and isCalendarTime(raw.at) and SHOWING_KINDS[raw.kind] and SHOWING_WAYS[raw.via]) then
+    return nil
+  end
+  local at = raw.at
+  return {
+    id = raw.id, owner = raw.owner, playId = isId(raw.playId) and raw.playId or nil,
+    title = Schema.cut(raw.title, 31), kind = raw.kind, via = raw.via, seen = raw.seen == true,
+    at = { year = at.year, month = at.month, day = at.day, hour = at.hour, minute = at.minute },
+    names = names(raw.names), mods = names(raw.mods),
+  }
+end
+
+local function repairShowings(ctx, db)
+  field(ctx, db, "showings", isTable, {})
+  local kept, seen = {}, {}
+  for _, raw in ipairs(db.showings) do
+    local showing = #kept < MAX_SHOWINGS and repairShowing(raw) or nil
+    if showing and not seen[showing.id] then
+      seen[showing.id] = true
+      kept[#kept + 1] = showing
+      if showing.id >= db.settings.nextShowing then db.settings.nextShowing = showing.id + 1 end
+    else
+      note(ctx, "dropped")
+    end
+  end
+  db.showings = kept
+end
+
+-- Favours (Core/Favours.lua): { id, owner, kind, name, target, buff, gave, at, state }, the newest
+-- MAX_FAVOURS of each character. One that does not read as a favour is dropped.
+local MAX_FAVOURS = 300
+local FAVOUR_KINDS = { buff = true, rez = true, cure = true }
+local FAVOUR_STATES = { owed = true, returned = true, letgo = true, thanked = true }
+
+local function repairFavour(raw)
+  if not (isTable(raw) and isId(raw.id) and isString(raw.owner) and FAVOUR_KINDS[raw.kind]
+      and isString(raw.name) and raw.name ~= "" and isNumber(raw.at) and FAVOUR_STATES[raw.state]) then
+    return nil
+  end
+  local function text(v) return isString(v) and v ~= "" and Schema.cut(v, 64) or nil end
+  return { id = raw.id, owner = raw.owner, kind = raw.kind, name = Schema.cut(raw.name, 64),
+    target = text(raw.target) or Schema.cut(raw.name, 64), buff = text(raw.buff), gave = text(raw.gave),
+    at = raw.at, state = raw.state }
+end
+
+local function repairFavours(ctx, db)
+  field(ctx, db, "favours", isTable, {})
+  local kept, seen, perOwner = {}, {}, {}
+  local raws = db.favours
+  -- From the newest back, so each character keeps its newest.
+  for i = #raws, 1, -1 do
+    local favour = repairFavour(raws[i])
+    if favour and not seen[favour.id] and (perOwner[favour.owner] or 0) < MAX_FAVOURS then
+      seen[favour.id] = true
+      perOwner[favour.owner] = (perOwner[favour.owner] or 0) + 1
+      table.insert(kept, 1, favour)
+      if favour.id >= db.settings.nextFavour then db.settings.nextFavour = favour.id + 1 end
+    else
+      note(ctx, "dropped")
+    end
+  end
+  db.favours = kept
 end
 
 -- What the game blocked (Core/Debug.lua): diagnostics, the newest first, at most MAX_DIAGNOSTICS,
@@ -849,6 +995,9 @@ local function repairDb(ctx, db)
   local fromVersion = db.version
   repairSettings(ctx, db)
   repairDiagnostics(ctx, db)
+  repairPlays(ctx, db)
+  repairShowings(ctx, db)
+  repairFavours(ctx, db)
 
   field(ctx, db, "voices", isTable, {})
   local voices = {}
@@ -883,6 +1032,8 @@ local function repairDb(ctx, db)
   return db
 end
 
+local PLACE_KINDS = { world = true, dungeon = true, raid = true, pvp = true }
+
 local function repairCharDb(ctx, charDb)
   if not isTable(charDb) then
     if charDb ~= nil then note(ctx, "reset") end
@@ -894,6 +1045,42 @@ local function repairCharDb(ctx, charDb)
   field(ctx, charDb, "memory", isTable, {})         -- people met, by qualified name (Core/Memory)
   field(ctx, charDb, "metRP", isTable, {})
   field(ctx, charDb, "grouped", isTable, {})        -- party or raid members already counted as met (Core/Memory)
+  -- Goals (Core/Achievements.lua): counts of deeds, the goals reached, and this week's record.
+  for _, key in ipairs({ "deeds", "goals" }) do field(ctx, charDb, key, isTable, {}) end
+  for deed, count in pairs(charDb.deeds) do
+    if not (isString(deed) and isNumber(count) and count >= 0) then charDb.deeds[deed] = nil; note(ctx, "type") end
+  end
+  for key, reached in pairs(charDb.goals) do
+    if not (isString(key) and reached == true) then charDb.goals[key] = nil; note(ctx, "type") end
+  end
+  local week = charDb.week
+  if week ~= nil and not (isTable(week) and isNumber(week.number) and isTable(week.counts)) then
+    charDb.week = nil; note(ctx, "type")
+  end
+  -- The people each deed was done for or by, so a goal of 10 people counts ten people.
+  field(ctx, charDb, "people", isTable, {})
+  local function repairPeople(people)
+    for deed, names in pairs(people) do
+      if not (isString(deed) and isTable(names)) then people[deed] = nil; note(ctx, "type")
+      else
+        for name, seen in pairs(names) do
+          if not (isString(name) and seen == true) then names[name] = nil; note(ctx, "type") end
+        end
+      end
+    end
+  end
+  repairPeople(charDb.people)
+  if charDb.week then
+    if not isTable(charDb.week.people) then charDb.week.people = {} end
+    repairPeople(charDb.week.people)
+  end
+  -- The voice picked for each kind of place (Core/Places.lua): world, dungeon, raid, pvp.
+  field(ctx, charDb, "placeVoices", isTable, {})
+  for kind, key in pairs(charDb.placeVoices) do
+    if not (PLACE_KINDS[kind] and isString(key)) then charDb.placeVoices[kind] = nil; note(ctx, "type") end
+  end
+  -- The kind of place at the last look, so a /reload is no change of place.
+  if charDb.lastPlace ~= nil and not PLACE_KINDS[charDb.lastPlace] then charDb.lastPlace = nil; note(ctx, "type") end
   return charDb
 end
 

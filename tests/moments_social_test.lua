@@ -1272,6 +1272,7 @@ end)
 
 test("no aura is scanned while no eat moment is switched on, and one switched on later seeds first", function()
   local ns, scene, calls = eatSetup()
+  ns.Store.setSetting("buffBack", false)   -- the buff back card hears every buff too
   WORLD.auras = {}
   enter()
   local scans, real = 0, C_UnitAuras.GetAuraDataByIndex
@@ -1294,6 +1295,7 @@ end)
 
 test("no aura is scanned while no buffed moment is switched on, and one switched on later seeds first", function()
   local ns, scene, calls = setup("social.buffed")
+  ns.Store.setSetting("buffBack", false)   -- the buff back card hears every buff too
   WORLD.auras = {}
   enter()
   local scans, real = 0, C_UnitAuras.GetAuraDataByIndex

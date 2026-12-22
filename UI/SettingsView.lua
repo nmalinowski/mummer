@@ -281,10 +281,11 @@ local function voiceOptions()
 end
 
 -- The roleplay integration in use, and which it is ("trp3", "kinship" or "mrp"), in the order they
--- are followed: Total RP 3 when present, else Kinship, else MyRolePlay, else nil.
+-- are followed: Total RP 3 when present, else Kinship, else XRP, else MyRolePlay, else nil.
 local function rpIntegration()
   if ns.TotalRP3 and ns.TotalRP3.present() then return ns.TotalRP3, "trp3" end
   if ns.Kinship and ns.Kinship.present() then return ns.Kinship, "kinship" end
+  if ns.XRP and ns.XRP.present() then return ns.XRP, "xrp" end
   if ns.MyRolePlay and ns.MyRolePlay.present() then return ns.MyRolePlay, "mrp" end
   return nil, nil
 end
@@ -345,7 +346,8 @@ local function buildInCharacter()
     widgets.intro.frame:SetShown(present); widgets.optional.frame:SetShown(not present)
     if present then
       widgets.intro:setText(kind == "trp3" and L.SETTINGS_TRP3_PROFILES
-        or kind == "kinship" and L.SETTINGS_KINSHIP_PROFILES or L.SETTINGS_MRP_PROFILES)
+        or kind == "kinship" and L.SETTINGS_KINSHIP_PROFILES
+        or kind == "xrp" and L.SETTINGS_XRP_PROFILES or L.SETTINGS_MRP_PROFILES)
     end
     widgets.profiles = {}
     local names = present and rp.profiles() or {}
@@ -867,6 +869,48 @@ local function buildFavourites()
 end
 
 ----------------------------------------------------------------------------------------------------
+-- A voice for each kind of place (Core/Places.lua)
+----------------------------------------------------------------------------------------------------
+
+local PLACE_LABELS = { world = "SETTINGS_PLACE_WORLD", dungeon = "SETTINGS_PLACE_DUNGEON", raid = "SETTINGS_PLACE_RAID",
+  pvp = "SETTINGS_PLACE_PVP" }
+
+local function placeVoiceOptions()
+  local out = { { value = false, text = L.SETTINGS_PLACE_KEEP } }
+  for _, voice in ipairs(ns.Store.voices()) do out[#out + 1] = { value = voice.key, text = inert(voice.name) } end
+  return out
+end
+
+local function buildPlaces()
+  local group = addGroup("places", L.SETTINGS_PLACES)
+  local widgets = { rows = {} }
+  S.places = widgets
+  widgets.why = UI.Label(group.frame, { text = L.SETTINGS_PLACES_WHY, color = "muted", wrap = true })
+  for _, kind in ipairs(ns.Places.KINDS) do
+    local row = { kind = kind }
+    row.caption = UI.Label(group.frame, { text = L[PLACE_LABELS[kind]], wrap = true })
+    row.pick = UI.Dropdown(group.frame, { width = WIDGET_W, options = placeVoiceOptions, onChange = function(value)
+      ns.Places.pick(kind, value or nil)
+    end })
+    widgets.rows[#widgets.rows + 1] = row
+  end
+
+  function group.refresh()
+    for _, row in ipairs(widgets.rows) do row.pick:set(ns.Places.voiceFor(row.kind) or false) end
+  end
+
+  function group.layout(width)
+    local y = start(group)
+    y = para(group, widgets.why, width, y)
+    for _, row in ipairs(widgets.rows) do
+      row.pick.width = math.min(WIDGET_W, width); row.pick:paint()
+      y = pair(group, row.caption, row.pick.frame, width, y)
+    end
+    return y
+  end
+end
+
+----------------------------------------------------------------------------------------------------
 -- Share and About
 ----------------------------------------------------------------------------------------------------
 
@@ -1050,6 +1094,7 @@ function Settings.build(parent)
   buildPacing()
   buildInCharacter()
   buildVoices()
+  buildPlaces()
   buildOutdoors()
   buildLook()
   buildFavourites()

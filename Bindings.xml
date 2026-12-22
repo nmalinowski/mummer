@@ -50,4 +50,11 @@
   <Binding name="MUMMER_EMOTES" category="ADDONS">
     Mummer_Emotes()
   </Binding>
+  <Binding name="MUMMER_PROMPTER" category="ADDONS">
+    Mummer_Prompter()
+  </Binding>
+  <Binding name="CLICK MummerBuffBack:LeftButton" category="ADDONS"/>
+  <Binding name="MUMMER_ASK" category="ADDONS">
+    Mummer_Ask()
+  </Binding>
 </Bindings>

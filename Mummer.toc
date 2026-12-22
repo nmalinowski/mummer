@@ -9,7 +9,7 @@
 ## IconTexture: Interface\AddOns\Mummer\Media\icon
 ## SavedVariables: MummerDB
 ## SavedVariablesPerCharacter: MummerCharDB
-## OptionalDeps: MyRolePlay, totalRP3, KinshipRP, EllesmereUI
+## OptionalDeps: MyRolePlay, totalRP3, KinshipRP, XRP, EllesmereUI, ClassicCalendar, Manners
 ## X-Curse-Project-ID: 1857565
 ## X-Wago-ID: rNkezzKa
 
@@ -20,6 +20,7 @@ Core/Bus.lua
 Core/Debug.lua
 Core/Client.lua
 Core/Schema.lua
+Core/Play.lua
 Core/Store.lua
 Core/Rotation.lua
 Core/Persona.lua
@@ -47,6 +48,15 @@ Moments/Life.lua
 Moments/Thresholds.lua
 Core/Suggest.lua
 Core/Pack.lua
+Core/Comm.lua
+Core/Stage.lua
+Core/StageMessages.lua
+Core/StageWatch.lua
+Core/StageCalendar.lua
+Core/Favours.lua
+Core/Places.lua
+Core/Achievements.lua
+Core/Services.lua
 Data/Starter.lua
 Data/Races.lua
 Data/Combos.lua
@@ -55,6 +65,8 @@ Core/Premades.lua
 Data/Personalities.lua
 Core/Personality.lua
 Data/Lore.lua
+Data/Plays.lua
+Data/Courtesy.lua
 Core/Lore.lua
 Data/EmoteMoods.lua
 Core/EmoteBook.lua
@@ -62,6 +74,8 @@ Core/Keys.lua
 Integrations/MyRolePlay.lua
 Integrations/TotalRP3.lua
 Integrations/Kinship.lua
+Integrations/XRP.lua
+Integrations/Manners.lua
 Core/Slash.lua
 Core/Macro.lua
 Core/Init.lua
@@ -94,6 +108,11 @@ UI/JournalView.lua
 UI/SettingsView.lua
 UI/DialectView.lua
 UI/WheelView.lua
+UI/StageSchedule.lua
+UI/StageView.lua
+UI/BuffBack.lua
+UI/FavoursView.lua
+UI/Prompter.lua
 UI/Transfer.lua
 UI/Launcher.lua
 UI/GameMenu.lua

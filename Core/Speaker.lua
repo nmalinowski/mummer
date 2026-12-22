@@ -132,6 +132,22 @@ local function sendLine(text, emote, channel)
   return "said"
 end
 
+-- A play's line (Core/Stage.lua) as it will be said: the script's own words, made safe for chat,
+-- in the voice's accent only when asked (accent). Worked out once, when the line is cued, so what
+-- the prompter shows is what goes out.
+function Speaker.playText(text, channel, accent)
+  if accent then return dialect(text, channel) end
+  return chatSafe(text)
+end
+
+-- Send a play's line as prepared by playText: "said", "locked" while the game has closed chat to
+-- addons, or "blocked".
+function Speaker.sayPrepared(text, channel)
+  if ns.Client.chatLocked() then return "locked" end
+  if text == "" then return "said" end
+  return sendLine(text, nil, channel)
+end
+
 -- Fragment-composing lines. A line may carry fragments instead of (or as well as) its text: three
 -- pools, lead, speech and close. Each showing picks one fragment from each pool that has any and
 -- joins them, so a scene written once keeps sounding unscripted. pick(i) chooses within a pool:

@@ -276,6 +276,21 @@ local function readAuras()
   return list
 end
 
+-- Who gave a buff: { short, name (with realm when not yours), target (as /target spells it),
+-- unit, buff }. With no name for the caster (a passer-by the client has no unit for, a hidden name,
+-- a client that cannot say), the line has nobody to name: {target.name} is the voice's fallback
+-- word, never whoever happens to be targeted, which is often the player.
+local function giftOf(aura)
+  if not (aura.source and UnitExists(aura.source)) then return { buff = aura.name } end
+  -- A pet's buff (an imp's Blood Pact) is thanked, but no pet is owed a buff back.
+  if UnitIsPlayer and Client.readBool(UnitIsPlayer(aura.source)) == false then return { buff = aura.name } end
+  local name, realm = UnitName(aura.source)
+  name, realm = readString(name), readString(realm)
+  if not name then return { buff = aura.name } end
+  local target = realm and realm ~= "" and (name .. "-" .. realm) or name
+  return { short = bare(name), name = target, target = target, unit = aura.source, buff = aura.name }
+end
+
 local function auraKeys(auras)
   local keys = {}
   for _, aura in ipairs(auras) do keys[aura.key] = true end
@@ -298,8 +313,9 @@ Moments.define({
     local selfCasts = {}   -- [key] = GetTime() of a spell the player just cast successfully
     -- Every aura scan is skipped while no buffed moment is switched on, and the state is forgotten
     -- then: the first look after one is switched on only seeds it, so no old buff fires.
+    -- Favours (Core/Favours.lua) hear every buff too, while the buff back card is on.
     local function wanted()
-      if Moments.wanted("social.buffed") then return true end
+      if Moments.wanted("social.buffed") or (ns.Favours and ns.Favours.enabled()) then return true end
       previous = nil
       return false
     end
@@ -335,34 +351,92 @@ Moments.define({
       previous = auraKeys(now)
       if not before then return end   -- this look only seeds the state
       local at = GetTime()
+      local said = false
       for _, aura in ipairs(now) do
         if not before[aura.key] then
           local selfCast = aura.unowned or aura.source == "player" or aura.source == "pet"
             or (aura.source and isMine(aura.source))
             or (selfCasts[aura.key] and at - selfCasts[aura.key] < SELF_CAST_SECONDS)
           if not selfCast then
-            local casterUnit, casterName
-            if aura.source and UnitExists(aura.source) then
-              casterUnit = aura.source
-              casterName = bare((UnitName(aura.source)))
+            local gift = giftOf(aura)
+            ns.Bus.emit("favour.gift", gift)
+            -- One line for one look, however many buffs it found.
+            if not said and Moments.wanted("social.buffed") then
+              said = true
+              fire({ buffName = aura.name, targetName = gift.short, targetUnit = gift.unit,
+                     targetUnknown = gift.short == nil or nil }, function(filters)
+                local wantedName = filters and filters.name
+                if type(wantedName) == "string" and wantedName ~= ""
+                  and not aura.name:lower():find(wantedName:lower(), 1, true) then
+                  return false
+                end
+                return true
+              end)
             end
-            -- With no name for the caster (a passer-by the client has no unit for, a hidden name, a
-            -- client that cannot say), the line has nobody to name: {target.name} is the voice's
-            -- fallback word, never whoever happens to be targeted, which is often the player.
-            if not casterName then casterUnit = nil end
-            fire({ buffName = aura.name, targetName = casterName, targetUnit = casterUnit,
-                   targetUnknown = casterName == nil or nil }, function(filters)
-              local wantedName = filters and filters.name
-              if type(wantedName) == "string" and wantedName ~= ""
-                and not aura.name:lower():find(wantedName:lower(), 1, true) then
-                return false
-              end
-              return true
-            end)
-            return
           end
         end
       end
+    end)
+  end,
+})
+
+-- social.resurrected and social.cured ---------------------------------------------------------------
+
+-- Somebody raised you (their offer, then you are alive again: Core/Favours.lua) or took a curse,
+-- poison, disease or magic off you (the combat log, where it is open, read only while the moment
+-- is on). {target.name} is who did it; the favour ledger keeps both.
+local function thank(fire, name)
+  local short = bare(name)
+  if short then fire({ targetName = short, targetUnit = unitFor(short) }) end
+end
+
+local function logOpen()
+  return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo")
+end
+
+local FRIENDLY = 16   -- COMBATLOG_OBJECT_REACTION_FRIENDLY (0x10), a bit of a unit's flags
+
+-- A friendly player's dispel that took a curse, poison, disease or magic off you: their name and
+-- the spell, or nil. An enemy's purge of your buff is no cure.
+local function dispelOnMe()
+  local ok, _, subevent, _, sourceGuid, sourceName, sourceFlags, _, destGuid, _, _, _, _, spellName,
+    _, _, _, _, auraType = pcall(CombatLogGetCurrentEventInfo)
+  if not ok or Client.readable(subevent) ~= "SPELL_DISPEL" then return nil end
+  if Client.readable(auraType) ~= "DEBUFF" then return nil end
+  local flags = Client.readable(sourceFlags)
+  if type(flags) ~= "number" or math.floor(flags / FRIENDLY) % 2 == 0 then return nil end
+  local me = readString(UnitGUID("player"))
+  if not me or readString(destGuid) ~= me then return nil end
+  local source = readString(sourceGuid)
+  if not source or source == me or not source:find("^Player%-") then return nil end
+  return readString(sourceName), readString(spellName)
+end
+
+Moments.define({
+  type = "social.resurrected", group = "social", family = "social", label = "MOMENT_social.resurrected",
+  sentence = Moments.plain("MOMENT_SENTENCE_social.resurrected"), tags = { "friendlyTarget" },
+  available = function() return Client.supports("RESURRECT_REQUEST", "PLAYER_ALIVE", "PLAYER_UNGHOST") end,
+  start = function(fire) ns.Bus.on("favour.raised", function(name) thank(fire, name) end) end,
+})
+
+Moments.define({
+  type = "social.buffedBack", group = "social", family = "social", label = "MOMENT_social.buffedBack",
+  sentence = Moments.plain("MOMENT_SENTENCE_social.buffedBack"), tags = { "friendlyTarget" },
+  available = function() return Client.supports("UNIT_SPELLCAST_SUCCEEDED") end,
+  start = function(fire) ns.Bus.on("favour.returned", function(name) thank(fire, name) end) end,
+})
+
+Moments.define({
+  type = "social.cured", group = "social", family = "social", label = "MOMENT_social.cured",
+  sentence = Moments.plain("MOMENT_SENTENCE_social.cured"), tags = { "friendlyTarget" },
+  available = logOpen,
+  start = function(fire)
+    Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function()
+      if not Moments.wanted("social.cured") then return end
+      local name, spell = dispelOnMe()
+      if not name then return end
+      ns.Bus.emit("favour.cured", name, spell)
+      thank(fire, name)
     end)
   end,
 })
