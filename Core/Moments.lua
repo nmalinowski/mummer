@@ -33,7 +33,7 @@ local function resetTimers()
   epoch = epoch + 1
   lastSpoke = nil
   tokens, bucketAt = nil, nil   -- a fresh voice starts with a full budget
-  for id in pairs(startedAt) do startedAt[id] = nil end
+  wipe(startedAt)
 end
 
 function Moments.setPaused(value)

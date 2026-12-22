@@ -78,7 +78,7 @@ function Suggest.rank(page)
     local slot = page[index]
     local scene = slot and slot.kind == "scene" and ns.Store.scene(slot.id)
     if scene and scene.enabled then
-      for tag in pairs(tags) do tags[tag] = nil end
+      wipe(tags)
       local points = score(scene, state, tags)
       if points > bestScore then
         second, secondScore = best, bestScore

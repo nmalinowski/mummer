@@ -144,14 +144,17 @@ function Memory.entryForName(name, unit)
   return Memory.find(name, unit)
 end
 
+-- The unit tokens to scan for a group member, built once: party1..4, and raid1..40 too in a raid.
+local GROUP_UNITS = addUnits({}, "party", PARTY_SIZE)
+local RAID_UNITS = addUnits(addUnits({}, "party", PARTY_SIZE), "raid", RAID_SIZE)
+
 -- Whether name (or unit) is someone in my party or raid. A hidden name matches nobody.
 function Memory.inMyGroup(name, unit)
   if type(IsInGroup) ~= "function" or not ns.Client.readable(IsInGroup()) then return false end
   local wanted = bare(name)
   if not wanted and type(unit) == "string" and UnitExists(unit) then wanted = bare((UnitName(unit))) end
   if not wanted then return false end
-  local units = addUnits({}, "party", PARTY_SIZE)
-  if inRaid() then addUnits(units, "raid", RAID_SIZE) end
+  local units = inRaid() and RAID_UNITS or GROUP_UNITS
   for _, unitToken in ipairs(units) do
     if UnitExists(unitToken) and bare((UnitName(unitToken))) == wanted then return true end
   end
@@ -288,7 +291,7 @@ local function rosterChanged(silent)
   if type(char.grouped) ~= "table" then char.grouped = {} end
   local counted = char.grouped
   if not inGroup() then
-    for key in pairs(counted) do counted[key] = nil end
+    wipe(counted)
     return
   end
   if ns.Moments.whereNow() == "pvp" then return end   -- a battleground or arena team

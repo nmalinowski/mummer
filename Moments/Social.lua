@@ -43,11 +43,14 @@ local function isMine(unit)
   return Client.readBool(UnitIsUnit(unit, "player")) == true or Client.readBool(UnitIsUnit(unit, "pet")) == true
 end
 
+-- The unit tokens a name may stand for, built once.
+local LOOK_UNITS = { "target", "mouseover" }
+
 -- The unit token a name stands for, or nil.
 local function unitFor(name)
   local wanted = bare(name)
   if not wanted or wanted == "" then return nil end
-  for _, unit in ipairs({ "target", "mouseover" }) do
+  for _, unit in ipairs(LOOK_UNITS) do
     if UnitExists(unit) and bare((UnitName(unit))) == wanted then return unit end
   end
 end

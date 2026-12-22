@@ -68,8 +68,10 @@ local function targetUnit(ctx)
 end
 
 -- During one resolve the provider is asked about each unit once: several variables read it.
+-- The cache is a fresh table per resolve call, saved and restored around the gsub, so a resolve
+-- reached from inside a variable's getter (an RP provider calling back) cannot corrupt the
+-- outer resolve's cache.
 local aboutCache          -- [unit] = about table or false, only while resolve runs
-local cacheTable = {}
 
 local function about(ctx)
   local unit = targetUnit(ctx)
@@ -251,8 +253,8 @@ end
 
 function Variables.resolve(text, ctx)
   text = tostring(text or "")
-  for unit in pairs(cacheTable) do cacheTable[unit] = nil end
-  aboutCache = cacheTable
+  local savedCache = aboutCache
+  aboutCache = {}
   text = text:gsub("{([%w%.]+)}", function(key)
     local def = BY_KEY[key]
     -- {Target.they} at the start of a sentence: the same variable, its first letter a capital.
@@ -270,7 +272,7 @@ function Variables.resolve(text, ctx)
     if capital then value = value:sub(1, 1):upper() .. value:sub(2) end
     return value
   end)
-  aboutCache = nil
+  aboutCache = savedCache
   -- A stray "|" makes the chat send throw; escapes go and a lone pipe is sent as a literal one.
   text = ns.Schema.stripEscapes(text, "double")
   text = text:gsub("[\r\n]+", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")
