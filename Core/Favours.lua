@@ -244,11 +244,11 @@ function Favours.ask(unit)
   if not name then return nil, L.FAVOUR_ASK_NOBODY end
   local to = realm and realm ~= "" and (name .. "-" .. realm) or name
   local line = L("FAVOUR_ASK_LINE", spell)
-  if Client.has("C_ChatInfo.SendChatMessage") then
-    ns.Debug.run("SendChatMessage WHISPER", C_ChatInfo.SendChatMessage, line, "WHISPER", nil, to)
-  elseif SendChatMessage then
-    ns.Debug.run("SendChatMessage WHISPER", SendChatMessage, line, "WHISPER", nil, to)
-  end
+  local send = Client.has("C_ChatInfo.SendChatMessage") and C_ChatInfo.SendChatMessage or SendChatMessage
+  if not send or Client.chatLocked() then return nil, L.FAVOUR_ASK_FAILED end
+  local blocks = ns.Debug.blocks()
+  local ok, result = pcall(ns.Debug.run, "SendChatMessage WHISPER", send, line, "WHISPER", nil, to)
+  if not ok or result == false or ns.Debug.blocks() ~= blocks then return nil, L.FAVOUR_ASK_FAILED end
   ns.Bus.emit("favour.asked", to)
   return true, L("FAVOUR_ASKED", name, spell)
 end

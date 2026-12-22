@@ -63,6 +63,15 @@ function runChunk(L, chunkName, source) {
 function runFile(file) {
   const L = lauxlib.luaL_newstate();
   lualib.luaL_openlibs(L);
+  // Fengari uses wall time for os.clock(), so parallel suites can exhaust each other's CPU budgets.
+  lua.lua_getglobal(L, to_luastring("os"));
+  lua.lua_pushcfunction(L, (L) => {
+    const { user, system } = process.threadCpuUsage ? process.threadCpuUsage() : process.cpuUsage();
+    lua.lua_pushnumber(L, (user + system) / 1e6);
+    return 1;
+  });
+  lua.lua_setfield(L, -2, to_luastring("clock"));
+  lua.lua_pop(L, 1);
   defineFileAccess(L);
   if (!runChunk(L, "tests/harness.lua", fs.readFileSync(path.join(__dirname, "harness.lua"), "utf8"))) return false;
   if (!runChunk(L, file, fs.readFileSync(path.resolve(root, file), "utf8"))) return false;

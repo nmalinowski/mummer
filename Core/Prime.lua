@@ -114,6 +114,10 @@ ns.Bus.on("store.changed", function(what)
   if what == "active" then Prime.clear() end
 end)
 
+ns.Bus.on("stage.changed", function()
+  if pending and pending.fromMoment and ns.Stage.performing() then Prime.clear(true) end
+end)
+
 ns.Client.listen("PLAYER_DEAD", expire)
 
 -- The key binding is the only trigger once the user turns the speak key on. A play's line

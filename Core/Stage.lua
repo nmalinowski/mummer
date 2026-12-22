@@ -112,26 +112,22 @@ local function broadcastState()
 end
 
 -- byHand: the director chose to offer it again, so it shows even to players who said Not now.
-local function sendOffer(byHand)
+local function sendOffer(byHand, roster)
   if not (session and session.isDirector) then return false end
-  for _, member in ipairs(ns.Comm.roster()) do session.offeredTo[member.name] = true end
+  for _, member in ipairs(roster or ns.Comm.roster()) do session.offeredTo[member.name] = true end
   return send("offer", { s = session.id, n = session.name, r = session.roles, c = session.count, f = session.fingerprint,
     pv = session.private or nil, a = byHand or nil })
 end
 
-local function playMessage()
-  return { s = session.id, p = { roles = session.play.roles, rows = session.play.rows } }
-end
-
 -- By whisper, which the game leaves out of its allowance, or through the group to someone a whisper
 -- cannot reach (another realm).
-local function sendPlayTo(name)
-  if ns.Comm.whisperable(name) then
-    session.sentTo[name] = "whisper"
-    send("play", playMessage(), name)
-  else
-    session.sentTo[name] = "group"
-    send("play", playMessage())
+local function sendPlayTo(name, throughGroup)
+  local target = not throughGroup and ns.Comm.whisperable(name) and name or nil
+  -- A failed whisper can trigger the group fallback synchronously, before sendPrepared returns.
+  session.sentTo[name] = target and "whisper" or "group"
+  if not ns.Comm.sendPrepared("play", session.encodedPlay, target) then
+    session.sentTo[name] = nil
+    say(L("STAGE_CANNOT_SEND"))
   end
 end
 
@@ -159,7 +155,7 @@ local function setAt(i, announce)
   if session.stay ~= i then session.stay = nil end
   session.at = i
   -- Played to its end (not stopped early): what Core/Achievements.lua counts as a play finished.
-  if i > count and count > 0 then session.reachedEnd = true end
+  session.reachedEnd = i > count and count > 0
   bump()
   if announce and session.isDirector then
     if announce == "move" then session.move = session.move + 1 end
@@ -182,9 +178,9 @@ end
 
 -- After seconds, go on past row i, unless the play has moved or stopped since.
 local function moveOnAfter(seconds, i)
-  local seq = session.seq
+  local current, seq = session, session.seq
   ns.Client.after(seconds, function()
-    if session and session.seq == seq and session.state == "playing" and session.at == i then
+    if session == current and session.seq == seq and session.state == "playing" and session.at == i then
       setAt(i + 1, true)
     end
   end)
@@ -347,6 +343,11 @@ end
 function Stage.direct(playId, opts)
   local opened, err = openOwn(playId, { private = opts and opts.private and true or false })
   if not opened then return nil, err end
+  session.encodedPlay = ns.Comm.prepare({ s = session.id, p = { roles = session.play.roles, rows = session.play.rows } })
+  if not session.encodedPlay then
+    session = nil
+    return nil, L("STAGE_PLAY_TOO_BIG")
+  end
   session.ready[me()] = true
   if ns.Comm.groupChannel() then
     if not ns.Comm.canSend() then say(L("STAGE_CANNOT_SEND")) end
@@ -448,12 +449,12 @@ function Stage.places(seconds)
   session.state = "places"
   session.placesUntil = GetTime() + seconds
   bump()
-  local seq = session.seq
+  local current, deadline = session, session.placesUntil
   broadcastState()
   say(L("STAGE_PLACES_CHAT", session.name, seconds))
   emit("places")
   ns.Client.after(seconds, function()
-    if session and session.seq == seq and session.state == "places" then Stage.start() end
+    if session == current and session.placesUntil == deadline and session.state == "places" then Stage.start() end
   end)
   return true
 end
@@ -463,6 +464,7 @@ function Stage.start()
   if not (session and session.isDirector) then return false end
   if session.state == "ended" or session.at > #rows() then
     session.at = 1
+    session.reachedEnd = false
     session.move = session.move + 1
   end
   session.state = "playing"
@@ -514,12 +516,12 @@ Core.declined = declined
 Core.lastReoffer = function() return lastReoffer end
 Core.me, Core.emit, Core.say = me, emit, say
 Core.ownerOf, Core.setAt, Core.cue, Core.dropHeld, Core.bump = ownerOf, setAt, cue, dropHeld, bump
-Core.send, Core.broadcastState, Core.sendPlayTo, Core.playMessage = send, broadcastState, sendPlayTo, playMessage
+Core.send, Core.broadcastState, Core.sendPlayTo = send, broadcastState, sendPlayTo
 Core.placesLeft = placesLeft
 -- To new members only: an automatic offer does not show again to players who said Not now.
-Core.offerNew = function()
+Core.offerNew = function(roster)
   lastReoffer = GetTime()
-  return sendOffer(false)
+  return sendOffer(false, roster)
 end
 
 ns.StageCore = Core

@@ -442,3 +442,48 @@ test("Horn of Winter is a buff back only where it is a party buff", function()
     eq(gift ~= nil, offered, flavor)
   end
 end)
+
+test("a blocked or locked whisper does not count as asking", function()
+  local ns = loaded()
+  WORLD.target = WORLD.party1
+  sent()
+  MOCK.forbidden = { SendChatMessage = true }
+  local ok, message = ns.Favours.ask()
+  eq(ok, nil); eq(message, ns.L.FAVOUR_ASK_FAILED)
+  MOCK.forbidden = nil
+  WORLD.chatLockdown = true
+  eq(ns.Favours.ask(), nil)
+  eq(#sent(), 0)
+  eq(ns.Achievements.count("asked"), 0)
+  WORLD.chatLockdown = false
+  truthy(ns.Favours.ask())
+  eq(ns.Achievements.count("asked"), 1)
+end)
+
+test("the word if does not redirect a portal request to Ironforge", function()
+  local ns = loaded("MAGE", { [11416] = true, [53142] = true })
+  WORLD.spells[11416] = { name = "Portal: Ironforge" }
+  WORLD.spells[53142] = { name = "Portal: Dalaran" }
+  local _, id = ns.Services.read("If anyone can, portal to Dalaran please?")
+  eq(id, 53142)
+  eq(ns.Services.read("If anyone can, portal please?"), nil)
+  local _, ironforge = ns.Services.read("port to IF please")
+  eq(ironforge, 11416)
+end)
+
+test("expired requests are released without dropping a more recent request", function()
+  local ns = loaded("MAGE", { [5504] = true })
+  WORLD.spells[5504] = { name = "Conjure Water" }
+  ns.Services.heard("water please", "Bob")
+  advance(60)
+  ns.Services.heard("water please", "Ann")
+  advance(61)
+  local active = ns.Services.asks()
+  eq(#active, 1); eq(active[1].name, "Ann-TestRealm")
+  -- Filtering the public list alone would retain expired entries in the queue.
+  for i = 1, 10 do
+    local name, value = debug.getupvalue(ns.Services.asks, i)
+    if name == "asks" then eq(#value, 1); return end
+  end
+  error("request queue not found")
+end)

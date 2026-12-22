@@ -105,7 +105,7 @@ end
 function handlers.leave(value, sender)
   local session = toDirector(value)
   if not session then return end
-  session.company[sender], session.ready[sender] = nil, nil
+  session.company[sender], session.ready[sender], session.sentTo[sender] = nil, nil, nil
   for index, name in pairs(session.cast) do
     if name == sender then session.cast[index] = nil end
   end
@@ -159,7 +159,8 @@ local function takeState(session, value)
   if STATES[value.st] then session.state = value.st end
   session.placesUntil = session.state == "places" and type(value.pl) == "number" and GetTime() + value.pl or nil
   if session.state == before then return end
-  if session.state == "ended" and type(value.at) == "number" and value.at > session.count then session.reachedEnd = true end
+  if before == "ended" then session.reachedEnd = false end
+  if session.state == "ended" and type(value.at) == "number" then session.reachedEnd = value.at > session.count end
   Core.bump()
   if session.state ~= "playing" then Core.dropHeld() end
   if session.state == "places" then Core.say(L("STAGE_PLACES_CHAT", session.name, Core.placesLeft() or 0)) end
@@ -211,8 +212,7 @@ ns.Bus.on("comm.failed", function(kind, target)
   local session = Core.session()
   if kind ~= "play" or not (session and session.isDirector and target) then return end
   if session.sentTo[target] ~= "whisper" then return end
-  session.sentTo[target] = "group"
-  Core.send("play", Core.playMessage())
+  Core.sendPlayTo(target, true)
 end)
 
 ns.Bus.on("comm.locked", function()

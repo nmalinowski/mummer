@@ -451,11 +451,17 @@ test("drag presses, moves the mouse for one frame and lets go; wheel finds the l
   local f = CreateFrame("Frame", nil, UIParent); f:SetSize(100, 20); f:SetPoint("BOTTOMLEFT", 100, 100)
   local log = {}
   f:EnableMouse(true)
-  f:SetScript("OnMouseDown", function() log[#log + 1] = "down@" .. GetCursorPosition() .. (IsMouseButtonDown("LeftButton") and "+" or "-") end)
-  f:SetScript("OnUpdate", function() log[#log + 1] = "move@" .. GetCursorPosition() end)
+  f:SetScript("OnMouseDown", function()
+    eq(GetCursorPosition(), 150)
+    log[#log + 1] = "down" .. (IsMouseButtonDown("LeftButton") and "+" or "-")
+  end)
+  f:SetScript("OnUpdate", function()
+    eq(GetCursorPosition(), 400)
+    log[#log + 1] = "move"
+  end)
   f:SetScript("OnMouseUp", function() log[#log + 1] = "up" .. (IsMouseButtonDown("LeftButton") and "+" or "-") end)
   drag(f, 400, 110)
-  eq(table.concat(log, " "), "down@150.0+ move@400 up-")
+  eq(table.concat(log, " "), "down+ move up-")
   local plain = CreateFrame("Frame", nil, UIParent); plain:SetSize(10, 10); plain:SetPoint("CENTER")
   eq(pcall(drag, plain, 1, 1), false, "a frame that takes no mouse cannot be dragged")
   local turned

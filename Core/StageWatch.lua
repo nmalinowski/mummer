@@ -56,20 +56,29 @@ end
 
 -- The director's side: actors who left are uncast, and members who joined since the last offer
 -- are offered the play (once: a player without Mummer, or who said Not now, is not asked again).
-local function directorSaw(session)
-  local changed = false
+local function directorSaw(session, roster, present)
+  local changed, me = false, Core.me()
   for index, name in pairs(session.cast) do
-    if name ~= Core.me() and not ns.Comm.inGroup(name) then session.cast[index] = nil; changed = true end
+    if name ~= me and not present[name] then session.cast[index] = nil; changed = true end
   end
   for name in pairs(session.company) do
-    if not ns.Comm.inGroup(name) then session.company[name], session.ready[name] = nil, nil; changed = true end
+    if not present[name] then session.company[name] = nil; changed = true end
+  end
+  for name in pairs(session.offeredTo) do
+    if not present[name] then session.offeredTo[name] = nil end
+  end
+  for name in pairs(session.sentTo) do
+    if not present[name] then session.sentTo[name] = nil end
+  end
+  for name in pairs(session.ready) do
+    if not present[name] then session.ready[name] = nil; changed = true end
   end
   if changed then Core.broadcastState(); Core.emit("company"); Core.cue() end
   local last = Core.lastReoffer()
   if session.state == "ended" or (last and GetTime() - last < REOFFER_GAP) then return end
-  for _, member in ipairs(ns.Comm.roster()) do
+  for _, member in ipairs(roster) do
     local name = member.name
-    if name ~= Core.me() and not session.company[name] and not session.offeredTo[name] then Core.offerNew() return end
+    if name ~= me and not session.company[name] and not session.offeredTo[name] then Core.offerNew(roster) return end
   end
 end
 
@@ -80,7 +89,7 @@ local function rosterChanged()
   local session = Core.session()
   if not session or session.rehearsal then return end
   -- A member still loading in reads as "Unknown": nobody is taken for gone until the names are back.
-  local _, unsure = ns.Comm.roster()
+  local roster, unsure = ns.Comm.roster()
   if unsure then
     if not retrying then
       retrying = true
@@ -88,8 +97,10 @@ local function rosterChanged()
     end
     return
   end
-  if session.isDirector then directorSaw(session)
-  elseif session.state ~= "ended" and not ns.Comm.inGroup(session.director) then
+  local present = {}
+  for _, member in ipairs(roster) do present[member.name] = true end
+  if session.isDirector then directorSaw(session, roster, present)
+  elseif session.state ~= "ended" and not present[session.director] then
     -- Only this client hears of it: the director is gone, so nobody else is told.
     Core.dropHeld()
     session.state = "ended"
