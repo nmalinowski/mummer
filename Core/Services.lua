@@ -26,9 +26,10 @@ local ASKING = { "wtb", "lf", "lfm", "need", "anyone", "anybody", "someone", "pl
 local WATER = { 190336, 42955, 5504 }
 local SUMMON = { 698 }   -- Ritual of Summoning
 -- Portals by the words that name where they go.
+local IRONFORGE = { 11416 }
 local PORTALS = {
   { words = { "sw", "stormwind" }, ids = { 10059 } },
-  { words = { "if", "ironforge" }, ids = { 11416 } },
+  { words = { "ironforge" }, ids = IRONFORGE },
   { words = { "darn", "darnassus" }, ids = { 11419 } },
   { words = { "exo", "exodar" }, ids = { 32266 } },
   { words = { "org", "orgrimmar", "orgri" }, ids = { 11417 } },
@@ -68,11 +69,12 @@ local function firstKnown(ids)
   return nil
 end
 
-local function portalFor(text)
+local function portalFor(text, message)
   for _, portal in ipairs(PORTALS) do
     if has(text, portal.words) then return firstKnown(portal.ids) end
   end
-  return nil
+  -- The abbreviation IF also reads as an ordinary word. Prefer any explicit destination.
+  if text:find(" to if ", 1, true) or message:find("%f[%a]IF%f[%A]") then return firstKnown(IRONFORGE) end
 end
 
 -- What a chat line asks you for: kind, spellId, spell; or nil when it asks nothing you can give.
@@ -84,7 +86,7 @@ function Services.read(message)
     if id then return "summon", id, name end
   end
   if has(text, WORDS.portal) then
-    local id, name = portalFor(text)
+    local id, name = portalFor(text, message)
     if id then return "portal", id, name end
   end
   if has(text, WORDS.water) then
@@ -94,12 +96,15 @@ function Services.read(message)
   return nil
 end
 
+local function prune(now)
+  while #asks > 0 and now - asks[#asks].at > Services.ASK_SECONDS do asks[#asks] = nil end
+end
+
 -- The asks still standing, newest first.
 function Services.asks()
-  local out, now = {}, GetTime()
-  for _, ask in ipairs(asks) do
-    if now - ask.at <= Services.ASK_SECONDS then out[#out + 1] = ask end
-  end
+  prune(GetTime())
+  local out = {}
+  for i, ask in ipairs(asks) do out[i] = ask end
   return out
 end
 
@@ -121,11 +126,13 @@ function Services.heard(message, sender)
   if not kind then return end
   -- A summon brings somebody to you: only for your own party or raid, never a stranger in chat.
   if kind == "summon" and not ns.Comm.inGroup(full) then return end
+  local now = GetTime()
+  prune(now)
   for i = #asks, 1, -1 do if asks[i].name == full then table.remove(asks, i) end end
   -- Somebody of your own realm is targeted by name alone, as /targetexact finds them.
   local short = sender:match("^([^%-]+)") or sender
   local target = ns.Comm.fullName(short) == full and short or sender
-  table.insert(asks, 1, { name = full, target = target, kind = kind, spellId = spellId, spell = spell, at = GetTime() })
+  table.insert(asks, 1, { name = full, target = target, kind = kind, spellId = spellId, spell = spell, at = now })
   ns.Bus.emit("services.changed")
 end
 

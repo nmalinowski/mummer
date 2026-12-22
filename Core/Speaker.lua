@@ -477,6 +477,7 @@ local function playScript(scene, ctx, opts)
   -- Why the script may not go on now, or nil.
   local function stopped()
     if not stillWanted(scene, opts) then return "expired" end
+    if opts.fromMoment and ns.Stage.performing() then return "expired" end
     if opts.fromMoment and ns.Store.settings().muted then return "muted" end
     if opts.icOnly then
       if ns.Moments and ns.Moments.paused() then return "paused" end
@@ -506,7 +507,7 @@ local function playScript(scene, ctx, opts)
     end
     if RESTRICTED[channel] and not hardware and ns.Client.chatNeedsHardware() then
       -- A moment's later step never takes the place of a line the player is waiting to say.
-      if opts.fromMoment and ns.Prime.heldByPlayer() then finish("expired", text) return end
+      if opts.fromMoment and (ns.Prime.heldByPlayer() or ns.Stage.performing()) then finish("expired", text) return end
       ns.Prime.hold(function()
         if ns.Client.chatLocked() then finish("locked", text) return end
         now()

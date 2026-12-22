@@ -36,12 +36,17 @@ local SECRET_MT = {
   __div = refuse, __mod = refuse, __pow = refuse, __unm = refuse, __concat = refuse, __len = refuse,
   __index = refuse, __newindex = refuse, __call = refuse, __tostring = refuse,
 }
+-- Native Lua 5.1 only honors __len on userdata, not tables.
+local proxy = newproxy and newproxy(true)
+if proxy then
+  for key, fn in pairs(SECRET_MT) do getmetatable(proxy)[key] = fn end
+end
 function MOCK.secret()
-  local value = setmetatable({}, SECRET_MT)
+  local value = proxy and newproxy(proxy) or setmetatable({}, SECRET_MT)
   SECRETS[value] = true
   return value
 end
-function MOCK.isSecret(v) return type(v) == "table" and SECRETS[v] == true end
+function MOCK.isSecret(v) return SECRETS[v] == true end
 
 function MOCK.reset()
   MOCK.flavor = "retail"

@@ -260,11 +260,23 @@ local function enqueue(items, high)
   startPump()
 end
 
+-- A staged play is immutable. Prepare it once before offering it, then reuse it for each actor.
+function Comm.prepare(value)
+  local encoded = ns.Pack.encode(value)
+  if not encoded then return nil end
+  encoded = encoded:gsub("^!Mummer:%d+!", "")
+  if #encoded <= PIECE * MAX_PIECES then return encoded end
+end
+
 -- Send value under kind. to: a full name (a whisper) or nil (the group). opts.high puts it before
 -- long messages. Returns false (sending nothing) when there is no group to reach, the account
 -- cannot send, or the value is too big.
 function Comm.send(kind, value, to, opts)
-  if not Comm.canSend() or type(kind) ~= "string" or not kind:find("^%a+$") then return false end
+  return Comm.sendPrepared(kind, Comm.prepare(value), to, opts)
+end
+
+function Comm.sendPrepared(kind, encoded, to, opts)
+  if not encoded or not Comm.canSend() or type(kind) ~= "string" or not kind:find("^%a+$") then return false end
   local channel, target = nil, nil
   if to then
     channel, target = "WHISPER", to
@@ -272,9 +284,6 @@ function Comm.send(kind, value, to, opts)
     channel = Comm.groupChannel()
     if not channel then return false end
   end
-  local encoded = ns.Pack.encode(value)
-  if not encoded then return false end
-  encoded = encoded:gsub("^!Mummer:%d+!", "")
   local n = math.max(1, math.ceil(#encoded / PIECE))
   if n > MAX_PIECES then return false end
   messageId = messageId % 99999 + 1

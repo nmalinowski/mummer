@@ -74,6 +74,9 @@ test("a play counts when it is played to its end, not when it is stopped early",
   ns.Prime.flush()
   eq(ns.Stage.current().state, "ended")
   eq(ns.Achievements.count("plays"), 1)
+  ns.Stage.start()
+  ns.Stage.finish()
+  eq(ns.Achievements.count("plays"), 1, "a stopped replay is not a second completion")
 end)
 
 test("a showing put on the calendar counts", function()

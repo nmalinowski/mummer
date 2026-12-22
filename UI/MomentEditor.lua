@@ -391,7 +391,7 @@ local function build()
   E.priorityLabel = UI.Label(body, { text = L.MOMENT_PRIORITY, font = "small", color = "muted", wrap = true, width = LABEL_W })
   E.priority = UI.Dropdown(body, { width = controlWidth(), tooltip = L.MOMENT_PRIORITY_TIP, options = priorityOptions,
     onChange = function(value)
-      if editing then editing.draft.priority = value == "auto" and nil or value end
+      if editing then editing.draft.priority = value ~= "auto" and value or nil end
     end })
   E.sceneLabel = UI.Label(body, { text = L.MOMENT_SCENE, font = "small", color = "muted", wrap = true, width = LABEL_W })
   E.scene = UI.Dropdown(body, { width = controlWidth(), tooltip = L.MOMENT_SCENE_TIP, options = function()
