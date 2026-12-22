@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.1.0
+
+The RP Expansion Pack: five new ways for your character to speak, and smarter pacing for deep voices.
+
+- **Conversational replies:** a scene can carry reply rules — when someone nearby says a word or phrase, a linked scene is spoken in answer. Whole-word matching, a per-sender cooldown and a pair loop guard keep conversations from running away. Replies spend from the chatter budget like any other line.
+- **Presence moments:** "I am alone", "Someone is nearby", "A crowd gathers" and "I am alone again" fire from the players heard speaking or emoting nearby and from your group roster, so a character can speak to solitude or company. On by default.
+- **Gesture echo:** a scene wired to "Someone gestures at me" answers a wave with a wave, a bow with a bow. The echo replaces the line's own emote (one key press sends one emote outdoors). On by default; each scene can opt out.
+- **Item moments:** "I receive an item" (from loot, quest and mail chat), "I equip an item" (debounced, so a gear swap is one event) and "I use a consumable" (potions, food, flasks, bandages), each with name and quality filters.
+- **Subzone triggers:** "I enter a district" fires when the subzone changes within a zone — a tavern, a temple district, a neighborhood — with a name filter and a two-second settle against boundary flicker.
+- **Smarter pacing for deep voices:** a voice with many moments wired no longer out-talks its presets. Chance is diluted by how many moments share a trigger type, the chatter budget earns more slowly as the total grows, and a trigger type that just spoke is briefly less likely to speak again. Small voices behave exactly as before.
+- **New variables:** `{item.name}`, `{item.quality}`, `{presence.count}`, `{presence.state}` and `{gesture}`.
+
 ## 3.0.2
 
 - **Private rehearsals:** A line queued by a moment before the play can no longer go out in public chat during the countdown or performance.
