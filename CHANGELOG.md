@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.3
+
+- **Variable resolution is re-entrancy safe:** a roleplay provider that calls back into Mummer while a line's variables are being resolved can no longer corrupt the lookup cache mid-resolve.
+- **Less garbage in hot paths:** group-member lookups and social signal handling reuse their unit-token lists instead of building a new table on every call, and several table-clearing loops now use `wipe`.
+
 ## 3.0.2
 
 - **Private rehearsals:** A line queued by a moment before the play can no longer go out in public chat during the countdown or performance.
@@ -8,8 +13,6 @@
 - **Moments:** Choosing Automatic now clears a priority you set by hand.
 - **Favors:** Mummer no longer mistakes "if" for Ironforge when someone asks for a portal to another city. Blocked whispers no longer count toward your goals or appear as successful requests.
 - **Performance:** Stage reads the group roster once per update and reuses the same script for each actor. Mummer also removes expired service requests from memory.
-- **Variable resolution is re-entrancy safe:** a roleplay provider that calls back into Mummer while a line's variables are being resolved can no longer corrupt the lookup cache mid-resolve.
-- **Less garbage in hot paths:** group-member lookups and social signal handling reuse their unit-token lists instead of building a new table on every call, and several table-clearing loops now use `wipe`.
 
 ## 3.0.1
 
