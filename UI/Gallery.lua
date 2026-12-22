@@ -19,7 +19,7 @@ local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
 end
 
--- Lay the parts of a row out left to right, centred in its height; returns the width they take.
+-- Lay the parts of a row out left to right, centered in its height; returns the width they take.
 local function flow(row, gap)
   local x, height = 0, 0
   for _, part in ipairs(row.parts) do

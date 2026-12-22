@@ -11,7 +11,7 @@ ns.Data.Starter = {
       lines = {
         "Well met, {target.name}.",
         "A good {time} to you, {target.name}.",
-        "Hello there, {target.name}. Fair weather for travelling.",
+        "Hello there, {target.name}. Fair weather for traveling.",
         "Greetings, {target.name}. May the road treat you kindly.",
         "Ah, {target.name}. A friendly face is welcome in {zone}.",
         "Peace to you, {target.name}.",
@@ -32,7 +32,7 @@ ns.Data.Starter = {
       name = "Combat", channel = "YELL", tags = { "combat" },
       lines = {
         "Stand and fight!",
-        "You picked the wrong traveller!",
+        "You picked the wrong traveler!",
         "Steel yourself!",
         "Come on, then!",
         "Let this end quickly!",

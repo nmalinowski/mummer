@@ -62,7 +62,7 @@ end
 -- Fills and fonts
 ----------------------------------------------------------------------------------------------------
 
--- Paint a texture one flat colour.
+-- Paint a texture one flat color.
 function UI.fill(texture, r, g, b, a)
   if texture.SetHorizTile then texture:SetHorizTile(false); texture:SetVertTile(false) end
   if texture.SetColorTexture then
@@ -74,7 +74,7 @@ function UI.fill(texture, r, g, b, a)
   end
 end
 
--- Paint a texture with a theme colour token.
+-- Paint a texture with a theme color token.
 function UI.fillColor(texture, colorKey)
   UI.fill(texture, Theme.color(colorKey))
 end
@@ -122,7 +122,7 @@ end
 -- STANDARD_TEXT_FONT is not Fonts\\FRIZQT__.TTF, every token is drawn in the game's own font file
 -- (STANDARD_TEXT_FONT, else GameFontNormal's), since a theme's file would load and then show
 -- boxes for the letters it lacks. The theme's size and flags are kept. As a second line of
--- defence a theme file the client cannot load at all gives way to GameFontNormal's file.
+-- defense a theme file the client cannot load at all gives way to GameFontNormal's file.
 function UI.font(object, fontKey)
   local file, size, flags = Theme.font(fontKey)
   if wantsOwnFont() then
@@ -174,7 +174,7 @@ function Border:paint()
   end
 end
 
--- Change the colour tokens (a hovered or selected state, say) and repaint. A nil key keeps the
+-- Change the color tokens (a hovered or selected state, say) and repaint. A nil key keeps the
 -- one in use; a part the border was made without stays absent.
 function Border:setColors(edgeColorKey, bgColorKey)
   self.edgeKey = edgeColorKey or self.edgeKey
@@ -182,7 +182,7 @@ function Border:setColors(edgeColorKey, bgColorKey)
   self:paint()
 end
 
--- Change the edges' colour token alone: colours only, no sizes or anchors (a hover, a focus).
+-- Change the edges' color token alone: colors only, no sizes or anchors (a hover, a focus).
 -- The same token again does nothing.
 function Border:tint(edgeColorKey)
   if not self.top or edgeColorKey == self.edgeKey then return end
@@ -191,10 +191,10 @@ function Border:tint(edgeColorKey)
 end
 
 -- Draw a background and four edges on frame from plain textures, repainted on a theme change.
--- edgeColorKey: colour token of the edges (nil: no edges), thickness from the "edge" metric.
--- bgColorKey: colour token of the background (nil: no background).
+-- edgeColorKey: color token of the edges (nil: no edges), thickness from the "edge" metric.
+-- bgColorKey: color token of the background (nil: no background).
 -- textureKey: texture token for the background; where the theme has a file for it the file is
--- tiled and tinted with the background colour, otherwise the background is flat.
+-- tiled and tinted with the background color, otherwise the background is flat.
 -- thickness: the edges' own thickness (a button's hairline); nil follows the theme's "edge" metric.
 -- Returns { frame, bg, top, bottom, left, right, paint(), setColors(edgeColorKey, bgColorKey), tint(edgeColorKey) }.
 function UI.border(frame, edgeColorKey, bgColorKey, textureKey, thickness)

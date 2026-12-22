@@ -11,7 +11,7 @@ test("flavor follows MOCK.flavor and changes the project id and API presence", f
     eq(ns.Client.has("C_Spell.GetSpellInfo"), name == "retail", name .. " C_Spell")
   end
 end)
-test("forever is recognised as 18 when the constant is absent", function()
+test("forever is recognized as 18 when the constant is absent", function()
   MOCK.flavor = "forever"
   local ns = fresh()
   WOW_PROJECT_CAMELOT = nil

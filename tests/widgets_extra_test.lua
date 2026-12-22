@@ -57,7 +57,7 @@ end
 -- Chips
 ----------------------------------------------------------------------------------------------------
 
-test("a known variable shows as its label in the chip colour, an unknown one in the danger colour", function()
+test("a known variable shows as its label in the chip color, an unknown one in the danger color", function()
   local ns, _, Theme = loaded()
   local out = ns.Chips.display("Hi {target.name}, {nope} a|b")
   local chip = "|cff" .. hex(Theme.color("chipInk")) .. "[" .. ns.L["VAR_target.name"] .. "]|r"
@@ -65,7 +65,7 @@ test("a known variable shows as its label in the chip colour, an unknown one in 
   eq(out, "Hi " .. chip .. ", " .. bad .. " a||b")
   truthy(not out:find("{target.name}", 1, true), "the braces are gone")
   local found = escapes(out)
-  eq(#found, 4, "two colours and two resets, nothing else")
+  eq(#found, 4, "two colors and two resets, nothing else")
 end)
 
 test("nothing the player typed can become an escape sequence", function()
@@ -82,7 +82,7 @@ test("nothing the player typed can become an escape sequence", function()
   truthy(zone:find("Z||one", 1, true))
 end)
 
-test("the chip colour follows the theme", function()
+test("the chip color follows the theme", function()
   local ns, _, Theme = loaded()
   Theme.use("storybook")
   local a = ns.Chips.display("{time}")
@@ -212,7 +212,7 @@ test("the emote picker closes on Escape and on a click outside without picking, 
   eq(UI.restyleCount(), before, "the picker is built once")
 end)
 
-test("the emote picker shows moods, filters by a mood's name and keeps favourites from a right click", function()
+test("the emote picker shows moods, filters by a mood's name and keeps favorites from a right click", function()
   MOCK.globals = EMOTES
   local ns, UI = loaded()
   local parent = host()
@@ -303,7 +303,7 @@ test("with EllesmereUI's skin API present auto resolves to ellesmere at login", 
   eq(MOCK.ellesmereRegistered[1], "Mummer")
 end)
 
-test("the ellesmere theme takes the skin's accent, panel colour and font, and follows a looks change", function()
+test("the ellesmere theme takes the skin's accent, panel color and font, and follows a looks change", function()
   local cfg = ellesmere()
   local ns, _, Theme = loaded()
   fire("PLAYER_LOGIN")
@@ -382,7 +382,7 @@ test("our skin turned off or on again during play repaints everything at once", 
   eq(#printed(), 0)
 end)
 
-test("the ellesmere text colours follow the panel's lightness", function()
+test("the ellesmere text colors follow the panel's lightness", function()
   local function lum(r, g, b) return 0.299 * r + 0.587 * g + 0.114 * b end
   for _, case in ipairs({ { panel = { 0.92, 0.9, 0.85, 1 }, light = true }, { panel = { 0.05, 0.06, 0.07, 1 }, light = false } }) do
     ellesmere({ panel = case.panel })
@@ -553,6 +553,6 @@ test("a scene picked in the gallery is named inert: a | in its name starts no es
   local g = ns.Gallery
   click(g.sceneButton.frame)
   click(rowWithText(UI.Menu.popup(1).list, "Red||cffff0000Hot"))
-  truthy(findText(g.frame, ns.L("GALLERY_PICKED", "Red|cffff0000Hot")), "shown as typed, no colour started")
+  truthy(findText(g.frame, ns.L("GALLERY_PICKED", "Red|cffff0000Hot")), "shown as typed, no color started")
   ns.Gallery.close()
 end)

@@ -168,7 +168,7 @@ function Label:setText(text)
   self:fit()
 end
 
--- A colour token.
+-- A color token.
 function Label:setColor(colorKey)
   self.color = colorKey
   self.fontString:SetTextColor(Theme.color(colorKey))
@@ -218,7 +218,7 @@ end
 
 -- A widget here paints in two parts. widget:paint() is the layout and the theme: fonts, text,
 -- sizes, anchors; it runs on a theme change and when the text changes, and ends in paintState().
--- widget:paintState() is the look of the moment (hovered, pressed, disabled): colours and the
+-- widget:paintState() is the look of the moment (hovered, pressed, disabled): colors and the
 -- overlay only, so moving the mouse over a button lays nothing out again.
 
 -- Wire a Button frame to widget: widget.hover and widget.down follow the mouse, widget:paintState()
@@ -252,7 +252,7 @@ local function setEnabled(widget, on)
   widget:paintState()
 end
 
--- The wash over a hovered or pressed widget: the ink colour faintly, or the shadow when pressed.
+-- The wash over a hovered or pressed widget: the ink color faintly, or the shadow when pressed.
 local function paintOverlay(widget, inkKey)
   local overlay = widget.overlay
   if not widget.enabled or not (widget.hover or widget.down) then
@@ -409,8 +409,8 @@ function IconButton:setEnabled(on) setEnabled(self, on) end
 
 -- A square button, one row a side, with no background until hovered. opts: glyph (a short text
 -- glyph, always drawn as text), texture (a texture path, drawn instead of the glyph),
--- onClick(widget, mouseButton), tooltip, color (the glyph's colour token, "ink"), tint (a colour
--- token to tint the texture with; nil draws it in its own colours).
+-- onClick(widget, mouseButton), tooltip, color (the glyph's color token, "ink"), tint (a color
+-- token to tint the texture with; nil draws it in its own colors).
 -- Returns { frame, label, icon, overlay, setGlyph(g), setTexture(path), setEnabled(b) }.
 function UI.IconButton(parent, opts)
   opts = opts or {}
@@ -514,7 +514,7 @@ end
 -- Divider
 ----------------------------------------------------------------------------------------------------
 
--- A horizontal rule: a hairline in the line colour, or two pixels of the accent when strong.
+-- A horizontal rule: a hairline in the line color, or two pixels of the accent when strong.
 -- The caller anchors its left and right. Returns { frame, line }.
 function UI.Divider(parent, opts)
   opts = opts or {}

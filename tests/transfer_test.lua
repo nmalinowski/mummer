@@ -266,7 +266,7 @@ test("the welcome's wheel line lights up and explains itself under the mouse", f
   local ink, accent = table.concat({ ns.Theme.color("ink") }, ","), table.concat({ ns.Theme.color("accent") }, ",")
   eq(color(), ink); eq(visible(w.wheelUnderline), false)
   link:GetScript("OnEnter")(link)
-  eq(color(), accent, "the line takes the accent colour")
+  eq(color(), accent, "the line takes the accent color")
   truthy(visible(w.wheelUnderline), "and is underlined")
   truthy(within(w.wheelUnderline, w.frame))
   eq(GameTooltip:IsShown(), true); eq(GameTooltip.lines[1].text, ns.L.WELCOME_WHEEL_TIP)

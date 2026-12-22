@@ -1,8 +1,8 @@
 local _, ns = ...
 
--- Manners (by Sacha, MIT licence, github.com/fpsacha/Manners), when it is installed and enabled:
+-- Manners (by Sacha, MIT license, github.com/fpsacha/Manners), when it is installed and enabled:
 -- it already buffs back with its own prompt, so Mummer's buff back card stays off and Mummer
--- listens to what Manners does instead. A favour Manners settles says your "I buff someone back"
+-- listens to what Manners does instead. A favor Manners settles says your "I buff someone back"
 -- lines in your voice and counts toward your goals; a buff Manners hears and an ask it sends
 -- count too. With its Services module on, Mummer's services step aside for it.
 -- Only the MannersAPI global it publishes for other addons is read (Modules.lua there):
@@ -53,7 +53,7 @@ function Manners.handlesServices()
   return Manners.present() and call("IsModuleEnabled", "services") == true
 end
 
--- Open Manners' own favour ledger. Returns true when it opened.
+-- Open Manners' own favor ledger. Returns true when it opened.
 function Manners.openLedger() return call("OpenLedger") == true end
 
 local function settled(_, name, wasOwed, _, spellId)

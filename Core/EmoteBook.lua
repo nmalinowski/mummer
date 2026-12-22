@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- The player's emote book: each emote's mood, favourites (kept on the account) and the emotes picked
+-- The player's emote book: each emote's mood, favorites (kept on the account) and the emotes picked
 -- most recently. Read by the emote browser and the random emote key. Lua 5.1 only.
 local EmoteBook = {}
 
@@ -18,7 +18,7 @@ function EmoteBook.moodLabel(mood) return mood and ns.L("EMOTE_MOOD_" .. mood) o
 -- The moods in the order they are listed.
 function EmoteBook.moods() return moods().order end
 
--- The favourite tokens, in the order they were added.
+-- The favorite tokens, in the order they were added.
 function EmoteBook.favourites()
   local saved = settings()
   return saved and saved.emoteFavourites or {}
@@ -29,7 +29,7 @@ function EmoteBook.isFavourite(token)
   return false
 end
 
--- Add the token to the favourites, or take it off. Returns whether it is a favourite now.
+-- Add the token to the favorites, or take it off. Returns whether it is a favorite now.
 function EmoteBook.toggleFavourite(token)
   local saved = settings()
   if not saved or type(token) ~= "string" or token == "" then return false end
@@ -58,7 +58,7 @@ function EmoteBook.used(token)
   while #list > MAX_RECENT do list[#list] = nil end
 end
 
--- A token for the random emote key: one of the favourites the client knows, or else a friendly,
+-- A token for the random emote key: one of the favorites the client knows, or else a friendly,
 -- happy or silly one. nil when the client knows none of them.
 function EmoteBook.randomToken()
   local known = {}

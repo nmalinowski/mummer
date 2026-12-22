@@ -50,7 +50,7 @@ local function plain(name)
   return trim(name)
 end
 
--- A moment's spell filter is normalised once per distinct string, not on every cast.
+-- A moment's spell filter is normalized once per distinct string, not on every cast.
 local PLAIN_CACHE_LIMIT = 256
 local plainCache, cached = {}, 0
 local function plainFilter(text)

@@ -1,8 +1,8 @@
 local _, ns = ...
 
 -- Keys for saying something on a whim: a line from any scene, a quirk, or an emote; ten keys for
--- the favourite scenes; and a key that opens the emote search. Each is a key press (hardware), so
--- a line goes out at once (the whim keys ignore cooldowns; a favourite keeps its scene's).
+-- the favorite scenes; and a key that opens the emote search. Each is a key press (hardware), so
+-- a line goes out at once (the whim keys ignore cooldowns; a favorite keeps its scene's).
 -- Lua 5.1 only.
 local Keys = {}
 
@@ -63,7 +63,7 @@ local function emoteLocked()
   return true
 end
 
--- Do an emote picked at random from the favourites, or from the friendly, happy and silly ones.
+-- Do an emote picked at random from the favorites, or from the friendly, happy and silly ones.
 -- Returns the token, false when chat is closed to addons (and says so), or nil when there is none.
 function Keys.randomEmote()
   if emoteLocked() then return false end
@@ -73,7 +73,7 @@ function Keys.randomEmote()
   return token
 end
 
--- Play favourite scene n (1 to 10), as the wheel would. Returns the outcome, or nil when that
+-- Play favorite scene n (1 to 10), as the wheel would. Returns the outcome, or nil when that
 -- place has no scene.
 function Keys.favourite(n)
   if not ns.Store.ready() then return nil end

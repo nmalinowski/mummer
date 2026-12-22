@@ -1,5 +1,5 @@
 -- Five core features: fragment-composing lines, social memory, scripted scenes,
--- line conditions, and mood. Core behaviour; the UI paths are covered in scenepage tests.
+-- line conditions, and mood. Core behavior; the UI paths are covered in scenepage tests.
 
 local function setup()
   local ns = fresh()

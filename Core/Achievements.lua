@@ -1,9 +1,9 @@
 local _, ns = ...
 
--- Goals, after Manners' achievements (Manners by Sacha, MIT licence): counts of what this
+-- Goals, after Manners' achievements (Manners by Sacha, MIT license): counts of what this
 -- character did (deeds), goals that each want a count of one deed, points for every goal reached
 -- and a rank from the points, and three weekly goals that change every Monday. Reaching a goal
--- prints one line. Deeds come from the favours (Core/Favours.lua) and the plays (Core/Stage.lua).
+-- prints one line. Deeds come from the favors (Core/Favours.lua) and the plays (Core/Stage.lua).
 -- A deed done for or by a person (a buff back, a buff, a cure) counts each person once, so "10
 -- people" means ten people. A play counts once it was played to its end.
 -- Saved per character: charDb.deeds[deed] = count, charDb.people[deed][name] = true, charDb.goals[key]

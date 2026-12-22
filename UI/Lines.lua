@@ -507,7 +507,7 @@ local function newPopup(titleText)
   return box
 end
 
--- Lay a box out centred on the window: labels (its title first) down the top, its text area under
+-- Lay a box out centered on the window: labels (its title first) down the top, its text area under
 -- them, and buttons (rightmost first) in a row under that.
 local function layoutPopup(box, labels, buttons)
   local pad, gap, rowH = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
@@ -570,7 +570,7 @@ local function keptFor(box, id)
   return kept and kept.sceneId == id and kept.text or nil
 end
 
--- discard: the box was answered (added, cancelled), so nothing in it is kept.
+-- discard: the box was answered (added, canceled), so nothing in it is kept.
 function Lines.closePaste(discard)
   local box = Lines.paste
   if not (box and box.frame:IsShown()) then return end

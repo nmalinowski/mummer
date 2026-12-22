@@ -58,7 +58,7 @@ test("the quirk key plays the Quirks starter scene, and says so when it is gone"
   truthy(table.concat(printed(), "\n"):find("Quirks", 1, true))
 end)
 
-test("the random emote key picks a playful emote, or one of the favourites", function()
+test("the random emote key picks a playful emote, or one of the favorites", function()
   local ns = load()
   ns.random = function(n) return n end
   Mummer_RandomEmote()
@@ -89,7 +89,7 @@ test("while the game has chat closed to addons the emote keys do nothing and say
   eq(table.concat(emotesSent(), ","), "WAVE")
 end)
 
-test("favourites toggle, and the recent list keeps the newest eight once each", function()
+test("favorites toggle, and the recent list keeps the newest eight once each", function()
   local ns = load()
   eq(ns.EmoteBook.toggleFavourite("WAVE"), true)
   eq(ns.EmoteBook.isFavourite("WAVE"), true)

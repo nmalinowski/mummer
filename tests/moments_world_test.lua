@@ -74,7 +74,7 @@ local MINE = { "world.timeOfDay", "world.mailbox", "world.vendor", "world.holida
 
 -- Every moment file ---------------------------------------------------------------------------------
 
-test("every def on every flavour has a real label, group, sentence and the family the table gives", function()
+test("every def on every flavor has a real label, group, sentence and the family the table gives", function()
   local seen = {}
   for _, flavor in ipairs(FLAVORS) do
     MOCK.flavor = flavor
@@ -108,7 +108,7 @@ test("every def on every flavour has a real label, group, sentence and the famil
       end
     end
   end
-  for momentType in pairs(FAMILY) do truthy(seen[momentType], momentType .. " is defined on at least one flavour") end
+  for momentType in pairs(FAMILY) do truthy(seen[momentType], momentType .. " is defined on at least one flavor") end
 end)
 
 -- Sentences -------------------------------------------------------------------------------------------
@@ -148,7 +148,7 @@ end)
 
 -- Which clients have the world and progress moments ---------------------------------------------------
 
-test("every world and progress def is available on every flavour but achievements on era and tbc", function()
+test("every world and progress def is available on every flavor but achievements on era and tbc", function()
   for _, flavor in ipairs(FLAVORS) do
     MOCK.flavor = flavor
     local ns = setup()
@@ -510,7 +510,7 @@ end)
 
 local function link(colour, name) return "|cff" .. colour .. "|Hitem:19019::::::::60:::::|h[" .. (name or "Thunderfury") .. "]|h|r" end
 
-test("loot fires for the player's own loot with the quality from the link colour", function()
+test("loot fires for the player's own loot with the quality from the link color", function()
   local ns, scene, calls = setup()
   add(ns, scene, "progress.loot")
   enter()
@@ -533,7 +533,7 @@ test("loot reads the multiple-item strings first so the link never carries the c
   for i = 1, 3 do eq(calls[i].ctx.itemLink, item, "link " .. i) end
 end)
 
-test("loot reads the quality from the newer |cnIQ colour form", function()
+test("loot reads the quality from the newer |cnIQ color form", function()
   local ns, scene, calls = setup()
   add(ns, scene, "progress.loot")
   enter()
@@ -572,7 +572,7 @@ test("the quality filter means at least that quality and defaults to rare", func
   eq(ns.Moments.def("progress.loot").filters[1].default, "rare")
 end)
 
-test("loot falls back on the client's item data when the link has no known colour", function()
+test("loot falls back on the client's item data when the link has no known color", function()
   local ns, scene, calls = setup()
   add(ns, scene, "progress.loot")
   enter()
@@ -670,7 +670,7 @@ test("a skill-up system message fires with the skill name, rank and a name filte
   fire("CHAT_MSG_SKILL", "Your skill in Mining has increased to 40.")
   eq(#calls, 2, "the detector fires; the moment filter turns it away")
   fire("CHAT_MSG_SKILL", "Nothing interesting happened.")
-  eq(#calls, 2, "an unrecognised message does not fire")
+  eq(#calls, 2, "an unrecognized message does not fire")
   fire("CHAT_MSG_SKILL", MOCK.secret())
   eq(#calls, 2, "a hidden message does not fire")
   eq(#printed(), 0)

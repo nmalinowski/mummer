@@ -206,7 +206,7 @@ function DialectChat.translateLive(box)
     state.len, state.text = #text, text
     return
   end
-  -- A link or colour code in the box is left for the send, which shields the whole link: rewriting
+  -- A link or color code in the box is left for the send, which shields the whole link: rewriting
   -- a piece of one here could break the code inside it. What is settled stays settled.
   if text:find("|", 1, true) then
     state.text = text

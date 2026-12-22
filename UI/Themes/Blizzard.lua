@@ -24,7 +24,7 @@ ns.Theme.register("blizzard", {
     bg = "Interface\\DialogFrame\\UI-DialogBox-Background",
     page = false, side = false, title = false, button = false, edge = false,
   },
-  -- The game's own art is drawn in its own colours.
+  -- The game's own art is drawn in its own colors.
   untinted = { bg = true },
   metrics = { pad = 12, gap = 6, row = 22, edge = 2, titleBar = 30 },
 })

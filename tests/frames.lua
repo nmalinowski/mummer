@@ -1,6 +1,6 @@
 -- Frame model for the tests: what a frame, texture or font string would be on screen, worked out
 -- from SetPoint and SetSize as the game does, with visibility, scripts and text. Returns a table:
--- adopt() turns a mocked frame into a modelled one, install() makes the globals (UIParent, the font
+-- adopt() turns a mocked frame into a modeled one, install() makes the globals (UIParent, the font
 -- objects), and helpers holds the functions the harness hands to the tests.
 --
 -- Rules that differ from a guess, each as the game has it:
@@ -89,7 +89,7 @@ end
 local function startsChar(byte) return byte < 128 or byte >= 192 end
 local function continuesChar(byte) return byte >= 128 and byte < 192 end
 
--- The text as drawn: colour codes and the reset take no room, a texture escape is two characters wide.
+-- The text as drawn: color codes and the reset take no room, a texture escape is two characters wide.
 local function plain(text)
   text = tostring(text or "")
   text = text:gsub("||", "\1")
@@ -1074,7 +1074,7 @@ function ScrollFrame:UpdateScrollChildRect() end
 
 local TYPES = { Button = Button, EditBox = EditBox, Slider = Slider, ScrollFrame = ScrollFrame }
 
--- Turn the event-only frame the mock made into a modelled one.
+-- Turn the event-only frame the mock made into a modeled one.
 function F.adopt(f, frameType, parent, template)
   -- The buff back card's secure button (UI/BuffBack.lua) is the one template the addon uses.
   if template ~= nil and template ~= "SecureActionButtonTemplate" and not (MOCK and MOCK.allowTemplates) then

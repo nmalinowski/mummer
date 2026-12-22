@@ -147,7 +147,7 @@ test("every premade line is short and uses no pronoun or honorific variable", fu
   end
 end)
 
-test("every class on any flavour has about three class scenes of five lines", function()
+test("every class on any flavor has about three class scenes of five lines", function()
   local ns = load()
   for _, token in ipairs(TOKENS) do
     local sets = ns.Data.Classes.enUS[token]
@@ -317,7 +317,7 @@ test("class lines for self-cast spells do not name a target", function()
   local selfCast = { PRIEST = true, DRUID = true, MONK = true, ROGUE = true, DEMONHUNTER = true, DEATHKNIGHT = true }
   for token, sets in pairs(ns.Data.Classes.enUS) do
     for _, set in ipairs(sets) do
-      -- A buff back scene names whoever you returned the favour to.
+      -- A buff back scene names whoever you returned the favor to.
       if selfCast[token] and set.spell ~= 49576 and not set.moment then
         for _, text in ipairs(set.lines) do truthy(not text:find("{target"), set.name .. ": " .. text) end
       end

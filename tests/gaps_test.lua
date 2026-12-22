@@ -1,4 +1,4 @@
--- Icons, action bar buttons, the waiting line card, the minimap menu, favourite scene keys, the lore
+-- Icons, action bar buttons, the waiting line card, the minimap menu, favorite scene keys, the lore
 -- journal, RP Currently, Most used, first-run setup and What's new.
 local test = guardedTest   -- every test here also fails on an error the guard caught and printed
 
@@ -394,7 +394,7 @@ end)
 -- The minimap's quick menu
 ----------------------------------------------------------------------------------------------------
 
-test("a right click on the minimap button opens a quick menu of favourite scenes (or the wheel's first page) and mute", function()
+test("a right click on the minimap button opens a quick menu of favorite scenes (or the wheel's first page) and mute", function()
   local ns = loaded()
   local toast = assert(ns.Store.addScene("Toast"))
   local bow = assert(ns.Store.addScene("Bow low"))
@@ -417,7 +417,7 @@ test("a right click on the minimap button opens a quick menu of favourite scenes
   local items = ns.UI.Menu.popup(1).list.items
   eq(items[1].text, ns.L.LAUNCHER_FAVOURITES)
   eq(items[2].text, "Bow low")
-  eq(items[3].divider, true, "the favourites alone")
+  eq(items[3].divider, true, "the favorites alone")
   local said = {}
   local play = ns.Speaker.play
   ns.Speaker.play = function(scene, ctx, opts) said[#said + 1] = { scene.name, opts.hardware } return "said" end
@@ -427,10 +427,10 @@ test("a right click on the minimap button opens a quick menu of favourite scenes
 end)
 
 ----------------------------------------------------------------------------------------------------
--- Favourite scene keys and the emote search key
+-- Favorite scene keys and the emote search key
 ----------------------------------------------------------------------------------------------------
 
-test("favourite scene keys play their scene from a key press; an empty one says how to set it", function()
+test("favorite scene keys play their scene from a key press; an empty one says how to set it", function()
   local ns = loaded()
   local toast = assert(ns.Store.addScene("Toast"))
   ns.Store.setSceneKey(3, toast.id)
@@ -451,7 +451,7 @@ test("favourite scene keys play their scene from a key press; an empty one says 
   eq(BINDING_NAME_MUMMER_SCENE_3, ns.L("BINDING_SCENE", 3))
 end)
 
-test("Settings: the Favourite scenes group sets each place from a list of the voice's scenes", function()
+test("Settings: the Favorite scenes group sets each place from a list of the voice's scenes", function()
   local ns = loaded()
   local toast = assert(ns.Store.addScene("Toast"))
   truthy(ns.Window.open("settings"))

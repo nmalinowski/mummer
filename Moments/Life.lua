@@ -344,7 +344,7 @@ Moments.define({
 })
 
 -- self.petHungry and self.companionOut ----------------------------------------------------------------
--- Pet care and companions, after Manners by Sacha (MIT licence). A hunter's pet on Classic Era and
+-- Pet care and companions, after Manners by Sacha (MIT license). A hunter's pet on Classic Era and
 -- Burning Crusade grows hungry and then unhappy (GetPetHappiness: 3 happy, 2 content, 1 unhappy):
 -- the moment fires each time it falls a step, so a line can remind you to feed it (Feed Pet and a
 -- food it eats). A companion pet called out to follow you fires the other, where the pet journal

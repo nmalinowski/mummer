@@ -10,10 +10,10 @@ const out = path.join(root, "Media");
 
 const TGA_HEADER_BYTES = 18;
 
-// pixel(x, y) gives the colour at x, y (row 0 at the top) as straight (not premultiplied) RGBA in 0..1.
+// pixel(x, y) gives the color at x, y (row 0 at the top) as straight (not premultiplied) RGBA in 0..1.
 function writeTga(name, size, pixel) {
   const buf = Buffer.alloc(TGA_HEADER_BYTES + size * size * 4);
-  buf[2] = 2;                    // uncompressed true colour
+  buf[2] = 2;                    // uncompressed true color
   buf.writeUInt16LE(size, 12);
   buf.writeUInt16LE(size, 14);
   buf[16] = 32;                  // bits per pixel
@@ -59,7 +59,7 @@ function tileNoise(size, cells, rand) {
   };
 }
 
-// Parchment: light grey mottling and grain, so a theme's colour token tints it. Tileable.
+// Parchment: light gray mottling and grain, so a theme's color token tints it. Tileable.
 function parchment() {
   const size = 256;
   const rand = mulberry32(0x4d756d72);   // "Mumr"
@@ -124,7 +124,7 @@ function logo() {
   }
   const src = PNG.sync.read(fs.readFileSync(path.join(root, "assets", "logo.png")));
   // The in-game copy: alpha snapped (the source's body is 253 of 255, its background 0 or 1), cropped
-  // to what is drawn and centred in a square, so the texture's width is all logo.
+  // to what is drawn and centered in a square, so the texture's width is all logo.
   const snap = (a) => (a <= 8 ? 0 : a >= 240 ? 255 : a);
   let minX = src.width, minY = src.height, maxX = -1, maxY = -1;
   for (let y = 0; y < src.height; y++) {

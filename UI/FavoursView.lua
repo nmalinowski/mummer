@@ -1,8 +1,8 @@
 local _, ns = ...
 
--- The Favours view, after Manners by Sacha (MIT licence). Two pages:
+-- The Favors view, after Manners by Sacha (MIT license). Two pages:
 --   Ledger (Core/Favours.lua): who buffed you, raised you or cured you, newest first, and what
---   became of each: owed, returned (and with what), let go, or thanked. A click on an owed favour
+--   became of each: owed, returned (and with what), let go, or thanked. A click on an owed favor
 --   lets it go. At the foot, Clear the ledger.
 --   Goals (Core/Achievements.lua): this week's three goals, then every goal with how far along it
 --   is, under the rank and points.
@@ -15,7 +15,7 @@ local L = ns.L
 
 local V = FavoursView
 local page = "ledger"   -- "ledger" or "goals"
-local STATE_W = 150   -- the room at a row's right for what became of the favour
+local STATE_W = 150   -- the room at a row's right for what became of the favor
 
 local STATE_KEYS = { owed = "FAVOUR_STATE_OWED", returned = "FAVOUR_STATE_RETURNED", letgo = "FAVOUR_STATE_LETGO",
   thanked = "FAVOUR_STATE_THANKED" }

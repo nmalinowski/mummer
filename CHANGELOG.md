@@ -1,11 +1,19 @@
 # Changelog
 
+## 3.0.1
+
+American spelling throughout: Mummer's pages, settings, lines, help and docs now read "favor", "favorite", "color", "center", "gray", "honor", "armor" and so on.
+
+- **The Favors page** is the new name of the Favours page, and `/mum favors` opens it. `/mum favours` still works.
+- **Nothing you saved changes:** your favor ledger, favorite scenes, emote favorites, settings and key bindings carry over as they are. Lines you wrote yourself are left exactly as you typed them.
+- **The Tauren accent** still turns both "marvelous" and "marvellous" into "moo-velous".
+
 ## 3.0.0
 
 The biggest Mummer release yet.
 
 - **Plays for the whole group**: stage a script with your party or raid, each player saying their own role's lines when their cue comes, in public in /say, /yell and /e or as a private rehearsal in group chat. Schedule showings on the calendar.
-- **Courtesy, after Manners**: buff people back in one click, a favour ledger, polite asks, thank-you moments, paladin blessings by class, water, portals and summons on request, and goals with weekly goals and ranks.
+- **Courtesy, after Manners**: buff people back in one click, a favor ledger, polite asks, thank-you moments, paladin blessings by class, water, portals and summons on request, and goals with weekly goals and ranks.
 - **A voice for each place**, switched as you go into dungeons, raids and battlegrounds, and **pet moments**.
 - **More addons supported**: XRP Roleplay Profiles (new, alongside Total RP 3, Kinship and MyRolePlay), Manners (works alongside it when installed and enabled) and Ultimate Calendar (scheduling on Classic Era, Season of Discovery, Burning Crusade Classic and Forever).
 
@@ -31,13 +39,13 @@ Scenes, scripts and moments work exactly as before.
 - **Use my accent**: a play's lines are said in the script's own words unless you tick it, and then in your voice's accent.
 - **Keep a copy** of a play someone else directed, and **an example play** (a short scene from Romeo and Juliet) to try it with.
 - **Moments keep quiet** while a play you are in is under way.
-- **Buff them back** (after Manners by Sacha, MIT licence): when somebody buffs you and you know a buff for others, a card names them and your buff. A click or the new "Buff them back" key targets them, casts it and hands your target back; the close button lets the favour go. It is Mummer's one secure button (the game casts only through one), frozen in a fight. Mana-only buffs skip players with no mana (a druid in cat or bear form still counts as having mana), a favour is offered for an hour, and the macro uses `/targetexact`, so a player whose name starts the same is never buffed by mistake. The card is on for everyone by default, so Mummer now looks at the buffs that land on you even with no "Someone buffs me" scene; switch the card off on the Favours page to stop that. A pet's buff is thanked but owes nothing.
-- **The favour ledger**: a Favours page (and `/mum favours`) lists who buffed, raised or cured you and what became of each, with a switch for the card and Clear the ledger.
-- **Asking politely**: `/mum ask`, a key binding and the Favours page whisper your target one line asking for a buff their class gives and you lack.
+- **Buff them back** (after Manners by Sacha, MIT license): when somebody buffs you and you know a buff for others, a card names them and your buff. A click or the new "Buff them back" key targets them, casts it and hands your target back; the close button lets the favor go. It is Mummer's one secure button (the game casts only through one), frozen in a fight. Mana-only buffs skip players with no mana (a druid in cat or bear form still counts as having mana), a favor is offered for an hour, and the macro uses `/targetexact`, so a player whose name starts the same is never buffed by mistake. The card is on for everyone by default, so Mummer now looks at the buffs that land on you even with no "Someone buffs me" scene; switch the card off on the Favors page to stop that. A pet's buff is thanked but owes nothing.
+- **The favor ledger**: a Favors page (and `/mum favors`) lists who buffed, raised or cured you and what became of each, with a switch for the card and Clear the ledger.
+- **Asking politely**: `/mum ask`, a key binding and the Favors page whisper your target one line asking for a buff their class gives and you lack.
 - **New moments**: "Someone resurrects me" and "Someone cures me" (where the combat log is open), naming who did it as `{target.name}`.
-- **Blessings by class**: a paladin picks on the Favours page the blessing each class gets first when buffed back.
+- **Blessings by class**: a paladin picks on the Favors page the blessing each class gets first when buffed back.
 - **Services**: asks in chat for water, a portal or a summon you can give go on the buff back card for two minutes. A summon is offered only to your own party or raid, and a line counts as an ask only with words such as "need", "please", "anyone" or "can I".
-- **Buff back lines**: each class with a buff for others gets a fourth class scene, on the new "I buff someone back" moment, thanking whoever you returned the favour to.
+- **Buff back lines**: each class with a buff for others gets a fourth class scene, on the new "I buff someone back" moment, thanking whoever you returned the favor to.
 - **A voice for each place**: Settings picks a voice for the world, dungeons, raids and battlegrounds; Mummer switches to it on going in. A voice you choose by hand stays through a /reload.
 - **Goals**: a Goals tab with goals for buffing back, being buffed, raised and cured, asking and plays, points, six ranks and three weekly goals each Monday. Goals that name people count each person once, and a play counts once it is played to its end.
 - **Pets**: "My pet grows hungry" (a hunter's pet on Classic Era and Burning Crusade) and "My companion comes out" moments.
@@ -85,7 +93,7 @@ A third review: your own lines are never pushed aside, drafts survive closing th
 
 **Moments**
 
-- **Player housing:** going home to your neighbourhood or house is no longer "I enter an instance", a dungeon joined from home is announced again, and Say, Yell and Emote lines there wait for a key press as they do outdoors.
+- **Player housing:** going home to your neighborhood or house is no longer "I enter an instance", a dungeon joined from home is announced again, and Say, Yell and Emote lines there wait for a key press as they do outdoors.
 - **Low health and the world map:** opening the full-screen world map in a fight no longer sets off "My health drops low" on Retail.
 - **Pet low health on Retail:** "My pet is badly hurt" shows as not available where the game hides your pet's health, instead of never firing.
 - **Returning pets:** your pet coming back after a flight path, a vehicle or your death is no longer announced as a new pet.
@@ -150,7 +158,7 @@ Meetings come from roleplay, and a group you join counts as meeting its members.
 
 Fixes from a review: shared voices keep their icons, buff moments keep to their pacing, and a few smaller repairs.
 
-- **Shared voices keep their look:** an exported scene or voice now carries each scene's icon and RP Currently text, the wheel's slot icons and its page names. Replacing a scene from an import keeps its favourite scene key and its Most used count, and keeps its icon and Currently text when the pack has none.
+- **Shared voices keep their look:** an exported scene or voice now carries each scene's icon and RP Currently text, the wheel's slot icons and its page names. Replacing a scene from an import keeps its favorite scene key and its Most used count, and keeps its icon and Currently text when the pack has none.
 - **Action bar buttons stay apart:** two scenes whose names start with the same 16 letters ("Morning greeting" and "Morning greeting (copy)") get a button each. The second is numbered, and no longer takes over the first scene's button.
 - **Buff moments keep to their pacing:** "I gain a buff" and "A buff on me ends" get one chance to speak when several buffs change at once, as when you die, zone or a raid buff ends. Before, each buff got its own roll, so a line was almost certain.
 - **New spells:** "I learn a new spell" no longer speaks for guild perks, a spec or talent swap, or each spell bought at a trainer: the first new spell in 10 seconds speaks for the rest.
@@ -185,9 +193,9 @@ A friendlier wheel, scenes one key or button away, new moments, a lore journal a
 - **Tap to keep the wheel open:** a new setting chooses what a quick tap of the wheel key does. "Plays the suggestion" is how it worked before and stays the default. "Keeps the wheel open to click" leaves the wheel up so you can click a slot, and right-click closes it. Holding, pointing and letting go works either way.
 - **Named pages:** give each wheel page a short name in the Wheel view. With more than one page, a ring of page tabs shows inside the wheel; point at a tab for a moment to turn to it. Settings can hide the ring.
 - **Action bar buttons:** drag a scene's icon to an action bar, or choose "Put on an action bar", for a button that plays the scene. The button is a character macro named for the scene, with its icon, and it can't be made in combat.
-- **Favourite scene keys:** choose up to ten favourite scenes in Settings and give each a key under Mummer in the game's Key Bindings. A new "Search emotes" key opens the emote search.
+- **Favorite scene keys:** choose up to ten favorite scenes in Settings and give each a key under Mummer in the game's Key Bindings. A new "Search emotes" key opens the emote search.
 - **The waiting line card:** outdoors, when a line waits for your next key press, a small card shows it. Click the card to say the line, drag it where you like, or drop the line. Settings can turn the card off.
-- **Minimap quick menu:** right-click the minimap button for a menu of your favourite scenes and the scenes on your wheel, with mute and open. Mute has moved to shift-right-click.
+- **Minimap quick menu:** right-click the minimap button for a menu of your favorite scenes and the scenes on your wheel, with mute and open. Mute has moved to shift-right-click.
 - **New moments:** "My gold reaches an amount", "My class power fills up" (combo points, soul shards, holy power, chi, arcane charges and essence, where the client has them), "I gain a buff" and "A buff on me ends", each buff moment with an optional name filter.
 - **Where:** every moment has a new Where filter: anywhere, out in the world, in a dungeon, in a raid, or in a battleground or arena.
 - **Lore journal:** every zone tale you hear is kept in a new Journal view, region by region and zone by zone, with tales you haven't heard yet shown as ???. Open it from the sidebar or with `/mum journal`.
@@ -196,7 +204,7 @@ A friendlier wheel, scenes one key or button away, new moments, a lore journal a
 - **Most used:** the Activity view's new Most used button lists the scenes and emotes you play most with this voice. Play one from the list, put them all on a new wheel page, or start counting again.
 - **First-run setup:** the first time a new account opens Mummer, a short setup asks for a personality, a dialect and the wheel key. Skip it if you like; `/mum setup` brings it back.
 - **What's new:** after an update, a short note says what changed, once. `/mum news` shows it again.
-- **Translations:** each release now sends every English phrase to the CurseForge localisation page, so translators there always have the newest ones.
+- **Translations:** each release now sends every English phrase to the CurseForge localization page, so translators there always have the newest ones.
 - **Wago:** the addon file now carries Mummer's Wago project ID, so tagged releases upload to Wago as well as CurseForge.
 
 ## 2.3.0
@@ -207,8 +215,8 @@ Personalities, local lore, eleven new moments and a better emote picker.
 - **Zone lore:** three short tales for each of 79 zones and capitals in the Eastern Kingdoms, Kalimdor, Outland, Northrend and Pandaria. The new variable `{lore}` puts one in a line, the new "Local lore" starter scene tells one in /say, and `/mum lore` prints one for you (`/mum lore say` says it). Tales are keyed by English zone names, so `{lore}` stays empty on other client languages for now.
 - **New moments:** "My pet dies", "My pet is badly hurt", "My pet levels up", "My mana runs low", "A friend comes online", "I learn a new spell", "My reputation rises", "My bags are full" and "We defeat a boss", plus "I land a critical hit" and "I interrupt a spell" on the clients where addons can read the combat log. New variables `{boss}`, `{faction}` and `{standing}`.
 - **Critters and the fallen:** "I target a character" has a new Kind filter (friendly, hostile, critter or dead), and two new starter scenes use it: Critter, for when you target a rabbit or a squirrel, and Corpse, for a fallen foe.
-- **Keys for a whim:** three new key bindings say a line from a random scene, show a quirk, or do a random emote (from your favourites, or else a friendly, happy or silly one). The new Quirks starter scene holds the quirks: little things your character does, like checking their pack again. `/mum random`, `/mum random emote` and `/mum quirk` do the same.
-- **Emote picker:** each emote shows its mood, your favourites and recently used emotes come first, and typing a mood's name (happy, sad, rude and so on) narrows the list to it. Right-click an emote to make it a favourite.
+- **Keys for a whim:** three new key bindings say a line from a random scene, show a quirk, or do a random emote (from your favorites, or else a friendly, happy or silly one). The new Quirks starter scene holds the quirks: little things your character does, like checking their pack again. `/mum random`, `/mum random emote` and `/mum quirk` do the same.
+- **Emote picker:** each emote shows its mood, your favorites and recently used emotes come first, and typing a mood's name (happy, sad, rude and so on) narrows the list to it. Right-click an emote to make it a favorite.
 - **Small comforts:** a launcher for data bar addons such as Titan Panel, ChocolateBar and Bazooka, when one of them is installed. The window closes when combat starts and comes back when it ends (Settings can turn that off). `/mum last` opens the line you said last in the editor.
 - **Starter scenes:** `/mum starters` adds any starter scene a voice doesn't have yet, so voices made before 2.3.0 can get Local lore, Quirks, Critter and Corpse.
 - **CurseForge:** the addon file now carries Mummer's CurseForge project ID, so tagged releases upload there.
@@ -270,16 +278,16 @@ A pacing and polish release.
 A bug-fix release for every client. Nothing new to learn: what was meant to work now does.
 
 - **Typed chat and the dialect:** Mummer no longer replaces the game's chat functions; it hooks them, so `/cast`, `/use` and macros typed or run in combat are never blocked by it, and an error in the dialect can no longer stop a message being sent. The chat type is read the way the game stores it, so whispers stay plain unless you turn them on, emotes dialect only the quoted speech, the party, raid and guild switches work, and numbered, trade and community channels are left alone. Typed chat is caught through the game's own pre-send event, so whisper windows opened during play are dialected too, and a line the dialect leaves unchanged keeps its full length with item links. "Rewrite as I type" no longer dialects a line twice when you press Enter, a line recalled from chat history goes out as it was, and the accent strength is rolled once per line.
-- **Dialect wording:** about 290 dialect words and phrases that never loaded now do, and around 3,800 stray entries that would have mangled common words are removed. Raid markers (`{skull}`), web links, colour names and `.` or `!` commands are left untouched; a long line is cut at a whole word without breaking a link; your own rules always win over a built-in word; capitals are kept (`HELLO` stays loud, names such as Thrall are not respelled); accented letters count as letters while dashes, ellipses and curly quotes do not; shorthand typed in capitals (BRB) is not shouted; a word finished after a backspace is dialected whole; and "y" is no longer read as "why". "Goodbye, see you later" no longer says the same farewell twice ("Walk in the Light, walk in the Light") in any dialect. Your own builder rules apply when your own dialect is chosen, as the switch says, and words from the old one-box dictionary carry over as your own dialect, or keep being spoken alongside a built-in dialect you chose. A 2.0.0 voice that spoke builder words with no dialect chosen keeps speaking them.
+- **Dialect wording:** about 290 dialect words and phrases that never loaded now do, and around 3,800 stray entries that would have mangled common words are removed. Raid markers (`{skull}`), web links, color names and `.` or `!` commands are left untouched; a long line is cut at a whole word without breaking a link; your own rules always win over a built-in word; capitals are kept (`HELLO` stays loud, names such as Thrall are not respelled); accented letters count as letters while dashes, ellipses and curly quotes do not; shorthand typed in capitals (BRB) is not shouted; a word finished after a backspace is dialected whole; and "y" is no longer read as "why". "Goodbye, see you later" no longer says the same farewell twice ("Walk in the Light, walk in the Light") in any dialect. Your own builder rules apply when your own dialect is chosen, as the switch says, and words from the old one-box dictionary carry over as your own dialect, or keep being spoken alongside a built-in dialect you chose. A 2.0.0 voice that spoke builder words with no dialect chosen keeps speaking them.
 - **Lines that go out:** a dialect rule or imported voice can no longer put a stray `|` into chat and stop a voice from speaking; a line the game refuses is logged as blocked and starts no cooldown.
 - **Memory:** `{memory.times}` and `{memory.lastSeen}` work for players with a roleplay profile, and two characters of the same name on different realms are kept apart.
 - **Pacing:** a line that goes unsaid gives back only its own cost, so the chatter budget no longer lets the voice talk more than its pacing.
 - **Scripted scenes:** a moment's script stops when you mute, pause or go out of character, and once a step has been heard the script counts as said, so its opening is not repeated. A script played from the wheel or `/mum` whose first step waits no longer loses that step outdoors.
 - **Moments that share an action:** the more specific moment now speaks (a gesture before an emote at you, a holiday greeting before the login line, entering a dungeon before entering a zone, stealth before a shapeshift or spell).
 - **Every language:** skill-ups, duel results and home-ground zones are read from the game's own text, so they work on non-English clients; duels won by retreat count, and a duel you ask for counts too, including `/duel` typed with no name.
-- **Races:** corrected racial spells (Nightborne, Lightforged, Highmountain, Pandaren), racial scenes only for spells your character knows, the Earthen race recognised, Dark Iron Dwarf, Vulpera and Haranir scenes added, and every race and combo emote written so it fits any character.
-- **Other moments:** a flight path no longer counts as mounting, world quests and bonus objectives don't trigger quest moments, "someone buffs me" ignores zone and quest auras, eating and drinking are recognised on every client, an account-wide achievement earned before doesn't fire, a buff from a passing player counts again, and "Yes, sir" no longer counts as someone saying your RP name.
-- **The window:** Escape in a box gives back what was there instead of saving; a scene rename is kept when you click away; Shift+Enter starts a new row in the line editor; opening another line or moment saves the one you were editing; letting go in the middle of the wheel plays the scene it showed; names with colour or link codes are shown as plain text, in the gallery too; switching scenes drops an unsaved moment draft whatever the scroll position; and the voice in use can't be deleted.
+- **Races:** corrected racial spells (Nightborne, Lightforged, Highmountain, Pandaren), racial scenes only for spells your character knows, the Earthen race recognized, Dark Iron Dwarf, Vulpera and Haranir scenes added, and every race and combo emote written so it fits any character.
+- **Other moments:** a flight path no longer counts as mounting, world quests and bonus objectives don't trigger quest moments, "someone buffs me" ignores zone and quest auras, eating and drinking are recognized on every client, an account-wide achievement earned before doesn't fire, a buff from a passing player counts again, and "Yes, sir" no longer counts as someone saying your RP name.
+- **The window:** Escape in a box gives back what was there instead of saving; a scene rename is kept when you click away; Shift+Enter starts a new row in the line editor; opening another line or moment saves the one you were editing; letting go in the middle of the wheel plays the scene it showed; names with color or link codes are shown as plain text, in the gallery too; switching scenes drops an unsaved moment draft whatever the scroll position; and the voice in use can't be deleted.
 - **The Escape menu:** its buttons no longer slide down each time the menu opens, the Mummer button always sits under the right game button, and the Mummer button now appears on the Classic clients too.
 - **Mute** now says what it does: moments are silenced, and the wheel and `/mum` still speak.
 - **Debug commands:** `/mum menu` and `/mum dialect` are now `/mum debug menu` and `/mum debug dialect`, so scenes whose names start with those words play.
@@ -333,7 +341,7 @@ The first release.
 - The context wheel: hold a key, point, let go; up to ten pages of eight scenes or emotes, a lit suggestion, pages turned by the mouse wheel or keys 1 to 9.
 - Voices: whole sets of scenes per character, linked to MyRolePlay profiles if you like.
 - Export and import of voices and scenes as text.
-- Themes: Storybook, Modern Dark and Blizzard, and an EllesmereUI skin that follows its accent colour.
+- Themes: Storybook, Modern Dark and Blizzard, and an EllesmereUI skin that follows its accent color.
 - MyRolePlay support: RP names, titles and pronouns, silence while Out Of Character, profile-linked voices.
 - Starter scenes and optional class scenes.
 - A minimap button and, on Retail, an addon compartment entry.

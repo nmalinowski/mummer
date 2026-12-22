@@ -19,7 +19,7 @@ local GRIP = 16
 local GRIP_DOT, GRIP_DOT_STEP, GRIP_DOT_INSET = 2, 4, 3   -- the resize grip's dots: size, spacing, corner gap
 local GRIP_LEVEL = 100          -- above whatever a view builds in the content area
 local LOGO = "Interface\\AddOns\\Mummer\\Media\\logo"
--- The logo is a wide picture centred in a square texture: these rows hold it (tools/make_textures.js
+-- The logo is a wide picture centered in a square texture: these rows hold it (tools/make_textures.js
 -- prints them), so it is drawn at its own shape, not squeezed into a square.
 local LOGO_TOP, LOGO_BOTTOM = 0.1368, 0.8624
 local LOGO_MARGIN = 6           -- the title bar's height less the logo's

@@ -90,7 +90,7 @@ test("the player's own RP name (title, first and last) and full title come throu
   eq(ns.Persona.myProfile(), "Default")
 end)
 
-test("colour codes are removed from own fields, and empty fields read as nil", function()
+test("color codes are removed from own fields, and empty fields read as nil", function()
   local ns, w = setup()
   w.own.FN = "|cffff8800Aria|r"
   eq(ns.Persona.myName(), "Dame Aria Vale")

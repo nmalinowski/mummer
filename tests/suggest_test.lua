@@ -74,7 +74,7 @@ test("in combat a combat scene beats a scene with only friendlyTarget", function
   eq(best, 2); eq(second, 1)
 end)
 
-test("no matching context gives nil, nil and no centre", function()
+test("no matching context gives nil, nil and no center", function()
   local ns = setup()
   place(ns, 1, 1, scene(ns, "Calm", { "friendlyTarget" }))
   local best, second = ns.Suggest.rank(1)

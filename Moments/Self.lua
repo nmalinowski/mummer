@@ -339,7 +339,7 @@ Moments.define({
 local IDLE_POLL_SECONDS = 5
 local IDLE_MINUTES_DEFAULT, IDLE_MINUTES_MIN, IDLE_MINUTES_MAX = 2, 1, 30
 
--- Doing something: moving, casting or channelling, or in combat. A reading the client hides (the
+-- Doing something: moving, casting or channeling, or in combat. A reading the client hides (the
 -- speed while casting on the newest clients) is simply not counted; the cast check covers that case.
 local function doingSomething()
   if type(GetUnitSpeed) == "function" then

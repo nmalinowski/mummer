@@ -68,7 +68,7 @@ test("every def has the pacing family the table gives, a label and a group", fun
   end
 end)
 
-test("every def is available on retail and the five other flavours", function()
+test("every def is available on retail and the five other flavors", function()
   for _, flavor in ipairs({ "retail", "era", "tbc", "wrath", "mop", "forever" }) do
     MOCK.flavor = flavor
     local ns = setup()
@@ -765,7 +765,7 @@ test("eat tells Drink from Food and ignores other units", function()
   eq(calls[1].match({ kind = "food" }), false)
 end)
 
-test("eat recognises a Food & Drink aura as both, by its name in the client's language", function()
+test("eat recognizes a Food & Drink aura as both, by its name in the client's language", function()
   local ns, scene, calls = eatSetup()
   WORLD.spells[192002] = { name = "Speis & Trank" }
   add(ns, scene, "self.eat")
@@ -777,7 +777,7 @@ test("eat recognises a Food & Drink aura as both, by its name in the client's la
   eq(calls[1].match({ kind = "drink" }), true)
 end)
 
-test("eat recognises a known Food or Drink spell by its id whatever the aura is called", function()
+test("eat recognizes a known Food or Drink spell by its id whatever the aura is called", function()
   local ns, scene, calls = eatSetup()
   add(ns, scene, "self.eat")
   enter()
@@ -818,7 +818,7 @@ test("eat skips silently where aura data is restricted", function()
   eq(#calls, 0); eq(#printed(), 0)
 end)
 
-test("eat works on every flavour's aura API", function()
+test("eat works on every flavor's aura API", function()
   for _, flavor in ipairs({ "retail", "era", "mop", "forever" }) do
     MOCK.flavor = flavor
     local ns, scene, calls = eatSetup()

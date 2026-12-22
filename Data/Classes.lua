@@ -3,7 +3,7 @@ local _, ns = ...
 -- Class scenes, per class token and locale. Each scene is tied to one signature spell id: the
 -- installer asks the client for the spell's own name and drops the scene when it has none. A scene
 -- with a moment is said on that moment rather than on the spell's cast: the "I buff someone back"
--- scenes (after Manners by Sacha) thank whoever you return a favour to, in your voice's accent. A later
+-- scenes (after Manners by Sacha) thank whoever you return a favor to, in your voice's accent. A later
 -- locale file replaces ns.Data.Classes[locale]; the installer falls back to enUS. Original text.
 -- Lua 5.1 only.
 ns.Data = ns.Data or {}
@@ -318,7 +318,7 @@ ns.Data.Classes = {
       {
         name = "A Dark Courtesy", spell = 5697, moment = { type = "social.buffedBack" },
         lines = {
-          "A small favour, {target.name}. Do not drown.",
+          "A small favor, {target.name}. Do not drown.",
           "Consider us even, {target.name}.",
           "Breathe easy, {target.name}.",
           "My thanks, {target.name}. Such as they are.",

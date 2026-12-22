@@ -53,7 +53,7 @@ ns.Data.Races = {
       { name = "Forsaken Ground", channel = "EMOTE", tags = {},
         moment = { type = "travel.zone", filters = { zone = "Tirisfal Glades" }, map = { modern = 18, classic = 1420 } },
         lines = {
-          "stands very still in the grey light. \"Tirisfal. Even the soil remembers being dead.\"",
+          "stands very still in the gray light. \"Tirisfal. Even the soil remembers being dead.\"",
           "brushes dead leaves from a gravestone. \"Home is where the ground gives back nothing.\"",
           "looks across the blighted fields. \"We were buried here once. Now we bury others.\"",
           "touches the cold earth and smiles thinly. \"Solid ground. The only honest kind left.\"",
@@ -159,7 +159,7 @@ ns.Data.Races = {
         lines = {
           "hardens like living rock. \"Stoneform! Try chipping that.\"",
           "becomes statue-still and solid. \"I am the mountain now. Come and break yourself.\"",
-          "skin turns to grey stone with a crack. \"Stone skin! Feel free to knock.\"",
+          "skin turns to gray stone with a crack. \"Stone skin! Feel free to knock.\"",
           "plants both feet and turns to granite. \"Dwarven stone. Unmovable and unimpressed.\"",
           "locks into rock-hard stillness. \"Stoneform. The mountain\'s own answer.\"",
         } },

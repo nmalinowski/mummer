@@ -66,7 +66,7 @@ test("the player's own RP name (prefix and roleplay name) and epithet come throu
   eq(about.name, "Dame Aria Vale"); eq(about.race, "Human"); eq(about.class, "Knight")
 end)
 
-test("colour codes are removed, and an empty roleplay name reads as nil", function()
+test("color codes are removed, and an empty roleplay name reads as nil", function()
   local ns, w = setup()
   w.main.rpName = "|cffff8800Aria|r Vale"
   eq(ns.Persona.myName(), "Dame Aria Vale")

@@ -207,13 +207,13 @@ function Store.setSetting(what, value)
   return true
 end
 
--- Where the waiting line's card was dragged to (its centre, in UIParent units); nil puts it back.
+-- Where the waiting line's card was dragged to (its center, in UIParent units); nil puts it back.
 function Store.setPrimeCardAt(x, y)
   if isNumber(x) and isNumber(y) then db.settings.primeCardAt = { x = x, y = y }
   else db.settings.primeCardAt = nil end
 end
 
--- Where the play prompter was dragged to (its centre, in UIParent units); nil puts it back.
+-- Where the play prompter was dragged to (its center, in UIParent units); nil puts it back.
 function Store.setStagePrompterAt(x, y)
   if isNumber(x) and isNumber(y) then db.settings.stagePrompterAt = { x = x, y = y }
   else db.settings.stagePrompterAt = nil end
@@ -338,7 +338,7 @@ function Store.forgetShowing(id)
   return false
 end
 
--- Favours ----------------------------------------------------------------
+-- Favors ----------------------------------------------------------------
 -- Who buffed, raised or cured the player (Core/Favours.lua), oldest first. Each change announces
 -- store.changed ("favours", nil, id).
 
@@ -353,7 +353,7 @@ function Store.favour(id)
   return nil
 end
 
--- Keep a favour; the owner's oldest goes when they have MAX_FAVOURS already. Returns its id.
+-- Keep a favor; the owner's oldest goes when they have MAX_FAVOURS already. Returns its id.
 function Store.addFavour(favour)
   local count, oldest = 0, nil
   for i, kept in ipairs(db.favours) do
@@ -378,7 +378,7 @@ function Store.updateFavour(id, changes)
   return true
 end
 
--- Forget every favour of one owner, with one change for everything that shows them.
+-- Forget every favor of one owner, with one change for everything that shows them.
 function Store.forgetFavoursOf(owner)
   local kept, gone = {}, 0
   for _, favour in ipairs(db.favours) do
@@ -1132,7 +1132,7 @@ local function addPackScenes(voice, data, mode)
 end
 
 -- Points everything that used a replaced scene at its replacement: its moments (dropped instead
--- where the pack brings moments of its own for that scene), wheel slots, favourite keys and use counts.
+-- where the pack brings moments of its own for that scene), wheel slots, favorite keys and use counts.
 local function followReplacements(voice, data, byName, replaced)
   local supplied, oldFor = {}, {}   -- old scene ids whose moments the pack brings its own of; new id -> old id
   for oldId, newSceneId in pairs(replaced) do oldFor[newSceneId] = oldId end
@@ -1272,7 +1272,7 @@ function Store.setPageName(page, name)
   return true
 end
 
--- Favourite scenes: ten places, each a scene id or false. Key n plays place n.
+-- Favorite scenes: ten places, each a scene id or false. Key n plays place n.
 function Store.sceneKeys()
   local voice = Store.voice()
   if not voice.sceneKeys then voice.sceneKeys = {} end

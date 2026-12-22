@@ -4,13 +4,13 @@ local MOCK = { flavor = "retail" }
 local installed = {}
 -- Events the mocked client refuses to register (RegisterEvent raises, as the real one does).
 local REJECTED = { NOT_AN_EVENT = true }
--- Events a flavour does not have.
+-- Events a flavor does not have.
 local NO_EVENT = { era = { ACHIEVEMENT_EARNED = true }, tbc = { ACHIEVEMENT_EARNED = true },
   -- The Forever client calls these AUCTION_HOUSE_OPENED; classic clients use AUCTION_HOUSE_SHOW.
   forever = { AUCTION_HOUSE_SHOW = true }, }
 
 local PROJECT = { retail = 1, era = 2, tbc = 5, wrath = 11, mop = 19, forever = 18 }
--- APIs a flavour lacks, removed after install.
+-- APIs a flavor lacks, removed after install.
 local MISSING = {
   retail  = { "GetSpellInfo", "IsHelpfulSpell", "IsHarmfulSpell", "UnitAura", "GetQuestLogTitle", "GetSpellBookItemName", "C_Weather",
               "GetPetHappiness" },
@@ -460,7 +460,7 @@ function MOCK.install()
   set("C_UnitAuras", {
     GetAuraDataByIndex = function(u, i) return u == "player" and WORLD.auras and WORLD.auras[i] or nil end,
   })
-  -- The Forever client's weather (other flavours lack C_Weather, above): WORLD.weather = { type, intensity }.
+  -- The Forever client's weather (other flavors lack C_Weather, above): WORLD.weather = { type, intensity }.
   set("C_Weather", { GetCurrentWeather = function() return WORLD.weather or { type = 0, intensity = 0 } end })
   -- World and progress state a test sets on WORLD: hour, date, calendar, quests, questLog, itemQuality.
   set("C_DateAndTime", { GetCurrentCalendarTime = function() return WORLD.date or { month = 12, monthDay = 25, year = 2026 } end })
@@ -505,7 +505,7 @@ function MOCK.install()
   -- WORLD.quests[id] = title (retail and Mists read it by id); WORLD.questLog[index] = title (the others).
   set("C_QuestLog", { GetTitleForQuestID = function(id) return WORLD.quests and WORLD.quests[id] end })
   set("GetQuestLogTitle", function(i) return WORLD.questLog and WORLD.questLog[i] end)
-  -- WORLD.itemQuality[link] = quality, for a link whose colour code says nothing.
+  -- WORLD.itemQuality[link] = quality, for a link whose color code says nothing.
   -- WORLD.items[itemID] = name: an item the client knows by id.
   set("GetItemInfo", function(link)
     local quality = WORLD.itemQuality and WORLD.itemQuality[link]
@@ -643,7 +643,7 @@ function MOCK.install()
     set("AddonCompartmentFrame", compartment)
   end
 
-  -- flavour
+  -- flavor
   local projectId = PROJECT[MOCK.flavor] or error("unknown flavor " .. tostring(MOCK.flavor))
   set("WOW_PROJECT_ID", projectId)
   if MOCK.flavor == "forever" then set("WOW_PROJECT_CAMELOT", 18) end

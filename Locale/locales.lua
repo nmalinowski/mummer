@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Translations. The packager fills each block from the CurseForge localisation page when it builds
+-- Translations. The packager fills each block from the CurseForge localization page when it builds
 -- a release; in a copy straight from the repository they are empty and enUS.lua is all there is.
 -- Do not edit the blocks: translate on CurseForge, where the phrases come from Locale/enUS.lua.
 -- Lua 5.1 only.

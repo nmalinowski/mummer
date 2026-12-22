@@ -99,7 +99,7 @@ end
 -- Other players write these fields, so they are cut before any work is done on them.
 local MAX_FIELD = 300
 
--- Colour codes and the other | escapes never reach chat: links keep their text, textures go.
+-- Color codes and the other | escapes never reach chat: links keep their text, textures go.
 -- One linear pass (Schema.stripEscapes); every pipe left over is dropped.
 local function clean(text)
   if type(text) ~= "string" then return nil end

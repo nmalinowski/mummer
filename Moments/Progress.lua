@@ -190,9 +190,9 @@ local QUALITY_BY_COLOUR = {
 local MINIMUM_QUALITY = { uncommon = 2, rare = 3, epic = 4, legendary = 5 }
 local DEFAULT_MINIMUM = "rare"
 
--- The item's quality from its link's colour code, else from the client's item data; nil when unknown.
+-- The item's quality from its link's color code, else from the client's item data; nil when unknown.
 local function itemQuality(link)
-  -- Newer clients write the quality into the colour code itself: |cnIQ4:
+  -- Newer clients write the quality into the color code itself: |cnIQ4:
   local direct = link:match("|cnIQ(%d+):")
   if direct then return tonumber(direct) end
   local colour = link:match("|c%x%x(%x%x%x%x%x%x)|Hitem:")

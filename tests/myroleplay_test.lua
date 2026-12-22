@@ -31,7 +31,7 @@ local function target(name)
   WORLD.target = { name = name, sex = 3, class = "ROGUE", classLocal = "Rogue", race = "Elf", raceLocal = "Night Elf", level = 12, guid = "Player-1-0002" }
 end
 
-test("the player's own RP name and title come through with colour codes removed", function()
+test("the player's own RP name and title come through with color codes removed", function()
   local ns = setup()
   eq(ns.Persona.myName(), "Aria Vale")
   eq(ns.Persona.myTitle(), "Dame of the Vale")

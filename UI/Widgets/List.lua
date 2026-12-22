@@ -187,13 +187,13 @@ local function stopDrag(self)
   self.bar:SetScript("OnUpdate", nil)
 end
 
--- A virtualised list. opts:
+-- A virtualized list. opts:
 --   rowHeight: a number, or function(item, index, width) -> number for rows of differing height
 --     (width is the width a row gets, for text that wraps); nil is the theme's row.
 --   create = function(row): called once for each row frame when it is made, to give it its parts.
 --     row is a Button; the list sets row.item and row.index before each render.
 --   render = function(row, item, index): make the row show the item. Called again on refresh and
---     on a theme change, so it takes its colours from the theme each time.
+--     on a theme change, so it takes its colors from the theme each time.
 --   onClick = function(item, index, row, mouseButton): a click on a row.
 --   empty: text shown when there are no items.
 -- The caller sizes and places list.frame. The mouse wheel scrolls three items; the thin bar on

@@ -1,6 +1,6 @@
--- Favours, after Manners: who buffed, raised or cured you (Core/Favours.lua), the buff back card
+-- Favors, after Manners: who buffed, raised or cured you (Core/Favours.lua), the buff back card
 -- with its secure button (UI/BuffBack.lua), asking politely, the two thanks moments and the
--- Favours view.
+-- Favors view.
 local test = guardedTest
 
 local AI, FORT, SHOUT = 1459, 21562, 6673
@@ -70,7 +70,7 @@ test("a shout is cast as it is", function()
   eq(card(ns).frame:GetAttribute("macrotext"), "/cast Battle Shout")
 end)
 
-test("with no buff to give, the favour is only thanked and no card shows", function()
+test("with no buff to give, the favor is only thanked and no card shows", function()
   local ns = loaded("ROGUE", {})
   buffedByBob()
   eq(#ns.Favours.owed(), 0)
@@ -87,7 +87,7 @@ test("a buff that needs mana is not offered to somebody with none", function()
   truthy(not ns.BuffBack.isShown())
 end)
 
-test("a press and then the cast mark the favour returned, and the card goes", function()
+test("a press and then the cast mark the favor returned, and the card goes", function()
   local ns = loaded()
   buffedByBob()
   local parts = card(ns)
@@ -110,7 +110,7 @@ test("a cast long after the press, or of another spell, returns nothing", functi
   eq(ns.Favours.ledger()[1].state, "owed")
 end)
 
-test("the close button lets the favour go", function()
+test("the close button lets the favor go", function()
   local ns = loaded()
   buffedByBob()
   click(card(ns).close.frame)
@@ -129,7 +129,7 @@ test("in a fight the card stays as it was, and catches up when the fight ends", 
   truthy(not ns.BuffBack.isShown())
 end)
 
-test("a favour is owed once per person, and an hour later no longer offered", function()
+test("a favor is owed once per person, and an hour later no longer offered", function()
   local ns = loaded()
   buffedByBob()
   WORLD.auras = {}
@@ -206,7 +206,7 @@ test("on a client with the combat log, a dispel from another player is a cure", 
   eq(favour.buff, "Dispel Magic")
   WORLD.cleu = { 0, "SPELL_DISPEL", false, "Player-1-0001", "Tester", 0, 0, "Player-1-0001", "Tester", 0, 0, 527 }
   fire("COMBAT_LOG_EVENT_UNFILTERED")
-  eq(#ns.Favours.ledger(), 1, "your own dispel is no favour")
+  eq(#ns.Favours.ledger(), 1, "your own dispel is no favor")
 end)
 
 test("asking whispers your target one polite line for a buff you lack", function()
@@ -228,16 +228,20 @@ test("asking whispers your target one polite line for a buff you lack", function
   eq(nobody, ns.L.FAVOUR_ASK_NOBODY)
 end)
 
-test("/mum ask and /mum favours", function()
+test("/mum ask, /mum favors and the older /mum favours", function()
   local ns = loaded()
   printed()
   ns.Slash.handle("ask")
   eq(printed()[1], ns.L.FAVOUR_ASK_NOBODY)
-  ns.Slash.handle("favours")
+  ns.Slash.handle("favors")
   eq(ns.Window.current(), "favours")
+  ns.Window.open("wheel")
+  eq(ns.Window.current(), "wheel")
+  ns.Slash.handle("favours")
+  eq(ns.Window.current(), "favours", "the 3.0.0 spelling still opens the page")
 end)
 
-test("the Favours view lists the ledger, lets an owed favour go and clears it", function()
+test("the Favors view lists the ledger, lets an owed favor go and clears it", function()
   local ns = loaded()
   buffedByBob()
   ns.Window.open("favours")
@@ -256,7 +260,7 @@ test("the Favours view lists the ledger, lets an owed favour go and clears it", 
   truthy(findText(V.frame, ns.L.FAVOUR_EMPTY))
 end)
 
-test("saved favours are repaired: the broken are dropped and the newest kept", function()
+test("saved favors are repaired: the broken are dropped and the newest kept", function()
   local ns = fresh()
   local db = { favours = {
     { id = 2, owner = "Tester-TestRealm", kind = "buff", name = "Bob-TestRealm", buff = "Fortitude", at = 5, state = "owed" },
@@ -307,7 +311,7 @@ end)
 
 -- Services: water, portals and summons asked for in chat ------------------------------------------
 
-test("an ask for a portal you know puts it on the card, ahead of a favour", function()
+test("an ask for a portal you know puts it on the card, ahead of a favor", function()
   local ns = loaded("MAGE", { [AI] = true, [10059] = true })
   WORLD.spells[10059] = { name = "Portal: Stormwind", helpful = true }
   buffedByBob()
@@ -318,7 +322,7 @@ test("an ask for a portal you know puts it on the card, ahead of a favour", func
   truthy(findText(parts.frame, ns.L("SERVICE_PORTAL", "Ann")))
   parts.frame:GetScript("PostClick")(parts.frame, "LeftButton")
   local _, after = card(ns)
-  truthy(after.favour, "answered: the favour comes back")
+  truthy(after.favour, "answered: the favor comes back")
 end)
 
 test("a summon and water are read, and what you cannot give is not offered", function()
@@ -420,7 +424,7 @@ test("a druid in cat or bear form still lives by mana", function()
   eq(#ns.Favours.owed(), 1, "energy in cat form, but Arcane Intellect is still of use")
 end)
 
-test("a buff from somebody's pet is no favour owed to the pet", function()
+test("a buff from somebody's pet is no favor owed to the pet", function()
   local ns = loaded()
   WORLD.partypet1 = { name = "Imp", guid = "Creature-0-1-2-3-416-0001" }
   WORLD.auras = { { name = "Blood Pact", spellId = 6307, sourceUnit = "partypet1", isFromPlayerOrPlayerPet = true } }

@@ -680,7 +680,7 @@ test("an old pack's one-box dialect keeps one rule per row, as the window keeps 
   truthy(Pack.apply(plan, "newVoice"))
 end)
 
--- Scene icons, RP Currently, slot icons, page names and favourite keys in a pack -----------------
+-- Scene icons, RP Currently, slot icons, page names and favorite keys in a pack -----------------
 
 test("an exported voice carries scene icons, RP Currently, slot icons and page names", function()
   local ns, Store, Pack = setup()
@@ -713,7 +713,7 @@ test("a pack's icon and Currently text are checked as a stranger's are", functio
   eq(scene.currently, "Red news", "escape codes and line breaks go")
 end)
 
-test("replacing a scene keeps its favourite key, its Most used count, and its icon when the pack has none", function()
+test("replacing a scene keeps its favorite key, its Most used count, and its icon when the pack has none", function()
   local ns, Store, Pack = setup()
   local greet = build(ns)
   local text = Pack.exportScene(greet.id)   -- exported before the icon was chosen
@@ -723,7 +723,7 @@ test("replacing a scene keeps its favourite key, its Most used count, and its ic
   truthy(Pack.apply(Pack.plan(text), "replace"))
   local scene = Store.scene("Greeting")
   truthy(scene.id ~= greet.id)
-  eq(Store.sceneKeys()[1], scene.id, "the favourite key follows the replacement")
+  eq(Store.sceneKeys()[1], scene.id, "the favorite key follows the replacement")
   eq(Store.usage().scenes[scene.id], 2, "so does the Most used count")
   eq(Store.usage().scenes[greet.id], nil)
   eq(scene.icon, "Interface\\Icons\\INV_Drink_05", "a pack with no icon keeps the scene's own")

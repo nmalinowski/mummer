@@ -242,7 +242,7 @@ test("editing a row and saving updates the Store and leaves the rest alone", fun
   eq(visible(E.frame), false); eq(lineTexts(ns, scene.id), "One|Two, changed|Three")
 end)
 
-test("a 300-byte edit disables Save and shows the counter in the danger colour", function()
+test("a 300-byte edit disables Save and shows the counter in the danger color", function()
   local ns, scene, _, Lines = page({ "Short" })
   click(Lines.rowFor(ns.Store.scene(scene.id).lines[1].id).text)
   local E = Lines.editor
@@ -251,7 +251,7 @@ test("a 300-byte edit disables Save and shows the counter in the danger colour",
   truthy(sameColor(colorOf(E.counter), token(ns, "muted")))
   typeInto(E.area.edit, string.rep("a", 300))
   eq(E.counter:GetText(), ns.L("BYTE_COUNT", 300, 255))
-  truthy(sameColor(colorOf(E.counter), token(ns, "danger")), "the counter is in the danger colour")
+  truthy(sameColor(colorOf(E.counter), token(ns, "danger")), "the counter is in the danger color")
   eq(E.save.enabled, false)
   eq(pcall(click, E.save.frame), false, "Save cannot be clicked")
   press("ENTER")

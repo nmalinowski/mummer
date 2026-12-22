@@ -63,7 +63,7 @@ function Schema.cut(text, maxBytes)
   return string.sub(text, 1, i)
 end
 
--- Removes WoW's escape sequences (colours |c........ and |cn...:, |r, textures |T...|t, links |H...|h
+-- Removes WoW's escape sequences (colors |c........ and |cn...:, |r, textures |T...|t, links |H...|h
 -- and their closing |h, |K...|k, atlases |A...|a; |n becomes a space) in one pass of plain finds, so
 -- no input makes it backtrack. Any other "|" is a lone pipe: lone = "double" keeps it as "||" (a
 -- literal pipe in chat), anything else drops it. "||" is already a literal pipe and is kept or dropped
@@ -499,7 +499,7 @@ local function repairWheel(ctx, voice)
   end
 end
 
--- The voice's favourite scenes (sceneKeys[1..10]: a scene id or false), played by the favourite
+-- The voice's favorite scenes (sceneKeys[1..10]: a scene id or false), played by the favorite
 -- scene keys and listed in the minimap button's menu; and how often each scene and emote was used.
 local function repairFavourites(ctx, voice)
   local sceneIds = sceneIdSet(voice)
@@ -668,7 +668,7 @@ local WINDOW_FIELDS = { x = true, y = true, w = true, h = true, scale = true }
 local FAR = 100000   -- no screen is this wide; a position beyond it is not one
 
 -- settings.window = { x, y, w, h, scale }: x and y are the saved position (both or neither; neither
--- means centred), w and h the size, scale the window's own scale.
+-- means centered), w and h the size, scale the window's own scale.
 local function repairWindow(ctx, settings)
   field(ctx, settings, "window", isTable, {})
   local window = settings.window
@@ -763,7 +763,7 @@ local function repairSettings(ctx, db)
   field(ctx, s, "debug", isBoolean, false)
   -- Close the window when combat starts, and open it again when combat ends (UI/Window.lua).
   field(ctx, s, "hideInCombat", isBoolean, true)
-  -- The emote browser's favourites and recently used emotes (Core/EmoteBook.lua): lists of tokens.
+  -- The emote browser's favorites and recently used emotes (Core/EmoteBook.lua): lists of tokens.
   repairTokens(ctx, s, "emoteFavourites", 40)
   repairTokens(ctx, s, "emoteRecent", 8)
   -- A quick tap of the wheel key: "play" plays the suggestion, "stay" keeps the wheel open for a click.
@@ -789,7 +789,7 @@ local function repairSettings(ctx, db)
   if s.stagePrompterAt then s.stagePrompterAt = { x = s.stagePrompterAt.x, y = s.stagePrompterAt.y } end
   field(ctx, s, "nextPlay", isId, 1)
   field(ctx, s, "nextShowing", isId, 1)
-  -- Favours (Core/Favours.lua): the buff back card, where it was dragged, and the next id.
+  -- Favors (Core/Favours.lua): the buff back card, where it was dragged, and the next id.
   field(ctx, s, "buffBack", isBoolean, true)
   field(ctx, s, "services", isBoolean, true)   -- offer water, portals and summons asked for (Core/Services.lua)
   local back = s.buffBackAt
@@ -890,8 +890,8 @@ local function repairShowings(ctx, db)
   db.showings = kept
 end
 
--- Favours (Core/Favours.lua): { id, owner, kind, name, target, buff, gave, at, state }, the newest
--- MAX_FAVOURS of each character. One that does not read as a favour is dropped.
+-- Favors (Core/Favours.lua): { id, owner, kind, name, target, buff, gave, at, state }, the newest
+-- MAX_FAVOURS of each character. One that does not read as a favor is dropped.
 local MAX_FAVOURS = 300
 local FAVOUR_KINDS = { buff = true, rez = true, cure = true }
 local FAVOUR_STATES = { owed = true, returned = true, letgo = true, thanked = true }

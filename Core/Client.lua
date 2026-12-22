@@ -53,7 +53,7 @@ function Client.chatLocked()
 end
 
 -- Outdoors the game lets an addon /say, /yell or /e only from a key press or click; inside an
--- instance it does not ask for one. Player housing (a neighbourhood or a house's inside) reads as
+-- instance it does not ask for one. Player housing (a neighborhood or a house's inside) reads as
 -- an instance but is open world for chat, so it asks for one too.
 -- (AreOutgoingAddonChatMessagesRestricted is about addon messages, not chat, so it says nothing here.)
 local HOUSING = { neighborhood = true, interior = true }
@@ -323,7 +323,7 @@ end
 -- and their numbers are not known here, so it reads none.
 local MAP_NUMBERING = { retail = "modern", mop = "modern", era = "classic", tbc = "classic", wrath = "classic" }
 
--- The client's own (localised) name for a map given as { modern = uiMapID, classic = uiMapID }, or
+-- The client's own (localized) name for a map given as { modern = uiMapID, classic = uiMapID }, or
 -- nil where this client has no such map or cannot say.
 function Client.mapName(ids)
   if type(ids) ~= "table" or not Client.has("C_Map.GetMapInfo") then return nil end

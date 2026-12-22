@@ -1,18 +1,18 @@
 local _, ns = ...
 
--- Favours, after Manners by Sacha (MIT licence, github.com/fpsacha/Manners): who buffed you,
--- resurrected you or cured you, and whether you gave a buff back. A favour is owed when somebody
+-- Favors, after Manners by Sacha (MIT license, github.com/fpsacha/Manners): who buffed you,
+-- resurrected you or cured you, and whether you gave a buff back. A favor is owed when somebody
 -- else's buff lands on you and you know a buff to give them (Data/Courtesy.lua); the buff back
 -- card (UI/BuffBack.lua) offers it, and a cast of that buff on them marks it returned. Owed
--- favours are forgotten as owed after OWED_SECONDS; the ledger keeps the newest MAX_FAVOURS.
+-- favors are forgotten as owed after OWED_SECONDS; the ledger keeps the newest MAX_FAVOURS.
 -- A polite ask whispers one line to a friendly player whose class gives a buff you lack.
--- Each favour: { id, owner, kind = "buff"/"rez"/"cure", name, target, buff, at, state =
+-- Each favor: { id, owner, kind = "buff"/"rez"/"cure", name, target, buff, at, state =
 -- "owed"/"returned"/"letgo"/"thanked" }. Lua 5.1 only.
 local Favours = {}
 local Client = ns.Client
 local L = ns.L
 
-Favours.OWED_SECONDS = 3600       -- an owed favour older than this is no longer offered
+Favours.OWED_SECONDS = 3600       -- an owed favor older than this is no longer offered
 local REZ_SECONDS = 120           -- coming back to life this soon after an offer: that player raised you
 local CAST_SECONDS = 5            -- a cast this soon after a press of the card is the return
 
@@ -58,7 +58,7 @@ function Favours.wears(unit, spellName)
   return false
 end
 
--- A blessing a paladin knows for a class: the one picked for it on the Favours page, else Might
+-- A blessing a paladin knows for a class: the one picked for it on the Favors page, else Might
 -- or Wisdom as the class lives by weapons or by mana.
 function Favours.blessingFor(class)
   local data = ns.Data.Blessings
@@ -110,7 +110,7 @@ local function record(kind, who, buff, state)
     buff = buff, at = time(), state = state })
 end
 
--- This character's favours, newest first.
+-- This character's favors, newest first.
 function Favours.ledger()
   local out, me = {}, ns.Comm.me()
   for _, favour in ipairs(ns.Store.favours()) do
@@ -119,7 +119,7 @@ function Favours.ledger()
   return out
 end
 
--- The favours still owed and still offered, newest first.
+-- The favors still owed and still offered, newest first.
 function Favours.owed()
   local out, now = {}, time()
   for _, favour in ipairs(Favours.ledger()) do
@@ -140,7 +140,7 @@ local function namedFrom(info)
   return { name = ns.Comm.fullName(info.name), target = info.target or info.name }
 end
 
--- Somebody else's buff landed on you: info = { name, target, unit, buff }. An earlier favour of
+-- Somebody else's buff landed on you: info = { name, target, unit, buff }. An earlier favor of
 -- theirs still owed is folded into this one, so a person is owed once.
 function Favours.gift(info)
   local who = Favours.enabled() and namedFrom(info)
@@ -153,12 +153,12 @@ function Favours.gift(info)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Returning a favour
+-- Returning a favor
 ----------------------------------------------------------------------------------------------------
 
-local pressed   -- { favour id, spell, at } after a press of the card, until the cast is seen
+local pressed   -- { favor id, spell, at } after a press of the card, until the cast is seen
 
--- The card was pressed for this favour and this buff.
+-- The card was pressed for this favor and this buff.
 function Favours.pressed(favour, gift)
   pressed = { id = favour.id, spell = gift.spell, at = GetTime() }
 end
