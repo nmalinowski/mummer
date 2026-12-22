@@ -36,6 +36,23 @@ local function resetTimers()
   wipe(startedAt)
 end
 
+-- Spend from the chatter budget outside the moment pipeline (conversational replies, say).
+-- Returns true when the cost was covered and spent, false when the bucket is too empty.
+function Moments.spendBudget(cost)
+  if type(cost) ~= "number" or cost <= 0 then return true end
+  local now = GetTime()
+  accrue(now)
+  if tokens < cost then return false end
+  tokens = tokens - cost
+  return true
+end
+
+-- Give back to the chatter budget what spendBudget took, when the line it paid for went unsaid.
+function Moments.refundBudget(cost)
+  if type(cost) ~= "number" or cost <= 0 or tokens == nil then return end
+  tokens = math.min(ns.Pacing.BUCKET_CAP, tokens + cost)
+end
+
 function Moments.setPaused(value)
   paused = value and true or false
   -- A line a moment chose is not sent once moments are paused; the player's own still waits.
@@ -187,6 +204,7 @@ function Moments.evaluate(moment, ctx, opts)
         local at = GetTime()
         if not lastSpoke or lastSpoke < at then lastSpoke = at end
         if ns.Mood then ns.Mood.onMoment(moment.type) end
+        if ns.Pacing and ns.Pacing.noteFired then ns.Pacing.noteFired(moment.type) end
       elseif stamp then
         if lastSpoke == stamp then lastSpoke = previousSpoke end
         if startedAt[moment.id] == stamp then startedAt[moment.id] = previousStart end
@@ -199,6 +217,7 @@ function Moments.evaluate(moment, ctx, opts)
   })
   if outcome == "said" and ns.Mood then ns.Mood.onMoment(moment.type) end
   if outcome == "said" or outcome == "primed" then
+    if ns.Pacing and ns.Pacing.noteFired then ns.Pacing.noteFired(moment.type) end
     previousSpoke, previousStart = lastSpoke, startedAt[moment.id]
     timersVoice = ns.Store.voice().key
     lastSpoke = GetTime()

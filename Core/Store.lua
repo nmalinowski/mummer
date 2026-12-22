@@ -743,7 +743,7 @@ function Store.addScene(name)
   if name == "" then return nil, L("SCENE_NAME_EMPTY") end
   if startsWithReserved(name) then return nil, L("SCENE_NAME_RESERVED") end
   if sceneNameTaken(voice, name) then return nil, L("SCENE_NAME_TAKEN") end
-  local scene = { id = newId(), name = name, channel = "SAY", cooldown = 0, enabled = true, tags = {}, lines = {} }
+  local scene = { id = newId(), name = name, channel = "SAY", cooldown = 0, enabled = true, tags = {}, lines = {}, echoGesture = true }
   voice.scenes[#voice.scenes + 1] = scene
   emit("scene", voice.key, scene.id)
   return scene
@@ -779,9 +779,48 @@ function Store.updateScene(id, fields)
     local text = type(fields.currently) == "string" and ns.Schema.cut(trim(fields.currently), MAX_TEXT) or ""
     scene.currently = text ~= "" and text or nil
   end
+  if type(fields.echoGesture) == "boolean" then scene.echoGesture = fields.echoGesture end
   touched(scene)
   emit("scene", voice.key, id)
   return true
+end
+
+-- Conversational replies ----------------------------------------------------------------
+
+local MAX_REPLIES = 20
+local MAX_REPLY_MATCH = 64
+
+-- Add a reply rule to a scene: when `match` is heard in chat, the scene `replySceneId` is spoken.
+-- Returns the updated replies list, or nil and an error.
+function Store.addReply(sceneId, match, replySceneId)
+  local voice = Store.voice()
+  local scene = findScene(voice, sceneId)
+  if not scene then return nil, L("SCENE_MISSING") end
+  local replyScene = findScene(voice, replySceneId)
+  if not replyScene then return nil, L("SCENE_MISSING") end
+  match = trim(type(match) == "string" and match or "")
+  if match == "" then return nil, L("REPLY_MATCH_EMPTY") end
+  match = ns.Schema.cut(match, MAX_REPLY_MATCH)
+  local replies = scene.replies or {}
+  if #replies >= MAX_REPLIES then return nil, L("REPLY_TOO_MANY") end
+  replies[#replies + 1] = { match = match, sceneId = replySceneId }
+  scene.replies = replies
+  touched(scene)
+  emit("scene", voice.key, sceneId)
+  return replies
+end
+
+-- Remove a reply rule from a scene by its index (1-based). Returns the updated replies list.
+function Store.removeReply(sceneId, index)
+  local voice = Store.voice()
+  local scene = findScene(voice, sceneId)
+  if not scene or not scene.replies then return nil end
+  if type(index) ~= "number" or index < 1 or index > #scene.replies then return scene.replies end
+  table.remove(scene.replies, index)
+  if #scene.replies == 0 then scene.replies = nil end
+  touched(scene)
+  emit("scene", voice.key, sceneId)
+  return scene.replies
 end
 
 -- A copy of a scene (its lines with new ids, its channel, emote, cooldown, switch and tags), named
@@ -827,6 +866,16 @@ function Store.deleteScene(id)
     if keyed == id then voice.sceneKeys[n] = false end
   end
   if voice.usage then voice.usage.scenes[id] = nil end
+  -- Reply rules on other scenes that point at this scene are dropped.
+  for _, other in ipairs(voice.scenes) do
+    if other.replies then
+      local kept = {}
+      for _, rule in ipairs(other.replies) do
+        if rule.sceneId ~= id then kept[#kept + 1] = rule end
+      end
+      other.replies = #kept > 0 and kept or nil
+    end
+  end
   -- Its moments go too: they are only seen, edited and deleted under their scene, so left behind
   -- they would keep firing into nothing with no way to reach them.
   local kept, gone = {}, {}

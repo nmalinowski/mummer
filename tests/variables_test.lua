@@ -134,7 +134,7 @@ end)
 test("every listed variable has a label, a group and is known", function()
   local _, V = setup()
   local list = V.list()
-  eq(#list, 40)   -- {lore}, {boss}, {faction} and {standing} added in 2.3.0; {player.they/them/their} and {memory.ago} in 2.4.5
+  eq(#list, 45)   -- 40 before the RP expansion pack; +item.name, item.quality, presence.count, presence.state, gesture
   for _, v in ipairs(list) do
     truthy(not v.label:find("^VAR_"), "label for " .. v.key)
     truthy(not v.group:find("^VARGROUP_"), "group for " .. v.key)

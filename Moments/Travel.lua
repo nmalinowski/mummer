@@ -186,6 +186,51 @@ zoneDef = {
 }
 Moments.define(zoneDef)
 
+-- travel.subzone ------------------------------------------------------------------------------
+
+-- A subzone (district) change within the same zone: entering a tavern, a temple district, a
+-- neighborhood. Fires on every district change on its own, with a name filter. A new subzone
+-- must hold for SUBZONE_SETTLE seconds before it counts, so boundary flicker does not fire.
+local SUBZONE_SETTLE = 2
+
+Moments.define({
+  type = "travel.subzone", group = "travel", family = "place", label = "MOMENT_travel.subzone",
+  sentence = function(filters)
+    local name = Moments.filterText(filters, "name")
+    return name and ns.L("MOMENT_SENTENCE_travel.subzoneNamed", name) or ns.L("MOMENT_SENTENCE_travel.subzone")
+  end,
+  filters = {
+    { key = "name", kind = "text", default = "", label = "FILTER_subzoneName" },
+  },
+  available = function() return Client.has("GetSubZoneText") end,
+  start = function(fire)
+    local here, pending, pendingAt
+    Client.listen("PLAYER_ENTERING_WORLD", function()
+      here = Client.readString(GetSubZoneText()) or ""
+      pending, pendingAt = nil, nil
+    end)
+    poll(function()
+      if not Moments.wanted("travel.subzone") then here, pending, pendingAt = nil, nil, nil return end
+      local now = Client.readString(GetSubZoneText()) or ""
+      if now == here then pending, pendingAt = nil, nil return end
+      if now == pending then
+        if pendingAt and GetTime() - pendingAt >= SUBZONE_SETTLE then
+          local before = here
+          here = now
+          pending, pendingAt = nil, nil
+          if before ~= now and now ~= "" then
+            fire({ subzone = now }, function(filters)
+              return contains(now, filters and filters.name)
+            end)
+          end
+        end
+      else
+        pending, pendingAt = now, GetTime()
+      end
+    end)
+  end,
+})
+
 -- rest, mounts, flight, swimming ---------------------------------------------------------------
 
 Moments.define({

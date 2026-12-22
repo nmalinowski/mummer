@@ -28,6 +28,7 @@ Core/Variables.lua
 Core/Log.lua
 Core/Prime.lua
 Core/Speaker.lua
+Core/Replies.lua
 Core/Dialect.lua
 Core/DialectChat.lua
 Core/Pacing.lua
@@ -46,6 +47,9 @@ Moments/World.lua
 Moments/Progress.lua
 Moments/Life.lua
 Moments/Thresholds.lua
+Moments/Items.lua
+Moments/Presence.lua
+Moments/Replies.lua
 Core/Suggest.lua
 Core/Pack.lua
 Core/Comm.lua
