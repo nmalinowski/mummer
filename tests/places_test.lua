@@ -73,3 +73,25 @@ test("Settings has a row for each kind of place", function()
   eq(rows[3].pick:get(), key)
   eq(rows[1].pick:get(), false, "no pick reads as keep the voice")
 end)
+
+test("a /reload is no change of place: a voice chosen by hand stays", function()
+  local account, char = {}, {}
+  local ns = fresh()
+  ns.Store.load(account, char, "Tester-TestRealm")
+  ns.Bus.emit("addon.loaded")
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  local raid = ns.Store.newVoice("Stern").key
+  local other = ns.Store.newVoice("Other").key
+  ns.Places.pick("raid", raid)
+  inside("raid")
+  fire("ZONE_CHANGED_NEW_AREA")
+  eq(ns.Store.voice().key, raid)
+  ns.Store.useVoice(other)
+  -- The addon loads again with the same saved data, as after a /reload.
+  local again = fresh()
+  inside("raid")
+  again.Store.load(account, char, "Tester-TestRealm")
+  again.Bus.emit("addon.loaded")
+  fire("PLAYER_ENTERING_WORLD", false, true)
+  eq(again.Store.voice().key, other)
+end)

@@ -65,8 +65,14 @@ test("a companion called out fires once, and the same one again does not", funct
   eq(count(calls, "self.companionOut"), 1)
   fire("COMPANION_UPDATE", "CRITTER")
   eq(count(calls, "self.companionOut"), 1)
+  -- Put away for a mount, then back: the same companion.
   WORLD.companion = nil
   fire("COMPANION_UPDATE", "CRITTER")
+  WORLD.companion = { guid = "BattlePet-0-1", name = "Whiskers" }
+  fire("COMPANION_UPDATE", "CRITTER")
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  fire("COMPANION_UPDATE", "CRITTER")
+  eq(count(calls, "self.companionOut"), 1, "back after a mount or a loading screen")
   WORLD.companion = { guid = "BattlePet-0-2", name = "Whiskers" }
   fire("COMPANION_UPDATE", "CRITTER")
   eq(count(calls, "self.companionOut"), 2)

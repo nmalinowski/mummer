@@ -101,9 +101,10 @@ function Comm.shortName(full)
   return full
 end
 
--- The members of my party or raid, me first: { { name = full name, unit = token }, ... }.
+-- The members of my party or raid, me first: { { name = full name, unit = token }, ... }, and true
+-- when a member's name could not be read yet ("Unknown" while they load in), so the list is short.
 function Comm.roster()
-  local out, seen = {}, {}
+  local out, seen, unsure = {}, {}, false
   local me = Comm.me()
   if me then out[1] = { name = me, unit = "player" }; seen[me] = true end
   if not (IsInGroup and ns.Client.readable(IsInGroup())) then
@@ -115,14 +116,17 @@ function Comm.roster()
     local unit = prefix .. i
     if ns.Client.readable(UnitExists(unit)) then
       local name, realm = UnitName(unit)
+      local bare = ns.Client.readString(name)
       local full = Comm.fullName(name, realm)
-      if full and not seen[full] and full ~= rawget(_G, "UNKNOWNOBJECT") then
+      if not bare or bare == "" or bare == rawget(_G, "UNKNOWNOBJECT") then
+        unsure = true
+      elseif full and not seen[full] then
         seen[full] = true
         out[#out + 1] = { name = full, unit = unit }
       end
     end
   end
-  return out
+  return out, unsure
 end
 
 -- Whether a full name is in my party or raid (me included).

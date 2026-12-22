@@ -116,11 +116,13 @@ end)
 
 ns.Client.listen("PLAYER_DEAD", expire)
 
--- The key binding is the only trigger once the user turns the speak key on.
+-- The key binding is the only trigger once the user turns the speak key on. A play's line
+-- (opts.endless) never goes on any key or click: the actor reads it first, then clicks its card or
+-- presses the Speak key, so walking or turning the camera says nothing.
 -- Runs on every key release and click: with nothing held it returns before any other work.
 local function hardware()
   if not pending then return end
-  if ns.Store.settings().speakKey then return end
+  if pending.endless or ns.Store.settings().speakKey then return end
   Prime.flush()
 end
 

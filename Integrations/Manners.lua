@@ -63,7 +63,7 @@ end
 
 local function received(_, seen)
   if type(seen) ~= "table" or type(seen.name) ~= "string" or seen.name == "" then return end
-  if ns.Achievements then ns.Achievements.add("received") end
+  if ns.Achievements then ns.Achievements.add("received", ns.Comm.fullName(seen.name)) end
 end
 
 local function asked(_, name)

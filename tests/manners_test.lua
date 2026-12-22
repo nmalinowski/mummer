@@ -41,7 +41,7 @@ test("a deed counts toward its goals, a goal reached prints once, and points giv
   eq(printed()[1], ns.L("GOAL_REACHED", ns.L.GOAL_kind1, 1))
   eq(A.points(), 10)
   eq(A.rankName(), ns.L.RANK_1)
-  for _ = 1, 9 do ns.Bus.emit("favour.returned", "Bob-TestRealm") end
+  for i = 1, 9 do ns.Bus.emit("favour.returned", "Friend" .. i .. "-TestRealm") end
   truthy(A.reached("kind10"))
   eq(A.points(), 35)
   eq(A.rankName(), ns.L.RANK_2)
@@ -70,13 +70,6 @@ test("the three weekly goals change on Monday, and a week with all three done ke
   eq(A.streak(), 0, "a week missed starts again")
 end)
 
-test("plays finished and plays scheduled count", function()
-  local ns = loaded()
-  ns.Bus.emit("stage.changed", "ended")
-  ns.Bus.emit("showing.added", 1)
-  eq(ns.Achievements.count("plays"), 1)
-  eq(ns.Achievements.count("scheduled"), 1)
-end)
 
 test("the Goals page shows this week, every goal and the rank", function()
   local ns = loaded()

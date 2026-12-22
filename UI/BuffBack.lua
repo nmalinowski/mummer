@@ -24,6 +24,8 @@ local TICK_SECONDS = 30    -- how often an owed favour's age is looked at again
 local card        -- { frame, icon, title, text, hint, close }
 local shown       -- { favour, gift } on the card now
 local behind      -- something changed in a fight: look again when it ends
+local ticker      -- the one timer that looks at an owed favour's age again
+local clicksBehind -- the game's key-down setting changed in a fight: apply it when it ends
 
 local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
@@ -126,10 +128,11 @@ local function build()
     if shown and shown.ask then ns.Services.letGo(shown.ask) end
   end, "BuffBack.answered")
   script(frame, "OnDragStart", function() if not locked() then frame:StartMoving() end end, "BuffBack.drag")
+  -- A drag that a fight caught halfway: the place is kept, and the card is set there once it ends.
   script(frame, "OnDragStop", function()
-    frame:StopMovingOrSizing()
+    pcall(frame.StopMovingOrSizing, frame)
     ns.Store.setBuffBackAt(frame:GetCenter())
-    place()
+    if locked() then behind = true else place() end
   end, "BuffBack.drop")
   card.icon = frame:CreateTexture(nil, "ARTWORK")
   card.title = UI.Label(frame, { font = "small", color = "accent", wrap = true })
@@ -201,10 +204,24 @@ ns.Bus.on("settings.changed", function(what)
   if what == "buffBack" or what == "blessings" or what == "services" then BuffBack.refresh() end
 end)
 ns.Client.listen("PLAYER_TARGET_CHANGED", function() if shown or behind then BuffBack.refresh() end end)
-ns.Client.listen("PLAYER_REGEN_ENABLED", function() if behind then BuffBack.refresh() end end)
+-- The game's "cast on key down" setting decides which half of a click casts.
+local function applyClicks()
+  if not card then return end
+  if locked() then clicksBehind = true return end
+  clicksBehind = false
+  card.frame:RegisterForClicks(clickButtons())
+end
+
+ns.Client.listen("CVAR_UPDATE", function(name)
+  if ns.Client.readString(name) == "ActionButtonUseKeyDown" then applyClicks() end
+end)
+ns.Client.listen("PLAYER_REGEN_ENABLED", function()
+  if clicksBehind then applyClicks() end
+  if behind then BuffBack.refresh() end
+end)
 ns.Client.listen("PLAYER_ENTERING_WORLD", function()
   BuffBack.refresh()
-  ns.Client.every(TICK_SECONDS, function() if shown then BuffBack.refresh() end end)
+  if not ticker then ticker = ns.Client.every(TICK_SECONDS, function() if shown then BuffBack.refresh() end end) end
 end)
 
 ns.BuffBack = BuffBack

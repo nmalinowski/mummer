@@ -4,12 +4,18 @@ local _, ns = ...
 -- character did (deeds), goals that each want a count of one deed, points for every goal reached
 -- and a rank from the points, and three weekly goals that change every Monday. Reaching a goal
 -- prints one line. Deeds come from the favours (Core/Favours.lua) and the plays (Core/Stage.lua).
--- Saved per character: charDb.deeds[deed] = count, charDb.goals[key] = true, charDb.week =
--- { number, counts, done, streak }. Lua 5.1 only.
+-- A deed done for or by a person (a buff back, a buff, a cure) counts each person once, so "10
+-- people" means ten people. A play counts once it was played to its end.
+-- Saved per character: charDb.deeds[deed] = count, charDb.people[deed][name] = true, charDb.goals[key]
+-- = true, charDb.week = { number, counts, people, done, streak }. Lua 5.1 only.
 local Achievements = {}
 local L = ns.L
 
 Achievements.DEEDS = { "returned", "received", "raised", "cured", "asked", "plays", "scheduled" }
+
+-- The deeds that count people, not times.
+local PEOPLE = { returned = true, received = true, cured = true }
+local MAX_PEOPLE = 250   -- names kept for a deed; past the biggest goal, every one just counts
 
 -- Each goal: its key, the deed it counts, how many, and its points. Its name is GOAL_<key>.
 Achievements.GOALS = {
@@ -69,7 +75,7 @@ local function week()
   if w and w.number == n then return w end
   local streak = 0
   if w and w.number == n - 1 and w.done then streak = (w.streak or 0) + 1 end
-  c.week = { number = n, counts = {}, done = false, streak = streak }
+  c.week = { number = n, counts = {}, people = {}, done = false, streak = streak }
   return c.week
 end
 
@@ -112,13 +118,30 @@ local function weekDone(w)
   return true
 end
 
--- Count one deed, and reach any goal it completes.
-function Achievements.add(deed)
+-- Whether who is new for this deed in record (keeping them when they are). Times, not people, for
+-- a deed that counts times or a person not named.
+local function firstTime(record, deed, who)
+  if not (PEOPLE[deed] and type(who) == "string" and who ~= "") then return true end
+  record.people = record.people or {}
+  local seen = record.people[deed] or {}
+  record.people[deed] = seen
+  if seen[who] then return false end
+  local count = 0
+  for _ in pairs(seen) do count = count + 1 if count >= MAX_PEOPLE then return true end end
+  seen[who] = true
+  return true
+end
+
+-- Count one deed (by or for who, a full name, where it counts people), and reach any goal it
+-- completes.
+function Achievements.add(deed, who)
   local c = char()
   if not c then return end
-  c.deeds[deed] = (c.deeds[deed] or 0) + 1
   local w = week()
-  w.counts[deed] = (w.counts[deed] or 0) + 1
+  local new, newThisWeek = firstTime(c, deed, who), firstTime(w, deed, who)
+  if not (new or newThisWeek) then return end
+  if new then c.deeds[deed] = (c.deeds[deed] or 0) + 1 end
+  if newThisWeek then w.counts[deed] = (w.counts[deed] or 0) + 1 end
   if not w.done and weekDone(w) then
     w.done = true
     print(L("GOAL_WEEK_DONE", (w.streak or 0) + 1))
@@ -129,16 +152,23 @@ function Achievements.add(deed)
   ns.Bus.emit("goals.changed", deed)
 end
 
-ns.Bus.on("favour.returned", function() Achievements.add("returned") end)
+local function fullName(name) return type(name) == "string" and ns.Comm.fullName(name) or nil end
+
+ns.Bus.on("favour.returned", function(name) Achievements.add("returned", fullName(name)) end)
 -- With Manners on, its own ears count the buffs you get (Integrations/Manners.lua).
 ns.Bus.on("favour.gift", function(info)
   if ns.Manners and ns.Manners.present() then return end
-  if type(info) == "table" and info.name then Achievements.add("received") end
+  if type(info) == "table" and info.name then Achievements.add("received", fullName(info.name)) end
 end)
 ns.Bus.on("favour.raised", function() Achievements.add("raised") end)
-ns.Bus.on("favour.cured", function() Achievements.add("cured") end)
+ns.Bus.on("favour.cured", function(name) Achievements.add("cured", fullName(name)) end)
 ns.Bus.on("favour.asked", function() Achievements.add("asked") end)
-ns.Bus.on("stage.changed", function(what) if what == "ended" then Achievements.add("plays") end end)
+-- A play stopped early is no play finished.
+ns.Bus.on("stage.changed", function(what)
+  if what ~= "ended" then return end
+  local session = ns.Stage and ns.Stage.current()
+  if session and session.reachedEnd then Achievements.add("plays") end
+end)
 ns.Bus.on("showing.added", function() Achievements.add("scheduled") end)
 
 ns.Achievements = Achievements

@@ -31,9 +31,10 @@ local function shorten(text)
 end
 
 local function hint()
-  if ns.Store.settings().speakKey then
+  if ns.Store.settings().speakKey or ns.Prime.endless() then
     local key = ns.Client.bindingText("MUMMER_SPEAK")
-    return key and L("PRIME_CARD_HINT_KEY", key) or L.PRIME_CARD_HINT_SPEAK
+    if key then return L("PRIME_CARD_HINT_KEY", key) end
+    return ns.Prime.endless() and L.PRIME_CARD_HINT_CLICK or L.PRIME_CARD_HINT_SPEAK
   end
   return L.PRIME_CARD_HINT
 end

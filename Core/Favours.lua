@@ -31,8 +31,12 @@ local function myClass()
   return Client.readString(class)
 end
 
+-- Whether the unit lives by mana. A druid does, even in cat or bear form, where the bar shows
+-- energy or rage.
 local function hasMana(unit)
   if not (unit and UnitExists(unit) and UnitPowerType) then return true end
+  local _, class = UnitClass(unit)
+  if Client.readString(class) == "DRUID" then return true end
   local ok, power = pcall(UnitPowerType, unit)
   return not ok or Client.readable(power) == nil or Client.readable(power) == 0
 end
@@ -75,6 +79,7 @@ local function unitClass(unit)
 end
 
 local function giftOf(id, unit, buff)
+  if buff and buff.clients and not buff.clients[Client.flavor] then return nil end
   local spell = Client.knowsSpell(id) and Client.spellName(id)
   if not spell or (buff and buff.manaOnly and not hasMana(unit)) or Favours.wears(unit, spell) then return nil end
   return { id = id, spell = spell, selfCast = buff ~= nil and buff.selfCast == true }
@@ -127,7 +132,7 @@ function Favours.letGo(id) ns.Store.updateFavour(id, { state = "letgo" }) end
 
 -- Forget this character's ledger.
 function Favours.clear()
-  for _, favour in ipairs(Favours.ledger()) do ns.Store.forgetFavour(favour.id) end
+  ns.Store.forgetFavoursOf(ns.Comm.me())
 end
 
 local function namedFrom(info)
@@ -173,7 +178,7 @@ end
 -- you or on an enemy.
 function Favours.macro(favour, gift, hadTarget)
   if gift.selfCast then return "/cast " .. gift.spell end
-  return table.concat({ "/target " .. favour.target, "/cast [help] " .. gift.spell,
+  return table.concat({ "/targetexact " .. favour.target, "/cast [help] " .. gift.spell,
     hadTarget and "/targetlasttarget" or "/cleartarget" }, "\n")
 end
 

@@ -273,3 +273,24 @@ test("a client with no calendar says so, and Schedule waits", function()
   truthy(not pcall(click, V.schedule.frame), "Schedule cannot be pressed")
   eq(#calls("EventSetTitle"), 0)
 end)
+
+test("showings gone by side by side are all forgotten", function()
+  local ns = loaded()
+  for _, day in ipairs({ 26, 27, 28 }) do
+    ns.Store.addShowing({ owner = "Tester-TestRealm", title = "Day " .. day, at = at(day), kind = "players", names = {},
+      mods = {}, via = "game", seen = true })
+  end
+  WORLD.date = { year = 2026, month = 12, monthDay = 29, hour = 9, minute = 0 }
+  ns.StageCalendar.prune()
+  eq(#ns.Store.showings(), 0, "none skipped")
+end)
+
+test("the calendar is asked for its events once a login, not at every loading screen", function()
+  local ns = loaded()
+  ns.Store.addShowing({ owner = "Tester-TestRealm", title = "Unseen", at = at(28), kind = "players", names = {},
+    mods = {}, via = "game", seen = false })
+  local asked = 0
+  C_Calendar.OpenCalendar = function() asked = asked + 1 end
+  for _ = 1, 3 do fire("PLAYER_ENTERING_WORLD") end
+  eq(asked, 1)
+end)

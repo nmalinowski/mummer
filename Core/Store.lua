@@ -342,7 +342,7 @@ end
 -- Who buffed, raised or cured the player (Core/Favours.lua), oldest first. Each change announces
 -- store.changed ("favours", nil, id).
 
-local MAX_FAVOURS = 300
+local MAX_FAVOURS = 300   -- for each character: one busy character never pushes out another's
 
 function Store.favours() return db.favours end
 
@@ -353,9 +353,16 @@ function Store.favour(id)
   return nil
 end
 
--- Keep a favour; the oldest goes when there are MAX_FAVOURS already. Returns its id.
+-- Keep a favour; the owner's oldest goes when they have MAX_FAVOURS already. Returns its id.
 function Store.addFavour(favour)
-  if #db.favours >= MAX_FAVOURS then table.remove(db.favours, 1) end
+  local count, oldest = 0, nil
+  for i, kept in ipairs(db.favours) do
+    if kept.owner == favour.owner then
+      count = count + 1
+      oldest = oldest or i
+    end
+  end
+  if count >= MAX_FAVOURS then table.remove(db.favours, oldest) end
   favour.id = db.settings.nextFavour
   db.settings.nextFavour = favour.id + 1
   db.favours[#db.favours + 1] = favour
@@ -369,6 +376,18 @@ function Store.updateFavour(id, changes)
   for key, value in pairs(changes) do favour[key] = value end
   emit("favours", nil, id)
   return true
+end
+
+-- Forget every favour of one owner, with one change for everything that shows them.
+function Store.forgetFavoursOf(owner)
+  local kept, gone = {}, 0
+  for _, favour in ipairs(db.favours) do
+    if favour.owner == owner then gone = gone + 1 else kept[#kept + 1] = favour end
+  end
+  if gone == 0 then return 0 end
+  db.favours = kept
+  emit("favours")
+  return gone
 end
 
 function Store.forgetFavour(id)

@@ -8,6 +8,7 @@ local _, ns = ...
 --             by name, so the game picks the best rank the player knows.
 --   selfCast  cast with no target: it reaches the caster's party (a shout).
 --   manaOnly  of no use to somebody with no mana bar.
+--   clients   only on these clients (Client.flavor): elsewhere the spell is no buff for others.
 ns.Data = ns.Data or {}
 ns.Data.Courtesy = {
   MAGE = { { id = 1459, manaOnly = true } },                          -- Arcane Intellect / Brilliance
@@ -19,7 +20,8 @@ ns.Data.Courtesy = {
   MONK = { { id = 115921 } },                                         -- Legacy of the Emperor
   WARLOCK = { { id = 109773 }, { id = 5697 } },                       -- Dark Intent, Unending Breath
   WARRIOR = { { id = 6673, selfCast = true } },                       -- Battle Shout
-  DEATHKNIGHT = { { id = 57330, selfCast = true } },                  -- Horn of Winter (Mists)
+  -- Horn of Winter is a party buff on Wrath and Mists; on Retail it only gives runes and power.
+  DEATHKNIGHT = { { id = 57330, selfCast = true, clients = { wrath = true, mop = true } } },
 }
 
 -- A paladin's blessings (Classic Era, Burning Crusade, Mists), and the one each class is offered

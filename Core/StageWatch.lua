@@ -15,7 +15,27 @@ local PUBLIC = { CHAT_MSG_SAY = true, CHAT_MSG_YELL = true, CHAT_MSG_EMOTE = tru
 local GROUP = { "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER",
   "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER" }
 
-local function heard(event, sender)
+local function words(text)
+  local out, count = {}, 0
+  for word in tostring(text or ""):lower():gmatch("[%a\128-\255']+") do
+    if not out[word] then out[word] = true; count = count + 1 end
+  end
+  return out, count
+end
+
+-- Whether what they said is their line: at least half its words, so an accent may change a few
+-- but a word about something else does not count. An emote must be an emote.
+local function isTheLine(row, event, text)
+  if (row.c == "EMOTE") ~= (event == "CHAT_MSG_EMOTE") and PUBLIC[event] then return false end
+  local want, count = words(row.t)
+  if count == 0 then return true end
+  local got = words(text)
+  local found = 0
+  for word in pairs(want) do if got[word] then found = found + 1 end end
+  return found * 2 >= count
+end
+
+local function heard(event, text, sender)
   local session = Core.session()
   if not session or session.state ~= "playing" or session.rehearsal or not session.play then return end
   if not PUBLIC[event] and not session.private then return end
@@ -23,17 +43,19 @@ local function heard(event, sender)
   if not full or full == Core.me() then return end
   local i = session.at
   if Core.ownerOf(i) ~= full or session.ready[full] then return end
+  if not isTheLine(session.play.rows[i], event, ns.Client.readString(text)) then return end
   Core.setAt(i + 1, session.isDirector)
 end
 
 for event in pairs(PUBLIC) do
-  ns.Client.listen(event, function(_, sender) heard(event, sender) end)
+  ns.Client.listen(event, function(text, sender) heard(event, text, sender) end)
 end
 for _, event in ipairs(GROUP) do
-  ns.Client.listen(event, function(_, sender) heard(event, sender) end)
+  ns.Client.listen(event, function(text, sender) heard(event, text, sender) end)
 end
 
--- The director's side: actors who left are uncast, and new members are offered the play.
+-- The director's side: actors who left are uncast, and members who joined since the last offer
+-- are offered the play (once: a player without Mummer, or who said Not now, is not asked again).
 local function directorSaw(session)
   local changed = false
   for index, name in pairs(session.cast) do
@@ -46,13 +68,26 @@ local function directorSaw(session)
   local last = Core.lastReoffer()
   if session.state == "ended" or (last and GetTime() - last < REOFFER_GAP) then return end
   for _, member in ipairs(ns.Comm.roster()) do
-    if member.name ~= Core.me() and not session.company[member.name] then ns.Stage.reoffer() return end
+    local name = member.name
+    if name ~= Core.me() and not session.company[name] and not session.offeredTo[name] then Core.offerNew() return end
   end
 end
 
-ns.Client.listen("GROUP_ROSTER_UPDATE", function()
+local RETRY = 2          -- seconds before the group is read again while a name is unknown
+local retrying = false
+
+local function rosterChanged()
   local session = Core.session()
   if not session or session.rehearsal then return end
+  -- A member still loading in reads as "Unknown": nobody is taken for gone until the names are back.
+  local _, unsure = ns.Comm.roster()
+  if unsure then
+    if not retrying then
+      retrying = true
+      ns.Client.after(RETRY, function() retrying = false; rosterChanged() end)
+    end
+    return
+  end
   if session.isDirector then directorSaw(session)
   elseif session.state ~= "ended" and not ns.Comm.inGroup(session.director) then
     -- Only this client hears of it: the director is gone, so nobody else is told.
@@ -62,4 +97,6 @@ ns.Client.listen("GROUP_ROSTER_UPDATE", function()
     Core.say(L("STAGE_DIRECTOR_LEFT", ns.Comm.shortName(session.director)))
     Core.emit("ended")
   end
-end)
+end
+
+ns.Client.listen("GROUP_ROSTER_UPDATE", function() rosterChanged() end)

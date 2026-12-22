@@ -52,6 +52,13 @@ end
 function handlers.offer(value, sender)
   if type(value.s) ~= "string" or type(value.n) ~= "string" or type(value.f) ~= "string" then return end
   if not ns.Comm.inGroup(sender) or about(value) then return end
+  -- A play's id starts with its director's name, and nobody else may change their offer.
+  if value.s:sub(1, #sender + 1) ~= sender .. ":" then return end
+  -- An offer the player said Not now to shows again only when the director offers it by hand.
+  if Core.declined[value.s] then
+    if value.a ~= true then return end
+    Core.declined[value.s] = nil
+  end
   local isNew = Core.offers[value.s] == nil
   local offer = { id = value.s, director = sender, name = ns.Play.cleanName(value.n), roles = offeredRoles(value.r),
     count = tonumber(value.c) or 0, fingerprint = value.f, private = value.pv == true, at = GetTime() }
@@ -65,6 +72,8 @@ function handlers.said(value, sender)
   local session = about(value)
   if not session or type(value.i) ~= "number" or not session.play then return end
   if Core.ownerOf(value.i) ~= sender then return end
+  -- Said before a move the director chose (a step back at the same moment): the move stands.
+  if (tonumber(value.m) or 0) < session.move then return end
   if value.i >= session.at then Core.setAt(value.i + 1, false) end
 end
 
@@ -86,6 +95,7 @@ end
 function handlers.got(value, sender)
   local session = toDirector(value)
   if not session or value.f ~= session.fingerprint then return end
+  if not (session.company[sender] or session.sentTo[sender]) then return end
   session.ready[sender] = true
   Core.broadcastState()
   Core.emit("company")
@@ -149,6 +159,7 @@ local function takeState(session, value)
   if STATES[value.st] then session.state = value.st end
   session.placesUntil = session.state == "places" and type(value.pl) == "number" and GetTime() + value.pl or nil
   if session.state == before then return end
+  if session.state == "ended" and type(value.at) == "number" and value.at > session.count then session.reachedEnd = true end
   Core.bump()
   if session.state ~= "playing" then Core.dropHeld() end
   if session.state == "places" then Core.say(L("STAGE_PLACES_CHAT", session.name, Core.placesLeft() or 0)) end
@@ -156,6 +167,19 @@ local function takeState(session, value)
     Core.say(L("STAGE_THE_END", session.name))
     Core.emit("ended")
   end
+end
+
+-- The place the director sends: taken when it is a move the director chose since the last one this
+-- client heard of; otherwise only forward, so a message that crossed an actor's line on the way
+-- never sends the play back to it.
+local function takePlace(session, at, move)
+  if type(at) ~= "number" then return false end
+  move = tonumber(move) or 0
+  if move < session.move then return false end
+  if move == session.move and at <= session.at then return false end
+  session.move = move
+  Core.setAt(at, false)
+  return true
 end
 
 function handlers.state(value, sender)
@@ -166,16 +190,12 @@ function handlers.state(value, sender)
   session.private = value.pv == true
   takeState(session, value)
   Core.emit("state")
-  if type(value.at) == "number" and value.at ~= session.at then
-    Core.setAt(value.at, false)
-  else
-    if session.held and Core.ownerOf(session.held) ~= Core.me() then Core.dropHeld() end
-    Core.cue()
-  end
+  if not takePlace(session, value.at, value.m) then Core.cue() end
 end
 
 function handlers.at(value, sender)
-  if fromDirector(value, sender) and type(value.i) == "number" then Core.setAt(value.i, false) end
+  local session = fromDirector(value, sender)
+  if session then takePlace(session, value.i, value.m) end
 end
 
 -- One message from another player (Bus "comm.message"). Exposed for tests.

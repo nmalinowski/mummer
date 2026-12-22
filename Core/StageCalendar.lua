@@ -194,9 +194,12 @@ end
 
 -- Forget the showings that are over, this character's and everyone's.
 function Cal.prune()
+  -- Gathered first: forgetting one while going through the list would skip the next.
+  local over = {}
   for _, showing in ipairs(ns.Store.showings()) do
-    if not Cal.ahead(showing.at) then ns.Store.forgetShowing(showing.id) end
+    if not Cal.ahead(showing.at) then over[#over + 1] = showing.id end
   end
+  for _, id in ipairs(over) do ns.Store.forgetShowing(id) end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -212,7 +215,10 @@ end
 
 local function invite(names)
   if #names == 0 or not ns.Client.has("C_Calendar.EventInvite") then return 0 end
-  if ns.Client.has("C_Calendar.CanSendInvite") and not C_Calendar.CanSendInvite() then return 0 end
+  if ns.Client.has("C_Calendar.CanSendInvite") then
+    local ok, can = pcall(C_Calendar.CanSendInvite)
+    if not (ok and can) then return 0 end
+  end
   local sent = 0
   for _, name in ipairs(names) do
     if pcall(C_Calendar.EventInvite, name) then sent = sent + 1 end
@@ -368,7 +374,8 @@ local function promote(showing)
   local wanted = {}
   for _, name in ipairs(showing.mods) do wanted[nameKey(name)] = true end
   local asked = 0
-  for i = 1, tonumber(C_Calendar.GetNumInvites()) or 0 do
+  local okCount, count = pcall(C_Calendar.GetNumInvites)
+  for i = 1, okCount and tonumber(count) or 0 do
     local ok, guest = pcall(C_Calendar.EventGetInvite, i)
     if ok and type(guest) == "table" and guest.name and not guest.inviteIsMine and wanted[nameKey(guest.name)]
         and guest.modStatus ~= "MODERATOR" and guest.modStatus ~= "CREATOR" then
@@ -410,9 +417,15 @@ end
 
 ns.Client.listen("CALENDAR_UPDATE_EVENT_LIST", function() Cal.look() end)
 ns.Client.listen("CALENDAR_OPEN_EVENT", function() Cal.opened() end)
+-- Once a login: the calendar is asked for its events (which brings CALENDAR_UPDATE_EVENT_LIST)
+-- when a showing is still to be seen or finished. A showing put on the calendar later is looked
+-- for when the calendar next sends its list.
+local askedCalendar = false
 ns.Client.listen("PLAYER_ENTERING_WORLD", function()
   Cal.prune()
-  if unfinished() and ns.Client.has("C_Calendar.OpenCalendar") then pcall(C_Calendar.OpenCalendar) end
+  if askedCalendar or not unfinished() or not ns.Client.has("C_Calendar.OpenCalendar") then return end
+  askedCalendar = true
+  pcall(C_Calendar.OpenCalendar)
 end)
 
 ns.StageCalendar = Cal

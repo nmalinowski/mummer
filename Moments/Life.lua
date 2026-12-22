@@ -348,7 +348,8 @@ Moments.define({
 -- Burning Crusade grows hungry and then unhappy (GetPetHappiness: 3 happy, 2 content, 1 unhappy):
 -- the moment fires each time it falls a step, so a line can remind you to feed it (Feed Pet and a
 -- food it eats). A companion pet called out to follow you fires the other, where the pet journal
--- says which is out; {pet.name} names either.
+-- says which is out; {pet.name} names either. A companion the game puts away for a mount or a
+-- loading screen and brings back is the same one: only another companion fires again.
 
 local function happiness()
   if not (GetPetHappiness and Client.readable(UnitExists("pet"))) then return nil end
@@ -385,12 +386,13 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_self.companionOut"),
   available = function() return Client.has("C_PetJournal.GetSummonedPetGUID") and Client.supports("COMPANION_UPDATE") end,
   start = function(fire)
-    local out
-    Client.listen("PLAYER_ENTERING_WORLD", function() out = companion() end)
+    local last   -- the companion last out, kept while the game has it put away
+    Client.listen("PLAYER_ENTERING_WORLD", function() last = companion() or last end)
     Client.listen("COMPANION_UPDATE", function()
-      local now, before = companion(), out
-      out = now
-      if now and now ~= before and Moments.wanted("self.companionOut") then fire({}) end
+      local now = companion()
+      if not now or now == last then return end
+      last = now
+      if Moments.wanted("self.companionOut") then fire({}) end
     end)
   end,
 })

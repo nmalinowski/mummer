@@ -3,14 +3,12 @@ local _, ns = ...
 -- A voice for each kind of place, after Manners' profiles that switch by themselves (Manners by
 -- Sacha, MIT licence): this character can pick a voice for the world, dungeons, raids and
 -- battlegrounds, and Mummer switches to it on going into that kind of place. Only a change of
--- place switches: a voice you choose by hand stays until you go somewhere else, and a place with
--- no voice picked leaves the voice as it is. Lua 5.1 only.
+-- place switches: a voice you choose by hand stays until you go somewhere else (a /reload is no
+-- change of place), and a place with no voice picked leaves the voice as it is. Lua 5.1 only.
 local Places = {}
 local L = ns.L
 
 Places.KINDS = { "world", "dungeon", "raid", "pvp" }
-
-local last   -- the kind of place at the last look
 
 local function picks() return ns.Store.char().placeVoices end
 
@@ -34,8 +32,10 @@ end
 -- Look where the player is, and switch voice when the kind of place changed and has a voice.
 function Places.look()
   local kind = ns.Moments.whereNow()
-  if kind == last then return end
-  last = kind
+  -- Kept for the character, so a /reload (or a login where you logged out) changes nothing.
+  local char = ns.Store.char()
+  if kind == char.lastPlace then return end
+  char.lastPlace = kind
   local key = Places.voiceFor(kind)
   if not key or key == ns.Store.voice().key then return end
   ns.Store.useVoice(key)

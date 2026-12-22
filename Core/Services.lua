@@ -16,9 +16,11 @@ Services.ASK_SECONDS = 120
 local WORDS = {
   water = { "water", "drink", "drinks", "mana water", "refreshment", "table" },
   portal = { "port", "portal", "porting", "tele", "teleport" },
-  summon = { "summon", "summons", "summ", "sum", "summoning" },
+  summon = { "summon", "summons", "summ", "summoning" },
 }
-local ASKING = { "wtb", "lf", "lfm", "need", "any", "anyone", "pls", "plz", "please", "can", "could", "?" }
+-- Words that make a line an ask. "can" or "any" alone is no ask ("I can port"), but "can I" is.
+local ASKING = { "wtb", "lf", "lfm", "need", "anyone", "anybody", "someone", "pls", "plz", "please", "?",
+  "can i", "can u", "can you", "can someone", "can anyone", "could i", "could you", "could someone" }
 
 -- Water: the conjuring spells, the best known first (Conjure Refreshment, then Conjure Water).
 local WATER = { 190336, 42955, 5504 }
@@ -117,8 +119,10 @@ function Services.heard(message, sender)
   if full == ns.Comm.me() then return end
   local kind, spellId, spell = Services.read(message)
   if not kind then return end
+  -- A summon brings somebody to you: only for your own party or raid, never a stranger in chat.
+  if kind == "summon" and not ns.Comm.inGroup(full) then return end
   for i = #asks, 1, -1 do if asks[i].name == full then table.remove(asks, i) end end
-  -- Somebody of your own realm is targeted by name alone, as /target finds them.
+  -- Somebody of your own realm is targeted by name alone, as /targetexact finds them.
   local short = sender:match("^([^%-]+)") or sender
   local target = ns.Comm.fullName(short) == full and short or sender
   table.insert(asks, 1, { name = full, target = target, kind = kind, spellId = spellId, spell = spell, at = GetTime() })
@@ -128,7 +132,7 @@ end
 -- The macro a press runs for an ask: target them and cast; give your own target back after a
 -- portal or a summon. Water stays targeted, for the trade.
 function Services.macro(ask, hadTarget)
-  local lines = { "/target " .. ask.target, "/cast " .. ask.spell }
+  local lines = { "/targetexact " .. ask.target, "/cast " .. ask.spell }
   if ask.kind ~= "water" then lines[#lines + 1] = hadTarget and "/targetlasttarget" or "/cleartarget" end
   return table.concat(lines, "\n")
 end

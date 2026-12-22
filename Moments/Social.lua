@@ -282,6 +282,8 @@ end
 -- word, never whoever happens to be targeted, which is often the player.
 local function giftOf(aura)
   if not (aura.source and UnitExists(aura.source)) then return { buff = aura.name } end
+  -- A pet's buff (an imp's Blood Pact) is thanked, but no pet is owed a buff back.
+  if UnitIsPlayer and Client.readBool(UnitIsPlayer(aura.source)) == false then return { buff = aura.name } end
   local name, realm = UnitName(aura.source)
   name, realm = readString(name), readString(realm)
   if not name then return { buff = aura.name } end
@@ -392,11 +394,17 @@ local function logOpen()
   return Client.supports("COMBAT_LOG_EVENT_UNFILTERED") and Client.has("CombatLogGetCurrentEventInfo")
 end
 
--- Another player's dispel that took something off you: their name and the spell, or nil.
+local FRIENDLY = 16   -- COMBATLOG_OBJECT_REACTION_FRIENDLY (0x10), a bit of a unit's flags
+
+-- A friendly player's dispel that took a curse, poison, disease or magic off you: their name and
+-- the spell, or nil. An enemy's purge of your buff is no cure.
 local function dispelOnMe()
-  local ok, _, subevent, _, sourceGuid, sourceName, _, _, destGuid, _, _, _, _, spellName =
-    pcall(CombatLogGetCurrentEventInfo)
+  local ok, _, subevent, _, sourceGuid, sourceName, sourceFlags, _, destGuid, _, _, _, _, spellName,
+    _, _, _, _, auraType = pcall(CombatLogGetCurrentEventInfo)
   if not ok or Client.readable(subevent) ~= "SPELL_DISPEL" then return nil end
+  if Client.readable(auraType) ~= "DEBUFF" then return nil end
+  local flags = Client.readable(sourceFlags)
+  if type(flags) ~= "number" or math.floor(flags / FRIENDLY) % 2 == 0 then return nil end
   local me = readString(UnitGUID("player"))
   if not me or readString(destGuid) ~= me then return nil end
   local source = readString(sourceGuid)

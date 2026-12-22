@@ -63,7 +63,8 @@ local function statusText(session)
   if session.dropped and session.dropped == session.at then return L.STAGE_STATUS_DROPPED end
   local untilMine = ns.Stage.linesUntilMine()
   if untilMine == 0 then
-    if ns.Store.settings().speakKey then return L.STAGE_STATUS_YOUR_LINE_KEY end
+    -- A play's line goes only with a click on its card or the Speak key (Core/Prime.lua).
+    if ns.Client.bindingText("MUMMER_SPEAK") then return L.STAGE_STATUS_YOUR_LINE_KEY end
     return L.STAGE_STATUS_YOUR_LINE
   end
   local owner = ns.Stage.ownerOf(session.at)

@@ -22,10 +22,12 @@ local HEADING_PAUSE = 1.5     -- seconds a heading ("Act 2, Scene 1") shows
 local READ_BASE, READ_PER_BYTE, READ_MAX = 1.5, 0.05, 12   -- a rehearsal's time to read another role's line
 local PLACES = 10             -- seconds of "Places!" before the curtain goes up
 local OFFER_KEEP = 600        -- seconds an offer stays open
+local MAX_CHAT = 255          -- bytes in one chat message
 
 local session   -- the play this client is in, or nil (see newSession)
 local offers = {}   -- [session id] = { id, director, name, roles, count, fingerprint, at, play }
 local lastReoffer
+local declined = {}   -- [session id] = true for each offer the player said Not now to
 
 local function L(key, ...) return ns.L(key, ...) end
 local function me() return ns.Comm.me() end
@@ -54,6 +56,11 @@ local function newSession(fields)
     state = "casting",   -- "casting", "places", "playing", "paused" or "ended"
     at = 1,           -- the row the play has come to
     seq = 0,          -- bumped at every change of place or state, so a late timer does nothing
+    -- Bumped by the director at every move it chooses (a skip, a step back, a restart) and sent with
+    -- the place, so a late message never sends anyone back to a line already said.
+    move = 0,
+    stay = nil,       -- director: a stage direction gone back to, which waits for a skip
+    offeredTo = {},   -- director: [full name] = true for each member the play was offered to
     sentTo = {},      -- director: [full name] = "whisper" or "group", how the play went to them
   }
 end
@@ -99,15 +106,17 @@ local function broadcastState()
   if not (session and session.isDirector) then return end
   send("state", {
     s = session.id, n = session.name, c = session.count, f = session.fingerprint, r = session.roles,
-    st = session.state, at = session.at, ca = sortedCast(), rd = sortedReady(), pl = placesLeft(),
+    st = session.state, at = session.at, m = session.move, ca = sortedCast(), rd = sortedReady(), pl = placesLeft(),
     pv = session.private or nil,
   })
 end
 
-local function sendOffer()
+-- byHand: the director chose to offer it again, so it shows even to players who said Not now.
+local function sendOffer(byHand)
   if not (session and session.isDirector) then return false end
+  for _, member in ipairs(ns.Comm.roster()) do session.offeredTo[member.name] = true end
   return send("offer", { s = session.id, n = session.name, r = session.roles, c = session.count, f = session.fingerprint,
-    pv = session.private or nil })
+    pv = session.private or nil, a = byHand or nil })
 end
 
 local function playMessage()
@@ -139,16 +148,23 @@ end
 
 local function bump() session.seq = session.seq + 1 end
 
--- Move to row i and cue it. announce: the director tells everyone (a skip or a step back).
+-- Move to row i and cue it. announce: the director tells everyone where the play is; "move" when
+-- the director chose it (a skip or a step back), which then outranks a line said at the same time.
 local function setAt(i, announce)
   if not session then return end
   local count = #rows() > 0 and #rows() or session.count
   i = math.max(1, math.min(count + 1, i))
   if session.held and session.held ~= i then dropHeld() end
   if session.at ~= i then session.dropped = nil end
+  if session.stay ~= i then session.stay = nil end
   session.at = i
+  -- Played to its end (not stopped early): what Core/Achievements.lua counts as a play finished.
+  if i > count and count > 0 then session.reachedEnd = true end
   bump()
-  if announce and session.isDirector then send("at", { s = session.id, i = i }) end
+  if announce and session.isDirector then
+    if announce == "move" then session.move = session.move + 1 end
+    send("at", { s = session.id, i = i, m = session.move })
+  end
   emit("at")
   cue()
 end
@@ -203,7 +219,7 @@ local function sayHeld(i, text, channel, tag)
     lineDropped(i)
     return
   end
-  send("said", { s = session.id, i = i })
+  send("said", { s = session.id, i = i, m = session.move })
   setAt(i + 1, false)
 end
 
@@ -213,7 +229,9 @@ local function hold(i)
   local row = rows()[i]
   local text = ns.Speaker.playText(row.t, row.c, ns.Store.settings().stageAccent)
   -- Group chat has no emote: a private rehearsal writes it as one.
-  if session.private and row.c == "EMOTE" then text = L("STAGE_GROUP_EMOTE", text) end
+  if session.private and row.c == "EMOTE" then
+    text = L("STAGE_GROUP_EMOTE", ns.Schema.cut(text, MAX_CHAT - #L("STAGE_GROUP_EMOTE", "")))
+  end
   local tag = { session = session.id, i = i }
   session.held, session.holdTag, session.dropped = i, tag, nil
   local function putAway()
@@ -237,10 +255,12 @@ cue = function()
     return
   end
   if row.k ~= "l" then
-    if session.isDirector then moveOnAfter(row.k == "h" and HEADING_PAUSE or DIRECTION_PAUSE, i) end
+    if session.isDirector and session.stay ~= i then moveOnAfter(row.k == "h" and HEADING_PAUSE or DIRECTION_PAUSE, i) end
     return
   end
   local owner = ownerOf(i)
+  if session.held and session.held ~= i then dropHeld() end
+  if session.held == i and owner ~= me() then dropHeld() end
   if owner == me() then hold(i)
   elseif owner == nil and session.rehearsal then moveOnAfter(readTime(row.t), i) end
 end
@@ -298,6 +318,7 @@ end
 
 function Stage.dismissOffer(id)
   offers[id] = nil
+  declined[id] = true
   emit("offer")
 end
 
@@ -416,7 +437,7 @@ end
 function Stage.reoffer()
   if not directing() or session.rehearsal then return false end
   lastReoffer = GetTime()
-  return sendOffer()
+  return sendOffer(true)
 end
 
 -- A countdown everyone sees, then the play starts.
@@ -440,9 +461,13 @@ end
 -- Start, or go on after a pause. An ended play starts again from the top.
 function Stage.start()
   if not (session and session.isDirector) then return false end
-  if session.state == "ended" or session.at > #rows() then session.at = 1 end
+  if session.state == "ended" or session.at > #rows() then
+    session.at = 1
+    session.move = session.move + 1
+  end
   session.state = "playing"
   session.placesUntil = nil
+  session.stay = nil
   bump()
   broadcastState()
   emit("playing")
@@ -463,11 +488,17 @@ end
 -- Go to row i: a step back, a skip, or a scene.
 function Stage.jump(i)
   if not directing() then return false end
-  setAt(i, true)
+  setAt(i, "move")
   return true
 end
 
-function Stage.back() return session and Stage.jump(session.at - 1) or false end
+-- A step back onto a stage direction or heading stays on it until the next skip.
+function Stage.back()
+  if not (directing() and session.at > 1) then return false end
+  local row = rows()[session.at - 1]
+  if row and row.k ~= "l" then session.stay = session.at - 1 end
+  return Stage.jump(session.at - 1)
+end
 function Stage.skip() return session and Stage.jump(session.at + 1) or false end
 
 function Stage.finish()
@@ -479,11 +510,17 @@ end
 -- For Core/StageMessages.lua and Core/StageWatch.lua only.
 Core.session = function() return session end
 Core.offers = offers
+Core.declined = declined
 Core.lastReoffer = function() return lastReoffer end
 Core.me, Core.emit, Core.say = me, emit, say
 Core.ownerOf, Core.setAt, Core.cue, Core.dropHeld, Core.bump = ownerOf, setAt, cue, dropHeld, bump
 Core.send, Core.broadcastState, Core.sendPlayTo, Core.playMessage = send, broadcastState, sendPlayTo, playMessage
 Core.placesLeft = placesLeft
+-- To new members only: an automatic offer does not show again to players who said Not now.
+Core.offerNew = function()
+  lastReoffer = GetTime()
+  return sendOffer(false)
+end
 
 ns.StageCore = Core
 ns.Stage = Stage

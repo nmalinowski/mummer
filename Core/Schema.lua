@@ -891,7 +891,7 @@ local function repairShowings(ctx, db)
 end
 
 -- Favours (Core/Favours.lua): { id, owner, kind, name, target, buff, gave, at, state }, the newest
--- MAX_FAVOURS. One that does not read as a favour is dropped.
+-- MAX_FAVOURS of each character. One that does not read as a favour is dropped.
 local MAX_FAVOURS = 300
 local FAVOUR_KINDS = { buff = true, rez = true, cure = true }
 local FAVOUR_STATES = { owed = true, returned = true, letgo = true, thanked = true }
@@ -909,13 +909,15 @@ end
 
 local function repairFavours(ctx, db)
   field(ctx, db, "favours", isTable, {})
-  local kept, seen = {}, {}
+  local kept, seen, perOwner = {}, {}, {}
   local raws = db.favours
-  for i = math.max(1, #raws - MAX_FAVOURS + 1), #raws do
+  -- From the newest back, so each character keeps its newest.
+  for i = #raws, 1, -1 do
     local favour = repairFavour(raws[i])
-    if favour and not seen[favour.id] then
+    if favour and not seen[favour.id] and (perOwner[favour.owner] or 0) < MAX_FAVOURS then
       seen[favour.id] = true
-      kept[#kept + 1] = favour
+      perOwner[favour.owner] = (perOwner[favour.owner] or 0) + 1
+      table.insert(kept, 1, favour)
       if favour.id >= db.settings.nextFavour then db.settings.nextFavour = favour.id + 1 end
     else
       note(ctx, "dropped")
@@ -1055,11 +1057,30 @@ local function repairCharDb(ctx, charDb)
   if week ~= nil and not (isTable(week) and isNumber(week.number) and isTable(week.counts)) then
     charDb.week = nil; note(ctx, "type")
   end
+  -- The people each deed was done for or by, so a goal of 10 people counts ten people.
+  field(ctx, charDb, "people", isTable, {})
+  local function repairPeople(people)
+    for deed, names in pairs(people) do
+      if not (isString(deed) and isTable(names)) then people[deed] = nil; note(ctx, "type")
+      else
+        for name, seen in pairs(names) do
+          if not (isString(name) and seen == true) then names[name] = nil; note(ctx, "type") end
+        end
+      end
+    end
+  end
+  repairPeople(charDb.people)
+  if charDb.week then
+    if not isTable(charDb.week.people) then charDb.week.people = {} end
+    repairPeople(charDb.week.people)
+  end
   -- The voice picked for each kind of place (Core/Places.lua): world, dungeon, raid, pvp.
   field(ctx, charDb, "placeVoices", isTable, {})
   for kind, key in pairs(charDb.placeVoices) do
     if not (PLACE_KINDS[kind] and isString(key)) then charDb.placeVoices[kind] = nil; note(ctx, "type") end
   end
+  -- The kind of place at the last look, so a /reload is no change of place.
+  if charDb.lastPlace ~= nil and not PLACE_KINDS[charDb.lastPlace] then charDb.lastPlace = nil; note(ctx, "type") end
   return charDb
 end
 

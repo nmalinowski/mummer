@@ -48,7 +48,7 @@ test("a buff from somebody you can buff back is owed, and the card offers your b
   truthy(ns.BuffBack.isShown())
   local parts = card(ns)
   eq(parts.frame:GetAttribute("type"), "macro")
-  eq(parts.frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Arcane Intellect\n/cleartarget")
+  eq(parts.frame:GetAttribute("macrotext"), "/targetexact Bob\n/cast [help] Arcane Intellect\n/cleartarget")
   truthy(findText(parts.frame, ns.L("BUFF_BACK_TITLE", "Bob")))
   truthy(findText(parts.frame, ns.L("BUFF_BACK_TEXT", "Power Word: Fortitude", "Arcane Intellect")))
 end)
@@ -57,10 +57,10 @@ test("with a target of your own, the macro gives it back", function()
   local ns = loaded()
   WORLD.target = { name = "Wolf", guid = "Creature-0-1", hostile = true }
   buffedByBob()
-  eq(card(ns).frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Arcane Intellect\n/targetlasttarget")
+  eq(card(ns).frame:GetAttribute("macrotext"), "/targetexact Bob\n/cast [help] Arcane Intellect\n/targetlasttarget")
   WORLD.target = nil
   fire("PLAYER_TARGET_CHANGED")
-  eq(card(ns).frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Arcane Intellect\n/cleartarget",
+  eq(card(ns).frame:GetAttribute("macrotext"), "/targetexact Bob\n/cast [help] Arcane Intellect\n/cleartarget",
     "a cleared target is not brought back")
 end)
 
@@ -187,8 +187,19 @@ test("on a client with the combat log, a dispel from another player is a cure", 
   local scene = ns.Store.addScene("Thanks")
   ns.Store.addLine(scene.id, "My thanks.")
   ns.Store.addMoment("social.cured", scene.id)
-  WORLD.cleu = { 0, "SPELL_DISPEL", false, "Player-1-0002", "Bob", 0, 0, "Player-1-0001", "Tester", 0, 0, 527,
-    "Dispel Magic" }
+  local FRIENDLY, HOSTILE = 0x511, 0x548
+  -- An enemy priest purging your buff is no cure.
+  WORLD.cleu = { 0, "SPELL_DISPEL", false, "Player-1-0009", "Mean", HOSTILE, 0, "Player-1-0001", "Tester", 0, 0, 527,
+    "Dispel Magic", 2, 10938, "Power Word: Fortitude", 2, "BUFF" }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(#ns.Favours.ledger(), 0, "an enemy's purge is not thanked")
+  -- A friend's dispel of your own buff is not one either.
+  WORLD.cleu = { 0, "SPELL_DISPEL", false, "Player-1-0002", "Bob", FRIENDLY, 0, "Player-1-0001", "Tester", 0, 0, 527,
+    "Dispel Magic", 2, 10938, "Power Word: Fortitude", 2, "BUFF" }
+  fire("COMBAT_LOG_EVENT_UNFILTERED")
+  eq(#ns.Favours.ledger(), 0)
+  WORLD.cleu = { 0, "SPELL_DISPEL", false, "Player-1-0002", "Bob", FRIENDLY, 0, "Player-1-0001", "Tester", 0, 0, 527,
+    "Dispel Magic", 2, 8122, "Psychic Scream", 32, "DEBUFF" }
   fire("COMBAT_LOG_EVENT_UNFILTERED")
   local favour = ns.Favours.ledger()[1]
   eq(favour.kind, "cure")
@@ -264,7 +275,7 @@ test("a paladin gives each class its own blessing, and can pick another", functi
   WORLD.spells[19742] = { name = "Blessing of Wisdom", helpful = true }
   WORLD.spells[20217] = { name = "Blessing of Kings", helpful = true }
   buffedByBob()
-  eq(card(ns).frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Blessing of Wisdom\n/cleartarget",
+  eq(card(ns).frame:GetAttribute("macrotext"), "/targetexact Bob\n/cast [help] Blessing of Wisdom\n/cleartarget",
     "a priest lives by mana")
   ns.Window.open("favours")
   truthy(ns.FavoursView.blessings.frame:IsShown())
@@ -274,7 +285,7 @@ test("a paladin gives each class its own blessing, and can pick another", functi
   eq(#priest.submenu, 3)
   for _, item in ipairs(priest.submenu) do if item.text == "Blessing of Kings" then item.onClick() end end
   ns.BuffBack.refresh()
-  eq(card(ns).frame:GetAttribute("macrotext"), "/target Bob\n/cast [help] Blessing of Kings\n/cleartarget")
+  eq(card(ns).frame:GetAttribute("macrotext"), "/targetexact Bob\n/cast [help] Blessing of Kings\n/cleartarget")
 end)
 
 test("buffing somebody back says a line to them, in your voice", function()
@@ -303,7 +314,7 @@ test("an ask for a portal you know puts it on the card, ahead of a favour", func
   fire("CHAT_MSG_SAY", "anyone port to SW please?", "Ann-TestRealm")
   local parts, shown = card(ns)
   truthy(shown.ask)
-  eq(parts.frame:GetAttribute("macrotext"), "/target Ann\n/cast Portal: Stormwind\n/cleartarget")
+  eq(parts.frame:GetAttribute("macrotext"), "/targetexact Ann\n/cast Portal: Stormwind\n/cleartarget")
   truthy(findText(parts.frame, ns.L("SERVICE_PORTAL", "Ann")))
   parts.frame:GetScript("PostClick")(parts.frame, "LeftButton")
   local _, after = card(ns)
@@ -317,17 +328,22 @@ test("a summon and water are read, and what you cannot give is not offered", fun
   eq(ns.Services.read("LF summon to the dungeon pls"), "summon")
   eq(ns.Services.read("wtb water"), nil, "a warlock conjures no water")
   eq(ns.Services.read("I summon the courage"), nil, "no ask in it")
+  eq(ns.Services.read("I can sum it up"), nil, "loose words are no ask")
+  eq(ns.Services.read("can i get a summon"), "summon")
   eq(ns.Services.read("port to org?"), nil, "no portal known")
   WORLD.known[5504] = true
   eq(ns.Services.read("any water please"), "water")
   fire("CHAT_MSG_WHISPER", "need water pls", "Ann-OtherRealm")
   local parts = card(ns)
-  eq(parts.frame:GetAttribute("macrotext"), "/target Ann-OtherRealm\n/cast Conjure Water", "water stays targeted, for the trade")
+  eq(parts.frame:GetAttribute("macrotext"), "/targetexact Ann-OtherRealm\n/cast Conjure Water", "water stays targeted, for the trade")
 end)
 
 test("an ask is offered for two minutes, and none with the switch off", function()
   local ns = loaded("WARLOCK", { [698] = true })
   WORLD.spells[698] = { name = "Ritual of Summoning", helpful = true }
+  fire("CHAT_MSG_CHANNEL", "summon please", "Stranger-TestRealm")
+  eq(#ns.Services.asks(), 0, "no summons for somebody outside your group")
+  WORLD.party2 = { name = "Ann", guid = "Player-1-0004" }
   fire("CHAT_MSG_PARTY", "summon please", "Ann-TestRealm")
   eq(#ns.Services.asks(), 1)
   advance(ns.Services.ASK_SECONDS + 1)
@@ -337,4 +353,88 @@ test("an ask is offered for two minutes, and none with the switch off", function
   eq(#ns.Services.asks(), 0)
   fire("CHAT_MSG_PARTY", "summon please", "Tester-TestRealm")
   eq(#ns.Services.asks(), 0, "never your own")
+end)
+
+test("loading screens never start a second timer for the card", function()
+  loaded()
+  local real, made = C_Timer.NewTicker, 0
+  C_Timer.NewTicker = function(delay, ...) if delay == 30 then made = made + 1 end return real(delay, ...) end
+  for _ = 1, 3 do fire("PLAYER_ENTERING_WORLD", false, false) end
+  eq(made, 0, "the timer from the first loading screen is the only one")
+  C_Timer.NewTicker = real
+end)
+
+test("a drag that a fight catches is set in place when the fight ends", function()
+  local ns = loaded()
+  buffedByBob()
+  local parts = card(ns)
+  local placed = 0
+  local clear = parts.frame.ClearAllPoints
+  parts.frame.ClearAllPoints = function(self) placed = placed + 1 return clear(self) end
+  parts.frame:GetScript("OnDragStart")(parts.frame)
+  WORLD.combat = true
+  parts.frame:GetScript("OnDragStop")(parts.frame)
+  eq(placed, 0, "a secure frame is not set anew in a fight")
+  truthy(ns.Store.settings().buffBackAt, "the place is kept")
+  WORLD.combat = false
+  fire("PLAYER_REGEN_ENABLED")
+  truthy(placed > 0, "it is set in place when the fight ends")
+end)
+
+test("the game's cast-on-key-down setting reaches the card without a reload", function()
+  local ns = loaded()
+  buffedByBob()
+  local parts = card(ns)
+  eq(parts.frame.clicks[1], "LeftButtonUp")
+  GetCVarBool = function(name) return name == "ActionButtonUseKeyDown" end
+  WORLD.combat = true
+  fire("CVAR_UPDATE", "ActionButtonUseKeyDown")
+  eq(parts.frame.clicks[1], "LeftButtonUp", "not in a fight")
+  WORLD.combat = false
+  fire("PLAYER_REGEN_ENABLED")
+  eq(parts.frame.clicks[1], "LeftButtonDown")
+  GetCVarBool = nil
+end)
+
+test("each character keeps its own ledger, and clearing it redraws once", function()
+  local ns = loaded()
+  for i = 1, 301 do
+    ns.Store.addFavour({ owner = "Alt-TestRealm", kind = "buff", name = "P" .. i, target = "P" .. i, at = i, state = "thanked" })
+  end
+  for i = 1, 3 do
+    ns.Store.addFavour({ owner = "Tester-TestRealm", kind = "buff", name = "Q" .. i, target = "Q" .. i, at = i, state = "thanked" })
+  end
+  eq(#ns.Favours.ledger(), 3, "the busy alt pushed out none of this character's")
+  local changes = 0
+  ns.Bus.on("store.changed", function(what) if what == "favours" then changes = changes + 1 end end)
+  ns.Favours.clear()
+  eq(#ns.Favours.ledger(), 0)
+  eq(changes, 1)
+  eq(#ns.Store.favours(), 300, "the alt's are kept")
+end)
+
+test("a druid in cat or bear form still lives by mana", function()
+  local ns = loaded()
+  WORLD.party1 = { name = "Bob", guid = "Player-1-0002", class = "DRUID", classLocal = "Druid", power = 3 }
+  buffedByBob("Mark of the Wild", 1126)
+  eq(#ns.Favours.owed(), 1, "energy in cat form, but Arcane Intellect is still of use")
+end)
+
+test("a buff from somebody's pet is no favour owed to the pet", function()
+  local ns = loaded()
+  WORLD.partypet1 = { name = "Imp", guid = "Creature-0-1-2-3-416-0001" }
+  WORLD.auras = { { name = "Blood Pact", spellId = 6307, sourceUnit = "partypet1", isFromPlayerOrPlayerPet = true } }
+  fire("UNIT_AURA", "player")
+  eq(#ns.Favours.owed(), 0)
+  WORLD.partypet1 = nil
+end)
+
+test("Horn of Winter is a buff back only where it is a party buff", function()
+  for flavor, offered in pairs({ retail = false, mop = true }) do
+    MOCK.flavor = flavor
+    local ns = loaded("DEATHKNIGHT", { [57330] = true })
+    WORLD.spells[57330] = { name = "Horn of Winter", helpful = true }
+    local gift = ns.Favours.giftFor("party1")
+    eq(gift ~= nil, offered, flavor)
+  end
 end)
