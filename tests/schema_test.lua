@@ -10,7 +10,7 @@ local function emptyPage() return { false, false, false, false, false, false, fa
 
 local function validDb()
   return {
-    version = 3,
+    version = 4,
     voices = { v1 = {
       key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend",
       dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
@@ -18,7 +18,8 @@ local function validDb()
       personality = "none", personalityFromProfile = false,
       dialectChannels = { say = true, emote = true, group = true, guild = true }, rpProfiles = { "Aria" },
       scenes = { { id = 1, name = "Combat", channel = "SAY", emote = "ROAR", cooldown = 10, enabled = true,
-                   tags = {}, lines = { { id = 2, text = "Hello", emote = "WAVE", enabled = true } } } },
+                   tags = {}, echoGesture = true,
+                   lines = { { id = 2, text = "Hello", emote = "WAVE", enabled = true } } } },
       moments = { { id = 3, type = "combat.enter", sceneId = 1, chance = 30, cooldown = 60, enabled = true,
                     icOnly = true, pinned = false, filters = {} } },
       wheel = { pages = { { { kind = "scene", id = 1 }, { kind = "emote", token = "WAVE" }, false, false, false, false, false, false } }, names = { false } },
@@ -49,7 +50,7 @@ end
 test("repair of nil gives a valid empty db with no notes", function()
   local ns = fresh()
   local db, charDb, notes = ns.Schema.repair(nil, nil)
-  eq(db.version, 3); eq(next(db.voices), nil); eq(next(db.chars), nil)
+  eq(db.version, 4); eq(next(db.voices), nil); eq(next(db.chars), nil)
   eq(db.settings.muted, false); eq(db.settings.pacing, "moderate"); eq(db.settings.globalChance, 100); eq(db.settings.primeExpiry, 20)
   eq(db.settings.speakKey, false); eq(db.settings.outdoorWait, nil); eq(db.settings.nextId, 1); eq(db.settings.manualOOC, nil)
   eq(charDb.steps, 0); eq(charDb.kills, 0); eq(charDb.sessionKills, 0)
@@ -398,7 +399,7 @@ test("a wait saved at the old 8-second default moves to 20 seconds, once; a chos
   local function saved(version, seconds) return { version = version, settings = { primeExpiry = seconds } } end
   local out = ns.Schema.repair(saved(2, 8))
   eq(out.settings.primeExpiry, 20, "the old default, untouched since 2.4.0")
-  eq(out.version, 3)
+  eq(out.version, 4)
   eq(ns.Schema.repair(saved(1, 8)).settings.primeExpiry, 20, "and from before that")
   for _, seconds in ipairs({ 1, 5, 12, 30 }) do
     eq(ns.Schema.repair(saved(2, seconds)).settings.primeExpiry, seconds, "chosen: " .. seconds)
@@ -494,7 +495,7 @@ test("a 2.0.0 voice that spoke its builder words with no dialect chosen keeps sp
   eq(v.dialect, "custom")
   eq(v.dialectCustomName, ns.L.SETTINGS_DIALECT_DEFAULT_NAME)
   eq(ns.Dialect.apply("hello friend", v.dialect, v.dialectCustom, 100, v.dialectWords, v.dialectSounds), "hello pal")
-  eq(out.version, 3)
+  eq(out.version, 4)
   -- A name the player gave is kept, and a voice with only half-typed rows or a built-in dialect is left alone.
   local named = voiceWith(nil, function(x)
     x.dialect = "none"; x.dialectCustomName = "Pirate"; x.dialectSounds = { { from = "th", to = "d" } }

@@ -364,9 +364,40 @@ local function repairScene(ctx, scene)
     elseif #scene.currently > MAX_TEXT then scene.currently = Schema.cut(scene.currently, MAX_TEXT); note(ctx, "cut") end
   end
   if scene.premade ~= nil and not PREMADES[scene.premade] then scene.premade = nil; note(ctx, "type") end
+  -- Gesture echo: when a social gesture moment fires this scene, the matching emote is performed
+  -- back (a wave answered with a wave). On by default.
+  field(ctx, scene, "echoGesture", isBoolean, true)
   scene.script = repairScript(ctx, scene.script)
   scene.lines = repairEach(ctx, list(ctx, scene, "lines"), repairLine)
   return scene
+end
+
+-- Conversational reply rules: { match, sceneId } pairs kept on a scene. The match is a word or
+-- phrase heard in chat; the scene is spoken in reply. Repaired at the voice level (repairVoice)
+-- where every scene id in the voice is known.
+local MAX_REPLIES = 20
+local MAX_REPLY_MATCH = 64
+
+local function repairReplies(ctx, voice, scene)
+  local replies = scene.replies
+  if replies == nil then return end
+  if not isTable(replies) then scene.replies = nil; note(ctx, "type") return end
+  local sceneIds = sceneIdSet(voice)
+  local kept = {}
+  for _, rule in ipairs(replies) do
+    if #kept >= MAX_REPLIES then note(ctx, "dropped") break end
+    if isTable(rule) and isString(rule.match) and isId(rule.sceneId) and sceneIds[rule.sceneId] then
+      local match = Schema.trim(Schema.cut(rule.match, MAX_REPLY_MATCH))
+      if match ~= "" then
+        kept[#kept + 1] = { match = match, sceneId = rule.sceneId }
+      else
+        note(ctx, "dropped")
+      end
+    else
+      note(ctx, "dropped")
+    end
+  end
+  scene.replies = #kept > 0 and kept or nil
 end
 
 local function repairMoment(ctx, moment)
@@ -624,6 +655,8 @@ local function repairVoice(ctx, key, voice)
   voice.rpProfiles = names
   voice.scenes = repairEach(ctx, list(ctx, voice, "scenes"), repairScene)
   voice.moments = repairEach(ctx, list(ctx, voice, "moments"), repairMoment)
+  -- Replies reference other scenes by id, so they are repaired once every scene is known.
+  for _, scene in ipairs(voice.scenes) do repairReplies(ctx, voice, scene) end
   repairInstalledPersonality(ctx, voice)
   return voice
 end
@@ -968,7 +1001,8 @@ end
 
 -- The saved data's version, which says which one-off migrations it has had. 2: builder rules apply
 -- only under the voice's own dialect. 3: a line waits 20 seconds by default, not 8.
-local DATA_VERSION = 3
+-- 4: scenes gained echoGesture (default true) and replies (conversational reply rules).
+local DATA_VERSION = 4
 
 -- Once, from version 1: builder rules were then spoken whatever the dialect, so a voice with usable
 -- rules and no dialect chosen spoke them. It keeps speaking them as its own dialect. Only once, so

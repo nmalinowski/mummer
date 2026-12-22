@@ -19,6 +19,34 @@ local MAX_FRAGMENTS = 20   -- per group
 local MAX_STEPS = 10       -- in a script
 local MAX_STEP_WAIT = 30   -- seconds before a script step
 local EMOTE_GAP = 0.3      -- seconds between an emote step and the next: the game drops emotes sent closer
+
+-- Gesture echo: the emote token performed back when a scene with echoGesture answers a social
+-- gesture. The keys are the gesture kinds Moments/Social.lua detects; the values are the game's
+-- emote tokens.
+local GESTURE_EMOTE = {
+  wave = "WAVE", bow = "BOW", salute = "SALUTE", laugh = "LAUGH", rude = "RUDE",
+  nod = "NOD", point = "POINT", cheer = "CHEER", clap = "CLAP",
+}
+
+-- The emote token to echo for a context carrying a gesture, or nil. Only when the scene asked
+-- for the echo (scene.echoGesture == true; nil means no echo, so pre-migration data is safe),
+-- the context names a gesture with a known token, AND the scene is wired to a social.gesture
+-- moment in the active voice.
+local function echoEmoteFor(scene, ctx)
+  if not scene or scene.echoGesture ~= true then return nil end
+  local kind = ctx and ctx.gesture
+  if type(kind) ~= "string" then return nil end
+  local token = GESTURE_EMOTE[kind]
+  if not token then return nil end
+  local voice = ns.Store.voice()
+  if not voice then return nil end
+  for _, moment in ipairs(voice.moments) do
+    if moment.type == "social.gesture" and moment.enabled and moment.sceneId == scene.id then
+      return token
+    end
+  end
+  return nil
+end
 -- The game's group categories, read when called rather than at load.
 local function instanceCategory() return LE_PARTY_CATEGORY_INSTANCE or 2 end   -- a group the finders made
 local function homeCategory() return LE_PARTY_CATEGORY_HOME or 1 end           -- a group of the player's own
@@ -588,6 +616,11 @@ function Speaker.play(scene, ctx, opts)
   if not line then return "nolines" end
 
   local text, emote = chosenText, emoteFor(scene, chosen)
+  -- Gesture echo: a scene wired to a social.gesture moment that asked for it (echoGesture) answers
+  -- the gesture with the matching emote token. The echo replaces the line's own emote when both
+  -- exist: one hardware event sends one emote, and the echo is the more specific response.
+  local echoEmote = echoEmoteFor(scene, ctx)
+  if echoEmote then emote = echoEmote end
   local how = "aloud"
   -- "said", or "blocked" when the game stopped the send or it failed (sendLine).
   local function send()

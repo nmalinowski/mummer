@@ -518,6 +518,11 @@ function MOCK.install()
     local name = WORLD.items and WORLD.items[link]
     if name then return name, "[" .. name .. "]", 1 end
   end)
+  -- WORLD.equipped[slot] = item link: what GetInventoryItemLink returns for each slot.
+  set("GetInventoryItemLink", function(unit, slot)
+    if unit ~= "player" then return nil end
+    return WORLD.equipped and WORLD.equipped[slot] or nil
+  end)
   set("C_Item", { GetItemNameByID = function(id) return WORLD.items and WORLD.items[id] or nil end })
   -- WORLD.files[path in lower case] = file id: a game file the client has. A path it does not know
   -- gets nil (the game can also answer a negative id for one; a test may give one here).

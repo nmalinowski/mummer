@@ -67,6 +67,10 @@ local FAMILY = {
   ["self.auraEnded"] = "routine",
   ["social.resurrected"] = "social", ["social.cured"] = "social", ["social.buffedBack"] = "social",
   ["self.petHungry"] = "alarm", ["self.companionOut"] = "routine",
+  ["travel.subzone"] = "place",
+  ["self.itemReceived"] = "routine", ["self.itemEquipped"] = "routine", ["self.itemUsed"] = "routine",
+  ["social.alone"] = "routine", ["social.company"] = "social", ["social.crowd"] = "social",
+  ["social.aloneAgain"] = "routine",
 }
 
 local MINE = { "world.timeOfDay", "world.mailbox", "world.vendor", "world.holiday", "progress.questAccept",

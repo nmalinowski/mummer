@@ -223,6 +223,20 @@ local DEFS = {
   { "faction", "WORLD", function(ctx) return ctx and ctx.faction end },
   { "standing", "WORLD", function(ctx) return ctx and ctx.standing end },
   { "whisper", "WORLD", function(ctx) return ctx and ctx.whisper end },
+  { "item.name", "WORLD", function(ctx) return ctx and ctx.itemName end },
+  { "item.quality", "WORLD", function(ctx)
+      local q = ctx and ctx.itemQuality
+      return q and ns.L("QUALITY_" .. q) or nil
+    end },
+  { "presence.count", "WORLD", function(ctx)
+      local n = ctx and ctx.presentCount
+      return n and tostring(n) or nil
+    end },
+  { "presence.state", "WORLD", function(ctx)
+      local s = ctx and ctx.presence
+      return s and ns.L("PRESENCE_" .. s:upper()) or nil
+    end },
+  { "gesture", "WORLD", function(ctx) return ctx and ctx.gesture end },
 }
 
 local BY_KEY = {}

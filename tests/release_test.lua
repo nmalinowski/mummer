@@ -84,7 +84,7 @@ end)
 
 -- Keys looked up by a name built at run time: only the prefix is in the code.
 local DYNAMIC = { "MOMENT_", "MOMENT_SENTENCE_", "CHOICE_", "VAR_", "VARGROUP_", "LOG_", "GROUP_", "FAMILY_",
-                  "THEME_", "BINDING_" }
+                  "THEME_", "BINDING_", "QUALITY_", "PRESENCE_" }
 
 local function enUSKeys()
   local keys = {}

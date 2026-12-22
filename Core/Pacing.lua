@@ -1,12 +1,15 @@
 local _, ns = ...
 
 -- Pacing presets: the chance and cooldown actually in force for a moment. Lua 5.1 only.
+-- Smart pacing: a deep voice (many scenes, many moments) is not allowed to out-talk its presets
+-- just because it has more triggers wired. Chance is diluted by how many moments share a type,
+-- the chatter budget's earn rate scales down with total enabled moments, and a type that just
+-- spoke gets a short diversity penalty before it can speak again.
 local Pacing = {}
 
 local NAMES = { "quiet", "moderate", "chatty", "custom" }
 local CHOICES = { quiet = true, moderate = true, chatty = true, custom = true }
 
--- family = { quiet, moderate, chatty }, each { chance %, cooldown seconds, everyDistrict (optional) }
 local ROWS = {
   spell     = { { 15, 180 },  { 25, 90 },   { 40, 45 } },
   combat    = { { 20, 120 },  { 30, 60 },   { 50, 30 } },
@@ -28,23 +31,18 @@ for family, row in pairs(ROWS) do
   end
 end
 
--- The chatter budget: speaking tokens earned over time, spent by non-urgent lines (Core/Moments).
--- A voice with many moments cannot out-talk its pacing, but bursts after quiet spells still land,
--- and urgent moments (below) never wait on the budget at all.
-Pacing.BUCKET_CAP = 3            -- tokens held at most: the burst allowance after quiet
-Pacing.CUSTOM_MAX_RATE = 0.06    -- tokens per second at Custom 100% (3.6 a minute)
+Pacing.BUCKET_CAP = 3
+Pacing.CUSTOM_MAX_RATE = 0.06
 
--- Tokens earned per second under each preset.
 local EARN_RATES = { quiet = 0.010, moderate = 0.025, chatty = 0.050 }
-
--- What a line costs, by priority: urgent is free, ordinary lines half a token, ambient a whole one.
 local COSTS = { urgent = 0, normal = 0.5, ambient = 1 }
+local FAMILY_PRIORITY = { alarm = "urgent", milestone = "urgent", routine = "ambient" }
 
--- The priority a family carries when a moment does not choose its own.
-local FAMILY_PRIORITY = {
-  alarm = "urgent", milestone = "urgent",
-  routine = "ambient",
-}
+local LOAD_FREE = 3
+local LOAD_FREE_TOTAL = 20
+
+Pacing.DIVERSITY_SECONDS = 30
+Pacing.DIVERSITY_MULTIPLIER = 0.5
 
 function Pacing.current() return ns.Store.settings().pacing end
 
@@ -53,37 +51,83 @@ local function clampPercent(value)
   return value
 end
 
--- Tokens earned per second in force: the preset's rate, or under Custom a percentage (the player's
--- own, settings.globalChance, starting at 100) of the fastest rate.
+local loadCache, loadVoiceKey, loadTotal = {}, nil, 0
+
+local function buildLoad()
+  local voice = ns.Store.voice()
+  local counts, total = {}, 0
+  if voice then
+    for _, moment in ipairs(voice.moments) do
+      if moment.enabled then
+        counts[moment.type] = (counts[moment.type] or 0) + 1
+        total = total + 1
+      end
+    end
+  end
+  loadCache, loadTotal = counts, total
+end
+
+local function ensureLoad()
+  local voice = ns.Store.voice()
+  local key = voice and voice.key or nil
+  if key ~= loadVoiceKey then
+    loadVoiceKey = key
+    buildLoad()
+  end
+end
+
+ns.Bus.on("store.changed", function(what)
+  if what == "moment" or what == "voice" or what == "active" then
+    loadVoiceKey = nil
+  end
+end)
+
+function Pacing.typeLoad(momentType)
+  ensureLoad()
+  return loadCache[momentType] or 0
+end
+
+function Pacing.totalEnabled()
+  ensureLoad()
+  return loadTotal
+end
+
+function Pacing.loadScale(count)
+  if count <= LOAD_FREE then return 1 end
+  return math.sqrt(LOAD_FREE / count)
+end
+
 function Pacing.earnRate()
   local preset = Pacing.current()
+  local base
   if preset == "custom" then
     local value = ns.Store.settings().globalChance
     if type(value) ~= "number" or value ~= value then value = 100 end
-    return clampPercent(value) / 100 * Pacing.CUSTOM_MAX_RATE
+    base = clampPercent(value) / 100 * Pacing.CUSTOM_MAX_RATE
+  else
+    base = EARN_RATES[preset] or EARN_RATES.moderate
   end
-  return EARN_RATES[preset] or EARN_RATES.moderate
+  local total = Pacing.totalEnabled()
+  if total > LOAD_FREE_TOTAL then
+    base = base * math.sqrt(LOAD_FREE_TOTAL / total)
+  end
+  return base
 end
 
--- Set the player's own chatter percentage (the one Custom uses), held to 0..100. Anything that is
--- not a finite number is refused and nothing changes. Announces pacing.changed.
 function Pacing.setChatterRate(value)
   if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then return false end
   ns.Store.settings().globalChance = clampPercent(value)
   ns.Bus.emit("pacing.changed", Pacing.current())
   return true
 end
-Pacing.setGlobalChance = Pacing.setChatterRate   -- the stored field keeps its old name
+Pacing.setGlobalChance = Pacing.setChatterRate
 
--- The priority in force for a moment: its own choice when it has one, else its family's.
 function Pacing.priorityOf(moment, def)
   local own = moment and moment.priority
   if own == "urgent" or own == "normal" or own == "ambient" then return own end
   return (def and FAMILY_PRIORITY[def.family]) or "normal"
 end
 
--- An auto attack (Shoot, Auto Shot, Auto Attack, Throw) goes off every swing or shot, so a line it
--- raises costs four ordinary ones, unless the player made the moment urgent.
 Pacing.AUTO_ATTACK_COST = 2
 
 function Pacing.cost(priority, ctx)
@@ -92,12 +136,34 @@ function Pacing.cost(priority, ctx)
   return cost
 end
 
--- The chance, cooldown and every-district flag in force for this moment.
+local recentFires = {}
+
+function Pacing.noteFired(momentType)
+  if type(momentType) == "string" then recentFires[momentType] = GetTime() end
+end
+
+function Pacing.diversityScale(momentType, priority)
+  if priority == "urgent" then return 1 end
+  local at = recentFires[momentType]
+  if not at then return 1 end
+  if GetTime() - at < Pacing.DIVERSITY_SECONDS then return Pacing.DIVERSITY_MULTIPLIER end
+  return 1
+end
+
 function Pacing.timing(moment, def)
   local row = Pacing.presets[Pacing.current()]
   row = row and not moment.pinned and def and def.family and row[def.family]
-  if not row then return moment.chance, moment.cooldown, false end
-  return row.chance, row.cooldown, row.everyDistrict
+  local chance, cooldown, everyDistrict
+  if not row then
+    chance, cooldown, everyDistrict = moment.chance, moment.cooldown, false
+  else
+    chance, cooldown, everyDistrict = row.chance, row.cooldown, row.everyDistrict
+  end
+  if not moment.pinned and def and def.type then
+    chance = chance * Pacing.loadScale(Pacing.typeLoad(def.type))
+    chance = chance * Pacing.diversityScale(def.type, Pacing.priorityOf(moment, def))
+  end
+  return chance, cooldown, everyDistrict
 end
 
 function Pacing.set(name)

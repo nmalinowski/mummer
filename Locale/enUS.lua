@@ -283,6 +283,8 @@ L["CHOICE_uncommon"] = "Uncommon"
 L["CHOICE_rare"] = "Rare"
 L["CHOICE_epic"] = "Epic"
 L["CHOICE_legendary"] = "Legendary"
+L["CHOICE_poor"] = "Poor"
+L["CHOICE_common"] = "Common"
 
 -- Moment sentences, written from the player's side; a set filter changes the wording.
 L["MOMENT_SENTENCE_combat.enter"] = "I enter combat"
@@ -1574,6 +1576,56 @@ L.STAGE_SCENES = "Scenes"
 L.STAGE_SCENES_TIP = "Go to one of the play's scenes."
 L.STAGE_PLACES_CHAT = "Mummer: places for %s! It starts in %d seconds."
 L.SLASH_PLAY_DIRECTOR_ONLY = "Mummer: only the play's director can do that, while the play is on."
+
+-- RP Expansion Pack: new moment types, variables, filters and reply strings.
+
+L["MOMENT_travel.subzone"] = "I enter a district or subzone"
+L["MOMENT_self.itemReceived"] = "I receive an item"
+L["MOMENT_self.itemEquipped"] = "I equip an item"
+L["MOMENT_self.itemUsed"] = "I use a consumable"
+L["MOMENT_social.alone"] = "I am alone"
+L["MOMENT_social.company"] = "Someone is nearby"
+L["MOMENT_social.crowd"] = "A crowd gathers around me"
+L["MOMENT_social.aloneAgain"] = "I am alone again"
+
+L["MOMENT_SENTENCE_travel.subzone"] = "I enter a new district"
+L["MOMENT_SENTENCE_travel.subzoneNamed"] = "I enter %s"
+L["MOMENT_SENTENCE_self.itemReceived"] = "I receive an item"
+L["MOMENT_SENTENCE_self.itemReceivedNamed"] = "I receive an item called %s"
+L["MOMENT_SENTENCE_self.itemQuality"] = " (%s)"
+L["MOMENT_SENTENCE_self.itemEquipped"] = "I equip an item"
+L["MOMENT_SENTENCE_self.itemEquippedNamed"] = "I equip something called %s"
+L["MOMENT_SENTENCE_self.itemUsed"] = "I use a consumable"
+L["MOMENT_SENTENCE_self.itemUsedNamed"] = "I use %s"
+L["MOMENT_SENTENCE_social.alone"] = "I am alone, with nobody nearby"
+L["MOMENT_SENTENCE_social.company"] = "Someone comes nearby after I was alone"
+L["MOMENT_SENTENCE_social.crowd"] = "A crowd of %s or more gathers around me"
+L["MOMENT_SENTENCE_social.aloneAgain"] = "I am left alone again after company"
+
+L["FILTER_subzoneName"] = "District or subzone name contains"
+L["FILTER_itemName"] = "Item name contains"
+L["FILTER_itemQuality"] = "Item quality"
+L["FILTER_crowdThreshold"] = "Crowd size (players nearby)"
+
+L["QUALITY_poor"] = "poor"
+L["QUALITY_common"] = "common"
+L["QUALITY_uncommon"] = "uncommon"
+L["QUALITY_rare"] = "rare"
+L["QUALITY_epic"] = "epic"
+L["QUALITY_legendary"] = "legendary"
+
+L["PRESENCE_ALONE"] = "alone"
+L["PRESENCE_COMPANY"] = "in company"
+L["PRESENCE_CROWD"] = "in a crowd"
+
+L["VAR_item.name"] = "Item just received, equipped or used"
+L["VAR_item.quality"] = "Quality of the item just received"
+L["VAR_presence.count"] = "Players nearby (approximate)"
+L["VAR_presence.state"] = "Whether I am alone or in company"
+L["VAR_gesture"] = "Gesture someone just made at me"
+
+L["REPLY_MATCH_EMPTY"] = "Mummer: a reply rule needs a word or phrase to listen for."
+L["REPLY_TOO_MANY"] = "Mummer: this scene already has the most reply rules it can hold."
 
 ns.L = L
 
