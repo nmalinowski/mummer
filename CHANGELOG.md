@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.2
+
+- **Private rehearsals:** A line queued by a moment before the play can no longer go out in public chat during the countdown or performance.
+- **Stage:** Actors who leave and rejoin can receive the script again. If a play is too large to send, Mummer tells the director before offering it. You can still rehearse it alone.
+- **Countdowns and replays:** Skipping a row no longer stalls the countdown. Timers from a previous play cannot advance a new one, and stopping a replay early no longer counts as another completed play.
+- **Moments:** Choosing Automatic now clears a priority you set by hand.
+- **Favors:** Mummer no longer mistakes “if” for Ironforge when someone asks for a portal to another city. Blocked whispers no longer count toward your goals or appear as successful requests.
+- **Performance:** Stage reads the group roster once per update and reuses the same script for each actor. Mummer also removes expired service requests from memory.
+
 ## 3.0.1
 
 American spelling throughout: Mummer's pages, settings, lines, help and docs now read "favor", "favorite", "color", "center", "gray", "honor", "armor" and so on.
