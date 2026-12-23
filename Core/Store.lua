@@ -174,6 +174,14 @@ function Store.setMuted(muted)
   ns.Bus.emit("settings.changed", "muted")
 end
 
+-- Where automatic lines are held back: "off", "raid", "raidpvp" or "all" (Schema repairs the word).
+-- Like mute, this silences moments only; a line played from the wheel or /mum is kept.
+-- Says nothing in chat; announces settings.changed ("quietInstances").
+function Store.setQuietInstances(value)
+  db.settings.quietInstances = value
+  ns.Bus.emit("settings.changed", "quietInstances")
+end
+
 -- How long a line waits outdoors for a key press or a click, in whole seconds (1 to 120), saved.
 -- Announces settings.changed ("primeExpiry").
 function Store.setPrimeExpiry(seconds)

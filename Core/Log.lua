@@ -8,7 +8,7 @@ local ring, head, size = {}, 0, 0   -- ring[head] is the newest entry; size entr
 
 -- Outcomes that can repeat on every event (a cooldown in a raid); a run of the same one for the
 -- same moment is kept as one entry with a count.
-local COLLAPSE = { muted = true, ooc = true, paused = true, cooldown = true, global = true, chatter = true, locked = true,
+local COLLAPSE = { muted = true, quiet = true, ooc = true, paused = true, cooldown = true, global = true, chatter = true, locked = true,
                    noscene = true }
 
 -- The name of the moment an entry is about, or nil when its type has none.
@@ -30,7 +30,7 @@ local ARGS = {
   global = function(entry) return waitOf(entry) end,
   primed = function(_, scene) return scene end, expired = function(_, scene) return scene end,
   disabled = function(_, scene) return scene end, nolines = function(_, scene) return scene end,
-  muted = function() end, ooc = function() end, paused = function() end,
+  muted = function() end, quiet = function() end, ooc = function() end, paused = function() end,
   noscene = function(entry) return momentName(entry) end, settling = function() end, nogroup = function(_, scene) return scene end,
   nopet = function(_, scene) return scene end,
   locked = function(_, scene) return scene end, blocked = function(_, scene) return scene end,

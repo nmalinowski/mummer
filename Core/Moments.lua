@@ -106,12 +106,26 @@ local function dryRun(moment, scene, ctx, chance)
   return { outcome = "said", text = text, emote = emote, channel = channel, chance = chance }
 end
 
+-- Where the quiet-instances setting holds automatic lines back, in whereNow's words: "raid"
+-- means raid instances, "raidpvp" raids and battlegrounds too, "all" any instance at all.
+local QUIET_PLACES = { raid = { raid = true }, raidpvp = { raid = true, pvp = true } }
+local function quietHere()
+  local quiet = ns.Store.settings().quietInstances
+  if quiet == "all" then return Moments.whereNow() ~= "world" end
+  local places = QUIET_PLACES[quiet]
+  return places ~= nil and places[Moments.whereNow()] == true
+end
+
 -- Why the moment may not speak now, before its chance is rolled: a result to return, or nil when
 -- nothing holds it back. Each is logged (the settling window only traced).
 local function heldBack(moment, scene, cooldown, now)
   if ns.Store.settings().muted then
     log(moment, "muted")
     return { outcome = "muted" }
+  end
+  if quietHere() then
+    log(moment, "quiet")
+    return { outcome = "quiet" }
   end
   if enteredAt and now - enteredAt < SETTLE_SECONDS and moment.type ~= "self.login" then
     trace(moment, { outcome = "settling", sceneId = moment.sceneId })
@@ -491,7 +505,15 @@ function Moments.unavailable()
   return list
 end
 
-ns.Client.listen("PLAYER_ENTERING_WORLD", function() enteredAt = GetTime() end)
+-- A held line must not outlive the state that chose it (Core/Prime.lua says the same): a line a
+-- moment primed outdoors or in housing is dropped when the player loads into a place that is quiet
+-- now. One the player played from the wheel or /mum stays. (A prime only exists where chat needs a
+-- hardware event, which is exactly where nowhere is quiet, so the loading screen is the one moment
+-- the two meet.)
+ns.Client.listen("PLAYER_ENTERING_WORLD", function()
+  enteredAt = GetTime()
+  if quietHere() and ns.Prime then ns.Prime.clear(true) end
+end)
 
 -- The timers belong to the active voice: they reset when another voice becomes active (a switch,
 -- or the active one going away), not when a voice is renamed or a pack is imported into it.

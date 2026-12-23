@@ -177,6 +177,15 @@ local function cellText(cell)
   return text
 end
 
+local function quietOptions()
+  return {
+    { value = "off", text = L.SETTINGS_QUIET_OFF },
+    { value = "raid", text = L.SETTINGS_QUIET_RAID },
+    { value = "raidpvp", text = L.SETTINGS_QUIET_RAIDPVP },
+    { value = "all", text = L.SETTINGS_QUIET_ALL },
+  }
+end
+
 local function buildPacing()
   local group = addGroup("pacing", L.SETTINGS_PACING)
   local widgets = { options = {}, cells = {} }
@@ -206,6 +215,9 @@ local function buildPacing()
   widgets.cells.global = newCell()   -- the overall chance, after the families
   widgets.mute = UI.Check(group.frame, { label = L.SETTINGS_MUTE, tooltip = L.SETTINGS_MUTE_TIP,
     onChange = function(value) ns.Store.setMuted(value) end })
+  widgets.quietCaption = UI.Label(group.frame, { text = L.SETTINGS_QUIET, wrap = true })
+  widgets.quiet = UI.Dropdown(group.frame, { width = WIDGET_W, options = quietOptions, tooltip = L.SETTINGS_QUIET_TIP,
+    onChange = function(value) ns.Store.setQuietInstances(value) end })
 
   function group.refresh()
     local current = ns.Pacing.current()
@@ -228,6 +240,7 @@ local function buildPacing()
     if not widgets.globalSlider.dragging then widgets.globalSlider:set(ns.Store.settings().globalChance) end
     widgets.globalCaption.frame:SetShown(custom); widgets.globalSlider.frame:SetShown(custom); widgets.globalCustom.frame:SetShown(custom)
     widgets.mute:set(ns.Store.settings().muted)
+    widgets.quiet:set(ns.Store.settings().quietInstances)
   end
 
   -- The presets in rows of four (two where four do not fit), each row as tall as its tallest.
@@ -295,6 +308,8 @@ local function buildPacing()
       y = para(group, widgets.globalCustom, width, y)
     end
     y = line(group, widgets.mute.frame, y)
+    widgets.quiet.width = math.min(WIDGET_W, width); widgets.quiet:paint()
+    y = pair(group, widgets.quietCaption, widgets.quiet.frame, width, y)
     return y
   end
 end

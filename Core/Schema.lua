@@ -804,12 +804,16 @@ end
 local function isPacing(v) return PACINGS[v] == true end
 local function isTheme(v) return THEMES[v] == true end
 local function isWheelTap(v) return v == "play" or v == "stay" end
+local QUIET_INSTANCES = { off = true, raid = true, raidpvp = true, all = true }
+local function isQuietInstances(v) return QUIET_INSTANCES[v] == true end
 
 local function repairSettings(ctx, db)
   local fresh = db.settings == nil   -- a first install: nothing saved yet
   field(ctx, db, "settings", isTable, {})
   local s = db.settings
   field(ctx, s, "muted", isBoolean, false)
+  -- Where automatic lines are held back: off, raids, raids and battlegrounds, or every instance.
+  field(ctx, s, "quietInstances", isQuietInstances, "off")
   field(ctx, s, "pacing", isPacing, "moderate")
   -- The player's overall chance under Custom pacing; the presets carry their own (Core/Pacing.lua).
   field(ctx, s, "globalChance", isNumber, 100)
