@@ -291,3 +291,20 @@ test("a scene name is cut to 64 bytes, and a copy's name fits it too", function(
   truthy(Store.updateScene(scene.id, { name = string.rep("b", 90) }))
   eq(Store.scene(scene.id).name, string.rep("b", 64))
 end)
+
+test("a duplicate voice keeps forward and self replies through a reload", function()
+  local db = {}
+  local _, store = load(nil, db)
+  local source = store.addScene("Listener")
+  local target = store.addScene("Greeting")
+  assert(store.addReply(source.id, "hello", target.id))
+  assert(store.addReply(source.id, "again", source.id))
+  local copy = store.duplicateVoice(store.voice().key, "Copy")
+  eq(copy.scenes[1].replies[1].sceneId, copy.scenes[2].id)
+  eq(source.replies[1].sceneId, target.id)
+  store.useVoice(copy.key)
+  local _, reloaded = load(nil, db)
+  local scenes = reloaded.voice().scenes
+  eq(scenes[1].replies[1].sceneId, scenes[2].id)
+  eq(scenes[1].replies[2].sceneId, scenes[1].id)
+end)

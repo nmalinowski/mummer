@@ -535,6 +535,12 @@ local function copyScenesAndMoments(voice, source)
     for _, line in ipairs(copy.lines) do line.id = newId() end
     voice.scenes[#voice.scenes + 1] = copy
   end
+  -- A reply may point forward to a scene copied later.
+  for _, scene in ipairs(voice.scenes) do
+    if scene.replies then
+      for _, rule in ipairs(scene.replies) do rule.sceneId = sceneMap[rule.sceneId] end
+    end
+  end
   for _, moment in ipairs(source.moments) do
     local copy = copyTable(moment)
     copy.id = newId()
