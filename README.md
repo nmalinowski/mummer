@@ -12,6 +12,8 @@ New in 3.1.0: your character can hold a conversation, notice when you are alone 
 
 A scene can carry **reply rules**: when someone nearby says a word or phrase, a linked scene is spoken in answer. "Hello, stranger" gets a greeting back; "what brings you here?" gets your character's answer. Whole-word matching, a per-sender cooldown and a pair loop guard keep conversations from running away, and replies spend from the chatter budget like any other line.
 
+Replies follow the same two-second gap as moments. They stay quiet while you are muted, paused, out of character or in a performance or rehearsal. A reply cannot replace a line you chose yourself.
+
 ### Presence moments
 
 "I am alone", "Someone is nearby", "A crowd gathers around me" and "I am alone again" fire from the players heard speaking or emoting nearby and from your group roster, so a character can speak to solitude or company. On by default. A player who never speaks or emotes is invisible to this — the game offers no way to enumerate nearby strangers.
@@ -22,7 +24,7 @@ A scene wired to "Someone gestures at me" answers a wave with a wave, a bow with
 
 ### Item moments
 
-"I receive an item" (from loot, quest and mail chat), "I equip an item" (debounced, so a gear swap is one event) and "I use a consumable" (potions, food, flasks, bandages), each with name and quality filters. `{item.name}` and `{item.quality}` put the item in any line.
+"I receive an item" listens for your own loot and rewards, with filters for name and quality. Use `{item.name}` and `{item.quality}` in its lines. "I equip an item" groups a gear swap into one event. Its name filter and `{item.name}` apply only to the items you put on. "I use a consumable" can filter potions, food, flasks and bandages by name.
 
 ### Subzone triggers
 

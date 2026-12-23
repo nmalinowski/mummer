@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.1
+
+- **Conversational replies:** Replies stay quiet while muted, paused, out of character or on stage. They respect the delay after a loading screen and the two-second gap between lines. A reply no longer replaces a line you chose or plays after you remove its rule.
+- **Voices:** Duplicating a voice now keeps its reply rules linked to the copied scenes, even after a reload.
+- **Presence:** Players with the same name on different realms count separately and have separate reply cooldowns. Presence moments share one count per second, and Mummer forgets old speakers even when no presence moment is active.
+- **Items:** “I receive an item” ignores other players’ loot and recognizes quality on newer item links. “I equip an item” checks only the slots you changed, once per gear swap. Taking gear off no longer triggers it.
+- **Buff back:** The close button no longer overlaps the card’s text. If you change themes in combat, the card waits until combat ends to resize.
+
 ## 3.1.0
 
 The RP Expansion Pack: five new ways for your character to speak, and smarter pacing for deep voices.
