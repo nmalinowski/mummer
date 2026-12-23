@@ -146,6 +146,30 @@ function Schema.cleanRules(rules, fromBytes, toBytes)
   return kept, dropped
 end
 
+Schema.MAX_KEEP_WORDS = 40
+Schema.MAX_TONGUE_WORDS = 500
+Schema.MAX_TONGUE_WORD = 32
+
+-- A list of short words: trimmed, without escape codes, no duplicates. At most maxWords of them.
+function Schema.cleanWordList(list, maxWords, maxBytes)
+  local kept = {}
+  if type(list) ~= "table" then return kept end
+  local seen = {}
+  for _, item in ipairs(list) do
+    if #kept >= maxWords then break end
+    if type(item) == "string" then
+      local word = Schema.trim(Schema.cut(Schema.trim(Schema.stripEscapes(item, "drop"):gsub("%c", "")), maxBytes))
+      word = word:gsub("[%[%]]", "")
+      local key = word:lower()
+      if word ~= "" and not seen[key] then
+        seen[key] = true
+        kept[#kept + 1] = word
+      end
+    end
+  end
+  return kept
+end
+
 -- Which chat channels a voice's dialect applies to: only these keys, each a boolean.
 local DIALECT_GROUPS = { "say", "emote", "group", "guild", "whisper", "channel" }
 function Schema.cleanDialectChannels(channels)
@@ -635,6 +659,22 @@ local function repairVoice(ctx, key, voice)
   repairDialect(ctx, voice)
   field(ctx, voice, "speechDrunk", isBoolean, false)
   field(ctx, voice, "speechHurt", isBoolean, false)
+  local manners = { none = true, stutter = true, lisp = true, hiss = true, growl = true }
+  field(ctx, voice, "manner", function(v) return isString(v) and manners[v] == true end, "none")
+  field(ctx, voice, "mannerLevel", isNumber, 0)
+  voice.mannerLevel = math.floor(voice.mannerLevel)
+  clamp(ctx, voice, "mannerLevel", 0, 3)
+  field(ctx, voice, "keepWords", isTable, {})
+  voice.keepWords = Schema.cleanWordList(voice.keepWords, Schema.MAX_KEEP_WORDS, MAX_WORD)
+  field(ctx, voice, "tongueOn", isBoolean, false)
+  field(ctx, voice, "tongueName", isString, "")
+  if #voice.tongueName > MAX_CUSTOM_NAME then
+    voice.tongueName = Schema.cut(voice.tongueName, MAX_CUSTOM_NAME)
+    note(ctx, "cut")
+  end
+  voice.tongueName = voice.tongueName:gsub("[%[%]]", "")
+  field(ctx, voice, "tongueWords", isTable, {})
+  voice.tongueWords = Schema.cleanWordList(voice.tongueWords, Schema.MAX_TONGUE_WORDS, Schema.MAX_TONGUE_WORD)
   field(ctx, voice, "personality", function(v) return v == "none" or (isString(v) and ns.Personality ~= nil and ns.Personality.known(v)) end, "none")
   field(ctx, voice, "personalityFromProfile", isBoolean, false)
   field(ctx, voice, "dialectStrength", isNumber, 100)
@@ -815,6 +855,7 @@ local function repairSettings(ctx, db)
   -- Plays (Core/Stage.lua): whether a play's lines go out in the voice's accent, and where the
   -- prompter was dragged to.
   field(ctx, s, "stageAccent", isBoolean, false)
+  field(ctx, s, "stageTongue", isBoolean, false)
   local at = s.stagePrompterAt
   if at ~= nil and not (isTable(at) and isNumber(at.x) and isNumber(at.y)
       and math.abs(at.x) < FAR and math.abs(at.y) < FAR) then
@@ -1116,6 +1157,18 @@ local function repairCharDb(ctx, charDb)
   end
   -- The kind of place at the last look, so a /reload is no change of place.
   if charDb.lastPlace ~= nil and not PLACE_KINDS[charDb.lastPlace] then charDb.lastPlace = nil; note(ctx, "type") end
+  field(ctx, charDb, "tongueLearn", isBoolean, true)
+  field(ctx, charDb, "tongueFluency", isTable, {})
+  local fluency = {}
+  for name, value in pairs(charDb.tongueFluency) do
+    if isString(name) and isNumber(value) then
+      if value < 0 then value = 0 elseif value > 100 then value = 100 end
+      fluency[name] = value
+    else
+      note(ctx, "type")
+    end
+  end
+  charDb.tongueFluency = fluency
   return charDb
 end
 

@@ -70,12 +70,12 @@ end
 
 -- A voice's line as its body would say it: slurred when the voice slurs and the character is drunk,
 -- broken up when the voice falters and the character is hurt.
-function Condition.affect(text, voice)
+function Condition.affect(text, voice, whole)
   if type(voice) ~= "table" or not ns.Dialect then return text end
   local drunk = voice.speechDrunk == true and Condition.drunk() or nil
   local wound = voice.speechHurt == true and Condition.wound() or nil
   if not drunk and not wound then return text end
-  return ns.Dialect.affect(text, drunk, wound)
+  return ns.Dialect.affect(text, drunk, wound, voice.keepWords, whole)
 end
 
 ns.Client.listen("CHAT_MSG_SYSTEM", function(text) Condition.heard(text) end)

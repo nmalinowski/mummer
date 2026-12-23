@@ -517,6 +517,34 @@ local function wordEdit(group, field, tip)
   return edit
 end
 
+local function joined(list)
+  if type(list) ~= "table" then return "" end
+  return table.concat(list, ", ")
+end
+
+-- A comma list on the voice. Saved when the box loses the keyboard, same as a single word.
+local function listEdit(group, field, tip, maxBytes)
+  local edit
+  local function save()
+    local voice = ns.Store.voice()
+    if edit.voiceKey and edit.voiceKey ~= voice.key then
+      edit.voiceKey = edit.edit:HasFocus() and voice.key or nil
+      edit:set(joined(voice[field]))
+      return
+    end
+    if edit:get() ~= joined(voice[field]) then ns.Store.updateVoice(voice.key, { [field] = edit:get() }) end
+    if not edit.edit:HasFocus() then edit:set(joined(ns.Store.voice()[field])) end
+  end
+  edit = UI.Edit(group.frame, { width = WIDGET_W, maxBytes = maxBytes, onEnter = save })
+  edit.edit:HookScript("OnEditFocusGained", Guard.wrap(function() edit.voiceKey = ns.Store.voice().key end, "Settings.list"))
+  edit.edit:HookScript("OnEditFocusLost", Guard.wrap(function()
+    save()
+    edit.voiceKey = nil
+  end, "Settings.list"))
+  UI.Tooltip.attach(edit.frame, tip)
+  return edit
+end
+
 local function classesShown()
   return ns.Premades ~= nil and ns.Premades.classAvailable() and true or false
 end
@@ -571,6 +599,58 @@ local function buildVoices()
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { speechDrunk = value }) end })
   widgets.speechHurt = UI.Check(group.frame, { label = L.SETTINGS_SPEECH_HURT, tooltip = L.SETTINGS_SPEECH_HURT_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { speechHurt = value }) end })
+  widgets.keepCaption = UI.Label(group.frame, { text = L.SETTINGS_KEEP_WORDS, wrap = true })
+  widgets.keep = listEdit(group, "keepWords", L.SETTINGS_KEEP_WORDS_TIP, 1400)
+  widgets.mannerCaption = UI.Label(group.frame, { text = L.SETTINGS_MANNER, wrap = true })
+  widgets.manner = UI.Dropdown(group.frame, { width = WIDGET_W, tooltip = L.SETTINGS_MANNER_TIP, options = {
+    { value = "none", text = L.SETTINGS_MANNER_NONE }, { value = "stutter", text = L.SETTINGS_MANNER_STUTTER },
+    { value = "lisp", text = L.SETTINGS_MANNER_LISP }, { value = "hiss", text = L.SETTINGS_MANNER_HISS },
+    { value = "growl", text = L.SETTINGS_MANNER_GROWL },
+  }, onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { manner = value }) end })
+  widgets.mannerLevelCaption = UI.Label(group.frame, { text = L.SETTINGS_MANNER_LEVEL, wrap = true })
+  widgets.mannerLevel = UI.Dropdown(group.frame, { width = WIDGET_W, tooltip = L.SETTINGS_MANNER_LEVEL_TIP, options = {
+    { value = "0", text = L.SETTINGS_MANNER_OFF }, { value = "1", text = L.SETTINGS_MANNER_LIGHT },
+    { value = "2", text = L.SETTINGS_MANNER_MODERATE }, { value = "3", text = L.SETTINGS_MANNER_FULL },
+  }, onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { mannerLevel = tonumber(value) or 0 }) end })
+  widgets.tongue = UI.Check(group.frame, { label = L.SETTINGS_TONGUE, tooltip = L.SETTINGS_TONGUE_TIP,
+    onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = value }) end })
+  widgets.tongueNameCaption = UI.Label(group.frame, { text = L.SETTINGS_TONGUE_NAME, wrap = true })
+  widgets.tongueName = UI.Edit(group.frame, { width = WORD_W, maxBytes = 32, onEnter = function()
+    local voice = ns.Store.voice()
+    if widgets.tongueName:get() ~= (voice.tongueName or "") then
+      ns.Store.updateVoice(voice.key, { tongueName = widgets.tongueName:get() })
+    end
+  end })
+  widgets.tongueName.edit:HookScript("OnEditFocusLost", Guard.wrap(function()
+    local voice = ns.Store.voice()
+    if widgets.tongueName:get() ~= (voice.tongueName or "") then
+      ns.Store.updateVoice(voice.key, { tongueName = widgets.tongueName:get() })
+    end
+    widgets.tongueName:set(ns.Store.voice().tongueName or "")
+  end, "Settings.tongueName"))
+  UI.Tooltip.attach(widgets.tongueName.frame, L.SETTINGS_TONGUE_NAME_TIP)
+  widgets.tongueWordsCaption = UI.Label(group.frame, { text = L.SETTINGS_TONGUE_WORDS, wrap = true })
+  widgets.tongueWords = listEdit(group, "tongueWords", L.SETTINGS_TONGUE_WORDS_TIP, 16000)
+  widgets.tongueCodeCaption = UI.Label(group.frame, { text = L.SETTINGS_TONGUE_CODE, wrap = true })
+  widgets.tongueCode = UI.Edit(group.frame, { width = WIDGET_W, onEnter = function()
+    local text = widgets.tongueCode:get()
+    if not ns.ShareCode.isTongue(text) then return end
+    local read = ns.ShareCode.readTongue(text)
+    widgets.tongueBad = read == nil
+    if not read then return end
+    ns.Store.updateVoice(ns.Store.voice().key, { tongueName = read.name, tongueWords = read.words, tongueOn = true })
+  end })
+  UI.Tooltip.attach(widgets.tongueCode.frame, L.SETTINGS_TONGUE_CODE_TIP)
+  widgets.tongueShare = UI.Button(group.frame, { text = L.SETTINGS_TONGUE_SHARE, kind = "plain", tooltip = L.SETTINGS_TONGUE_SHARE_TIP,
+    onClick = function()
+      local voice = ns.Store.voice()
+      local code = ns.ShareCode.tongueCode(voice.tongueName, voice.tongueWords)
+      if ns.ShareCode.readTongue(code) then widgets.tongueCode:set(code); widgets.tongueBad = false end
+    end })
+  widgets.tongueNotice = UI.Label(group.frame, { text = L.DIALECT_SHARE_BAD, color = "danger", wrap = true })
+  widgets.tongueNotice.frame:Hide()
+  widgets.tongueLearn = UI.Check(group.frame, { label = L.SETTINGS_TONGUE_LEARN, tooltip = L.SETTINGS_TONGUE_LEARN_TIP,
+    onChange = function(value) ns.Store.setTongueLearn(value) end })
   widgets.dialectStrengthCaption = UI.Label(group.frame, { text = L.SETTINGS_DIALECT_STRENGTH, wrap = true })
   local startVoice = ns.Store.voice()
   widgets.dialectStrength = UI.Slider(group.frame, { min = 0, max = 100, step = 5, format = L.MOMENT_CHANCE_FORMAT, width = WIDGET_W,
@@ -631,6 +711,15 @@ local function buildVoices()
     widgets.dialectLive:set(active.dialectLive == true)
     widgets.speechDrunk:set(active.speechDrunk == true)
     widgets.speechHurt:set(active.speechHurt == true)
+    if not widgets.keep.edit:HasFocus() then widgets.keep:set(joined(active.keepWords)) end
+    widgets.manner:set(active.manner or "none")
+    widgets.mannerLevel:set(tostring(active.mannerLevel or 0))
+    widgets.tongue:set(active.tongueOn == true)
+    if not widgets.tongueName.edit:HasFocus() then widgets.tongueName:set(active.tongueName or "") end
+    if not widgets.tongueWords.edit:HasFocus() then widgets.tongueWords:set(joined(active.tongueWords)) end
+    widgets.tongueNotice.frame:SetShown(widgets.tongueBad == true)
+    local char = ns.Store.char()
+    widgets.tongueLearn:set(not char or char.tongueLearn ~= false)
     if not widgets.dialectStrength.dragging then widgets.dialectStrength:set(active.dialectStrength or 100) end
     for key, check in pairs(widgets.dialectChecks) do
       local channels = active.dialectChannels or {}
@@ -695,6 +784,22 @@ local function buildVoices()
     y = line(group, widgets.dialectLive.frame, y)
     y = line(group, widgets.speechDrunk.frame, y)
     y = line(group, widgets.speechHurt.frame, y)
+    widgets.keep.width = math.min(WIDGET_W, width); widgets.keep:paint()
+    y = pair(group, widgets.keepCaption, widgets.keep.frame, width, y)
+    widgets.manner.width = math.min(WIDGET_W, width); widgets.manner:paint()
+    y = pair(group, widgets.mannerCaption, widgets.manner.frame, width, y)
+    widgets.mannerLevel.width = math.min(WIDGET_W, width); widgets.mannerLevel:paint()
+    y = pair(group, widgets.mannerLevelCaption, widgets.mannerLevel.frame, width, y)
+    y = line(group, widgets.tongue.frame, y)
+    widgets.tongueName.width = math.min(WORD_W, width); widgets.tongueName:paint()
+    y = pair(group, widgets.tongueNameCaption, widgets.tongueName.frame, width, y)
+    widgets.tongueWords.width = math.min(WIDGET_W, width); widgets.tongueWords:paint()
+    y = pair(group, widgets.tongueWordsCaption, widgets.tongueWords.frame, width, y)
+    widgets.tongueCode.width = math.min(WIDGET_W, width); widgets.tongueCode:paint()
+    y = pair(group, widgets.tongueCodeCaption, widgets.tongueCode.frame, width, y)
+    y = line(group, widgets.tongueShare.frame, y)
+    if widgets.tongueNotice.frame:IsShown() then y = para(group, widgets.tongueNotice, width, y) end
+    y = line(group, widgets.tongueLearn.frame, y)
     widgets.dialectStrength.width = math.min(WIDGET_W, width); widgets.dialectStrength:paint()
     y = pair(group, widgets.dialectStrengthCaption, widgets.dialectStrength.frame, width, y)
     for _, key in ipairs(DIALECT_CHANNELS) do

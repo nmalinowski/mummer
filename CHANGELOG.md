@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Speech:** Parentheses and text between asterisks stay as you typed them. A voice can list words and names that the accent, a manner and a tongue leave alone.
+- **Manners:** A voice can stutter, lisp, hiss or growl, at light, moderate or full. A capitalized name stays as written. Drunk and hurt still follow the game.
+- **Long lines:** A line longer than 255 bytes goes out as several chat messages, in the same key press. A link, a parenthesis span and an asterisk span stay in one piece.
+- **Share codes:** A custom dialect copies as a !MUMD1: code, and a tongue as a !MUMT1: code. A bad checksum is refused.
+- **Tongues:** A voice can scramble what you send, using a word list you write. Another player running Mummer reads more of the original as their fluency rises. It stays off during a play unless you turn it on for that play. No tongue ships with Mummer.
+
 ## 3.1.2
 
 - **Slash commands:** A scene can no longer start with Ask, Favors, or Favours. `/mum ask`, `/mum favors`, and `/mum favours` keep their own jobs. A scene already saved under one of those names becomes "Scene ..." on the next login.

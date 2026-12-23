@@ -96,22 +96,63 @@ local function chatSafe(text)
 end
 Speaker.chatSafe = chatSafe
 
--- The active voice's dialect, applied to a resolved line just before it is shown or sent. An
--- emote is mostly stage direction, so only the words in double quotes are translated there; the
--- narration stays plain for everyone else to read.
-local function dialect(text, channel)
-  local voice = ns.Store.voice()
-  if not voice or not ns.Dialect then return chatSafe(text) end
-  local function translate(piece)
-    local out = ns.Dialect.apply(piece, voice.dialect, voice.dialectCustom, voice.dialectStrength,
-      voice.dialectWords, voice.dialectSounds)
-    if voice.dialectAccept then out = ns.Dialect.external(out) end
-    -- Drink and wounds change how the words come out, whatever the accent (see Condition).
-    if ns.Condition then out = ns.Condition.affect(out, voice) end
+local function speechSafe(text)
+  text = ns.Schema.stripEscapes(tostring(text or ""), "double")
+  return ns.Schema.trim((text:gsub("%c", " ")))
+end
+
+-- Manner, drink, wounds, and (when asked) the tongue. Dialect is applied by the caller first.
+-- An emote's narration is left plain: only the quoted speech is changed.
+function Speaker.finish(text, channel, voice, useTongue)
+  voice = voice or ns.Store.voice()
+  if not voice or not ns.Dialect or type(text) ~= "string" then return text end
+  local function pipe(piece)
+    local out = ns.Dialect.manner(piece, voice.manner, voice.mannerLevel, voice.keepWords)
+    if ns.Condition then out = ns.Condition.affect(out, voice, true) end
     return out
   end
-  if channel == "EMOTE" then return chatSafe(ns.Dialect.quoted(text, translate)) end
-  return chatSafe(translate(text))
+  if channel == "EMOTE" then
+    if not useTongue or not (ns.Tongue and ns.Tongue.ready(voice)) then
+      return ns.Dialect.quoted(text, pipe, true)
+    end
+    local original = ns.Dialect.quoted(text, pipe, true)
+    local scrambled = ns.Dialect.quoted(original, function(piece)
+      return ns.Tongue.scrambleText(piece, voice)
+    end, true)
+    return ns.Tongue.package(original, scrambled, voice)
+  end
+  local original = pipe(text)
+  if not useTongue or not (ns.Tongue and ns.Tongue.ready(voice)) then return original end
+  return ns.Tongue.package(original, ns.Tongue.scrambleText(original, voice), voice)
+end
+
+-- The active voice's dialect, applied to a resolved line just before it is shown or sent. An
+-- emote is mostly stage direction, so only the words in double quotes are translated there; the
+-- narration stays plain for everyone else to read. mode "tongue" scrambles instead of dialecting,
+-- "accent" never does, and nil follows the voice (off during a play unless the director allows it).
+local function dialect(text, channel, mode)
+  local voice = ns.Store.voice()
+  if not voice or not ns.Dialect then return chatSafe(text) end
+  local useTongue
+  if mode == "tongue" then useTongue = ns.Tongue and ns.Tongue.ready(voice)
+  elseif mode == "accent" then useTongue = false
+  else useTongue = ns.Tongue and ns.Tongue.speaking(voice) or false end
+  local function translate(piece)
+    if useTongue then return piece end
+    local out = ns.Dialect.applyWhole(piece, voice.dialect, voice.dialectCustom, voice.dialectStrength,
+      voice.dialectWords, voice.dialectSounds, nil, voice.keepWords)
+    if voice.dialectAccept then out = ns.Dialect.external(out, true) end
+    return out
+  end
+  local base = text
+  if not useTongue then
+    if channel == "EMOTE" then base = ns.Dialect.quoted(text, translate, true)
+    else base = translate(text) end
+  end
+  local result = Speaker.finish(base, channel, voice, useTongue)
+  if ns.Tongue and ns.Tongue.partsFor(result) then return result end
+  if result == text then return chatSafe(text) end
+  return speechSafe(result)
 end
 
 -- A pet scene's lines are the pet's, not the character's. The game has no way for an addon to make
@@ -142,7 +183,7 @@ end
 -- Send a line and its emote token: "said", or "blocked" when the game stopped the send (it raises
 -- no error then, only ADDON_ACTION_BLOCKED or FORBIDDEN during the call, which Debug counts) or the
 -- send threw. An error never escapes: the caller still logs the line and keeps its timers right.
-local function sendLine(text, emote, channel)
+local function sendOne(text, emote, channel)
   local blocks = ns.Debug.blocks()
   local ok, err = pcall(function()
     if text ~= "" then ns.Client.chat(text, channel) end
@@ -160,11 +201,34 @@ local function sendLine(text, emote, channel)
   return "said"
 end
 
+-- Every piece goes out in this call, still inside the player's key press. The emote token rides
+-- on the first piece only.
+local function sendLine(text, emote, channel)
+  local parts = ns.Tongue and ns.Tongue.partsFor(text)
+  if parts and #parts > 0 then
+    for i, part in ipairs(parts) do
+      local status = sendOne(part.tagged, i == 1 and emote or nil, channel)
+      if status ~= "said" then return status end
+    end
+    ns.Tongue.publish(parts, channel)
+    return "said"
+  end
+  local chunks = (text ~= "" and ns.Split and ns.Split.chunks(text, MAX_TEXT)) or { text }
+  if #chunks <= 1 then return sendOne(chunks[1] or text, emote, channel) end
+  for i, chunk in ipairs(chunks) do
+    local status = sendOne(chunk, i == 1 and emote or nil, channel)
+    if status ~= "said" then return status end
+  end
+  return "said"
+end
+
 -- A play's line (Core/Stage.lua) as it will be said: the script's own words, made safe for chat,
--- in the voice's accent only when asked (accent). Worked out once, when the line is cued, so what
--- the prompter shows is what goes out.
-function Speaker.playText(text, channel, accent)
-  if accent then return dialect(text, channel) end
+-- in the voice's accent only when asked (accent). tongue scrambles it when this voice has a tongue.
+-- Worked out once, when the line is cued, so what the prompter shows is what goes out.
+function Speaker.playText(text, channel, accent, tongue)
+  local voice = ns.Store.voice()
+  if tongue and voice and ns.Tongue and ns.Tongue.ready(voice) then return dialect(text, channel, "tongue") end
+  if accent then return dialect(text, channel, "accent") end
   return chatSafe(text)
 end
 

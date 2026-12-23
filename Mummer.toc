@@ -30,6 +30,9 @@ Core/Prime.lua
 Core/Speaker.lua
 Core/Replies.lua
 Core/Dialect.lua
+Core/Split.lua
+Core/ShareCode.lua
+Core/Tongue.lua
 Core/DialectChat.lua
 Core/Pacing.lua
 Core/Moments.lua

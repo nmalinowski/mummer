@@ -138,6 +138,21 @@ local function canRewrite(box)
   return not translating and box and type(box.GetText) == "function" and type(box.SetText) == "function"
 end
 
+local function boxAttribute(box, name)
+  if type(box.GetAttribute) ~= "function" then return nil end
+  local ok, value = pcall(box.GetAttribute, box, name)
+  if ok and type(value) == "string" and value ~= "" then return value end
+  return nil
+end
+
+local function tellTarget(box)
+  return boxAttribute(box, "tellTarget") or (type(box.tellTarget) == "string" and box.tellTarget or nil)
+end
+
+local function boxLanguage(box)
+  return boxAttribute(box, "language") or box.language
+end
+
 local function setBoxText(box, text)
   local focused = type(box.HasFocus) == "function" and box:HasFocus() or false
   translating = true
@@ -150,40 +165,94 @@ local function setBoxText(box, text)
   if not ok then error(err, 0) end
 end
 
+-- One chat message stays in the box so the game sends it in the player's language. Several pieces
+-- are sent here, inside this key press, and the box is cleared so the game does not send the first
+-- piece again.
+local function deliverBox(box, kind, original, result)
+  local parts = ns.Tongue and ns.Tongue.partsFor(result)
+  local target = kind == "WHISPER" and tellTarget(box) or nil
+  local language = boxLanguage(box)
+  if kind == "BN_WHISPER" then
+    local tooLong = #result > CHAT_MAX or (parts and #parts > 1)
+    if tooLong then result = original end
+    if result == original then return end
+    lastText[box] = result
+    remember(box, result)
+    setBoxText(box, result)
+    return
+  end
+  if parts and #parts > 1 then
+    for _, part in ipairs(parts) do ns.Client.chat(part.tagged, kind, target, language) end
+    ns.Tongue.publish(parts, kind, target)
+    if type(box.AddHistoryLine) == "function" then pcall(box.AddHistoryLine, box, original) end
+    lastText[box] = ""
+    setBoxText(box, "")
+    return
+  end
+  if parts and parts[1] then
+    ns.Tongue.publish(parts, kind, target)
+    result = parts[1].tagged
+  end
+  local chunks = ns.Split and ns.Split.chunks(result, CHAT_MAX) or { result }
+  if #chunks > 1 then
+    for _, chunk in ipairs(chunks) do ns.Client.chat(chunk, kind, target, language) end
+    if type(box.AddHistoryLine) == "function" then pcall(box.AddHistoryLine, box, original) end
+    lastText[box] = ""
+    setBoxText(box, "")
+    return
+  end
+  result = chunks[1] or result
+  if result == original then return end
+  lastText[box] = result
+  remember(box, result)
+  setBoxText(box, result)
+  local state = liveState[box]
+  if state then state.text, state.len = result, #result end
+end
+
 -- Rewrite a box's text now, as at send time. Exposed for tests and for addons that want to
 -- translate a box directly. With live rewriting on, only the part typed since the last live rewrite
 -- is dialected, so nothing is dialected twice.
 function DialectChat.translateBox(box)
   if not canRewrite(box) then return end
-  local name, custom, strength, channels, live, words, sounds = activeDialect()
-  if not name then return end
+  if enabled == false or not ns.Store.ready() or ns.Client.chatLocked() then return end
+  if ns.Persona and not ns.Persona.isIC() then return end
+  local voice = ns.Store.voice()
+  if not voice then return end
   local text = box:GetText()
   if type(text) ~= "string" or text == "" or isCommand(text) then return end
   if lastText[box] == text then return end   -- already handled by an earlier hook for this send
   if wasProduced(box, text) then return end  -- a line recalled from the history, dialected when first sent
   local kind = channelKind(box)
-  if not channelOn(channels, kind) then return end
+  if not kind or not GROUP_OF[kind] then return end
+  local allow = channelOn(voice.dialectChannels, kind)
+  local tongue = allow and ns.Tongue and ns.Tongue.speaking(voice)
+  local name, custom, strength, _, live, words, sounds = activeDialect()
+  local dialectOn = allow and not tongue and name ~= nil
+  local mannerOn = allow and type(voice.manner) == "string" and voice.manner ~= "none" and (voice.mannerLevel or 0) > 0
+  local bodyOn = allow and (voice.speechDrunk == true or voice.speechHurt == true)
+  if not tongue and not dialectOn and not mannerOn and not bodyOn and #text <= CHAT_MAX then return end
   lastText[box] = text
-  local settled = 0
-  local state = liveState[box]
-  if live and state and state.text == text then settled = pastWord(text, math.min(state.len, #text)) end
-  local head, tail = text:sub(1, settled), text:sub(settled + 1)
-  -- The tail goes on the sentence the settled head began (an emote's quote starts its own).
-  local function translate(piece)
-    local out = ns.Dialect.applyWhole(piece, name, custom, strength, words, sounds, kind ~= "EMOTE" and head or nil)
-    if acceptsExternal() then out = ns.Dialect.external(out, true) end
-    return out
+  local result = text
+  if tongue then
+    result = ns.Speaker.finish(text, kind, voice, true)
+  elseif dialectOn or mannerOn or bodyOn then
+    if dialectOn then
+      local settled = 0
+      local state = liveState[box]
+      if live and state and state.text == text then settled = pastWord(text, math.min(state.len, #text)) end
+      local head, tail = text:sub(1, settled), text:sub(settled + 1)
+      local function translate(piece)
+        local out = ns.Dialect.applyWhole(piece, name, custom, strength, words, sounds, kind ~= "EMOTE" and head or nil, voice.keepWords)
+        if acceptsExternal() then out = ns.Dialect.external(out, true) end
+        return out
+      end
+      local translated = kind == "EMOTE" and ns.Dialect.quoted(tail, translate, true) or translate(tail)
+      result = translated == tail and text or head .. translated
+    end
+    result = ns.Speaker.finish(result, kind, voice, false)
   end
-  -- An emote is stage direction with speech inside it: only the quoted part is translated, so the
-  -- action stays readable. Every other channel is speech throughout.
-  local translated = kind == "EMOTE" and ns.Dialect.quoted(tail, translate, true) or translate(tail)
-  local result = translated == tail and text or head .. translated
-  if #result > CHAT_MAX then result = text end
-  lastText[box] = result
-  if result == text then return end
-  remember(box, result)
-  setBoxText(box, result)
-  if state then state.text, state.len = result, #result end
+  deliverBox(box, kind, text, result)
 end
 
 -- Live rewriting (the voice's opt-in): as the player types, each completed word (everything up to
@@ -193,6 +262,7 @@ function DialectChat.translateLive(box)
   if not canRewrite(box) then return end
   local name, custom, strength, channels, live, words, sounds = activeDialect()
   if not name or not live then return end
+  if ns.Tongue and ns.Tongue.speaking(ns.Store.voice()) then return end
   local text = box:GetText()
   if type(text) ~= "string" then return end
   -- The per-box state exists even for an empty box or a slash command: an emptied box means the

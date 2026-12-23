@@ -276,7 +276,10 @@ end)
 test("package.json's version is the CHANGELOG's newest section", function()
   local version = read("package.json"):match('"version"%s*:%s*"([^"]+)"')
   truthy(version and version:find("^%d+%.%d+%.%d+$"), "a plain x.y.z version")
-  eq(read("CHANGELOG.md"):match("\n## ([^\r\n]+)"), version)
+  -- A feature branch may lead with ## Unreleased. The newest numbered section is the release.
+  local changelog = read("CHANGELOG.md")
+  local head = changelog:match("\n## (%d+%.%d+%.%d+)")
+  eq(head, version)
 end)
 
 test("the release workflow runs the tests then the packager on a v tag", function()

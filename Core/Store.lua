@@ -85,6 +85,8 @@ local function createVoice(name)
     key = key, name = name, fallbackTarget = "friend", neutralHonorific = "friend",
     dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
     dialectWords = {}, dialectSounds = {}, speechDrunk = false, speechHurt = false,
+    manner = "none", mannerLevel = 0, keepWords = {},
+    tongueOn = false, tongueName = "", tongueWords = {},
     personality = "none", personalityFromProfile = false,
     dialectChannels = { say = true, emote = true, group = true, guild = true },
     rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() }, names = { false } },
@@ -196,6 +198,7 @@ local SETTING_CHECKS = {
   setupDone = function(v) return type(v) == "boolean" end,
   newsSeen = function(v) return type(v) == "string" end,
   stageAccent = function(v) return type(v) == "boolean" end,
+  stageTongue = function(v) return type(v) == "boolean" end,
   buffBack = function(v) return type(v) == "boolean" end,
   services = function(v) return type(v) == "boolean" end,
 }
@@ -482,6 +485,13 @@ function Store.clearDiagnostics()
 end
 
 function Store.char() return charDb end
+
+-- Whether hearing a tongue can raise fluency on this character. Quiet: nothing is printed.
+function Store.setTongueLearn(on)
+  if type(charDb) ~= "table" then return false end
+  charDb.tongueLearn = on and true or false
+  return true
+end
 function Store.voice() return db.voices[db.chars[charKey]] end
 
 function Store.voices()
@@ -519,6 +529,10 @@ local function copyVoiceSettings(voice, source)
   voice.dialectWords, voice.dialectSounds = copyTable(source.dialectWords or {}), copyTable(source.dialectSounds or {})
   voice.dialectStrength, voice.dialectChannels = source.dialectStrength, copyTable(source.dialectChannels or {})
   voice.speechDrunk, voice.speechHurt = source.speechDrunk == true, source.speechHurt == true
+  voice.manner, voice.mannerLevel = source.manner or "none", source.mannerLevel or 0
+  voice.keepWords = copyTable(source.keepWords or {})
+  voice.tongueOn, voice.tongueName = source.tongueOn == true, source.tongueName or ""
+  voice.tongueWords = copyTable(source.tongueWords or {})
   voice.personality, voice.personalityFromProfile = source.personality, source.personalityFromProfile == true
   -- The copied scenes are the installed personality's, so the copy has it installed too.
   voice.personalityInstalled = source.personalityInstalled
@@ -611,6 +625,16 @@ local MAX_CUSTOM_NAME = 32   -- bytes in the custom dialect's name
 -- Bytes in each side of a dialect builder rule: the word or sound, and what it becomes.
 local RULE_FROM_BYTES, RULE_TO_BYTES = 40, 80
 
+-- A word list from the window: a table, or one string split on pattern (commas, or commas and spaces).
+local function wordList(value, maxWords, maxBytes, pattern)
+  if type(value) == "string" then
+    local list = {}
+    for word in value:gmatch(pattern) do list[#list + 1] = word end
+    value = list
+  end
+  return ns.Schema.cleanWordList(value, maxWords, maxBytes)
+end
+
 function Store.updateVoice(key, fields)
   local voice = db.voices[key]
   if not voice then return false, L("VOICE_MISSING") end
@@ -652,6 +676,19 @@ function Store.updateVoice(key, fields)
   -- Whether drink slurs the voice's lines and a bad wound breaks them up (Condition.affect).
   if type(fields.speechDrunk) == "boolean" then voice.speechDrunk = fields.speechDrunk end
   if type(fields.speechHurt) == "boolean" then voice.speechHurt = fields.speechHurt end
+  local manners = { none = true, stutter = true, lisp = true, hiss = true, growl = true }
+  if type(fields.manner) == "string" and manners[fields.manner] then voice.manner = fields.manner end
+  if isNumber(fields.mannerLevel) then voice.mannerLevel = clampNumber(math.floor(fields.mannerLevel), 0, 3) end
+  if fields.keepWords ~= nil then voice.keepWords = wordList(fields.keepWords, ns.Schema.MAX_KEEP_WORDS, MAX_WORD, "[^,]+") end
+  if type(fields.tongueOn) == "boolean" then voice.tongueOn = fields.tongueOn end
+  if fields.tongueName ~= nil then
+    local name = trim(ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.tongueName), MAX_CUSTOM_NAME), "drop"))
+    voice.tongueName = name:gsub("[%[%]]", "")
+  end
+  if fields.tongueWords ~= nil then
+    voice.tongueWords = wordList(fields.tongueWords, ns.Schema.MAX_TONGUE_WORDS, ns.Schema.MAX_TONGUE_WORD, "[^,%s]+")
+  end
+  if voice.tongueOn and voice.tongueName ~= "" and ns.Tongue and ns.Tongue.claim then ns.Tongue.claim(voice.tongueName) end
   -- The voice's personality preset (Personality.lua): a known key or "none", and whether the RP
   -- profile's personality traits choose it first.
   if type(fields.personality) == "string" and (fields.personality == "none" or (ns.Personality and ns.Personality.known(fields.personality))) then
@@ -1142,6 +1179,12 @@ local function voiceFromPack(data)
   voice.dialectStrength = data.dialectStrength or voice.dialectStrength
   voice.dialectChannels = data.dialectChannels and copyTable(data.dialectChannels) or voice.dialectChannels
   voice.speechDrunk, voice.speechHurt = data.speechDrunk == true, data.speechHurt == true
+  voice.manner = data.manner or voice.manner
+  voice.mannerLevel = data.mannerLevel or voice.mannerLevel
+  voice.keepWords = copyTable(data.keepWords or {})
+  voice.tongueOn = data.tongueOn == true
+  voice.tongueName = data.tongueName or ""
+  voice.tongueWords = copyTable(data.tongueWords or {})
   voice.personality = data.personality or "none"
   voice.personalityFromProfile = data.personalityFromProfile == true
   return voice

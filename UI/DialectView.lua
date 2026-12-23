@@ -14,7 +14,7 @@ local L = ns.L
 local D = DialectView
 
 local PREVIEW_MAX = 255
-local ROW_BUTTON_W = { add = 96, paste = 92, copy = 150, clear = 66 }
+local ROW_BUTTON_W = { add = 96, paste = 92, share = 72, copy = 150, clear = 66 }
 local FILTER_MIN_W = 90
 local PASTE_LINES = 6
 local FROM_BYTES, TO_BYTES = 40, 80   -- the longest word or sound a rule replaces, and its replacement
@@ -281,6 +281,22 @@ end
 
 local function applyPaste()
   local text = D.paste.area:get()
+  if ns.ShareCode.isDialect(text) then
+    local read = ns.ShareCode.readDialect(text)
+    local voice = activeVoice()
+    if read and voice then
+      ns.Store.updateVoice(voice.key, {
+        dialectWords = read.words, dialectSounds = read.sounds,
+        dialectCustomName = read.name, dialect = "custom",
+      })
+      D.notice = nil
+    else
+      D.notice = L.DIALECT_SHARE_BAD
+    end
+    D.rebuild()
+    closePaste()
+    return
+  end
   local rules = storedRules()
   local before, seen, full = #rules, fromSet(rules), false
   for line in (text .. "\n"):gmatch("(.-)\r?\n") do
@@ -303,6 +319,16 @@ end
 
 local function togglePaste()
   if D.paste.frame:IsShown() then closePaste() else openPaste() end
+end
+
+local function openShare()
+  local voice = activeVoice()
+  local code = voice and ns.ShareCode.dialectCode(voice)
+  if not D.paste or not code then return end
+  D.paste.area:set(code)
+  D.paste.frame:Show()
+  D.layout()
+  D.paste.area:focus()
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -369,7 +395,8 @@ function D.layout()
   y = y + row + gap
   local buttonsW = 0
   local placed = { { D.clearButton, ROW_BUTTON_W.clear }, { D.copyButton, ROW_BUTTON_W.copy },
-                   { D.pasteButton, ROW_BUTTON_W.paste }, { D.addButton, ROW_BUTTON_W.add } }
+                   { D.shareButton, ROW_BUTTON_W.share }, { D.pasteButton, ROW_BUTTON_W.paste },
+                   { D.addButton, ROW_BUTTON_W.add } }
   for _, entry in ipairs(placed) do buttonsW = buttonsW + entry[2] + gap end
   local right = -pad
   for _, entry in ipairs(placed) do
@@ -451,6 +478,8 @@ function D.build(parent)
     onClick = function() D.addRule() end })
   D.pasteButton = UI.Button(f, { text = L.DIALECT_PASTE, kind = "plain", tooltip = L.DIALECT_PASTE_TIP,
     onClick = togglePaste })
+  D.shareButton = UI.Button(f, { text = L.DIALECT_SHARE, kind = "plain", tooltip = L.DIALECT_SHARE_TIP,
+    onClick = openShare })
   D.copyButton = UI.Button(f, { text = L.DIALECT_COPY, kind = "plain", tooltip = L.DIALECT_COPY_TIP,
     onClick = function() D.copyMenu() end })
   D.clearButton = UI.Button(f, { text = L.DIALECT_CLEAR, kind = "plain", tooltip = L.DIALECT_CLEAR_TIP,

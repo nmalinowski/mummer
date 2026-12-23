@@ -223,7 +223,8 @@ end
 local function hold(i)
   if session.held == i and session.holdTag and ns.Prime.tag() == session.holdTag then return end
   local row = rows()[i]
-  local text = ns.Speaker.playText(row.t, row.c, ns.Store.settings().stageAccent)
+  local settings = ns.Store.settings()
+  local text = ns.Speaker.playText(row.t, row.c, settings.stageAccent, settings.stageTongue)
   -- Group chat has no emote: a private rehearsal writes it as one.
   if session.private and row.c == "EMOTE" then
     text = L("STAGE_GROUP_EMOTE", ns.Schema.cut(text, MAX_CHAT - #L("STAGE_GROUP_EMOTE", "")))

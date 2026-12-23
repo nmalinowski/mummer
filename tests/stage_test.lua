@@ -669,7 +669,7 @@ test("at the smallest window the Stage page's parts stay inside it and apart", f
   ns.Window.open("stage")
   local V = ns.StageView
   local parts = { V.list, V.newPlay, V.example, V.name, V.help, V.script, V.summary, V.delete, V.revert, V.save,
-    V.accent, V.private, V.role, V.rehearse, V.direct }
+    V.accent, V.tongue, V.private, V.role, V.rehearse, V.direct }
   for i, a in ipairs(parts) do
     truthy(within(a.frame, ns.Window.content), "part " .. i .. " inside the view")
     for j = i + 1, #parts do

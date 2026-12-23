@@ -284,8 +284,10 @@ end
 
 function Comm.sendPrepared(kind, encoded, to, opts)
   if not encoded or not Comm.canSend() or type(kind) ~= "string" or not kind:find("^%a+$") then return false end
-  local channel, target = nil, nil
-  if to then
+  local channel, target
+  if opts and type(opts.channel) == "string" then
+    channel, target = opts.channel, to
+  elseif to then
     channel, target = "WHISPER", to
   else
     channel = Comm.groupChannel()

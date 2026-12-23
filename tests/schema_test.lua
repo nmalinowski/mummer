@@ -15,6 +15,7 @@ local function validDb()
       key = "v1", name = "Aria", fallbackTarget = "friend", neutralHonorific = "friend",
       dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
       dialectWords = {}, dialectSounds = {}, speechDrunk = false, speechHurt = false,
+      manner = "none", mannerLevel = 0, keepWords = {}, tongueOn = false, tongueName = "", tongueWords = {},
       personality = "none", personalityFromProfile = false,
       dialectChannels = { say = true, emote = true, group = true, guild = true }, rpProfiles = { "Aria" },
       scenes = { { id = 1, name = "Combat", channel = "SAY", emote = "ROAR", cooldown = 10, enabled = true,
@@ -31,7 +32,7 @@ local function validDb()
                  theme = "auto", window = { w = 820, h = 520, scale = 1 }, minimapAngle = 225, minimapHidden = false,
                  seenWelcome = false, wheelScale = 1, debug = false, hideInCombat = true, emoteFavourites = { "WAVE" }, emoteRecent = {},
                  wheelTap = "play", wheelPageRing = true, primeCard = true, newsSeen = "", setupDone = true, loreHeard = {},
-                 stageAccent = false, nextPlay = 1, nextShowing = 1, buffBack = true, services = true, nextFavour = 1, blessings = {} },
+                 stageAccent = false, stageTongue = false, nextPlay = 1, nextShowing = 1, buffBack = true, services = true, nextFavour = 1, blessings = {} },
     diagnostics = { { event = "ADDON_ACTION_FORBIDDEN", func = "SetBinding()", during = "SetBinding", at = 1700000000,
                       date = "2026-12-07 10:00:00", build = "12.0.7.65000", flavor = "retail", lasting = true } },
     blocked = { ["12.0.7.65000"] = { SetBinding = true } },
@@ -92,7 +93,7 @@ test("repairing a valid db returns zero notes and an equal table", function()
   local db, charDb, notes = ns.Schema.repair(validDb(), { steps = 5, classPremades = true, metRP = { a = true } })
   eq(#notes, 0)
   truthy(deepeq(db, validDb()))
-  truthy(deepeq(charDb, { steps = 5, kills = 0, sessionKills = 0, memory = {}, classPremades = true, metRP = { a = true }, grouped = {}, deeds = {}, goals = {}, people = {}, placeVoices = {} }))
+  truthy(deepeq(charDb, { steps = 5, kills = 0, sessionKills = 0, memory = {}, classPremades = true, metRP = { a = true }, grouped = {}, deeds = {}, goals = {}, people = {}, placeVoices = {}, tongueFluency = {}, tongueLearn = true }))
 end)
 
 test("scenes that is not a table becomes empty with one note", function()
