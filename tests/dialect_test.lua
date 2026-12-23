@@ -782,8 +782,21 @@ test("a line the dialect does not change is never cut", function()
   box:SetMaxBytes(1281)
   box:SetFocus()
   box:SetText(text)
+  sent()
   press("ENTER")
-  eq(sends[1].text, text, "a typed line with nothing to dialect goes out as the game would send it")
+  eq(sends[1].text, "", "the box is cleared after the pieces go out")
+  local texts = {}
+  for _, item in ipairs(sent()) do
+    if item.kind == "chat" then
+      texts[#texts + 1] = item.text
+      truthy(#item.text <= 255, "each piece fits one message")
+      if item.text:find("|Hitem:19019", 1, true) then
+        truthy(item.text:find(link, 1, true), "a link stays in one piece")
+      end
+    end
+  end
+  truthy(#texts > 1, "a long line is sent as more than one message")
+  eq(table.concat(texts, " "), text, "nothing was cut or dialected")
   _G.RPLingo = { Translate = function(t) return t end }
   eq(ns.Dialect.external(text), text, "nor is a line an addon translator gave back unchanged")
   _G.RPLingo = nil
@@ -1043,23 +1056,42 @@ test("typed chat is left as typed while the game has chat locked to addons", fun
   eq(box.text, "Howzit, me bruddah!", "the accent is back once chat opens again")
 end)
 
-test("a typed line the dialect would make too long goes out as typed, never cut", function()
+test("a typed line the dialect would make too long is sent in pieces, never cut off", function()
   local ns = setup()
   ns.Store.updateVoice(ns.Store.voice().key, { dialect = "troll" })
   ns.DialectChat.enable(true)
   local text = string.rep("help ", 40) .. "END OF MY SENTENCE"
+  local whole = ns.Dialect.applyWhole(text, "troll")
   truthy(#text <= 255, "the typed line fits one message")
-  truthy(#ns.Dialect.applyWhole(text, "troll") > 255, "its dialected form does not")
+  truthy(#whole > 255, "its dialected form does not")
+  sent()
   local box = plainBox(text)
   ns.DialectChat.translateBox(box)
-  eq(box.text, text, "the player's own line is sent whole")
+  eq(box.text, "", "the box is cleared so the game does not send the first piece again")
+  local function chatsOf(list)
+    local texts = {}
+    for _, item in ipairs(list) do
+      if item.kind == "chat" then
+        texts[#texts + 1] = item.text
+        truthy(#item.text <= 255, "each piece fits one message")
+      end
+    end
+    return texts
+  end
+  local texts = chatsOf(sent())
+  truthy(#texts > 1, "the line goes out as more than one message")
+  eq(table.concat(texts, " "), whole, "the pieces are the whole dialected line")
   local emote = plainBox('nods. "' .. string.rep("help ", 38) .. 'END"', "EMOTE")
   local typed = emote.text
+  local spoken = ns.Dialect.quoted(typed, function(piece) return ns.Dialect.applyWhole(piece, "troll") end, true)
+  truthy(#spoken > 255, "the emote's speech does not fit either")
   ns.DialectChat.translateBox(emote)
-  eq(emote.text, typed, "an emote's speech too")
+  eq(emote.text, "", "an emote's speech is split the same way")
+  eq(table.concat(chatsOf(sent()), " "), spoken)
   local short = plainBox("help me")
   ns.DialectChat.translateBox(short)
   truthy(short.text ~= "help me", "a line that still fits is dialected")
+  eq(#sent(), 0, "one piece stays in the box for the game to send")
   eq(ns.Dialect.apply(text, "troll"), ns.Dialect.fit(ns.Dialect.applyWhole(text, "troll")),
     "Mummer's own lines are still cut to a chat line")
 end)

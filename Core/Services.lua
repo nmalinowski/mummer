@@ -145,7 +145,10 @@ function Services.macro(ask, hadTarget)
 end
 
 for _, event in ipairs(CHANNELS) do
-  ns.Client.listen(event, function(message, sender) Services.heard(message, sender) end)
+  ns.Client.listen(event, function(message, sender, _, _, _, _, _, id)
+    if event == "CHAT_MSG_CHANNEL" and ns.Tongue.channelData(Client.readString(message), Client.readNumber(id)) then return end
+    Services.heard(message, sender)
+  end)
 end
 
 ns.Services = Services

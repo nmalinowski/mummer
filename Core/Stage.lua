@@ -45,6 +45,7 @@ local function newSession(fields)
   return {
     id = fields.id, director = fields.director, isDirector = fields.isDirector or false,
     rehearsal = fields.rehearsal or false,
+    tongue = fields.tongue == true,
     private = fields.private or false,   -- lines go to party or raid chat, not out loud
     name = fields.name, play = fields.play, fingerprint = fields.fingerprint,
     count = fields.count or (fields.play and #fields.play.rows) or 0,
@@ -107,7 +108,7 @@ local function broadcastState()
   send("state", {
     s = session.id, n = session.name, c = session.count, f = session.fingerprint, r = session.roles,
     st = session.state, at = session.at, m = session.move, ca = sortedCast(), rd = sortedReady(), pl = placesLeft(),
-    pv = session.private or nil,
+    pv = session.private or nil, tongue = session.tongue or nil,
   })
 end
 
@@ -203,12 +204,12 @@ local function destination(channel)
   return channel
 end
 
-local function sayHeld(i, text, channel, tag)
+local function sayHeld(i, text, channel, tag, parts)
   if not session or session.holdTag ~= tag or session.at ~= i or session.state ~= "playing" then return end
   session.held, session.holdTag = nil, nil
   local result = "said"
   local target = destination(channel)
-  if target then result = ns.Speaker.sayPrepared(text, target)
+  if target then result = ns.Speaker.sayPrepared(text, target, parts)
   else say(L("STAGE_REHEARSAL_LINE", roleName(rows()[i].r), text)) end
   if result ~= "said" then
     say(L(result == "locked" and "STAGE_LINE_LOCKED" or "STAGE_LINE_BLOCKED"))
@@ -219,15 +220,16 @@ local function sayHeld(i, text, channel, tag)
   setAt(i + 1, false)
 end
 
+local function groupEmote(text) return L("STAGE_GROUP_EMOTE", text) end
+
 -- The line is worked out once, here, so what the card shows is what goes out.
 local function hold(i)
   if session.held == i and session.holdTag and ns.Prime.tag() == session.holdTag then return end
   local row = rows()[i]
-  local text = ns.Speaker.playText(row.t, row.c, ns.Store.settings().stageAccent)
-  -- Group chat has no emote: a private rehearsal writes it as one.
-  if session.private and row.c == "EMOTE" then
-    text = L("STAGE_GROUP_EMOTE", ns.Schema.cut(text, MAX_CHAT - #L("STAGE_GROUP_EMOTE", "")))
-  end
+  local settings = ns.Store.settings()
+  local wrap = session.private and row.c == "EMOTE" and groupEmote or nil
+  local text, parts = ns.Speaker.playText(row.t, row.c, settings.stageAccent, session.tongue, wrap)
+  if wrap and not parts then text = wrap(ns.Schema.cut(text, MAX_CHAT - #wrap(""))) end
   local tag = { session = session.id, i = i }
   session.held, session.holdTag, session.dropped = i, tag, nil
   local function putAway()
@@ -235,7 +237,7 @@ local function hold(i)
     session.held, session.holdTag = nil, nil
     if session.at == i and session.state == "playing" then lineDropped(i) end
   end
-  ns.Prime.hold(function() sayHeld(i, text, row.c, tag) end, putAway,
+  ns.Prime.hold(function() sayHeld(i, text, row.c, tag, parts) end, putAway,
     { text = text, scene = L("STAGE_CARD_TITLE", roleName(row.r)), endless = true, tag = tag })
   emit("cue")
 end
@@ -260,6 +262,14 @@ cue = function()
   if owner == me() then hold(i)
   elseif owner == nil and session.rehearsal then moveOnAfter(readTime(row.t), i) end
 end
+
+ns.Bus.on("settings.changed", function(what)
+  if what ~= "stageTongue" or not (session and session.isDirector) then return end
+  session.tongue = ns.Store.settings().stageTongue
+  dropHeld()
+  broadcastState()
+  cue()
+end)
 
 -- Reading the session -----------------------------------------------------------------------------
 
@@ -333,6 +343,7 @@ local function openOwn(playId, fields)
   if not saved then return nil, L("STAGE_PLAY_GONE") end
   local play = ns.Play.copy(saved)
   fields.id, fields.director, fields.isDirector = newId(), me(), true
+  fields.tongue = ns.Store.settings().stageTongue
   fields.name, fields.play, fields.fingerprint = saved.name, play, ns.Play.fingerprint(play)
   session = newSession(fields)
   return session

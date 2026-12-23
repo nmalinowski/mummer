@@ -669,7 +669,7 @@ test("at the smallest window the Stage page's parts stay inside it and apart", f
   ns.Window.open("stage")
   local V = ns.StageView
   local parts = { V.list, V.newPlay, V.example, V.name, V.help, V.script, V.summary, V.delete, V.revert, V.save,
-    V.accent, V.private, V.role, V.rehearse, V.direct }
+    V.accent, V.tongue, V.private, V.role, V.rehearse, V.direct }
   for i, a in ipairs(parts) do
     truthy(within(a.frame, ns.Window.content), "part " .. i .. " inside the view")
     for j = i + 1, #parts do
@@ -1120,4 +1120,39 @@ test("an actor does not get credit for a stopped replay", function()
   state("playing", 1, 1)
   state("ended", 1, 1)
   eq(ns.Achievements.count("plays"), 1)
+end)
+
+test("an actor follows the director's tongue choice instead of the last play they directed", function()
+  local ns = loaded()
+  ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = true, tongueName = "Old", tongueWords = "alpha" })
+  ns.Store.setSetting("stageTongue", true)
+  local play, fp = offered(ns)
+  local id = "Romeo-TestRealm:1"
+  ns.Stage.join(id, "JULIET")
+  ns.Stage.receive("play", { s = id, p = play }, ROMEO)
+  ns.Stage.receive("state", { s = id, f = fp, st = "playing", at = 6, ca = { { 2, ME } } }, ROMEO)
+  eq(ns.Prime.waiting(), "Ay me!")
+  eq(ns.Tongue.speaking(ns.Store.voice()), false)
+end)
+
+test("a director includes the tongue choice in the state sent to actors", function()
+  local ns = loaded()
+  party()
+  ns.Store.setSetting("stageTongue", true)
+  ns.Stage.direct(savedPlay(ns, "ROMEO: Hello."))
+  ns.Stage.start()
+  eq(findSent(addonSent(ns), "state").value.tongue, true)
+end)
+
+test("a private tongue emote keeps its action markers and its matching original", function()
+  local ns = loaded()
+  party()
+  ns.Store.setSetting("stageTongue", true)
+  ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = true, tongueName = "Old", tongueWords = "alpha" })
+  ns.Stage.direct(savedPlay(ns, 'ROMEO: /e says "hello".'), { private = true })
+  ns.Stage.start()
+  eq(ns.Prime.waiting(), '[Old] *says "alpha".*')
+  ns.Prime.flush()
+  eq(findSent(addonSent(ns), "tongue").value.o, '*says "hello".*')
+  eq(chatSent()[1].channel, "PARTY")
 end)

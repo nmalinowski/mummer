@@ -79,6 +79,7 @@ local function paintPlays()
   V.role:set(rehearseRole or 0)
   V.role:setEnabled(play ~= nil and not dirty)
   V.accent:set(ns.Store.settings().stageAccent)
+  V.tongue:set(ns.Store.settings().stageTongue == true)
   V.private:set(privateStage)
 end
 
@@ -397,8 +398,9 @@ local function layoutEditor(p, gap, row)
   also(V.error, "RIGHT", V.revert.frame, "LEFT", -gap, 0)
   put(V.accent, "BOTTOMLEFT", V.delete.frame, "TOPLEFT", 0, gap + (row - V.accent.frame:GetHeight()) / 2)
   put(V.private, "LEFT", V.accent.frame, "RIGHT", gap * 2, 0)
-  put(V.summary, "BOTTOMLEFT", p, "BOTTOMLEFT", left, 3 * (row + gap))
-  also(V.summary, "BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 3 * (row + gap))
+  put(V.tongue, "BOTTOMLEFT", V.accent.frame, "TOPLEFT", 0, gap)
+  put(V.summary, "BOTTOMLEFT", p, "BOTTOMLEFT", left, 4 * (row + gap))
+  also(V.summary, "BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 4 * (row + gap))
   put(V.script, "TOPLEFT", V.help.frame, "BOTTOMLEFT", 0, -gap)
   also(V.script, "BOTTOMRIGHT", V.summary.frame, "TOPRIGHT", 0, gap)
 end
@@ -458,6 +460,8 @@ local function buildPlaysPage(f)
   V.save = UI.Button(p, { kind = "primary", text = L.SAVE, onClick = save })
   V.accent = UI.Check(p, { label = L.STAGE_ACCENT, tooltip = L.STAGE_ACCENT_TIP,
     onChange = function(on) ns.Store.setSetting("stageAccent", on) end })
+  V.tongue = UI.Check(p, { label = L.STAGE_TONGUE, tooltip = L.STAGE_TONGUE_TIP,
+    onChange = function(on) ns.Store.setSetting("stageTongue", on) end })
   V.private = UI.Check(p, { label = L.STAGE_PRIVATE, tooltip = L.STAGE_PRIVATE_TIP,
     onChange = function(on) privateStage = on end })
   V.role = UI.Dropdown(p, { options = roleOptions, width = ROLE_W,

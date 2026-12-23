@@ -1791,7 +1791,92 @@ local function tokenIndex(digits)
   return n
 end
 
-local function shield(text)
+local function replaceRanges(text, kept, ranges)
+  for i = #ranges, 1, -1 do
+    local a, b = ranges[i][1], ranges[i][2]
+    if a and b and a <= b then
+      kept[#kept + 1] = text:sub(a, b)
+      text = text:sub(1, a - 1) .. token(#kept) .. text:sub(b + 1)
+    end
+  end
+  return text
+end
+
+-- Parentheses stay as typed, nested ones included. An unclosed "(" keeps the rest of the line.
+local function protectParens(text, kept)
+  local ranges, i = {}, 1
+  while i <= #text do
+    if text:sub(i, i) == "(" then
+      local depth, j = 1, i + 1
+      while j <= #text and depth > 0 do
+        local c = text:sub(j, j)
+        if c == "(" then depth = depth + 1
+        elseif c == ")" then depth = depth - 1 end
+        j = j + 1
+      end
+      if depth == 0 then
+        ranges[#ranges + 1] = { i, j - 1 }
+        i = j
+      else
+        ranges[#ranges + 1] = { i, #text }
+        break
+      end
+    else
+      i = i + 1
+    end
+  end
+  return replaceRanges(text, kept, ranges)
+end
+
+-- A paired *asterisk* span stays as typed. One * with no partner keeps the rest of the line.
+local function protectStars(text, kept)
+  local ranges, i = {}, 1
+  while i <= #text do
+    local a = text:find("*", i, true)
+    if not a then break end
+    local b = text:find("*", a + 1, true)
+    if not b then
+      ranges[#ranges + 1] = { a, #text }
+      break
+    end
+    ranges[#ranges + 1] = { a, b }
+    i = b + 1
+  end
+  return replaceRanges(text, kept, ranges)
+end
+
+-- Whole words on the voice's keep list, longest first, never as part of a longer word.
+local function protectWords(text, kept, words)
+  if type(words) ~= "table" then return text end
+  local list = {}
+  for _, word in ipairs(words) do
+    if type(word) == "string" and word ~= "" then list[#list + 1] = word:lower() end
+  end
+  if #list == 0 then return text end
+  table.sort(list, function(a, b) return #a > #b end)
+  local lower, ranges, i = text:lower(), {}, 1
+  while i <= #lower do
+    local n
+    if not wordCharBefore(text, i) then
+      for _, word in ipairs(list) do
+        local last = i + #word - 1
+        if last <= #lower and lower:sub(i, last) == word and not wordCharAt(text, last + 1) then
+          n = #word
+          break
+        end
+      end
+    end
+    if n then
+      ranges[#ranges + 1] = { i, i + n - 1 }
+      i = i + n
+    else
+      i = i + 1
+    end
+  end
+  return replaceRanges(text, kept, ranges)
+end
+
+local function shield(text, keep)
   local kept = {}
   for _, pattern in ipairs(SHIELDS) do
     text = text:gsub(pattern, function(span)
@@ -1799,6 +1884,9 @@ local function shield(text)
       return token(#kept)
     end)
   end
+  text = protectParens(text, kept)
+  text = protectStars(text, kept)
+  text = protectWords(text, kept, keep)
   return text, kept
 end
 
@@ -1806,7 +1894,7 @@ end
 -- no token is left.
 local function restore(text, kept)
   if #kept == 0 then return text end
-  for _ = 1, #SHIELDS do
+  for _ = 1, #SHIELDS + 4 do
     local found = false
     text = text:gsub(TOKEN, function(digits)
       found = true
@@ -1849,6 +1937,16 @@ function Dialect.fit(text, limit)
   local out = restore(shielded:sub(1, stop), kept):gsub("%s+$", "")
   if open then out = out .. "|r" end
   return out
+end
+
+function Dialect.shielded(text, keep)
+  if type(text) ~= "string" then return "", {} end
+  return shield(text, keep)
+end
+
+function Dialect.restored(text, kept)
+  if type(text) ~= "string" then return "" end
+  return restore(text, kept or {})
 end
 
 -- Emote narration is written around the spoken words: "Aria touches her brow. 'Names first.'"
@@ -2018,9 +2116,9 @@ end
 -- "!roll") is left as typed. before, when given, is what the line already holds ahead of text (the
 -- words typed and rewritten so far): it is not changed, only read, so text goes on the sentence it
 -- continues (a capitalized name there is a name, a lone "I" is not a sentence start).
--- Dialect.applyWhole does the same but never cuts the result, for typed chat, which would rather
--- send the player's own line than lose its end.
-function Dialect.applyWhole(text, name, custom, strength, words, sounds, before)
+-- Dialect.applyWhole does the same but never cuts the result. The speaker and the chat box split
+-- a long line into chat messages after this returns.
+function Dialect.applyWhole(text, name, custom, strength, words, sounds, before, keep)
   if type(text) ~= "string" or text == "" then return text end
   if type(strength) == "number" and strength <= 0 then return text end
   -- Token marker bytes in the input would be taken for shielded spans.
@@ -2030,7 +2128,7 @@ function Dialect.applyWhole(text, name, custom, strength, words, sounds, before)
   local isCustom = name == "custom"
   local wordList, patternList, soundList, startList =
     dialectEntries(name, custom, isCustom and words or nil, isCustom and sounds or nil)
-  local shielded, kept = shield(text)
+  local shielded, kept = shield(text, keep)
   contextMid, contextTail = false, ""
   if type(before) == "string" and before ~= "" then
     contextMid = not sentenceStart(before, #before + 1)
@@ -2044,8 +2142,8 @@ function Dialect.applyWhole(text, name, custom, strength, words, sounds, before)
   return restore(dialected, kept)
 end
 
-function Dialect.apply(text, name, custom, strength, words, sounds, before)
-  local result = Dialect.applyWhole(text, name, custom, strength, words, sounds, before)
+function Dialect.apply(text, name, custom, strength, words, sounds, before, keep)
+  local result = Dialect.applyWhole(text, name, custom, strength, words, sounds, before, keep)
   -- A line the dialect left as it was goes back whole: it is cut only when the dialect made it.
   if result == text then return text end
   return Dialect.fit(result)
@@ -2207,16 +2305,102 @@ end
 
 -- Lay the speech effects over a line that has had its dialect: drunk is nil or "tipsy", "drunk" or
 -- "smashed", wound is nil or "hurt" or "badly". A client or bot command (".gm on") is left as typed,
--- and the result is cut to a chat line again.
-function Dialect.affect(text, drunk, wound)
+-- and the result is cut to a chat line again. keep is the voice's protected words. With whole, the
+-- line is not cut (the splitter sends the rest).
+function Dialect.affect(text, drunk, wound, keep, whole)
   if type(text) ~= "string" or text == "" then return text end
   if not SLUR[drunk] and not FALTER[wound] then return text end
   if isCommand(text) then return text end
-  local shielded, kept = shield(text)
+  local shielded, kept = shield(text, keep)
   contextMid, contextTail = false, ""   -- no typed-before context: names are judged on this line alone
   local result = restore(faltered(slurred(shielded, drunk), wound), kept)
-  if result == text then return text end
+  if result == text or whole then return result end
   return Dialect.fit(result)
+end
+
+-- One speech habit on a voice: stutter, lisp, hiss or growl. level is 0 (off) through 3 (full).
+-- Names, asides and keep-words are left as written. The line is not cut here.
+local MANNER_CHANCE = { 25, 55, 100 }
+
+local function stutterAt(text, word, level)
+  local first = text:sub(word.a, word.a)
+  local prefix = first .. "-"
+  if level >= 3 then prefix = prefix .. prefix end
+  return text:sub(1, word.a - 1) .. prefix .. text:sub(word.a)
+end
+
+-- A capital word is a name here, even at the start of a line, so a manner never slurs it.
+local function habitAllowed(text, pos)
+  if not soundAllowed(text, pos) then return false end
+  local start = wordStart(text, pos)
+  return not text:sub(start, start):find("%u")
+end
+
+local function lispText(text, chance)
+  local out, pos = {}, 1
+  while pos <= #text do
+    local c = text:sub(pos, pos)
+    local lower = c:lower()
+    local after = text:sub(pos + 1, pos + 1)
+    if (lower == "s" or lower == "z") and after:lower() ~= "h" and habitAllowed(text, pos) and rolls(chance) then
+      if c:find("%u") and (after:find("%u") or text:sub(pos - 1, pos - 1):find("%u")) then
+        out[#out + 1] = "TH"
+      elseif c:find("%u") then
+        out[#out + 1] = "Th"
+      else
+        out[#out + 1] = "th"
+      end
+    else
+      out[#out + 1] = c
+    end
+    pos = pos + 1
+  end
+  return table.concat(out)
+end
+
+local function stretchRuns(text, class, extra, chance)
+  local out, pos = {}, 1
+  while true do
+    local a, b = text:find(class .. "+", pos)
+    if not a then break end
+    out[#out + 1] = text:sub(pos, a - 1)
+    local run = text:sub(a, b)
+    if habitAllowed(text, a) and rolls(chance) then
+      out[#out + 1] = run .. string.rep(run:sub(1, 1), extra)
+    else
+      out[#out + 1] = run
+    end
+    pos = b + 1
+  end
+  out[#out + 1] = text:sub(pos)
+  return table.concat(out)
+end
+
+function Dialect.manner(text, kind, level, keep)
+  if type(text) ~= "string" or text == "" then return text end
+  level = math.floor(tonumber(level) or 0)
+  if level < 1 or type(kind) ~= "string" or kind == "" or kind == "none" then return text end
+  if isCommand(text) or text:find("[\1\2]") then return text end
+  local chance = MANNER_CHANCE[level]
+  if not chance then return text end
+  local shielded, kept = shield(text, keep)
+  contextMid, contextTail = false, ""
+  local result = shielded
+  if kind == "stutter" then
+    local words = plainWords(result)
+    for i = #words, 1, -1 do
+      if rolls(chance) and habitAllowed(result, words[i].a) then result = stutterAt(result, words[i], level) end
+    end
+  elseif kind == "lisp" then
+    result = lispText(result, chance)
+  elseif kind == "hiss" then
+    result = stretchRuns(result, "[sS]", level >= 3 and 2 or 1, chance)
+  elseif kind == "growl" then
+    result = stretchRuns(result, "[rR]", level >= 3 and 2 or 1, chance)
+  else
+    return text
+  end
+  return restore(result, kept)
 end
 
 -- Let a dialect addon translate the line when it publishes a usable translator. Different addons

@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.2.0
+
+- **Settings:** Jump to a section from the menu at the top. The pacing table has alternating rows, and the voice settings group speech effects, tongues and chat channels separately. About no longer shows the SpeakEasy callout.
+- **Wheel:** Settings now has a Wheel section with a preview of the page you last edited. You can change the size, quick tap and page tabs, bind a key or open the editor. The editor shows the page name and how many slots you filled.
+- **Motion:** A ripple marks the opening of the wheel and each page turn. A light follows your selection without moving the slots. Choose Reduce motion under Settings > Wheel to skip the animations and Settings fades.
+- **Speech:** Parentheses and text between asterisks stay as you typed them. Add words or phrases to a voice to keep them intact through accents, manners and tongues, even as you type.
+- **Manners:** A voice can stutter, lisp, hiss or growl at light, moderate or full strength. Manners leave capitalized names alone. Drunk and hurt still follow the game.
+- **Long lines:** Mummer splits long messages into pieces of at most 255 bytes on the same key press. It keeps links and asides together when they fit. Long words and lines that grow after variable substitution keep their endings.
+- **Share codes:** Copy a custom dialect as a `!MUMD1:` code or a tongue as a `!MUMT1:` code. Mummer rejects damaged codes. Importing a tongue does not switch it on.
+- **Tongues:** Write a word list to scramble your speech. Other Mummer players understand more as their fluency grows. The director decides whether actors can use tongues during a play.
+- **Chat privacy:** For Say, Yell and Emote, Mummer also sends the original text to a shared realm channel. Anyone in that channel can read it. Instance chat originals stay in the instance group, even if you also belong to a home party.
+
 ## 3.1.2
 
 - **Slash commands:** A scene can no longer start with Ask, Favors, or Favours. `/mum ask`, `/mum favors`, and `/mum favours` keep their own jobs. A scene already saved under one of those names becomes "Scene ..." on the next login.

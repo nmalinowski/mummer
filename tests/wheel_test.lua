@@ -481,7 +481,7 @@ end)
 -- Settings
 ----------------------------------------------------------------------------------------------------
 
-test("the wheel scale is saved within 0.6 to 1.5 and set from the Look group", function()
+test("the wheel scale is saved within 0.6 to 1.5 and set from the Wheel group", function()
   local ns = loaded({ settings = { wheelScale = 5 } })
   eq(ns.Store.settings().wheelScale, 1.5)
   ns = loaded({ settings = { wheelScale = "big" } })
@@ -492,7 +492,7 @@ test("the wheel scale is saved within 0.6 to 1.5 and set from the Look group", f
   ns.Store.setWheelScale(1)
   truthy(ns.Window.open("settings"))
   local S = ns.SettingsView
-  local slider = S.look.wheelScale
+  local slider = S.wheel.wheelScale
   truthy(slider)
   eq(slider.min, 0.6); eq(slider.max, 1.5); eq(slider:get(), 1)
   S.reveal(slider.frame)
@@ -648,4 +648,29 @@ test("the hub's next line shows a pipe in the line as one pipe", function()
   truthy(hasText(ns.Wheel.hub, "Ale | mead"), textOf(ns.Wheel.hub))
   up()
   WORLD.target = nil
+end)
+
+test("the wheel animates without moving targets or delaying a release", function()
+  local ns = loaded()
+  pin(ns, 1, 3, scene(ns, "Toast"))
+  down()
+  local W = ns.Wheel
+  local x, y = W.slots[3].frame:GetCenter()
+  truthy(W.art.frame:GetScript("OnUpdate"))
+  truthy(visible(W.slots[1].empty)); eq(visible(W.slots[3].empty), false)
+  point(90); tick(0.03)
+  eq(W.art.active, 3)
+  local xx, yy = W.slots[3].frame:GetCenter()
+  eq(xx, x); eq(yy, y)
+  up()
+  eq(sent()[1].text, "Toast line")
+  eq(W.art.frame:GetScript("OnUpdate"), nil)
+  down(); tick(0.5)
+  eq(W.art.frame:GetScript("OnUpdate"), nil)
+  up()
+  ns.Store.setSetting("reduceMotion", true)
+  down(); point(90); tick(0.02)
+  eq(W.art.frame:GetScript("OnUpdate"), nil)
+  eq(W.art.active, 3)
+  up()
 end)

@@ -820,3 +820,16 @@ test("a pack's emote tokens are checked, and its fallback words kept to a word's
   eq(v.scenes[1].emote, nil); eq(v.scenes[1].lines[1].emote, nil)
   eq(v.wheel.pages[1][1], false); eq(v.wheel.pages[1][2].token, "WAVE")
 end)
+
+test("a voice pack's tongue name loses its brackets", function()
+  local ns, Store, Pack = setup()
+  local raw = { kind = "voice", name = "V", scenes = {}, tongueOn = true, tongueName = "[Bad]Name", tongueWords = { "alpha" } }
+  local plan = Pack.plan(Pack.encode(raw))
+  truthy(plan ~= nil)
+  eq(plan.data.tongueName, "BadName")
+  truthy(Pack.apply(plan, "newVoice"))
+  local made
+  for _, voice in ipairs(Store.voices()) do if voice.key ~= Store.voice().key then made = voice end end
+  eq(made.tongueName, "BadName")
+  eq(made.tongueOn, true)
+end)

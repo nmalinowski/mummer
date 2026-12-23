@@ -561,7 +561,7 @@ test("a dialect rule that writes a pipe or escape code cannot break a send", fun
   local ns, scene = setup({ channel = "PARTY", lines = { "hello friend" } })
   WORLD.instance = true; WORLD.group = true
   -- Whatever the dialect's own rules do, its output is what is cleaned.
-  ns.Dialect.apply = function() return "he|lo |cffff0000pal|r\n" end
+  ns.Dialect.applyWhole = function() return "he|lo |cffff0000pal|r\n" end
   eq(ns.Speaker.play(scene, {}), "said")
   local out = sent()
   eq(#out, 1)

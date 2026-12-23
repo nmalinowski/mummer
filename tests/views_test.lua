@@ -866,7 +866,7 @@ test("About shows the version from the TOC, on a client without C_AddOns too", f
   local S = settings(ns)
   reveal(S, S.about.roadmap.frame)
   truthy(findText(S.groups.about.frame, ns.L("ABOUT_VERSION", "dev")), "unpackaged: dev")
-  truthy(findText(S.groups.about.frame, "SpeakEasy"))
+  eq(findText(S.groups.about.frame, "SpeakEasy"), nil)
   truthy(findText(S.groups.about.frame, ns.L.ABOUT_ROADMAP))
   MOCK.flavor = "era"; MOCK.missingApis = { C_AddOns = true }
   local ns2 = loaded()
@@ -1080,6 +1080,7 @@ test("a word typed for one voice is not saved to another that MyRolePlay switche
   local S = ns.SettingsView
   local cases = {
     { box = S.voices.honorific, field = "neutralHonorific", leave = function() press("ENTER") end },
+    { box = S.voices.tongueName, field = "tongueName", leave = function() press("ENTER") end },
     { box = S.voices.fallback, field = "fallbackTarget", leave = function() S.voices.fallback.edit:ClearFocus() end },
   }
   for _, case in ipairs(cases) do
@@ -1101,4 +1102,19 @@ test("a word typed for one voice is not saved to another that MyRolePlay switche
   typeInto(S.voices.honorific.edit, "comrade")
   press("ENTER")
   eq(b.neutralHonorific, "comrade")
+end)
+
+test("a damaged tongue code shows an error immediately and importing does not enable speech", function()
+  local ns = loaded()
+  local S = settings(ns, "voices")
+  local widgets = S.voices
+  reveal(S, widgets.tongueCode.frame)
+  typeInto(widgets.tongueCode.edit, "!MUMT1:broken:0000")
+  press("ENTER")
+  truthy(widgets.tongueNotice.frame:IsShown())
+  typeInto(widgets.tongueCode.edit, ns.ShareCode.tongueCode("Old", { "alpha" }))
+  press("ENTER")
+  eq(ns.Store.voice().tongueName, "Old")
+  eq(ns.Store.voice().tongueOn, false)
+  eq(widgets.tongueNotice.frame:IsShown(), false)
 end)

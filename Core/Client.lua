@@ -29,11 +29,11 @@ function Client.has(path)
   return true
 end
 
-function Client.chat(text, channel)
+function Client.chat(text, channel, target, language)
   if Client.has("C_ChatInfo.SendChatMessage") then
-    ns.Debug.run("SendChatMessage " .. tostring(channel), C_ChatInfo.SendChatMessage, text, channel)
+    ns.Debug.run("SendChatMessage " .. tostring(channel), C_ChatInfo.SendChatMessage, text, channel, language, target)
   elseif SendChatMessage then
-    ns.Debug.run("SendChatMessage " .. tostring(channel), SendChatMessage, text, channel)
+    ns.Debug.run("SendChatMessage " .. tostring(channel), SendChatMessage, text, channel, language, target)
   end
 end
 
