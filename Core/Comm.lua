@@ -81,6 +81,13 @@ end
 function Comm.fullName(name, realm)
   name = ns.Client.readString(name)
   if not name or name == "" then return nil end
+  -- A chat sender already includes the realm ("Bob-Burning Blade"). Character names have no
+  -- hyphen, so the first one starts the realm. Spell that realm as the unit API does.
+  local bare, embedded = name:match("^(.-)%-(.+)$")
+  if bare and bare ~= "" then
+    local clean = embedded:gsub("[%s%-%.]", "")
+    if clean ~= "" then return bare .. "-" .. clean end
+  end
   if name:find("-", 1, true) then return name end
   realm = ns.Client.readString(realm)
   if not realm or realm == "" then realm = myRealm() end

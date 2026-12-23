@@ -1576,6 +1576,7 @@ L.STAGE_SCENES = "Scenes"
 L.STAGE_SCENES_TIP = "Go to one of the play's scenes."
 L.STAGE_PLACES_CHAT = "Mummer: places for %s! It starts in %d seconds."
 L.SLASH_PLAY_DIRECTOR_ONLY = "Mummer: only the play's director can do that, while the play is on."
+L.SLASH_PLAY_NOT_NOW = "Mummer: the play cannot do that just now."
 
 -- RP Expansion Pack: new moment types, variables, filters and reply strings.
 

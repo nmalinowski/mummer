@@ -736,6 +736,41 @@ test("equipping only matches changed slots and never speaks on removal", functio
   eq(#sent(), 1)
 end)
 
+test("a chat name and a unit name for the same realm spell the same", function()
+  local ns = fresh()
+  eq(ns.Comm.fullName("Bob-Burning Blade"), "Bob-BurningBlade")
+  eq(ns.Comm.fullName("Bob", "Burning Blade"), "Bob-BurningBlade")
+  eq(ns.Comm.fullName("Bob-Burning Blade", "Ignored"), "Bob-BurningBlade")
+  eq(ns.Comm.fullName("Vex-Burning Blade-Two"), "Vex-BurningBladeTwo")
+  eq(ns.Comm.fullName("Bob-Azjol-Nerub"), "Bob-AzjolNerub")
+  eq(ns.Comm.fullName("Bob", "Azjol-Nerub"), "Bob-AzjolNerub")
+  eq(ns.Comm.fullName("Bob-BurningBlade"), "Bob-BurningBlade")
+  eq(ns.Comm.fullName("Bob-Kel'Thuzad"), "Bob-Kel'Thuzad")
+  eq(ns.Comm.fullName("Bob"), "Bob-TestRealm")
+  eq(ns.Comm.fullName(nil), nil)
+end)
+
+test("a grouped speaker whose realm has a space is not counted twice", function()
+  local ns, scene, calls = setup("social.crowd")
+  add(ns, scene, "social.crowd", { threshold = 2 })
+  WORLD.group = true
+  WORLD.party1 = { name = "Bob", guid = "Player-1-0002" }
+  local real = UnitName
+  UnitName = function(u)
+    if u == "party1" then return "Bob", "Burning Blade" end
+    return real(u)
+  end
+  enter()
+  fire("CHAT_MSG_SAY", "hi", "Bob-Burning Blade")
+  advance(1)
+  eq(#calls, 0, "Bob is already in the group")
+  fire("CHAT_MSG_SAY", "hi", "Ann-OtherRealm")
+  advance(1)
+  eq(#calls, 1)
+  eq(calls[1].ctx.presentCount, 2)
+  UnitName = real
+end)
+
 test("a crowd counts a group member once and same-named visitors on other realms separately", function()
   local ns, scene, calls = setup("social.crowd")
   add(ns, scene, "social.crowd", { threshold = 2 })

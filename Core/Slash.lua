@@ -383,7 +383,11 @@ function Slash.handlePlay(message)
   local command = playCommands[word]
   if not command then say(ns.L("SLASH_PLAY_USAGE")) return end
   local ok = command(trim(rest))
-  if DIRECTOR_ONLY[word] and not ok then say(ns.L("SLASH_PLAY_DIRECTOR_ONLY")) end
+  if DIRECTOR_ONLY[word] and not ok then
+    local current = ns.Stage.current()
+    if current and current.isDirector then say(ns.L("SLASH_PLAY_NOT_NOW"))
+    else say(ns.L("SLASH_PLAY_DIRECTOR_ONLY")) end
+  end
 end
 
 SLASH_MUMMERPLAY1 = "/mumplay"
