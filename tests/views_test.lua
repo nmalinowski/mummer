@@ -1120,3 +1120,76 @@ test("a damaged tongue code shows an error immediately and importing does not en
   eq(ns.Store.voice().tongueOn, false)
   eq(widgets.tongueNotice.frame:IsShown(), false)
 end)
+
+test("the whisper check reflects opt-in even on a voice with no saved channel choices", function()
+  local ns = loaded()
+  local S = settings(ns, "voices")
+  local checks = S.voices.dialectChecks
+  eq(checks.whisper:get(), false)
+  ns.Store.updateVoice(ns.Store.voice().key, { dialectChannels = {} })
+  eq(checks.whisper:get(), false); eq(checks.guild:get(), true)
+  reveal(S, checks.whisper.frame)
+  click(checks.whisper.frame)
+  eq(ns.Store.voice().dialectChannels.whisper, true)
+  click(checks.whisper.frame)
+  eq(ns.Store.voice().dialectChannels.whisper, false)
+  eq(checks.whisper:get(), false)
+end)
+
+test("a tongue code waiting for Enter cannot replace another voice's tongue", function()
+  local ns = loaded()
+  local second = ns.Store.newVoice("Second")
+  ns.Store.updateVoice(second.key, { tongueName = "Keep", tongueWords = { "abc" } })
+  local S = settings(ns, "voices")
+  local code = S.voices.tongueCode
+  reveal(S, code.frame)
+  typeInto(code.edit, ns.ShareCode.tongueCode("Old", { "alpha" }))
+  ns.Store.useVoice(second.key)
+  if focused() == code.edit then press("ENTER") end
+  eq(second.tongueName, "Keep"); eq(second.tongueWords[1], "abc")
+  eq(code:get(), "")
+  eq(S.voices.tongueNotice.frame:IsShown(), false)
+end)
+
+for _, page in ipairs({ "dialect", "tongue" }) do
+  test(page .. ": switching voice closes an unfinished paste and resets the search", function()
+    local ns = loaded()
+    local second = ns.Store.newVoice("Second")
+    local rules = { { from = "hello", to = "oy" } }
+    ns.Store.updateVoice(second.key, { tongueRules = rules, dialectWords = rules })
+    ns.Window.open(page)
+    local view = page == "dialect" and ns.DialectView or ns.TongueView
+    typeInto(view.filter.edit, "abc")
+    click(view.pasteButton.frame)
+    typeInto(view.paste.area.edit, "abc = xyz")
+    ns.Store.useVoice(second.key)
+    eq(view.paste.frame:IsShown(), false)
+    eq(view.paste.area:get(), "")
+    truthy(focused() ~= view.paste.area.edit)
+    eq(view.filter:get(), ""); eq(#view.list.items, 1)
+  end)
+
+  test(page .. ": search distinguishes no matches from an empty dictionary", function()
+    local ns = loaded()
+    local rules = { { from = "hello", to = "oy" } }
+    ns.Store.updateVoice(ns.Store.voice().key, { tongueRules = rules, dialectWords = rules })
+    ns.Window.open(page)
+    local view = page == "dialect" and ns.DialectView or ns.TongueView
+    typeInto(view.filter.edit, "[missing]")
+    eq(textOf(view.list.emptyLabel.frame), ns.L.RULE_NO_MATCH)
+    typeInto(view.filter.edit, "OY")
+    eq(#view.list.items, 1); eq(view.list.items[1].from, "hello")
+  end)
+
+  test(page .. ": Share explains when a dictionary cannot fit in a code", function()
+    local ns = loaded()
+    local rules = {}
+    for i = 1, 100 do rules[i] = { from = "word" .. i, to = string.rep("a", 80) } end
+    ns.Store.updateVoice(ns.Store.voice().key, { tongueName = "Old", tongueRules = rules, dialectWords = rules })
+    ns.Window.open(page)
+    local view = page == "dialect" and ns.DialectView or ns.TongueView
+    click(view.shareButton.frame)
+    eq(view.paste.frame:IsShown(), false)
+    eq(textOf(view.hint.frame), ns.L.SHARE_TOO_BIG)
+  end)
+end

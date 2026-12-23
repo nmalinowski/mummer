@@ -12,6 +12,10 @@
 - **Line conditions:** A line's target condition (friend, enemy, met before) reads the person a reply, whisper or meeting names, not whoever you happen to be targeting.
 - **Older clients:** "I gather", "I use a consumable", the buff tracker and favor casting read the spell id from the older spellcast event arguments too, so these moments fire where they once stayed silent. On those clients a gather is heard at the cast's success rather than its send.
 - **Items:** `{item.quality}` names artifact and heirloom loots instead of staying blank.
+- **Voice changes:** Switching voices clears pending tongue codes, unfinished pastes and rule searches so you cannot overwrite the new voice with a paste meant for the old one.
+- **Whispers:** The checkbox for typed whispers now starts unchecked, as whisper effects are off until you choose them.
+- **Dialect and tongue builders:** Searches no longer copy the whole dictionary and now say when no rules match. Share explains when a dictionary is too large for a code or a tongue still needs a name, word or complete rule.
+- **Plays:** Mummer queues each script once instead of one piece at a time. If a piece fails or chat locks, it stops sending the rest. The prompter forgets incomplete transfers after two minutes without a new piece.
 - **Group chat:** A whispered message the game throttles no longer empties the group's chat allowance and stalls the messages queued behind it.
 - **Performance:** The group roster scan reuses its unit list instead of building one per update, the record of recent meetings stops growing after a while, and "Someone says my name" parses its word lists once instead of per message heard.
 - **Wheel:** What the pointer is on is re-checked when the pointer moves rather than every frame, and the wheel's edges stay crisp when you change its size while it is open.

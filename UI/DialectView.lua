@@ -82,13 +82,11 @@ end
 ----------------------------------------------------------------------------------------------------
 
 -- The rules of the list showing that match the search, each with its place in the saved list.
-local function buildItems()
-  local rules = storedRules()
+local function buildItems(rules)
   local needle = (D.filterText or ""):lower()
   local items = {}
   for i, rule in ipairs(rules) do
-    local from, to = (rule.from or ""):lower(), (rule.to or ""):lower()
-    if needle == "" or from:find(needle, 1, true) or to:find(needle, 1, true) then
+    if needle == "" or (rule.from or ""):lower():find(needle, 1, true) or (rule.to or ""):lower():find(needle, 1, true) then
       items[#items + 1] = { index = i, from = rule.from, to = rule.to }
     end
   end
@@ -327,8 +325,10 @@ end
 
 local function openShare()
   local voice = activeVoice()
-  local code = voice and ns.ShareCode.dialectCode(voice)
-  if not D.paste or not code then return end
+  if not voice then return end
+  local code = ns.ShareCode.dialectCode(voice)
+  if not code then D.notice = L.SHARE_TOO_BIG; D.rebuild(); return end
+  if D.notice then D.notice = nil; D.rebuild() end
   D.paste.area:set(code)
   D.paste.frame:Show()
   D.layout()
@@ -352,9 +352,11 @@ function D.rebuild()
   D.addButton.text = D.tab == "words" and L.DIALECT_ADD_WORD_SHORT or L.DIALECT_ADD_SOUND_SHORT
   D.addButton:paint()
   D.hint:setText(D.notice or (D.tab == "words" and L.SETTINGS_DIALECT_WORDS_TIP or L.SETTINGS_DIALECT_SOUNDS_TIP))
+  local rules = voice and voice[keyFor(D.tab)] or {}
   D.list.emptyText = D.tab == "words" and L.DIALECT_EMPTY_WORDS or L.DIALECT_EMPTY_SOUNDS
+  if #rules > 0 then D.list.emptyText = L.RULE_NO_MATCH end
   D.list.emptyLabel:setText(D.list.emptyText)
-  D.list:setItems(buildItems())
+  D.list:setItems(buildItems(rules))
   D.updatePreview()
   if D.layout then D.layout() end
 end
@@ -367,7 +369,11 @@ local function refresh()
   if voice.key ~= D.shownVoice then
     dropFocus()
     if D.name.edit:HasFocus() then D.name.edit:ClearFocus() end
-    D.shownVoice, D.notice = voice.key, nil
+    D.paste.frame:Hide()
+    D.paste.area:set("")
+    D.filter.edit:ClearFocus()
+    D.filter:set("")
+    D.shownVoice, D.notice, D.filterText = voice.key, nil, ""
   end
   if not D.name.edit:HasFocus() then D.name:set(voice.dialectCustomName or "") end
   D.use:set(voice.dialect == "custom")

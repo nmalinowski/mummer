@@ -127,7 +127,10 @@ function Share.tongueCode(name, words, rules)
       lines[#lines + 1] = "R" .. plain(rule.from) .. "\t" .. plain(rule.to)
     end
   end
-  return seal("MUMT1", table.concat(lines, "\n"))
+  if lines[1] == "N" or #lines == 1 then return nil, ns.L.TONGUE_SHARE_INCOMPLETE end
+  local code = seal("MUMT1", table.concat(lines, "\n"))
+  if not code then return nil, ns.L.SHARE_TOO_BIG end
+  return code
 end
 
 function Share.readTongue(text)

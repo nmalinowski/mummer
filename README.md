@@ -24,6 +24,8 @@ The Wheel tab centers its card — the preview on top, with the page name, the k
 
 ### Fixes
 
+Whisper effects are off until you check **Whispers typed in chat** under Settings > Voices. Switching voices clears pending tongue codes, unfinished pastes and searches in the rule builders. To share a tongue, give it a name and at least one word or complete rule. If a dictionary is too large for a share code, you can try a full voice export instead.
+
 A round of fixes alongside the features: `{buff}` names the aura of the moment that speaks rather than another moment's, a line's target condition reads the person a reply or whisper names, "I gather" and "I use a consumable" fire on older clients too, a throttled whisper no longer empties the group's chat allowance, and the dialect preview no longer draws over the box above it. The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 Older releases are listed in [CHANGELOG.md](CHANGELOG.md).

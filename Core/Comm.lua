@@ -28,7 +28,7 @@ local PUMP_EVERY = 0.1
 local THROTTLED = { [3] = true, [8] = true }
 local LOCKDOWN = 11
 
-local queue = {}               -- { channel, target, text, high }
+local queue = {}               -- one entry per message, with its next unsent piece
 local tokens, refilled = GROUP_BURST, nil
 local nextWhisper = 0
 local pump                     -- the ticker while the queue has anything
@@ -216,6 +216,10 @@ local function result(...)
   return "sent"
 end
 
+local function sendPiece(send, item)
+  return result(send(PREFIX, item.pieces[item.index], item.channel, item.target))
+end
+
 local function stopPump()
   if pump then pump:Cancel(); pump = nil end
 end
@@ -226,9 +230,7 @@ local function sendNext()
   if not item or not allowed(item) then return false end
   local send = api()
   if not send then queue = {} return false end
-  local ok, outcome = pcall(function()
-    return result(send(PREFIX, item.text, item.channel, item.target))
-  end)
+  local ok, outcome = pcall(sendPiece, send, item)
   outcome = ok and outcome or "failed"
   if outcome == "later" then
     -- A whisper outside an instance never drew from the group's allowance (its throttle is its
@@ -236,6 +238,11 @@ local function sendNext()
     if not (item.channel == "WHISPER" and not inInstance()) then tokens = 0 end
     return false
   end
+  if outcome == "sent" and item.index < #item.pieces then
+    item.index = item.index + 1
+    return true
+  end
+  -- A missing piece makes the rest unusable. Drop the message before a listener can retry it.
   table.remove(queue, 1)
   if outcome == "locked" then
     ns.Bus.emit("comm.locked")
@@ -256,15 +263,13 @@ local function startPump()
   if #queue > 0 and not pump then pump = ns.Client.every(PUMP_EVERY, pumpOnce) end
 end
 
--- Put a message's pieces in the queue: a high-priority one goes after the other high ones but
--- before every long message waiting.
-local function enqueue(items, high)
-  if high then
+local function enqueue(item)
+  if item.high then
     local at = 1
     while queue[at] and queue[at].high do at = at + 1 end
-    for i, item in ipairs(items) do table.insert(queue, at + i - 1, item) end
+    table.insert(queue, at, item)
   else
-    for _, item in ipairs(items) do queue[#queue + 1] = item end
+    queue[#queue + 1] = item
   end
   startPump()
 end
@@ -298,18 +303,20 @@ function Comm.sendPrepared(kind, encoded, to, opts)
   local n = math.max(1, math.ceil(#encoded / PIECE))
   if n > MAX_PIECES then return false end
   messageId = messageId % 99999 + 1
-  local items = {}
-  local high = opts and opts.high and true or false
+  local pieces = {}
+  local prefix = WIRE .. "|" .. kind .. "|" .. messageId .. "|"
   for i = 1, n do
-    local piece = encoded:sub((i - 1) * PIECE + 1, i * PIECE)
-    items[i] = { channel = channel, target = target, kind = kind, high = high,
-      text = table.concat({ WIRE, kind, messageId, i, n, piece }, "|") }
+    pieces[i] = prefix .. i .. "|" .. n .. "|" .. encoded:sub((i - 1) * PIECE + 1, i * PIECE)
   end
-  enqueue(items, high)
+  enqueue({ channel = channel, target = target, kind = kind, high = opts and opts.high, pieces = pieces, index = 1 })
   return true
 end
 
-function Comm.pending() return #queue end
+function Comm.pending()
+  local count = 0
+  for _, item in ipairs(queue) do count = count + #item.pieces - item.index + 1 end
+  return count
+end
 
 -- Receiving --------------------------------------------------------------
 
@@ -346,7 +353,7 @@ local function collect(sender, piece)
   local t = now()
   local key = sender .. "|" .. piece.id
   local entry = assembling[key]
-  if entry and (entry.n ~= piece.n or entry.kind ~= piece.kind) then entry = nil end
+  if entry and (t - entry.at > KEEP_PARTS or entry.n ~= piece.n or entry.kind ~= piece.kind) then entry = nil end
   if not entry then
     forget(t)
     entry = { parts = {}, count = 0, n = piece.n, kind = piece.kind, at = t }
@@ -355,8 +362,8 @@ local function collect(sender, piece)
   if entry.parts[piece.i] == nil then
     entry.parts[piece.i] = piece.text
     entry.count = entry.count + 1
+    entry.at = t
   end
-  entry.at = t
   if entry.count < piece.n then return nil end
   assembling[key] = nil
   return table.concat(entry.parts)
@@ -378,8 +385,11 @@ end
 -- one of that kind, or nil.
 function Comm.progress(sender, kind)
   local best
+  local t, prefix = now(), sender .. "|"
   for key, entry in pairs(assembling) do
-    if key:sub(1, #sender + 1) == sender .. "|" and entry.kind == kind and (not best or entry.at > best.at) then
+    if t - entry.at > KEEP_PARTS then
+      assembling[key] = nil
+    elseif entry.kind == kind and key:sub(1, #prefix) == prefix and (not best or entry.at > best.at) then
       best = entry
     end
   end

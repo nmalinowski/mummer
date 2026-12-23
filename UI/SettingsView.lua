@@ -671,23 +671,23 @@ local function buildVoices()
   widgets.tongueCode = UI.Edit(group.frame, { width = WIDGET_W, maxBytes = 11000, onEnter = function()
     local text = widgets.tongueCode:get()
     local read = ns.ShareCode.readTongue(text)
-    widgets.tongueBad = read == nil
-    if not read then S.refresh(); return end
+    widgets.tongueError = nil
+    if not read then widgets.tongueError = L.DIALECT_SHARE_BAD; S.refresh(); return end
     ns.Store.updateVoice(ns.Store.voice().key, { tongueName = read.name, tongueWords = read.words, tongueRules = read.rules })
   end })
   UI.Tooltip.attach(widgets.tongueCode.frame, L.SETTINGS_TONGUE_CODE_TIP)
   widgets.tongueShare = UI.Button(group.frame, { text = L.SETTINGS_TONGUE_SHARE, kind = "plain", tooltip = L.SETTINGS_TONGUE_SHARE_TIP,
     onClick = function()
       local voice = ns.Store.voice()
-      local code = ns.ShareCode.tongueCode(voice.tongueName, voice.tongueWords, voice.tongueRules)
-      widgets.tongueBad = not ns.ShareCode.readTongue(code)
-      widgets.tongueCode:set(not widgets.tongueBad and code or "")
+      local code, err = ns.ShareCode.tongueCode(voice.tongueName, voice.tongueWords, voice.tongueRules)
+      widgets.tongueError = err
+      widgets.tongueCode:set(code or "")
       S.refresh()
     end })
   -- The tongue's own page: every word rule, with a search, paste, share code and a live preview.
   widgets.openTongue = UI.Button(group.frame, { text = L.TONGUE_OPEN, kind = "plain", tooltip = L.TONGUE_OPEN_TIP,
     onClick = function() ns.Window.open("tongue") end })
-  widgets.tongueNotice = UI.Label(group.frame, { text = L.DIALECT_SHARE_BAD, color = "danger", wrap = true })
+  widgets.tongueNotice = UI.Label(group.frame, { color = "danger", wrap = true })
   widgets.tongueNotice.frame:Hide()
   widgets.tongueLearn = UI.Check(group.frame, { label = L.SETTINGS_TONGUE_LEARN, tooltip = L.SETTINGS_TONGUE_LEARN_TIP,
     onChange = function(value) ns.Store.setTongueLearn(value) end })
@@ -719,6 +719,11 @@ local function buildVoices()
 
   function group.refresh()
     local active = ns.Store.voice()
+    if widgets.shownVoice ~= active.key then
+      widgets.shownVoice, widgets.tongueError = active.key, nil
+      widgets.tongueCode.edit:ClearFocus()
+      widgets.tongueCode:set("")
+    end
     local voices = ns.Store.voices()
     local exists = false
     for i, voice in ipairs(voices) do
@@ -757,13 +762,16 @@ local function buildVoices()
     widgets.tongue:set(active.tongueOn == true)
     if not widgets.tongueName.edit:HasFocus() then widgets.tongueName:set(active.tongueName or "") end
     if not widgets.tongueWords.edit:HasFocus() then widgets.tongueWords:set(joined(active.tongueWords)) end
-    widgets.tongueNotice.frame:SetShown(widgets.tongueBad == true)
+    widgets.tongueNotice.frame:SetShown(widgets.tongueError ~= nil)
+    if widgets.tongueError then widgets.tongueNotice:setText(widgets.tongueError) end
     local char = ns.Store.char()
     widgets.tongueLearn:set(not char or char.tongueLearn ~= false)
     if not widgets.dialectStrength.dragging then widgets.dialectStrength:set(active.dialectStrength or 100) end
+    local channels = active.dialectChannels or {}
     for key, check in pairs(widgets.dialectChecks) do
-      local channels = active.dialectChannels or {}
-      check:set(key == "whisper" and channels.whisper == true or channels[key] ~= false)
+      local value = channels[key]
+      if value == nil then value = key ~= "whisper" end
+      check:set(value)
     end
     local classes = classesShown()
     widgets.classes.frame:SetShown(classes)
