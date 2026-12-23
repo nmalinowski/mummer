@@ -170,7 +170,11 @@ function D.updatePreview()
   local voice = activeVoice()
   local words = copyRules(voice and voice.dialectWords or {})
   local sounds = copyRules(voice and voice.dialectSounds or {})
+  local before = D.previewOut.frame:GetHeight()
   D.previewOut:setText(ns.Dialect.apply(sample, "custom", "", 100, words, sounds))
+  -- The output is anchored by its bottom and grows upward: when it rewraps taller or shorter the
+  -- rows above it move, so the page is laid out again (as the scene page's preview does).
+  if D.layout and math.abs(D.previewOut.frame:GetHeight() - before) > 0.01 then D.layout() end
 end
 
 function D.addRule()
@@ -398,6 +402,16 @@ function D.layout()
                    { D.shareButton, ROW_BUTTON_W.share }, { D.pasteButton, ROW_BUTTON_W.paste },
                    { D.addButton, ROW_BUTTON_W.add } }
   for _, entry in ipairs(placed) do buttonsW = buttonsW + entry[2] + gap end
+  -- Beside the buttons the filter would be squeezed under its minimum and the leftmost button
+  -- would land on top of it, stealing its clicks: at narrow widths the filter gets its own row.
+  local beside = width - 2 * pad - buttonsW >= FILTER_MIN_W
+  if not beside then
+    D.filter.width = math.max(FILTER_MIN_W, width - 2 * pad)
+    D.filter:paint()
+    D.filter.frame:ClearAllPoints()
+    D.filter.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+    y = y + row + gap
+  end
   local right = -pad
   for _, entry in ipairs(placed) do
     local widget, w = entry[1], entry[2]
@@ -407,10 +421,12 @@ function D.layout()
     widget.frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", right, -y)
     right = right - w - gap
   end
-  D.filter.width = math.max(FILTER_MIN_W, width - 2 * pad - buttonsW)
-  D.filter:paint()
-  D.filter.frame:ClearAllPoints()
-  D.filter.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+  if beside then
+    D.filter.width = width - 2 * pad - buttonsW
+    D.filter:paint()
+    D.filter.frame:ClearAllPoints()
+    D.filter.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
+  end
 
   y = y + row + gap
   D.hint:setWidth(math.max(1, width - 2 * pad))

@@ -297,13 +297,13 @@ local function buildSessionParts(frame)
   for n = 1, BEFORE + 1 + AFTER do P.rows[n] = UI.Label(frame, { wrap = true }) end
   P.status = UI.Label(frame, { font = "small", color = "accent", wrap = true })
   P.places = button(frame, "plain", L.STAGE_PLACES, L.STAGE_PLACES_TIP, function() ns.Stage.places() end)
-  P.startPause = button(frame, "primary", L.STAGE_START, nil, startPause)
+  P.startPause = button(frame, "primary", L.STAGE_START, L.STAGE_START_TIP, startPause)
   P.back = button(frame, "plain", L.STAGE_BACK, L.STAGE_BACK_TIP, function() ns.Stage.back() end)
   P.skip = button(frame, "plain", L.STAGE_SKIP, L.STAGE_SKIP_TIP, function() ns.Stage.skip() end)
   P.scenes = button(frame, "plain", L.STAGE_SCENES, L.STAGE_SCENES_TIP, scenesMenu)
   P.cueAgain = button(frame, "primary", L.STAGE_CUE_AGAIN, L.STAGE_CUE_AGAIN_TIP, function() ns.Stage.cueAgain() end)
-  P.company = button(frame, "plain", L.STAGE_COMPANY_BUTTON, nil, function() ns.Window.open("stage", "company") end)
-  P.leave = button(frame, "danger", L.STAGE_LEAVE, nil, function() ns.StageView.leave() end)
+  P.company = button(frame, "plain", L.STAGE_COMPANY_BUTTON, L.STAGE_COMPANY_TIP, function() ns.Window.open("stage", "company") end)
+  P.leave = button(frame, "danger", L.STAGE_LEAVE, L.STAGE_LEAVE_TIP, function() ns.StageView.leave() end)
 end
 
 local function build()

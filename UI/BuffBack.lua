@@ -33,10 +33,11 @@ end
 
 local function locked() return InCombatLockdown and InCombatLockdown() end
 
+local LOOK_UNITS = { "target", "mouseover" }   -- built once, not per favour looked up
 -- The unit token for a favor's giver, when the client has one: your target, the mouse's, or
 -- somebody in your group.
 local function unitOf(favour)
-  for _, unit in ipairs({ "target", "mouseover" }) do
+  for _, unit in ipairs(LOOK_UNITS) do
     if UnitExists(unit) and ns.Comm.fullName(UnitName(unit)) == favour.name then return unit end
   end
   for _, member in ipairs(ns.Comm.roster()) do
