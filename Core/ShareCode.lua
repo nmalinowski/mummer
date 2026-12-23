@@ -115,10 +115,17 @@ function Share.isDialect(text)
   return type(text) == "string" and text:find("!MUMD1:", 1, true) ~= nil
 end
 
-function Share.tongueCode(name, words)
+-- Rules travel as R lines (from, a tab, to), which older readers skip: a code with rules imports
+-- on an older Mummer as its name and words alone, and a rules-only code is refused there.
+function Share.tongueCode(name, words, rules)
   local lines = { "N" .. plain(name) }
   for _, word in ipairs(words or {}) do
     if type(word) == "string" and word ~= "" then lines[#lines + 1] = "W" .. plain(word) end
+  end
+  for _, rule in ipairs(rules or {}) do
+    if type(rule) == "table" and rule.from ~= "" and rule.to ~= "" then
+      lines[#lines + 1] = "R" .. plain(rule.from) .. "\t" .. plain(rule.to)
+    end
   end
   return seal("MUMT1", table.concat(lines, "\n"))
 end
@@ -126,14 +133,20 @@ end
 function Share.readTongue(text)
   local body = open("MUMT1", text)
   if not body then return nil end
-  local name, words = "", {}
+  local name, words, rules = "", {}, {}
   for line in (body .. "\n"):gmatch("(.-)\n") do
     local kind, rest = line:sub(1, 1), line:sub(2)
     if kind == "N" then name = rest
-    elseif kind == "W" and rest ~= "" and #words < 500 then words[#words + 1] = rest end
+    elseif kind == "W" and rest ~= "" and #words < 500 then words[#words + 1] = rest
+    elseif kind == "R" then
+      local from, to = rest:match("^(.-)\t(.*)$")
+      if from and from ~= "" and to and to ~= "" and #rules < 1000 then
+        rules[#rules + 1] = { from = from, to = to }
+      end
+    end
   end
-  if name == "" or #words == 0 then return nil end
-  return { name = name, words = words }
+  if name == "" or (#words == 0 and #rules == 0) then return nil end
+  return { name = name, words = words, rules = rules }
 end
 
 function Share.isTongue(text)

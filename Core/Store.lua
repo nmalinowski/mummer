@@ -86,7 +86,7 @@ local function createVoice(name)
     dialect = "none", dialectCustom = "", dialectCustomName = "", dialectAccept = false, dialectLive = false, dialectStrength = 100,
     dialectWords = {}, dialectSounds = {}, speechDrunk = false, speechHurt = false,
     manner = "none", mannerLevel = 0, keepWords = {},
-    tongueOn = false, tongueName = "", tongueWords = {},
+    tongueOn = false, tongueName = "", tongueWords = {}, tongueRules = {},
     personality = "none", personalityFromProfile = false,
     dialectChannels = { say = true, emote = true, group = true, guild = true },
     rpProfiles = {}, scenes = {}, moments = {}, wheel = { pages = { emptyPage() }, names = { false } },
@@ -542,6 +542,7 @@ local function copyVoiceSettings(voice, source)
   voice.keepWords = copyTable(source.keepWords or {})
   voice.tongueOn, voice.tongueName = source.tongueOn == true, source.tongueName or ""
   voice.tongueWords = copyTable(source.tongueWords or {})
+  voice.tongueRules = copyTable(source.tongueRules or {})
   voice.personality, voice.personalityFromProfile = source.personality, source.personalityFromProfile == true
   -- The copied scenes are the installed personality's, so the copy has it installed too.
   voice.personalityInstalled = source.personalityInstalled
@@ -696,6 +697,9 @@ function Store.updateVoice(key, fields)
   end
   if fields.tongueWords ~= nil then
     voice.tongueWords = wordList(fields.tongueWords, ns.Schema.MAX_TONGUE_WORDS, ns.Schema.MAX_TONGUE_WORD, "[^,%s]+")
+  end
+  if fields.tongueRules ~= nil then
+    voice.tongueRules = (ns.Schema.cleanRules(fields.tongueRules, RULE_FROM_BYTES, RULE_TO_BYTES))
   end
   if voice.tongueOn and voice.tongueName ~= "" and ns.Tongue and ns.Tongue.claim then ns.Tongue.claim(voice.tongueName) end
   -- The voice's personality preset (Personality.lua): a known key or "none", and whether the RP
@@ -1194,6 +1198,7 @@ local function voiceFromPack(data)
   voice.tongueOn = data.tongueOn == true
   voice.tongueName = data.tongueName or ""
   voice.tongueWords = copyTable(data.tongueWords or {})
+  voice.tongueRules = copyTable(data.tongueRules or {})
   voice.personality = data.personality or "none"
   voice.personalityFromProfile = data.personalityFromProfile == true
   return voice
