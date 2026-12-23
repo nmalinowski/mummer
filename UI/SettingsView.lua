@@ -50,6 +50,17 @@ local function addGroup(name, text)
   local group = { name = name, items = {} }
   group.frame = CreateFrame("Frame", nil, S.body)
   group.heading = UI.Label(group.frame, { text = text, font = "head", color = "accent" })
+  group.rule = group.frame:CreateTexture(nil, "BACKGROUND")
+  group.rule:SetPoint("LEFT", group.heading.frame, "RIGHT", 10, 0)
+  group.seal = group.frame:CreateTexture(nil, "ARTWORK")
+  group.seal:SetTexture("Interface\\AddOns\\Mummer\\Media\\ring")
+  group.seal:SetSize(14, 14)
+  group.seal:SetPoint("RIGHT", group.heading.frame, "LEFT", -6, 0)
+  UI.restyle(function()
+    group.rule:SetHeight(UI.px(1, group.frame))
+    UI.fillColor(group.rule, "line")
+    group.seal:SetVertexColor(Theme.color("accent"))
+  end)
   S.groups[name] = group
   S.order[#S.order + 1] = name
   return group
@@ -65,8 +76,12 @@ end
 -- Start laying out g: the heading at the top. Returns the y under it.
 local function start(group)
   group.items = {}
-  put(group, group.heading.frame, 0, 0)
-  return group.heading.frame:GetHeight() + Theme.metric("gap")
+  group.heading:setWidth(nil)
+  local room = math.max(1, group.frame:GetWidth() - 40)
+  if group.heading.frame:GetWidth() > room then group.heading:setWidth(room) end
+  group.rule:SetWidth(math.max(1, group.frame:GetWidth() - group.heading.frame:GetWidth() - 30))
+  put(group, group.heading.frame, 20, 0)
+  return group.heading.frame:GetHeight() + Theme.metric("pad")
 end
 
 -- A wrapping label across width at y. Returns the y under it.
@@ -108,6 +123,8 @@ end
 local function paintOption(option)
   local selected = option.selected
   option.border:setColors((selected or option.hover) and "accent" or "line", selected and "sel" or "page")
+  option.mark:SetShown(selected)
+  UI.fillColor(option.mark, "selInk")
   option.title:SetTextColor(Theme.color(selected and "selInk" or "ink"))
   option.desc:SetTextColor(Theme.color(selected and "selInk" or "muted"))
 end
@@ -116,6 +133,9 @@ local function newOption(parent, name)
   local option = CreateFrame("Button", nil, parent)
   option.name, option.selected, option.hover = name, false, false
   option.border = UI.border(option, "line", "page", nil, 1)
+  option.mark = option:CreateTexture(nil, "ARTWORK")
+  option.mark:SetPoint("BOTTOM", option, "BOTTOM", 0, 2)
+  option.mark:SetSize(26, 2)
   option.title = option:CreateFontString(nil, "OVERLAY")
   option.title:SetWordWrap(false)
   option.title:SetJustifyH("LEFT")
@@ -171,6 +191,7 @@ local function buildPacing()
   widgets.globalCustom = UI.Label(group.frame, { text = L.PACING_GLOBAL_CUSTOM, color = "muted", wrap = true })
   local function newCell()
     local cell = {}
+    cell.stripe = group.frame:CreateTexture(nil, "BACKGROUND")
     cell.name = group.frame:CreateFontString(nil, "OVERLAY")
     cell.name:SetWordWrap(false)
     cell.name:SetJustifyH("LEFT")
@@ -194,11 +215,13 @@ local function buildPacing()
       local cell = widgets.cells[family]
       cell.name:SetText(L["FAMILY_" .. family])
       cell.value:SetText(row and row[family] and cellText(row[family]) or "")
+      if not row then cell.stripe:Hide() end
       cell.name:SetShown(row ~= nil); cell.value:SetShown(row ~= nil)
     end
     widgets.cells.global.name:SetText(L.FAMILY_global)
     -- In ordinary lines a minute, so the figure means something without the budget's own units.
     widgets.cells.global.value:SetText(L("PACING_RATE", ns.Pacing.earnRate() * 60 / ns.Pacing.cost("normal")))
+    widgets.cells.global.stripe:SetShown(row ~= nil)
     widgets.cells.global.name:SetShown(row ~= nil); widgets.cells.global.value:SetShown(row ~= nil)
     widgets.note:setText(row and L("PACING_TABLE", L["PACING_NAME_" .. current]) or L.PACING_TABLE_CUSTOM)
     local custom = current == "custom"
@@ -242,13 +265,19 @@ local function buildPacing()
       local cell = widgets.cells[family]
       UI.font(cell.name, "body"); UI.font(cell.value, "body")
       cell.name:SetTextColor(Theme.color("ink")); cell.value:SetTextColor(Theme.color("muted"))
-      lineH = math.max(lineH, fontSize(cell.name) + 4)
+      lineH = math.max(lineH, fontSize(cell.name) + 8)
       local col, cellRow = (i - 1) % cols, math.floor((i - 1) / cols)
       local x, cellY = col * (cellW + gap), y + cellRow * lineH
-      cell.name:SetWidth(nameW)
-      cell.value:SetWidth(cellW - nameW - gap)
-      put(group, cell.name, x, cellY)
-      put(group, cell.value, x + nameW + gap, cellY)
+      local totalRow = family == "global"
+      cell.stripe:SetShown(totalRow or cellRow % 2 == 0)
+      UI.fillColor(cell.stripe, totalRow and "chip" or "stripe")
+      cell.stripe:SetPoint("TOPLEFT", group.frame, "TOPLEFT", x, -cellY)
+      cell.stripe:SetSize(cellW, lineH)
+      if totalRow then cell.value:SetTextColor(Theme.color("chipInk")) end
+      cell.name:SetWidth(nameW - gap)
+      cell.value:SetWidth(cellW - nameW - 2 * gap)
+      put(group, cell.name, x + gap, cellY + 4)
+      put(group, cell.value, x + nameW + gap, cellY + 4)
     end
     return y + math.ceil(total / cols) * lineH + gap
   end
@@ -404,6 +433,7 @@ local function showError(text)
   widgets.error:setText(text or "")
   widgets.error.frame:SetShown(text ~= nil and text ~= "")
   S.layout()
+  if widgets.error.frame:IsShown() then S.reveal(widgets.error.frame) end
 end
 
 local function focusRename()
@@ -599,6 +629,9 @@ local function buildVoices()
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { speechDrunk = value }) end })
   widgets.speechHurt = UI.Check(group.frame, { label = L.SETTINGS_SPEECH_HURT, tooltip = L.SETTINGS_SPEECH_HURT_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { speechHurt = value }) end })
+  widgets.effectsHeading = UI.Label(group.frame, { text = L.SETTINGS_VOICE_EFFECTS, color = "accent" })
+  widgets.tongueHeading = UI.Label(group.frame, { text = L.SETTINGS_VOICE_TONGUE, color = "accent" })
+  widgets.channelsHeading = UI.Label(group.frame, { text = L.SETTINGS_VOICE_CHANNELS, color = "accent" })
   widgets.keepCaption = UI.Label(group.frame, { text = L.SETTINGS_KEEP_WORDS, wrap = true })
   widgets.keep = listEdit(group, "keepWords", L.SETTINGS_KEEP_WORDS_TIP, 1400)
   widgets.mannerCaption = UI.Label(group.frame, { text = L.SETTINGS_MANNER, wrap = true })
@@ -615,37 +648,26 @@ local function buildVoices()
   widgets.tongue = UI.Check(group.frame, { label = L.SETTINGS_TONGUE, tooltip = L.SETTINGS_TONGUE_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = value }) end })
   widgets.tongueNameCaption = UI.Label(group.frame, { text = L.SETTINGS_TONGUE_NAME, wrap = true })
-  widgets.tongueName = UI.Edit(group.frame, { width = WORD_W, maxBytes = 32, onEnter = function()
-    local voice = ns.Store.voice()
-    if widgets.tongueName:get() ~= (voice.tongueName or "") then
-      ns.Store.updateVoice(voice.key, { tongueName = widgets.tongueName:get() })
-    end
-  end })
-  widgets.tongueName.edit:HookScript("OnEditFocusLost", Guard.wrap(function()
-    local voice = ns.Store.voice()
-    if widgets.tongueName:get() ~= (voice.tongueName or "") then
-      ns.Store.updateVoice(voice.key, { tongueName = widgets.tongueName:get() })
-    end
-    widgets.tongueName:set(ns.Store.voice().tongueName or "")
-  end, "Settings.tongueName"))
-  UI.Tooltip.attach(widgets.tongueName.frame, L.SETTINGS_TONGUE_NAME_TIP)
+  widgets.tongueName = wordEdit(group, "tongueName", L.SETTINGS_TONGUE_NAME_TIP)
   widgets.tongueWordsCaption = UI.Label(group.frame, { text = L.SETTINGS_TONGUE_WORDS, wrap = true })
-  widgets.tongueWords = listEdit(group, "tongueWords", L.SETTINGS_TONGUE_WORDS_TIP, 16000)
+  widgets.tongueWords = listEdit(group, "tongueWords", L.SETTINGS_TONGUE_WORDS_TIP,
+    ns.Schema.MAX_TONGUE_WORDS * (ns.Schema.MAX_TONGUE_WORD + 2))
   widgets.tongueCodeCaption = UI.Label(group.frame, { text = L.SETTINGS_TONGUE_CODE, wrap = true })
   widgets.tongueCode = UI.Edit(group.frame, { width = WIDGET_W, maxBytes = 11000, onEnter = function()
     local text = widgets.tongueCode:get()
-    if not ns.ShareCode.isTongue(text) then return end
     local read = ns.ShareCode.readTongue(text)
     widgets.tongueBad = read == nil
-    if not read then return end
-    ns.Store.updateVoice(ns.Store.voice().key, { tongueName = read.name, tongueWords = read.words, tongueOn = true })
+    if not read then S.refresh(); return end
+    ns.Store.updateVoice(ns.Store.voice().key, { tongueName = read.name, tongueWords = read.words })
   end })
   UI.Tooltip.attach(widgets.tongueCode.frame, L.SETTINGS_TONGUE_CODE_TIP)
   widgets.tongueShare = UI.Button(group.frame, { text = L.SETTINGS_TONGUE_SHARE, kind = "plain", tooltip = L.SETTINGS_TONGUE_SHARE_TIP,
     onClick = function()
       local voice = ns.Store.voice()
       local code = ns.ShareCode.tongueCode(voice.tongueName, voice.tongueWords)
-      if ns.ShareCode.readTongue(code) then widgets.tongueCode:set(code); widgets.tongueBad = false end
+      widgets.tongueBad = not ns.ShareCode.readTongue(code)
+      widgets.tongueCode:set(not widgets.tongueBad and code or "")
+      S.refresh()
     end })
   widgets.tongueNotice = UI.Label(group.frame, { text = L.DIALECT_SHARE_BAD, color = "danger", wrap = true })
   widgets.tongueNotice.frame:Hide()
@@ -777,8 +799,11 @@ local function buildVoices()
     y = pair(group, widgets.personalityCaption, widgets.personality.frame, width, y)
     y = line(group, widgets.personalityProfile.frame, y)
     if widgets.personalityNowShown then y = para(group, widgets.personalityNow, width, y) end
+    y = line(group, widgets.effectsHeading.frame, y + gap)
     widgets.dialect.width = math.min(WIDGET_W, width); widgets.dialect:paint()
     y = pair(group, widgets.dialectCaption, widgets.dialect.frame, width, y)
+    widgets.dialectStrength.width = math.min(WIDGET_W, width); widgets.dialectStrength:paint()
+    y = pair(group, widgets.dialectStrengthCaption, widgets.dialectStrength.frame, width, y)
     y = line(group, widgets.openDialect.frame, y)
     y = line(group, widgets.dialectAccept.frame, y)
     y = line(group, widgets.dialectLive.frame, y)
@@ -790,6 +815,7 @@ local function buildVoices()
     y = pair(group, widgets.mannerCaption, widgets.manner.frame, width, y)
     widgets.mannerLevel.width = math.min(WIDGET_W, width); widgets.mannerLevel:paint()
     y = pair(group, widgets.mannerLevelCaption, widgets.mannerLevel.frame, width, y)
+    y = line(group, widgets.tongueHeading.frame, y + gap)
     y = line(group, widgets.tongue.frame, y)
     widgets.tongueName.width = math.min(WORD_W, width); widgets.tongueName:paint()
     y = pair(group, widgets.tongueNameCaption, widgets.tongueName.frame, width, y)
@@ -800,8 +826,7 @@ local function buildVoices()
     y = line(group, widgets.tongueShare.frame, y)
     if widgets.tongueNotice.frame:IsShown() then y = para(group, widgets.tongueNotice, width, y) end
     y = line(group, widgets.tongueLearn.frame, y)
-    widgets.dialectStrength.width = math.min(WIDGET_W, width); widgets.dialectStrength:paint()
-    y = pair(group, widgets.dialectStrengthCaption, widgets.dialectStrength.frame, width, y)
+    y = line(group, widgets.channelsHeading.frame, y + gap)
     for _, key in ipairs(DIALECT_CHANNELS) do
       y = line(group, widgets.dialectChecks[key].frame, y)
     end
@@ -876,17 +901,6 @@ local function buildLook()
     if value then ns.Window.setScale(value) end
   end
   widgets.scale.frame:HookScript("OnHide", Guard.wrap(function() pendingScale = nil end, "Settings.scaleHide"))
-  widgets.wheelScaleCaption = UI.Label(group.frame, { text = L.SETTINGS_WHEEL_SCALE, wrap = true })
-  widgets.wheelScale = UI.Slider(group.frame, { min = 0.6, max = 1.5, step = 0.05, format = L.SETTINGS_SCALE_FORMAT,
-    width = WIDGET_W, value = ns.Store.settings().wheelScale, onChange = function(value)
-      ns.Store.setWheelScale(value)
-    end })
-  widgets.wheelTapCaption = UI.Label(group.frame, { text = L.SETTINGS_WHEEL_TAP, wrap = true })
-  widgets.wheelTap = UI.Dropdown(group.frame, { width = WIDGET_W, tooltip = L.SETTINGS_WHEEL_TAP_TIP, options = {
-    { value = "play", text = L.SETTINGS_WHEEL_TAP_PLAY }, { value = "stay", text = L.SETTINGS_WHEEL_TAP_STAY },
-  }, onChange = function(value) ns.Store.setSetting("wheelTap", value) end })
-  widgets.pageRing = UI.Check(group.frame, { label = L.SETTINGS_PAGE_RING, tooltip = L.SETTINGS_PAGE_RING_TIP,
-    onChange = function(value) ns.Store.setSetting("wheelPageRing", value) end })
   widgets.primeCard = UI.Check(group.frame, { label = L.SETTINGS_PRIME_CARD, tooltip = L.SETTINGS_PRIME_CARD_TIP,
     onChange = function(value) ns.Store.setSetting("primeCard", value) end })
   widgets.minimap = UI.Check(group.frame, { label = L.SETTINGS_MINIMAP, onChange = function(value)
@@ -902,9 +916,6 @@ local function buildLook()
     if choice ~= "auto" and not ns.Theme.available(choice) then choice = "auto" end
     widgets.theme:set(choice)
     if not widgets.scale.dragging and not pendingScale then widgets.scale:set(settings.window.scale) end
-    if not widgets.wheelScale.dragging then widgets.wheelScale:set(settings.wheelScale) end
-    widgets.wheelTap:set(settings.wheelTap)
-    widgets.pageRing:set(settings.wheelPageRing ~= false)
     widgets.primeCard:set(settings.primeCard ~= false)
     widgets.minimap:set(not settings.minimapHidden)
     widgets.hideInCombat:set(settings.hideInCombat == true)
@@ -916,15 +927,87 @@ local function buildLook()
     y = pair(group, widgets.themeCaption, widgets.theme.frame, width, y)
     widgets.scale.width = math.min(WIDGET_W, width); widgets.scale:paint()
     y = pair(group, widgets.scaleCaption, widgets.scale.frame, width, y)
+    y = line(group, widgets.primeCard.frame, y)
+    y = line(group, widgets.minimap.frame, y)
+    y = line(group, widgets.hideInCombat.frame, y)
+    return y
+  end
+end
+
+local function buildWheel()
+  local group = addGroup("wheel", L.NAV_WHEEL)
+  local widgets = {}
+  S.wheel = widgets
+  local card = CreateFrame("Frame", nil, group.frame)
+  UI.border(card, "line", "chip", nil, 1)
+  local diagram = CreateFrame("Frame", nil, card)
+  diagram:SetSize(104, 104)
+  diagram:SetPoint("LEFT", card, "LEFT", 4, 0)
+  widgets.preview = UI.Compass(diagram, 34, true)
+  local title = UI.Label(card, { font = "head", color = "chipInk", wrap = true })
+  local binding = UI.Label(card, { color = "ink", wrap = true })
+  widgets.edit = UI.Button(card, { text = L.SETTINGS_WHEEL_EDIT, onClick = function() ns.Window.open("wheel") end })
+  widgets.bind = UI.Button(card, { text = L.WHEELVIEW_SET_KEY, kind = "plain", onClick = function() ns.WheelView.chooseKey() end })
+  local actions = CreateFrame("Frame", nil, card)
+  local buttons = { widgets.edit, widgets.bind }
+  widgets.wheelScaleCaption = UI.Label(group.frame, { text = L.SETTINGS_WHEEL_SCALE, wrap = true })
+  widgets.wheelScale = UI.Slider(group.frame, { min = 0.6, max = 1.5, step = 0.05, format = L.SETTINGS_SCALE_FORMAT,
+    width = WIDGET_W, value = ns.Store.settings().wheelScale, onChange = function(value)
+      ns.Store.setWheelScale(value)
+    end })
+  widgets.wheelTapCaption = UI.Label(group.frame, { text = L.SETTINGS_WHEEL_TAP, wrap = true })
+  widgets.wheelTap = UI.Dropdown(group.frame, { width = WIDGET_W, tooltip = L.SETTINGS_WHEEL_TAP_TIP, options = {
+    { value = "play", text = L.SETTINGS_WHEEL_TAP_PLAY }, { value = "stay", text = L.SETTINGS_WHEEL_TAP_STAY },
+  }, onChange = function(value) ns.Store.setSetting("wheelTap", value) end })
+  widgets.pageRing = UI.Check(group.frame, { label = L.SETTINGS_PAGE_RING, tooltip = L.SETTINGS_PAGE_RING_TIP,
+    onChange = function(value) ns.Store.setSetting("wheelPageRing", value) end })
+  widgets.reduceMotion = UI.Check(group.frame, { label = L.SETTINGS_WHEEL_MOTION, tooltip = L.SETTINGS_WHEEL_MOTION_TIP,
+    onChange = function(value) ns.Store.setSetting("reduceMotion", value) end })
+  function group.refresh()
+    local settings = ns.Store.settings()
+    if not widgets.wheelScale.dragging then widgets.wheelScale:set(settings.wheelScale) end
+    widgets.wheelTap:set(settings.wheelTap)
+    widgets.pageRing:set(settings.wheelPageRing ~= false)
+    widgets.reduceMotion:set(settings.reduceMotion)
+    local pages = ns.Store.voice().wheel.pages
+    local index = math.min(ns.WheelView.page, #pages)
+    local page = pages[index]
+    local count = 0
+    for i = 1, 8 do if page[i] then count = count + 1 end end
+    local name = ns.Store.pageName(index) or L("WHEEL_PAGE", index)
+    title:setText(L("SETTINGS_WHEEL_POSITION", inert(name), count))
+    local key = ns.Client.bindingText("MUMMER_WHEEL")
+    binding:setText(key and L("WHEELVIEW_KEY", key) or L.WHEELVIEW_UNBOUND)
+    widgets.preview:populate(page)
+    widgets.preview:layout(30 * settings.wheelScale)
+    widgets.preview.inner:SetShown(#pages > 1 and settings.wheelPageRing)
+    if settings.reduceMotion then
+      widgets.preview:focus(nil)
+      S.body:SetScript("OnUpdate", nil)
+      S.body:SetAlpha(1)
+    end
+  end
+  function group.layout(width)
+    local gap, pad = Theme.metric("gap"), Theme.metric("pad")
+    local y = start(group)
+    local left = diagram:GetWidth() + pad
+    local room = math.max(1, width - left - pad)
+    title:setWidth(room)
+    title.frame:SetPoint("TOPLEFT", card, "TOPLEFT", left, -pad)
+    binding:setWidth(room)
+    binding.frame:SetPoint("TOPLEFT", title.frame, "BOTTOMLEFT", 0, -gap)
+    actions:SetPoint("TOPLEFT", binding.frame, "BOTTOMLEFT", 0, -gap)
+    actions:SetWidth(room)
+    local h = ns.ScenePage.flow(actions, buttons, room, 0, gap)
+    actions:SetHeight(h)
+    card:SetSize(width, math.max(108, 2 * (pad + gap) + title.frame:GetHeight() + binding.frame:GetHeight() + h))
+    y = line(group, card, y) + gap
     widgets.wheelScale.width = math.min(WIDGET_W, width); widgets.wheelScale:paint()
     y = pair(group, widgets.wheelScaleCaption, widgets.wheelScale.frame, width, y)
     widgets.wheelTap.width = math.min(WIDGET_W, width); widgets.wheelTap:paint()
     y = pair(group, widgets.wheelTapCaption, widgets.wheelTap.frame, width, y)
     y = line(group, widgets.pageRing.frame, y)
-    y = line(group, widgets.primeCard.frame, y)
-    y = line(group, widgets.minimap.frame, y)
-    y = line(group, widgets.hideInCombat.frame, y)
-    return y
+    return line(group, widgets.reduceMotion.frame, y)
   end
 end
 
@@ -1075,7 +1158,6 @@ local function buildAbout()
   local widgets = {}
   S.about = widgets
   widgets.version = UI.Label(group.frame, { wrap = true })
-  widgets.credit = UI.Label(group.frame, { text = L.ABOUT_CREDIT, color = "muted", wrap = true })
   widgets.roadmap = UI.Label(group.frame, { text = L.ABOUT_ROADMAP, color = "muted", wrap = true })
   function group.refresh()
     widgets.version:setText(L("ABOUT_VERSION", inert(ns.Client.addonVersion())))
@@ -1083,7 +1165,6 @@ local function buildAbout()
   function group.layout(width)
     local y = start(group)
     y = para(group, widgets.version, width, y)
-    y = para(group, widgets.credit, width, y)
     y = para(group, widgets.roadmap, width, y)
     return y
   end
@@ -1106,7 +1187,7 @@ local function paintBar()
   local thumbH = math.max(THUMB_MIN, view * view / bodyH)
   local offset = (S.scroll:GetVerticalScroll() / maxScroll) * (view - thumbH)
   thumb:ClearAllPoints()
-  thumb:SetPoint("TOPRIGHT", S.frame, "TOPRIGHT", 0, -offset)
+  thumb:SetPoint("TOPLEFT", S.scroll, "TOPRIGHT", BAR_GAP, -offset)
   thumb:SetSize(BAR_W, thumbH)
   thumb:Show()
 end
@@ -1119,6 +1200,12 @@ function Settings.scrollTo(offset)
   if offset < 0 then offset = 0 end
   S.scroll:SetVerticalScroll(offset)
   paintBar()
+  local current, top = S.order[1], offset + Theme.metric("pad") + 1
+  for _, name in ipairs(S.order) do
+    if S.groups[name].top <= top then current = name end
+  end
+  if offset == maxScroll and maxScroll > 0 then current = S.order[#S.order] end
+  if current and S.section:get() ~= current then S.section:set(current) end
 end
 
 -- Scroll so that a part of the page (a frame or region on it) is in view, its top first.
@@ -1154,9 +1241,11 @@ function Settings.layout()
   end
   S.body:SetHeight(math.max(1, y))
   if wanted and S.groups[wanted] then
-    local top = S.groups[wanted].top - pad
+    local section = wanted
     wanted = nil
-    S.scrollTo(top)
+    S.scrollTo(S.groups[section].top - pad)
+    S.section:set(section)
+    if section == "wheel" then S.wheel.preview:focus(nil, true) end
   else
     S.scrollTo(S.scroll:GetVerticalScroll())
   end
@@ -1176,12 +1265,19 @@ function Settings.build(parent)
   S.frame = frame
   local scroll = CreateFrame("ScrollFrame", nil, frame)
   S.scroll = scroll
-  scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+  local bar = CreateFrame("Frame", nil, frame)
+  bar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+  bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  UI.border(bar, nil, "side")
+  local title = UI.Label(bar, { text = L.NAV_SETTINGS, font = "head" })
+  title.frame:SetPoint("LEFT", bar, "LEFT", Theme.metric("pad"), 0)
+  scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
   scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(BAR_W + BAR_GAP), 0)
   local body = CreateFrame("Frame", nil, scroll)
   S.body = body
   body:SetSize(1, 1)
   scroll:SetScrollChild(body)
+  script(body, "OnHide", function() body:SetScript("OnUpdate", nil); body:SetAlpha(1) end, "Settings.hide")
   S.thumb = frame:CreateTexture(nil, "ARTWORK")
   S.thumb:Hide()
   scroll:EnableMouseWheel(true)
@@ -1202,10 +1298,18 @@ function Settings.build(parent)
   buildPlaces()
   buildOutdoors()
   buildLook()
+  buildWheel()
   buildFavourites()
   buildShare()
   buildTroubleshooting()
   buildAbout()
+  local options = {}
+  for _, name in ipairs(S.order) do
+    options[#options + 1] = { value = name, text = S.groups[name].heading.text }
+  end
+  S.section = UI.Dropdown(bar, { width = 210, options = options, tooltip = L.SETTINGS_SECTION,
+    onChange = function(name) S.show(name) end })
+  S.section.frame:SetPoint("RIGHT", bar, "RIGHT", -Theme.metric("pad"), 0)
   for _, name in ipairs(S.order) do   -- wrapped once here, not on every draw
     local group = S.groups[name]
     group.safeLayout = Guard.wrap(group.layout, "Settings." .. name)
@@ -1217,12 +1321,22 @@ function Settings.build(parent)
     if frame:IsVisible() then
       S.groups.outdoors.safeRefresh()
       S.groups.favourites.safeRefresh()
+      S.groups.wheel.safeRefresh()
       S.layout()
     end
   end, "Settings.bindings")
-  UI.restyle(function() UI.fillColor(S.thumb, "line") end)
+  UI.restyle(function()
+    bar:SetHeight(Theme.metric("row") + 2 * Theme.metric("gap"))
+    UI.fillColor(S.thumb, "accent")
+  end)
   return frame
 end
+
+local fadeIn = Guard.wrap(function(body, elapsed)
+  local alpha = math.min(1, body:GetAlpha() + elapsed * 2.5)
+  body:SetAlpha(alpha)
+  if alpha == 1 then body:SetScript("OnUpdate", nil) end
+end, "Settings.transition")
 
 -- Bring the page up; arg, a group's name ("incharacter"), scrolls to that group, else to the top.
 function Settings.show(arg)
@@ -1233,6 +1347,10 @@ function Settings.show(arg)
     if S.scroll then S.scroll:SetVerticalScroll(0) end
   end
   S.refresh()
+  if not ns.Store.settings().reduceMotion then
+    S.body:SetAlpha(0.65)
+    S.body:SetScript("OnUpdate", fadeIn)
+  end
 end
 
 -- No listener for pacing.changed or persona.unlinked here: the window already refreshes the view in

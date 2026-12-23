@@ -103,14 +103,13 @@ test("a tongue scrambles stably, keeps an aside, and learns without printing", f
   ns.random = function() return 2 end
   local secret = { tongueName = "Secret", tongueWords = { "alpha" }, keepWords = {} }
   local scrambled = ns.Tongue.scrambleText("hello there", secret)
-  local display = ns.Tongue.package("hello there", scrambled, secret)
-  local parts = ns.Tongue.partsFor(display)
+  local _, parts = ns.Tongue.package("hello there", scrambled, secret)
   truthy(parts and #parts >= 1)
   ns.Tongue.remember("Bob-OtherRealm", parts[1].name, parts[1].hash, parts[1].original)
-  local hide, shown = ns.Tongue.filter(nil, parts[1].tagged, "Bob-OtherRealm")
+  local hide, shown = ns.Tongue.filter(nil, "CHAT_MSG_SAY", parts[1].tagged, "Bob-OtherRealm")
   eq(hide, false)
   eq(shown, parts[1].body, "fluency 0 reads the scrambled words")
-  eq(ns.Tongue.filter(nil, "MUM1|Secret|00000000|hello"), true, "the hidden payload is not shown")
+  eq(ns.Tongue.filter(nil, "CHAT_MSG_SAY", "MUM1|Secret|00000000|hello"), false, "ordinary chat stays visible")
   printed()
   ns.random = function() return 1 end
   ns.Tongue.consider("Secret", ns.Comm.me())
@@ -118,7 +117,9 @@ test("a tongue scrambles stably, keeps an aside, and learns without printing", f
   ns.Tongue.consider("Secret", "Bob-OtherRealm")
   eq(#printed(), 0, "learning prints nothing")
   truthy(ns.Tongue.fluency("Secret") > 0)
-  ns.Stage.performing = function() return true end
+  local play = ns.Store.savePlay(nil, "Speech", ns.Play.parse("ARIA: Hello."))
+  truthy(ns.Stage.direct(play))
+  truthy(ns.Stage.start())
   eq(ns.Tongue.speaking(voice), false, "a play leaves the tongue off")
   ns.Store.setSetting("stageTongue", true)
   eq(ns.Tongue.speaking(voice), true)
@@ -158,18 +159,17 @@ end)
 test("a tongue piece's hidden channel payload fits 255 even when scrambling shrinks the words", function()
   local ns = loaded()
   -- A 32-byte name and long words: the scrambled body is short, the original long, and the
-  -- MUM1|name|hash|original payload must still fit one channel message.
+  -- MUM1:name:hash:original payload must still fit one channel message.
   local voice = { tongueName = string.rep("n", 32), tongueWords = { "alpha", "beta", "gamma" }, keepWords = {} }
   local original = string.rep("supercalifragilistic ", 30)
   local scrambled = ns.Tongue.scrambleText(original, voice)
-  local display = ns.Tongue.package(original, scrambled, voice)
-  local parts = ns.Tongue.partsFor(display)
+  local _, parts = ns.Tongue.package(original, scrambled, voice)
   truthy(parts and #parts >= 1)
   for _, part in ipairs(parts) do
     truthy(#part.tagged <= 255, "tagged fits: " .. #part.tagged)
     truthy(#part.body <= 255, "body fits: " .. #part.body)
     truthy(#part.original <= 255, "original fits: " .. #part.original)
-    local payload = "MUM1|" .. part.name .. "|" .. part.hash .. "|" .. part.original
+    local payload = "MUM1:" .. part.name .. ":" .. part.hash .. ":" .. part.original
     truthy(#payload <= 255, "channel payload fits: " .. #payload)
   end
   -- and the pieces still carry the whole scrambled line
@@ -190,4 +190,168 @@ test("an over-long share code is refused without decoding it", function()
   truthy(#code < 11000, "the largest code fits under the cap: " .. #code)
   local read = ns.ShareCode.readTongue(code)
   truthy(read ~= nil and #read.words == 230 and read.name == string.rep("n", 32))
+end)
+
+test("a listener joins before speaking and the game filter preserves chat arguments", function()
+  local joined, filters = nil, {}
+  MOCK.globals = {
+    JoinChannelByName = function(name) joined = name end,
+    GetChannelName = function(name) return name == joined and 4 or 0 end,
+    ChatFrameUtil = { AddMessageEventFilter = function(event, fn) filters[event] = fn end },
+  }
+  local ns = loaded()
+  fire("PLAYER_ENTERING_WORLD")
+  eq(joined, ns.Tongue.channelName())
+  ns.Tongue.claim("Old")
+  local _, parts = ns.Tongue.package("hello", "alpha", { tongueName = "Old" })
+  local payload = "MUM1|Old|" .. parts[1].hash .. "|hello"
+  local function channel(id)
+    fire("CHAT_MSG_CHANNEL", payload, "Bob", "", "", "", "", 0, id, joined)
+    return filters.CHAT_MSG_CHANNEL({}, "CHAT_MSG_CHANNEL", payload, "Bob", "", "", "", "", 0, id, joined)
+  end
+  eq(channel(2), false, "other channels are not filtered")
+  eq(ns.Tongue.recall("Bob", "Old", "alpha"), nil)
+  eq(channel(4), true)
+  local hide, text, sender, lang = filters.CHAT_MSG_SAY({}, "CHAT_MSG_SAY", "[Old] alpha", "Bob", "Common")
+  eq(hide, false); eq(text, "hello"); eq(sender, "Bob"); eq(lang, "Common")
+  eq(filters.CHAT_MSG_SAY({}, "CHAT_MSG_SAY", payload, "Bob"), false)
+end)
+
+test("a held tongue line owns its original even when a preview scrambles identically", function()
+  local ns = loaded()
+  ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = true, tongueName = "Old", tongueWords = "alpha" })
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.updateScene(scene.id, { channel = "SAY" })
+  ns.Store.addLine(scene.id, "second")
+  eq(ns.Speaker.preview(scene, {}, { text = "first" }), "[Old] alpha")
+  eq(ns.Speaker.play(scene, {}), "primed")
+  eq(ns.Speaker.preview(scene, {}, { text = "third" }), "[Old] alpha")
+  ns.Prime.flush()
+  eq(ns.Tongue.recall(ns.Comm.me(), "Old", "alpha"), "second")
+end)
+
+test("instance chat sends each original before its line and never to the home party", function()
+  local ns = loaded()
+  WORLD.group, WORLD.instanceGroup = true, true
+  ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = true, tongueName = "Old", tongueWords = "alpha" })
+  local scene = ns.Store.addScene("Greeting")
+  ns.Store.updateScene(scene.id, { channel = "INSTANCE" })
+  ns.Store.addLine(scene.id, "hello")
+  sent()
+  eq(ns.Speaker.play(scene, {}), "said")
+  local out = sent()
+  eq(out[1].channel, "INSTANCE_CHAT"); eq(out[1].kind, "addon")
+  eq(out[2].kind, "chat"); eq(out[2].text, "[Old] alpha")
+  ns.Comm.receive(out[1].prefix, out[1].text, out[1].channel, "Bob")
+  local _, wrong = ns.Tongue.filter(nil, "CHAT_MSG_PARTY", out[2].text, "Bob")
+  eq(wrong, nil, "other channels cannot reuse an original")
+  local _, shown = ns.Tongue.filter(nil, "CHAT_MSG_INSTANCE_CHAT", out[2].text, "Bob")
+  eq(shown, "hello")
+end)
+
+test("live typing protects a keep phrase and asides across separate keystrokes", function()
+  local ns = loaded()
+  ns.Store.updateVoice(ns.Store.voice().key, { dialect = "troll", dialectLive = true, keepWords = "my friend" })
+  local box = { text = "", chatType = "SAY" }
+  function box:GetText() return self.text end
+  function box:SetText(text) self.text = text end
+  for c in ("Hello my friend (my friend) *my friend* you"):gmatch(".") do
+    box.text = box.text .. c
+    ns.DialectChat.translateLive(box)
+  end
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "Howzit my friend (my friend) *my friend* ya")
+end)
+
+test("a tongue keeps multiword asides and typed links intact across a split", function()
+  local ns = loaded()
+  local voice = { tongueName = "Old", tongueOn = true, tongueWords = { "alpha" } }
+  for _, span in ipairs({ "(walks away slowly)", "*walks away slowly*", "|Hitem:1|h[Sword of the Long Name]|h" }) do
+    local line = string.rep("word ", 39) .. span .. " hello"
+    local display = ns.Speaker.finish(line, "SAY", voice, true)
+    truthy(display:find(span, 1, true), display)
+  end
+end)
+
+test("an unbroken UTF-8 word is not truncated and an oversized aside is not dropped", function()
+  local ns = loaded()
+  for _, text in ipairs({ string.rep("é", 160), "(" .. string.rep("a", 260) .. ")" }) do
+    local chunks = ns.Split.chunks(text)
+    eq(table.concat(chunks), text)
+    for _, chunk in ipairs(chunks) do truthy(#chunk <= 255); truthy(not chunk:find("^[\128-\191]")) end
+  end
+end)
+
+test("a variable-expanded scene is split before the tail is lost", function()
+  local ns = loaded()
+  WORLD.group = true
+  local scene = ns.Store.addScene("Long")
+  ns.Store.updateScene(scene.id, { channel = "PARTY" })
+  local line = string.rep("{zone} ", 30) .. "end"
+  ns.Store.addLine(scene.id, line)
+  eq(ns.Speaker.play(scene, {}), "said")
+  local texts = {}
+  for _, item in ipairs(sent()) do if item.kind == "chat" then texts[#texts + 1] = item.text end end
+  eq(table.concat(texts, " "), string.rep(WORLD.zone .. " ", 30) .. "end")
+end)
+
+test("a full channel warns once and does not stop the visible line", function()
+  MOCK.globals = { GetChannelName = function() return 0 end }
+  local ns = loaded()
+  ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = true, tongueName = "Old", tongueWords = "alpha" })
+  local text, parts = ns.Speaker.playText("hello", "SAY", false, true)
+  printed(); sent()
+  for _ = 1, 2 do eq(ns.Speaker.sayPrepared(text, "SAY", parts), "said") end
+  local messages, warnings = sent(), printed()
+  eq(#messages, 2); eq(messages[2].text, "[Old] alpha")
+  eq(#warnings, 1); eq(warnings[1], ns.L.TONGUE_CHANNEL_FULL)
+end)
+
+test("each chat line learns once across frames and repeated bodies use successive originals", function()
+  local ns = loaded()
+  local function hear(id)
+    local _, shown = ns.Tongue.filter({}, "CHAT_MSG_PARTY", "[Old] alpha", "Bob", "", "", "", "", 0, 0, "", 0, id)
+    return shown
+  end
+  for _, word in ipairs({ "first", "second" }) do
+    local _, parts = ns.Tongue.package(word, "alpha", { tongueName = "Old" })
+    ns.Tongue.remember("Bob", "Old", parts[1].hash, word, "PARTY")
+  end
+  eq(hear(11), "alpha"); eq(hear(11), "alpha")
+  eq(ns.Tongue.fluency("Old"), 1)
+  ns.Tongue.claim("Old")
+  eq(hear(12), "second"); eq(hear(11), "alpha")
+  eq(hear(13), nil)
+end)
+
+test("a long unchanged aside uses the tighter original budget without duplicating text", function()
+  local ns = loaded()
+  local aside = "(" .. string.rep("a", 241) .. ")"
+  local _, parts = ns.Tongue.package(aside, aside, { tongueName = "Old" })
+  local bodies = {}
+  for _, part in ipairs(parts) do
+    truthy(#part.original + 18 <= 255)
+    eq(part.body, part.original)
+    bodies[#bodies + 1] = part.body
+  end
+  eq(table.concat(bodies), aside)
+end)
+
+test("channel payloads round trip through the game API and ignore untrusted formatting", function()
+  MOCK.globals = { GetChannelName = function() return 4 end }
+  local ns = loaded()
+  ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = true, tongueName = "Old", tongueWords = "alpha" })
+  local text, parts = ns.Speaker.playText("hello", "SAY", false, true)
+  sent()
+  ns.Speaker.sayPrepared(text, "SAY", parts)
+  local out = sent()
+  eq(#out, 2); eq(out[1].channel, "CHANNEL"); eq(out[1].target, "4")
+  eq(out[1].text:find("|", 1, true), nil)
+  eq(out[2].channel, "SAY")
+  fire("CHAT_MSG_CHANNEL", out[1].text, "Bob", "", "", "", "", 0, 4)
+  local _, shown = ns.Tongue.filter({}, "CHAT_MSG_SAY", out[2].text, "Bob")
+  eq(shown, "hello")
+  ns.Bus.emit("comm.message", "tongue", { n = "Old", h = parts[1].hash, o = "|Tbad|thello" }, "Ann", "PARTY")
+  local _, plain = ns.Tongue.filter({}, "CHAT_MSG_PARTY", out[2].text, "Ann")
+  eq(plain, "hello")
 end)

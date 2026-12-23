@@ -194,6 +194,7 @@ end
 local SETTING_CHECKS = {
   wheelTap = function(v) return v == "play" or v == "stay" end,
   wheelPageRing = function(v) return type(v) == "boolean" end,
+  reduceMotion = function(v) return type(v) == "boolean" end,
   primeCard = function(v) return type(v) == "boolean" end,
   setupDone = function(v) return type(v) == "boolean" end,
   newsSeen = function(v) return type(v) == "string" end,

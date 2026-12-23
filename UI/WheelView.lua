@@ -123,18 +123,19 @@ local function paintSlot(i)
   local slot = V.slots[i]
   local info = slot.info
   local target = dropOn == i and dragFrom ~= i
-  slot.border.thickness = target and 2 or 1
-  slot.border:setColors((target or slot.hover) and "accent" or "line", info and "side" or "page")
+  local lit = target or slot.hover
+  slot.border.thickness = lit and 2 or 1
+  slot.border:setColors(lit and "accent" or "line", lit and "sel" or (info and "chip" or "page"))
   local icon = info and info.shown
   slot.icon:SetShown(icon ~= nil)
   if icon then slot.icon:SetTexture(icon) end
   slot.label:SetPoint("TOPLEFT", slot.frame, "TOPLEFT", LABEL_INSET + (icon and ICON + 2 or 0), -LABEL_INSET)
   if info then
     slot.label:SetText(ns.ScenePage.inert(info.name))
-    slot.label:SetTextColor(Theme.color("ink"))
+    slot.label:SetTextColor(Theme.color(lit and "selInk" or "chipInk"))
   else
     slot.label:SetText(L.WHEELVIEW_EMPTY)
-    slot.label:SetTextColor(Theme.color("muted"))
+    slot.label:SetTextColor(Theme.color(lit and "selInk" or "muted"))
   end
   local alpha = 1
   if dragFrom == i or (info and not info.live) then alpha = DIM end
@@ -143,6 +144,7 @@ end
 
 local function paintSlots()
   local page = currentPage() or {}
+  V.art:populate(page)
   for i = 1, SLOTS do
     V.slots[i].info = describe(page[i])
     paintSlot(i)
@@ -152,6 +154,8 @@ end
 local function paintPages()
   local n = #pages()
   V.pageLabel:setText(L("WHEELVIEW_PAGE", V.page, n))
+  V.hubTitle:SetText(ns.ScenePage.inert(ns.Store.pageName(V.page) or L("WHEEL_PAGE", V.page)))
+  V.hubText:SetText(countText(filled(currentPage()), "WHEELVIEW_SLOT_ONE", "WHEELVIEW_SLOTS"))
   V.prev:setEnabled(V.page > 1)
   V.next:setEnabled(V.page < n)
   V.addPage:setEnabled(n < MAX_PAGES)
@@ -161,6 +165,8 @@ local function paintPages()
     dot:SetShown(n > 1 and k <= n)
     local r, g, b, a = Theme.color(k == V.page and "accent" or "line")
     dot.disc:SetVertexColor(r, g, b, a)
+    local size = k == V.page and DOT + 2 or DOT - 2
+    dot.disc:SetSize(size, size)
   end
 end
 
@@ -203,7 +209,7 @@ end
 
 function View.keyParts()
   return { V.keyHeading.frame, V.keyText.frame, V.setKey.frame, V.clearKey.frame, V.status.frame,
-           V.explain.frame, V.try.frame }
+           V.explain.frame, V.try.frame, V.preferences.frame, V.hint.frame }
 end
 
 -- Left: the heading, the ring, its page dots, the page controls. Right: the key panel.
@@ -215,11 +221,11 @@ function View.layout()
   local pad, gap, row = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
 
   -- The heading keeps to the room left of the key panel (a long one is cut short).
-  local room = RING_W + pad
+  local room = RING_W
   V.heading:setWidth(nil)
   if V.heading.frame:GetWidth() > room then V.heading:setWidth(room) end
   V.heading.frame:ClearAllPoints()
-  V.heading.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -pad)
+  V.heading.frame:SetPoint("TOP", f, "TOPLEFT", pad + RING_W / 2, -pad)
   local y = pad + V.heading.frame:GetHeight() + gap
   V.ring:ClearAllPoints()
   V.ring:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -y)
@@ -249,7 +255,10 @@ function View.layout()
   -- The key panel.
   local x = pad + RING_W + 2 * pad
   local colW = math.max(1, math.min(PANEL_MAX, width - x - pad))
-  y = pad
+  V.panel:ClearAllPoints()
+  V.panel:SetPoint("TOPLEFT", f, "TOPLEFT", x - gap, -pad)
+  V.panel:SetWidth(colW + 2 * gap)
+  y = pad + gap
   local function place(frame)
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
@@ -267,11 +276,15 @@ function View.layout()
   y = y + h + gap
   V.status:setWidth(colW)
   if V.status.frame:IsShown() then place(V.status.frame) end
-  y = y + gap
-  for _, label in ipairs({ V.explain, V.try }) do
+  V.panel:SetHeight(y - pad)
+  y = y + 2 * gap
+  for _, label in ipairs({ V.hint, V.explain, V.try }) do
     label:setWidth(colW)
     place(label.frame)
   end
+  V.preferences.width = colW
+  V.preferences:paint()
+  place(V.preferences.frame)
 end
 
 local function paintAll()
@@ -344,7 +357,7 @@ end, "WheelView.drag")
 
 local function buildSlot(i)
   local slot = {}
-  local f = CreateFrame("Button", nil, V.ring)
+  local f = CreateFrame("Button", nil, V.art.frame)
   slot.frame = f
   f:SetSize(SLOT_W, SLOT_H)
   local angle = math.rad((i - 1) * STEP)
@@ -382,8 +395,17 @@ local function buildSlot(i)
     paintSlots()
   end, "WheelView.dragStop")
   UI.Tooltip.attach(f, L.WHEELVIEW_SLOT_TIP)
-  f:HookScript("OnEnter", Guard.wrap(function() slot.hover = true; paintSlot(i) end, "WheelView.enter"))
-  f:HookScript("OnLeave", Guard.wrap(function() slot.hover = false; paintSlot(i) end, "WheelView.leave"))
+  f:HookScript("OnEnter", Guard.wrap(function()
+    slot.hover = true
+    V.art:focus(i)
+    paintSlot(i)
+  end, "WheelView.enter"))
+  f:HookScript("OnLeave", Guard.wrap(function()
+    slot.hover = false
+    if V.art.active == i then V.art:focus(nil) end
+    paintSlot(i)
+  end, "WheelView.leave"))
+  f:HookScript("OnHide", Guard.wrap(function() slot.hover = false end, "WheelView.hideSlot"))
   V.slots[i] = slot
 end
 
@@ -404,6 +426,7 @@ local function go(page)
   if not pages()[page] then return end
   V.page = page
   paintAll()
+  V.art:focus(V.art.active, true)
 end
 
 local function removePage(page)
@@ -555,13 +578,10 @@ end
 
 local function restyle()
   if not V.ring then return end
-  local r, g, b = Theme.color("side")
-  V.disc:SetVertexColor(r, g, b, 0.6)
-  V.rim:SetVertexColor(Theme.color("line"))
-  V.hubFill:SetVertexColor(Theme.color("bg"))
-  V.hubRim:SetVertexColor(Theme.color("line"))
-  UI.font(V.hubText, "small")
-  V.hubText:SetTextColor(Theme.color("muted"))
+  V.hubFill:SetVertexColor(Theme.color("sel"))
+  V.hubRim:SetVertexColor(Theme.color("accent"))
+  UI.font(V.hubTitle, "body"); V.hubTitle:SetTextColor(Theme.color("selInk"))
+  UI.font(V.hubText, "small"); V.hubText:SetTextColor(Theme.color("selInk"))
   for i = 1, SLOTS do UI.font(V.slots[i].label, "body") end
   paintAll()
 end
@@ -574,22 +594,22 @@ function View.build(parent)
   local ring = CreateFrame("Frame", nil, f)
   V.ring = ring
   ring:SetSize(RING_W, RING_H)
-  V.disc = circle(ring, DISC_TEX, "BACKGROUND", -8, RING_R, DISC_SPAN)
-  V.rim = circle(ring, RING_TEX, "BORDER", 0, RING_R, RING_SPAN)
-  local hub = CreateFrame("Frame", nil, ring)
+  V.art = UI.Compass(ring, RING_R)
+  local hub = CreateFrame("Frame", nil, V.art.frame)
   V.hub = hub
   hub:SetSize(2 * HUB_R, 2 * HUB_R)
   hub:SetPoint("CENTER", ring, "CENTER", 0, 0)
   V.hubFill = circle(hub, DISC_TEX, "BACKGROUND", 0, HUB_R, DISC_SPAN)
   V.hubRim = circle(hub, RING_TEX, "BORDER", 0, HUB_R, RING_SPAN)
+  V.hubTitle = hub:CreateFontString(nil, "OVERLAY")
+  V.hubTitle:SetPoint("BOTTOM", hub, "CENTER", 0, 2)
+  V.hubTitle:SetJustifyH("CENTER")
+  V.hubTitle:SetWordWrap(false)
+  V.hubTitle:SetWidth(2 * HUB_R - 14)
   V.hubText = hub:CreateFontString(nil, "OVERLAY")
-  V.hubText:SetWordWrap(true)
   V.hubText:SetJustifyH("CENTER")
-  V.hubText:SetJustifyV("MIDDLE")
-  V.hubText:SetPoint("CENTER", hub, "CENTER", 0, 0)
-  V.hubText:SetSize(2 * HUB_R - 16, 2 * HUB_R - 24)
-  UI.font(V.hubText, "small")
-  V.hubText:SetText(L.WHEELVIEW_HUB)
+  V.hubText:SetPoint("TOP", hub, "CENTER", 0, -3)
+  V.hubText:SetWidth(2 * HUB_R - 18)
   for i = 1, SLOTS do buildSlot(i) end
 
   for k = 1, MAX_PAGES do
@@ -625,6 +645,8 @@ function View.build(parent)
   V.removePage = UI.Button(V.controls, { text = L.WHEELVIEW_REMOVE_PAGE, kind = "danger", tooltip = L.WHEELVIEW_REMOVE_PAGE_TIP,
     onClick = askRemove })
 
+  V.panel = f:CreateTexture(nil, "BACKGROUND")
+  UI.restyle(function() UI.fillColor(V.panel, "chip") end)
   V.keyHeading = UI.Label(f, { text = L.WHEELVIEW_KEY_HEADING, font = "head", color = "accent", wrap = true })
   V.keyText = UI.Label(f, { wrap = true })
   V.keyButtons = CreateFrame("Frame", nil, f)
@@ -636,6 +658,9 @@ function View.build(parent)
   V.status.frame:Hide()
   V.explain = UI.Label(f, { text = L.WHEELVIEW_SUGGEST, color = "muted", wrap = true })
   V.try = UI.Label(f, { wrap = true })
+  V.hint = UI.Label(f, { text = L.WHEELVIEW_HUB, wrap = true })
+  V.preferences = UI.Button(f, { text = L.WHEELVIEW_PREFERENCES, kind = "plain",
+    onClick = function() ns.Window.open("settings", "wheel") end })
 
   -- While "Set key" waits, this frame has the keyboard and covers the screen: the next key or mouse
   -- button comes here and goes no further.
@@ -675,6 +700,7 @@ function View.show()
   if not V.frame then return end
   setStatus(nil)
   paintAll()
+  V.art:focus(nil, true)
 end
 
 function View.refresh()

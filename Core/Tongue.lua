@@ -9,9 +9,7 @@ local CACHE_SECONDS, CACHE_MAX = 10, 40
 local MOD = 2147483647
 
 local cache = {}
-local notes, noteOrder = {}, {}
 local warned = false
-local joined = false
 
 local function mix(text)
   local h = 0
@@ -57,33 +55,11 @@ function Tongue.scrambleText(text, voice)
   return ns.Dialect.restored(Tongue.scramble(shielded, voice.tongueWords), kept)
 end
 
-local function pieces(text)
-  local out, pos = {}, 1
-  while pos <= #text do
-    local s, e = text:find("%s+", pos)
-    if s == pos then
-      out[#out + 1] = text:sub(s, e)
-      pos = e + 1
-    else
-      local stop = s and (s - 1) or #text
-      if stop >= pos then out[#out + 1] = text:sub(pos, stop) end
-      pos = stop + 1
-    end
-  end
-  return out
-end
-
-local function safe(text)
-  if not ns.Schema then return text end
-  text = ns.Schema.stripEscapes(tostring(text or ""), "double")
-  return ns.Schema.trim((text:gsub("%c", " ")))
-end
-
 function Tongue.blend(original, translated, fluency)
   fluency = tonumber(fluency) or 0
   if fluency >= 100 then return original end
   if fluency <= 0 then return translated end
-  local ow, tw = pieces(original), pieces(translated)
+  local ow, tw = ns.Split.atoms(original), ns.Split.atoms(translated)
   if #ow ~= #tw then return fluency >= 50 and original or translated end
   local seed = mix(original)
   if seed == 0 then seed = 1 end
@@ -99,82 +75,55 @@ function Tongue.blend(original, translated, fluency)
   return table.concat(out)
 end
 
-local function rememberNote(display, parts)
-  if notes[display] then return end
-  notes[display] = parts
-  noteOrder[#noteOrder + 1] = display
-  if #noteOrder > 30 then notes[table.remove(noteOrder, 1)] = nil end
-end
-
-function Tongue.partsFor(text)
-  return notes[text]
-end
-
--- Pair original and scrambled text into chat-sized pieces. Each piece carries the tongue's name
--- in brackets. The original travels beside it so a listener can blend. A piece must fit both the
--- chat line (tag + scrambled body) and the hidden channel payload (MUM1|name|hash|original), so
--- the original's bytes are budgeted too: scrambling can shrink words and free room the original
--- then needs.
-function Tongue.package(original, scrambled, voice)
+-- The original belongs to this send, not to the displayed text. Many words can scramble alike.
+function Tongue.package(original, scrambled, voice, wrap)
   local name = voice.tongueName
   local tag = "[" .. name .. "] "
-  local bodyBudget = 255 - #tag
-  local origBudget = 255 - (#("MUM1|" .. name .. "|") + 9)   -- hash is 8 hex digits and a pipe
-  if bodyBudget < 8 then bodyBudget = 8 end
-  if origBudget < 8 then origBudget = 8 end
-  local ow, sw = pieces(original), pieces(scrambled)
-  if #ow ~= #sw then
-    local body = safe(scrambled)
-    if #tag + #body > 255 and ns.Dialect then body = ns.Dialect.fit(body, bodyBudget) end
-    local source = safe(original)
-    if #source > origBudget and ns.Dialect then source = ns.Dialect.fit(source, origBudget) end
+  local extra = wrap and #wrap("") or 0
+  local bodyBudget = 255 - #tag - extra
+  local origBudget = 255 - #("MUM1:" .. name .. ":12345678:") - extra
+  local parts, shown = {}, {}
+  local function add(source, body)
+    if wrap then source, body = wrap(source), wrap(body) end
     local tagged = tag .. body
-    local parts = { { name = name, body = body, original = source, hash = digest(body), tagged = tagged } }
-    rememberNote(tagged, parts)
-    return tagged
+    parts[#parts + 1] = { name = name, original = source, body = body, hash = digest(body), tagged = tagged }
+    shown[#shown + 1] = tagged
   end
-  local parts, ob, sb, size, osize = {}, {}, {}, 0, 0
-  local function flush()
-    if #sb == 0 then return end
-    local body = safe(table.concat(sb))
-    local source = safe(table.concat(ob))
-    ob, sb, size, osize = {}, {}, 0, 0
-    if body == "" then return end
-    parts[#parts + 1] = {
-      name = name, body = body, original = source, hash = digest(body), tagged = tag .. body,
-    }
-  end
-  for i = 1, #sw do
-    local piece, source = sw[i], ow[i]
-    if piece:find("^%s") then
-      if size > 0 and size + #piece <= bodyBudget and osize + #source <= origBudget then
-        sb[#sb + 1] = piece
-        ob[#ob + 1] = source
-        size = size + #piece
-        osize = osize + #source
-      end
-    elseif #piece > bodyBudget or #source > origBudget then
-      flush()
-      local fitted = ns.Dialect and ns.Dialect.fit(piece, bodyBudget) or piece:sub(1, bodyBudget)
-      local fittedSource = ns.Dialect and ns.Dialect.fit(source, origBudget) or source:sub(1, origBudget)
-      sb[1], ob[1], size, osize = fitted, fittedSource, #fitted, #fittedSource
-      flush()
-    elseif size > 0 and (size + #piece > bodyBudget or osize + #source > origBudget) then
-      flush()
-      sb[1], ob[1], size, osize = piece, source, #piece, #source
-    else
-      sb[#sb + 1], ob[#ob + 1] = piece, source
-      size = size + #piece
-      osize = osize + #source
+  local function splitPair(source, body)
+    local originals = ns.Split.chunks(source, origBudget)
+    local bodies = source == body and originals or ns.Split.chunks(body, bodyBudget)
+    for i = 1, math.max(#originals, #bodies) do
+      add(originals[i] or "…", bodies[i] or "…")
     end
   end
-  flush()
-  if #parts == 0 then return original end
-  local shown = {}
-  for i, part in ipairs(parts) do shown[i] = part.tagged end
-  local display = table.concat(shown, " ")
-  rememberNote(display, parts)
-  return display
+  original, scrambled = ns.Schema.trim(original), ns.Schema.trim(scrambled)
+  if scrambled == "" then return original end
+  local ow, sw = ns.Split.atoms(original), ns.Split.atoms(scrambled)
+  if #ow ~= #sw then
+    splitPair(original, scrambled)
+  else
+    local source, body, space = "", "", ""
+    local function flush()
+      if body ~= "" then add(source, body) end
+      source, body, space = "", "", ""
+    end
+    for i, piece in ipairs(sw) do
+      local word = ow[i]
+      if piece:find("^%s") then
+        space = piece
+      elseif #piece > bodyBudget or #word > origBudget then
+        flush()
+        splitPair(word, piece)
+      else
+        if #body + #space + #piece > bodyBudget or #source + #space + #word > origBudget then flush() end
+        if body == "" then space = "" end
+        source, body = source .. space .. word, body .. space .. piece
+        space = ""
+      end
+    end
+    flush()
+  end
+  return table.concat(shown, " "), parts
 end
 
 function Tongue.ready(voice)
@@ -186,8 +135,7 @@ end
 function Tongue.speaking(voice)
   if not Tongue.ready(voice) then return false end
   if ns.Stage and ns.Stage.performing() then
-    local settings = ns.Store.settings()
-    return settings and settings.stageTongue == true
+    return ns.Stage.current().tongue == true
   end
   return true
 end
@@ -221,28 +169,31 @@ function Tongue.consider(name, sender)
   char.tongueFluency[name] = math.min(100, cur + gain)
 end
 
-local function senderKey(sender)
-  if ns.Comm and ns.Comm.fullName then return ns.Comm.fullName(sender) or sender end
-  return sender
+local PUBLIC = { SAY = true, YELL = true, EMOTE = true }
+local function route(channel)
+  if PUBLIC[channel] then return "LOCAL" end
+  if channel == "RAID_WARNING" then return "RAID" end
+  return (channel:gsub("_LEADER$", ""))
 end
 
-function Tongue.remember(sender, name, hash, original)
-  if type(hash) ~= "string" or type(original) ~= "string" then return end
-  local now = GetTime and GetTime() or 0
-  cache[#cache + 1] = { sender = senderKey(sender), name = name, hash = hash, original = original, at = now }
-  while #cache > CACHE_MAX do table.remove(cache, 1) end
+function Tongue.remember(sender, name, hash, original, channel)
+  sender = ns.Comm.fullName(sender)
+  if not sender or type(name) ~= "string" or name == "" or #name > 32 or name:find("[%c|%[%]]") then return end
+  if type(hash) ~= "string" or #hash ~= 8 or not hash:find("^%x+$") then return end
+  if type(original) ~= "string" or #original > 255 or original:find("%c") then return end
+  cache[#cache + 1] = { sender = sender, name = name, hash = hash, original = ns.Schema.stripEscapes(original, "double"),
+    channel = channel, at = GetTime() }
+  if #cache > CACHE_MAX then table.remove(cache, 1) end
 end
 
-function Tongue.recall(sender, name, body)
-  local want = senderKey(sender)
-  local hash = digest(body)
-  local now = GetTime and GetTime() or 0
-  for i = #cache, 1, -1 do
-    local item = cache[i]
-    if now - item.at > CACHE_SECONDS then
-      table.remove(cache, i)
-    elseif item.sender == want and item.name == name and item.hash == hash then
-      return item.original
+function Tongue.recall(sender, name, body, channel, lineId)
+  local want, hash, now = ns.Comm.fullName(sender), digest(body), GetTime()
+  while cache[1] and now - cache[1].at > CACHE_SECONDS do table.remove(cache, 1) end
+  for _, item in ipairs(cache) do
+    if item.sender == want and item.name == name and item.hash == hash
+        and (not channel or not item.channel or item.channel == channel)
+        and (not lineId or not item.lineId or item.lineId == lineId) then
+      return item.original, item
     end
   end
 end
@@ -260,16 +211,21 @@ function Tongue.channelName()
   return raw
 end
 
+local function channelId()
+  local id = GetChannelName and GetChannelName(Tongue.channelName())
+  if type(id) == "number" and id > 0 then return id end
+end
+
 function Tongue.join()
+  local id = channelId()
+  if id then return id end
+  local join = JoinTemporaryChannel or JoinChannelByName
+  if not join then return end
   local name = Tongue.channelName()
-  if GetChannelName then
-    local id = GetChannelName(name)
-    if type(id) == "number" and id > 0 then return id end
-  end
-  if JoinChannelByName then pcall(JoinChannelByName, name) end
+  pcall(join, name)
   local frame = rawget(_G, "DEFAULT_CHAT_FRAME")
   if frame and ChatFrame_RemoveChannel then pcall(ChatFrame_RemoveChannel, frame, name) end
-  return nil
+  return channelId()
 end
 
 local function warnChannel()
@@ -279,79 +235,67 @@ local function warnChannel()
 end
 
 local function channelSend(part)
-  if not joined then
-    joined = true
-    Tongue.join()
-  end
-  local id = GetChannelName and GetChannelName(Tongue.channelName())
-  if type(id) ~= "number" or id <= 0 then
-    warnChannel()
-    return
-  end
-  local payload = "MUM1|" .. part.name .. "|" .. part.hash .. "|" .. part.original
-  if #payload > 255 then
-    warnChannel()
-    return
-  end
-  ns.Client.chat(payload, "CHANNEL", tostring(id))
+  local id = Tongue.join()
+  -- A lone pipe is a WoW escape, not a safe chat delimiter.
+  local payload = "MUM1:" .. part.name .. ":" .. part.hash .. ":" .. part.original
+  if not id or #payload > 255 or not pcall(ns.Client.chat, payload, "CHANNEL", tostring(id)) then warnChannel() end
 end
 
-local GROUP = {
-  PARTY = true, PARTY_LEADER = true, RAID = true, RAID_LEADER = true, RAID_WARNING = true,
-  INSTANCE_CHAT = true, INSTANCE_CHAT_LEADER = true,
-}
-
-function Tongue.publish(parts, channel, target)
-  if type(parts) ~= "table" then return end
-  local me = ns.Comm and ns.Comm.me()
-  for _, part in ipairs(parts) do
-    if me then Tongue.remember(me, part.name, part.hash, part.original) end
-    local payload = { n = part.name, h = part.hash, o = part.original }
-    if channel == "SAY" or channel == "YELL" or channel == "EMOTE" then
-      channelSend(part)
-      if ns.Comm and ns.Comm.groupChannel and ns.Comm.groupChannel() then ns.Comm.send("tongue", payload) end
-    elseif channel == "GUILD" or channel == "OFFICER" then
-      if ns.Comm then ns.Comm.send("tongue", payload, nil, { channel = channel }) end
-    elseif GROUP[channel] then
-      if ns.Comm then ns.Comm.send("tongue", payload) end
-    elseif channel == "WHISPER" and target and ns.Comm then
-      ns.Comm.send("tongue", payload, target)
-    end
+-- The recipient's filter runs synchronously with the visible line. Publish its original first.
+function Tongue.publish(part, channel, target)
+  local dest = route(channel)
+  Tongue.remember(ns.Comm.me(), part.name, part.hash, part.original, dest)
+  if dest == "LOCAL" then return channelSend(part) end
+  local payload = { n = part.name, h = part.hash, o = part.original }
+  if dest == "WHISPER" then
+    if target then ns.Comm.send("tongue", payload, target) end
+  else
+    ns.Comm.send("tongue", payload, nil, { channel = dest })
   end
 end
 
-function Tongue.filter(_, msg, author, ...)
-  if type(msg) ~= "string" then return false end
-  if msg:sub(1, 5) == "MUM1|" then return true end
+function Tongue.channelData(text, id)
+  if not text or not text:find("^MUM1[:|]") then return end
+  if not id or id ~= channelId() then return end
+  return text:match("^MUM1[:|](.-)[:|](%x%x%x%x%x%x%x%x)[:|](.*)$")
+end
+
+function Tongue.filter(_, event, msg, author, ...)
+  msg = ns.Client.readString(msg)
+  if not msg then return false end
+  if event == "CHAT_MSG_CHANNEL" then
+    return Tongue.channelData(msg, ns.Client.readNumber(select(6, ...))) ~= nil
+  end
   local name, body = msg:match("^%[([^%]]+)%]%s+(.*)$")
-  if not name or body == nil then return false end
-  local sender = senderKey(author)
-  local original = Tongue.recall(sender, name, body)
+  if not name then return false end
+  local sender = ns.Comm.fullName(author)
+  if not sender then return false end
+  local lineId = ns.Client.readNumber(select(9, ...))
+  local original, item = Tongue.recall(sender, name, body, route(event:sub(10)), lineId)
   if not original then return false end
-  local fluency = Tongue.fluency(name)
-  local me = ns.Comm and ns.Comm.me()
-  if me and sender == me then fluency = 100 end
-  local shown = Tongue.blend(original, body, fluency)
-  if not (me and sender == me) then Tongue.consider(name, sender) end
-  return false, shown, author, ...
+  -- WoW calls the filter once per chat frame for the same line.
+  if not item.shown then
+    local own = sender == ns.Comm.me()
+    item.lineId = lineId
+    item.shown = Tongue.blend(original, body, own and 100 or Tongue.fluency(name))
+    if not own then Tongue.consider(name, sender) end
+  end
+  return false, item.shown, author, ...
 end
 
-local function onComm(kind, value, sender)
-  if kind ~= "tongue" or type(value) ~= "table" then return end
-  if type(value.n) ~= "string" or type(value.h) ~= "string" or type(value.o) ~= "string" then return end
-  Tongue.remember(sender, value.n, value.h, value.o)
-end
-
-local function onChannel(text, sender)
-  text = ns.Client.readString(text)
-  if type(text) ~= "string" then return end
-  local name, hash, original = text:match("^MUM1|([^|]+)|(%x%x%x%x%x%x%x%x)|(.*)$")
-  if not name then return end
-  Tongue.remember(sender, name, hash, original)
-end
-
-if ns.Bus and ns.Bus.on then ns.Bus.on("comm.message", onComm) end
-ns.Client.listen("CHAT_MSG_CHANNEL", function(text, sender) onChannel(text, sender) end)
+ns.Bus.on("comm.message", function(kind, value, sender, channel)
+  if kind ~= "tongue" or type(value) ~= "table" or type(channel) ~= "string" then return end
+  Tongue.remember(sender, value.n, value.h, value.o, route(channel))
+end)
+ns.Client.listen("CHAT_MSG_CHANNEL", function(text, sender, _, _, _, _, _, id)
+  local name, hash, original = Tongue.channelData(ns.Client.readString(text), ns.Client.readNumber(id))
+  if name and ns.Comm.fullName(sender) ~= ns.Comm.me() then
+    Tongue.remember(sender, name, hash, original, "LOCAL")
+  end
+end)
+ns.Client.listen("PLAYER_ENTERING_WORLD", function()
+  if ns.Store.ready() and (ns.Store.char().tongueLearn or next(ns.Store.char().tongueFluency)) then Tongue.join() end
+end)
 
 local FILTERS = {
   "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
@@ -359,9 +303,10 @@ local FILTERS = {
   "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_WHISPER",
   "CHAT_MSG_CHANNEL",
 }
-if ChatFrame_AddMessageEventFilter then
+local addFilter = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
+if addFilter then
   local wrapped = ns.Guard.wrap(Tongue.filter, "Tongue.filter")
-  for _, event in ipairs(FILTERS) do ChatFrame_AddMessageEventFilter(event, wrapped) end
+  for _, event in ipairs(FILTERS) do addFilter(event, wrapped) end
 end
 
 ns.Tongue = Tongue

@@ -189,6 +189,8 @@ function handlers.state(value, sender)
   session.cast = readCast(value.ca)
   session.ready = readNames(value.rd)
   session.private = value.pv == true
+  if session.tongue ~= (value.tongue == true) then Core.dropHeld() end
+  session.tongue = value.tongue == true
   takeState(session, value)
   Core.emit("state")
   if not takePlace(session, value.at, value.m) then Core.cue() end

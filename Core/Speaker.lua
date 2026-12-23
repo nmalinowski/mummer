@@ -103,7 +103,7 @@ end
 
 -- Manner, drink, wounds, and (when asked) the tongue. Dialect is applied by the caller first.
 -- An emote's narration is left plain: only the quoted speech is changed.
-function Speaker.finish(text, channel, voice, useTongue)
+function Speaker.finish(text, channel, voice, useTongue, wrap)
   voice = voice or ns.Store.voice()
   if not voice or not ns.Dialect or type(text) ~= "string" then return text end
   local function pipe(piece)
@@ -119,7 +119,7 @@ function Speaker.finish(text, channel, voice, useTongue)
     local scrambled = ns.Dialect.quoted(original, function(piece)
       return ns.Tongue.scrambleText(piece, voice)
     end, true)
-    return ns.Tongue.package(original, scrambled, voice)
+    return ns.Tongue.package(original, scrambled, voice, wrap)
   end
   local original = pipe(text)
   if not useTongue or not (ns.Tongue and ns.Tongue.ready(voice)) then return original end
@@ -130,7 +130,7 @@ end
 -- emote is mostly stage direction, so only the words in double quotes are translated there; the
 -- narration stays plain for everyone else to read. mode "tongue" scrambles instead of dialecting,
 -- "accent" never does, and nil follows the voice (off during a play unless the director allows it).
-local function dialect(text, channel, mode)
+local function dialect(text, channel, mode, wrap)
   local voice = ns.Store.voice()
   if not voice or not ns.Dialect then return chatSafe(text) end
   local useTongue
@@ -149,9 +149,8 @@ local function dialect(text, channel, mode)
     if channel == "EMOTE" then base = ns.Dialect.quoted(text, translate, true)
     else base = translate(text) end
   end
-  local result = Speaker.finish(base, channel, voice, useTongue)
-  if ns.Tongue and ns.Tongue.partsFor(result) then return result end
-  if result == text then return chatSafe(text) end
+  local result, parts = Speaker.finish(base, channel, voice, useTongue, wrap)
+  if parts then return result, parts end
   return speechSafe(result)
 end
 
@@ -203,14 +202,13 @@ end
 
 -- Every piece goes out in this call, still inside the player's key press. The emote token rides
 -- on the first piece only.
-local function sendLine(text, emote, channel)
-  local parts = ns.Tongue and ns.Tongue.partsFor(text)
+local function sendLine(text, emote, channel, parts)
   if parts and #parts > 0 then
     for i, part in ipairs(parts) do
+      ns.Tongue.publish(part, channel)
       local status = sendOne(part.tagged, i == 1 and emote or nil, channel)
       if status ~= "said" then return status end
     end
-    ns.Tongue.publish(parts, channel)
     return "said"
   end
   local chunks = (text ~= "" and ns.Split and ns.Split.chunks(text, MAX_TEXT)) or { text }
@@ -225,19 +223,19 @@ end
 -- A play's line (Core/Stage.lua) as it will be said: the script's own words, made safe for chat,
 -- in the voice's accent only when asked (accent). tongue scrambles it when this voice has a tongue.
 -- Worked out once, when the line is cued, so what the prompter shows is what goes out.
-function Speaker.playText(text, channel, accent, tongue)
+function Speaker.playText(text, channel, accent, tongue, wrap)
   local voice = ns.Store.voice()
-  if tongue and voice and ns.Tongue and ns.Tongue.ready(voice) then return dialect(text, channel, "tongue") end
+  if tongue and voice and ns.Tongue and ns.Tongue.ready(voice) then return dialect(text, channel, "tongue", wrap) end
   if accent then return dialect(text, channel, "accent") end
   return chatSafe(text)
 end
 
 -- Send a play's line as prepared by playText: "said", "locked" while the game has closed chat to
 -- addons, or "blocked".
-function Speaker.sayPrepared(text, channel)
+function Speaker.sayPrepared(text, channel, parts)
   if ns.Client.chatLocked() then return "locked" end
   if text == "" then return "said" end
-  return sendLine(text, nil, channel)
+  return sendLine(text, nil, channel, parts)
 end
 
 -- Fragment-composing lines. A line may carry fragments instead of (or as well as) its text: three
@@ -482,7 +480,7 @@ local function resolveToSay(text, ctx)
   local own = {}
   if type(ctx) == "table" then for k, v in pairs(ctx) do own[k] = v end end
   own.loreHeard = {}
-  return ns.Variables.resolve(text, own), own.loreHeard
+  return ns.Variables.resolve(text, own, true), own.loreHeard
 end
 
 local function hearSaid(heard)
@@ -494,12 +492,12 @@ function Speaker.preview(scene, ctx, line)
   local channel = Speaker.channelFor(scene)
   if not line and type(scene.script) == "table" and #scene.script > 0 then
     local first = scene.script[1]
-    return spoken(scene, ns.Variables.resolve(first.text or "", ctx), channel, true), first.emote, channel
+    return spoken(scene, ns.Variables.resolve(first.text or "", ctx, true), channel, true), first.emote, channel
   end
   line = line or ns.Rotation.peek(scene)
   if not line then return nil, nil, channel end
   local text = line.fragments and Speaker.assemble(line) or line.text
-  return spoken(scene, ns.Variables.resolve(text, ctx), channel, true), emoteFor(scene, line), channel
+  return spoken(scene, ns.Variables.resolve(text, ctx, true), channel, true), emoteFor(scene, line), channel
 end
 
 -- Whether a scripted scene is still playing (a step still to come or held for a key press), from a
@@ -544,7 +542,7 @@ local function playScript(scene, ctx, opts)
   local channel = Speaker.channelFor(scene)
   local first = steps[1]
   local firstResolved, firstHeard = resolveToSay(first.text or "", ctx)
-  local firstText = spoken(scene, firstResolved, channel)
+  local firstText, firstParts = spoken(scene, firstResolved, channel)
   local previousPlayed = lastPlayed[scene.id]
   local startedAt = GetTime()
   lastPlayed[scene.id] = startedAt
@@ -578,7 +576,7 @@ local function playScript(scene, ctx, opts)
   end
   local run
   -- hardware: the step goes out inside the key press or click that played the scene.
-  local function sendStep(step, text, heard, done, hardware)
+  local function sendStep(step, text, parts, heard, done, hardware)
     if ns.Client.chatLocked() then finish("locked", text) return end
     if step.command then
       local why = stopped()
@@ -590,7 +588,7 @@ local function playScript(scene, ctx, opts)
     local function now()
       local why = stopped()
       if why then finish(why, text) return end
-      local result = sendLine(text, step.emote, channel)
+      local result = sendLine(text, step.emote, channel, parts)
       if result == "blocked" then finish("blocked", text) return end
       anySent = true
       hearSaid(heard)
@@ -616,11 +614,11 @@ local function playScript(scene, ctx, opts)
     local step = steps[index]
     -- The first step was resolved once already (firstText): a second resolve could pick another
     -- {lore} tale than the one the log shows.
-    local text, heard = firstText, firstHeard
+    local text, parts, heard = firstText, firstParts, firstHeard
     if index > 1 then
       local resolved
       resolved, heard = resolveToSay(step.text or "", ctx)
-      text = spoken(scene, resolved, channel)
+      text, parts = spoken(scene, resolved, channel)
     end
     local waits = step.wait and step.wait > 0
     local afterEmote = not waits and index > 1 and steps[index - 1].emote ~= nil
@@ -631,7 +629,7 @@ local function playScript(scene, ctx, opts)
       if finished then return end
       -- An error in a step must still end the script, or it would count as playing (and hold
       -- every moment back) until a reload. The error goes on to the caller's guard.
-      local ok, err = pcall(sendStep, step, text, heard, function() run(index + 1) end, hardware)
+      local ok, err = pcall(sendStep, step, text, parts, heard, function() run(index + 1) end, hardware)
       if not ok then finish("blocked", text) error(err, 0) end
     end
     if waits then ns.Client.after(step.wait, dispatch)
@@ -664,15 +662,15 @@ function Speaker.play(scene, ctx, opts)
     return playScript(scene, ctx, opts)
   end
 
-  local chosen, chosenText, chosenHeard
+  local chosen, chosenText, chosenHeard, chosenParts
   local channel = Speaker.channelFor(scene)
   local line = ns.Rotation.next(scene, function(candidate)
     if not conditionsFit(candidate, ctx) then return false end
     local raw = candidate.fragments and Speaker.assemble(candidate) or candidate.text
     local resolved, heard = resolveToSay(raw, ctx)
-    local text = spoken(scene, resolved, channel)
+    local text, parts = spoken(scene, resolved, channel)
     if text ~= "" or emoteFor(scene, candidate) then
-      chosen, chosenText, chosenHeard = candidate, text, heard
+      chosen, chosenText, chosenHeard, chosenParts = candidate, text, heard, parts
       return true
     end
     return false
@@ -688,7 +686,7 @@ function Speaker.play(scene, ctx, opts)
   local how = "aloud"
   -- "said", or "blocked" when the game stopped the send or it failed (sendLine).
   local function send()
-    if sendLine(text, emote, channel) == "blocked" then return "blocked" end
+    if sendLine(text, emote, channel, chosenParts) == "blocked" then return "blocked" end
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through
     hearSaid(chosenHeard)
     if chosen and chosen.id then lastSaid = { sceneId = scene.id, lineId = chosen.id } end

@@ -265,7 +265,7 @@ function Variables.tokens(text)
   return out
 end
 
-function Variables.resolve(text, ctx)
+function Variables.resolve(text, ctx, whole)
   text = tostring(text or "")
   local savedCache = aboutCache
   aboutCache = {}
@@ -290,6 +290,7 @@ function Variables.resolve(text, ctx)
   -- A stray "|" makes the chat send throw; escapes go and a lone pipe is sent as a literal one.
   text = ns.Schema.stripEscapes(text, "double")
   text = text:gsub("[\r\n]+", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")
+  if whole then return text end
   return Variables.fit(text, MAX_TEXT)
 end
 

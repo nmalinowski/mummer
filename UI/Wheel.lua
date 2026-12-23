@@ -175,21 +175,19 @@ local function paintSlot(i)
   end
   local edge = (pointed or best or second) and "accent" or "line"
   slot.border.thickness = pointed and THICK or THIN
-  slot.border:setColors(edge, best and "sel" or "side")
-  slot.label:SetTextColor(Theme.color(best and "selInk" or "ink"))
-  slot.label:SetText(info and ns.ScenePage.inert(info.name) or "")
+  local showPlate = info ~= nil or pointed
+  for _, piece in ipairs(slot.plate) do piece:SetShown(showPlate) end
+  slot.empty:SetShown(not showPlate)
+  if not showPlate then slot.empty:SetVertexColor(Theme.color("ink")) end
+  local lit = best or (pointed and info and info.live)
+  slot.border:setColors(edge, lit and "sel" or (info and "page" or "side"))
+  slot.label:SetTextColor(Theme.color(lit and "selInk" or "ink"))
+  slot.label:SetText(info and ns.ScenePage.inert(info.name) or (pointed and L.WHEELVIEW_EMPTY or ""))
   local icon = info and info.icon
   slot.icon:SetShown(icon ~= nil)
   if icon then slot.icon:SetTexture(icon) end
-  slot.label:ClearAllPoints()
-  if icon then
-    slot.label:SetPoint("TOPLEFT", slot.icon, "TOPRIGHT", LABEL_INSET, 0)
-    slot.label:SetPoint("BOTTOMRIGHT", slot.frame, "BOTTOMRIGHT", -LABEL_INSET, LABEL_INSET)
-    slot.label:SetPoint("TOP", slot.frame, "TOP", 0, -LABEL_INSET)
-  else
-    slot.label:SetPoint("TOPLEFT", slot.frame, "TOPLEFT", LABEL_INSET, -LABEL_INSET)
-    slot.label:SetPoint("BOTTOMRIGHT", slot.frame, "BOTTOMRIGHT", -LABEL_INSET, LABEL_INSET)
-  end
+  local inset = icon and ICON + 2 * LABEL_INSET + 1 or LABEL_INSET
+  slot.label:SetPoint("TOPLEFT", slot.frame, "TOPLEFT", inset, -LABEL_INSET)
   slot.frame:SetAlpha(info and info.live and 1 or DIM)
 end
 
@@ -222,6 +220,9 @@ local function paintHub()
       end
     end
   end
+  local focus = selected > 0 and selected or (selected == 0 and W.best or nil)
+  W.art:focus(focus)
+  W.hubRim:SetVertexColor(Theme.color(focus and "accent" or "line"))
   W.hubName:SetText(ns.ScenePage.inert(name))
   W.hubName:SetShown(name ~= "")
   W.hubText:SetText(sub)
@@ -278,6 +279,7 @@ local function layout()
   dotsY = ringR + SLOT_H / 2 + 10
   bodyW, bodyH = 2 * (ringR + SLOT_W / 2), 2 * (dotsY + DOT)
   W.body:SetSize(bodyW, bodyH)
+  W.art:layout(ringR - 6)
   for i = 1, SLOTS do
     local angle = math.rad((i - 1) * STEP)
     local slotFrame = W.slots[i].frame
@@ -297,6 +299,7 @@ end
 -- The page's slots read again from the saved data.
 local function loadSlots()
   local page = currentPage() or {}
+  W.art:populate(page)
   for i = 1, SLOTS do W.slots[i].info = describe(page[i]) end
 end
 
@@ -307,13 +310,10 @@ end
 -- Fonts and theme colors: on build and on every theme change.
 local function restyle()
   if not W.body then return end
-  local r, g, b = Theme.color("side")
-  W.disc:SetVertexColor(r, g, b, 0.85)
-  W.rim:SetVertexColor(Theme.color("line"))
   W.hubFill:SetVertexColor(Theme.color("bg"))
   W.hubRim:SetVertexColor(Theme.color("line"))
   UI.font(W.hubName, "head"); W.hubName:SetTextColor(Theme.color("accent"))
-  UI.font(W.hubText, "small"); W.hubText:SetTextColor(Theme.color("muted"))
+  UI.font(W.hubText, "small"); W.hubText:SetTextColor(Theme.color("ink"))
   -- Two lines of a name must fit a slot: the small font where the body font is too tall for that.
   local _, size = Theme.font("body")
   local font = (tonumber(size) or 0) * 2 <= SLOT_LABEL_ROOM and "body" or "small"
@@ -337,7 +337,7 @@ end
 
 local function buildSlot(i)
   local slot = {}
-  local f = CreateFrame("Frame", nil, W.body)
+  local f = CreateFrame("Frame", nil, W.art.frame)
   slot.frame = f
   f:SetSize(SLOT_W, SLOT_H)
   local angle = math.rad((i - 1) * STEP)
@@ -353,6 +353,9 @@ local function buildSlot(i)
   slot.glow:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", GLOW_PAD, -GLOW_PAD)
   slot.glow:Hide()
   slot.border = UI.border(f, "line", "side", nil, THIN)
+  local b = slot.border
+  slot.plate = { b.bg, b.top, b.bottom, b.left, b.right }
+  slot.empty = circle(f, RING_TEX, "ARTWORK", 0, 7, RING_SPAN)
   slot.label = f:CreateFontString(nil, "OVERLAY")
   slot.label:SetPoint("TOPLEFT", f, "TOPLEFT", LABEL_INSET, -LABEL_INSET)
   slot.label:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -LABEL_INSET, LABEL_INSET)
@@ -365,7 +368,7 @@ local function buildSlot(i)
 end
 
 local function buildTab(k)
-  local tab = CreateFrame("Frame", nil, W.body)
+  local tab = CreateFrame("Frame", nil, W.art.frame)
   tab:SetSize(TAB_W, TAB_H)
   tab.border = UI.border(tab, "line", "side", nil, THIN)
   tab.label = tab:CreateFontString(nil, "OVERLAY")
@@ -399,13 +402,12 @@ local function build()
   W.body = body
   body:SetSize(2 * (RING_R + SLOT_W / 2), 2 * (RING_R + SLOT_H / 2 + 10 + DOT))
   body:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  W.disc = circle(body, DISC_TEX, "BACKGROUND", -8, RIM_R, DISC_SPAN)
-  W.rim = circle(body, RING_TEX, "BORDER", 0, RIM_R, RING_SPAN)
+  W.art = UI.Compass(body, RIM_R)
   for i = 1, SLOTS do buildSlot(i) end
   W.tabs = {}
   for k = 1, MAX_PAGES do buildTab(k) end
 
-  local hub = CreateFrame("Frame", nil, body)
+  local hub = CreateFrame("Frame", nil, W.art.frame)
   W.hub = hub
   hub:SetSize(2 * HUB_R, 2 * HUB_R)
   hub:SetPoint("CENTER", body, "CENTER", 0, 0)
@@ -595,6 +597,7 @@ function Wheel.open()
   rank()
   selected = pick()
   paintAll()
+  W.art:focus(W.art.active, true)
   bindKeys()
   return true
 end
@@ -691,8 +694,7 @@ end
 function Wheel.flip(step)
   if not open then return end
   local n = #pages()
-  W.page = (W.page - 1 + step) % n + 1
-  loadSlots(); rank(); paintAll()
+  W.jump((W.page - 1 + step) % n + 1)
 end
 
 -- Go to page n where there is one.
@@ -701,6 +703,7 @@ function Wheel.jump(n)
   W.page = n
   tabSince = 0
   loadSlots(); rank(); paintAll()
+  W.art:focus(W.art.active, true)
 end
 
 -- The key binding (Bindings.xml, runOnUp): "down" opens, "up" chooses and closes.
@@ -717,6 +720,7 @@ ns.Client.listen("PLAYER_REGEN_ENABLED", function() if not open then unbindSoon(
 
 ns.Bus.on("settings.changed", function(what)
   if what == "wheelScale" and open then placeAtPointer() end
+  if what == "reduceMotion" and open then W.art:focus(W.art.active) end
 end)
 ns.Bus.on("settings.changed", function(what)
   if what == "wheelPageRing" and open then layout(); placeAtPointer(); paintAll() end

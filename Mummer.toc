@@ -92,6 +92,7 @@ UI/Themes/Storybook.lua
 UI/Themes/Modern.lua
 UI/Themes/Blizzard.lua
 UI/Widgets/Base.lua
+UI/Widgets/Compass.lua
 UI/Widgets/Basic.lua
 UI/Widgets/Input.lua
 UI/Widgets/Menu.lua

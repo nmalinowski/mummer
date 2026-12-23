@@ -515,3 +515,13 @@ test("a theme change waits until combat ends to resize the secure card", functio
   fire("PLAYER_REGEN_ENABLED")
   truthy(parts.frame:GetHeight() > height)
 end)
+
+test("a tongue's hidden original does not put a service request on the card", function()
+  MOCK.globals = { GetChannelName = function() return 4 end }
+  local ns = loaded("MAGE", { [5504] = true })
+  WORLD.spells[5504] = { name = "Conjure Water", helpful = true }
+  fire("CHAT_MSG_CHANNEL", "MUM1:Old:00000000:water please", "Ann", "", "", "", "", 0, 4)
+  eq(#ns.Services.asks(), 0)
+  fire("CHAT_MSG_CHANNEL", "water please", "Ann", "", "", "", "", 0, 2)
+  eq(#ns.Services.asks(), 1)
+end)

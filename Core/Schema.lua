@@ -844,6 +844,7 @@ local function repairSettings(ctx, db)
   field(ctx, s, "wheelTap", isWheelTap, "play")
   -- The ring of page names inside the wheel, where a voice's wheel has more than one page.
   field(ctx, s, "wheelPageRing", isBoolean, true)
+  field(ctx, s, "reduceMotion", isBoolean, false)
   -- The card that shows a line waiting for a key press (UI/PrimeCard.lua), and where it was dragged.
   field(ctx, s, "primeCard", isBoolean, true)
   repairPrimeCardAt(ctx, s)

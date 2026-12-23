@@ -17,8 +17,6 @@ local enabled = true
 
 -- A pasted wall of text is left for the send rather than rewritten live.
 local LIVE_SEGMENT_MAX = 250
--- Bytes in one chat message. A dialected line longer than this is not used: the player's own line
--- goes out whole rather than losing its end.
 local CHAT_MAX = 255
 -- At least this many numbered chat boxes (ChatFrame1EditBox and up) are looked for, even where
 -- NUM_CHAT_WINDOWS is missing or smaller.
@@ -168,8 +166,7 @@ end
 -- One chat message stays in the box so the game sends it in the player's language. Several pieces
 -- are sent here, inside this key press, and the box is cleared so the game does not send the first
 -- piece again.
-local function deliverBox(box, kind, original, result)
-  local parts = ns.Tongue and ns.Tongue.partsFor(result)
+local function deliverBox(box, kind, original, result, parts)
   local target = kind == "WHISPER" and tellTarget(box) or nil
   local language = boxLanguage(box)
   if kind == "BN_WHISPER" then
@@ -181,27 +178,19 @@ local function deliverBox(box, kind, original, result)
     setBoxText(box, result)
     return
   end
-  if parts and #parts > 1 then
-    for _, part in ipairs(parts) do ns.Client.chat(part.tagged, kind, target, language) end
-    ns.Tongue.publish(parts, kind, target)
-    if type(box.AddHistoryLine) == "function" then pcall(box.AddHistoryLine, box, original) end
-    lastText[box] = ""
-    setBoxText(box, "")
-    return
-  end
-  if parts and parts[1] then
-    ns.Tongue.publish(parts, kind, target)
-    result = parts[1].tagged
-  end
-  local chunks = ns.Split and ns.Split.chunks(result, CHAT_MAX) or { result }
+  local chunks = parts or ns.Split.chunks(result, CHAT_MAX)
   if #chunks > 1 then
-    for _, chunk in ipairs(chunks) do ns.Client.chat(chunk, kind, target, language) end
+    for _, chunk in ipairs(chunks) do
+      if parts then ns.Tongue.publish(chunk, kind, target) end
+      ns.Client.chat(parts and chunk.tagged or chunk, kind, target, language)
+    end
     if type(box.AddHistoryLine) == "function" then pcall(box.AddHistoryLine, box, original) end
     lastText[box] = ""
     setBoxText(box, "")
     return
   end
-  result = chunks[1] or result
+  if parts then ns.Tongue.publish(parts[1], kind, target) end
+  if not parts and chunks[1] then result = chunks[1] end
   if result == original then return end
   lastText[box] = result
   remember(box, result)
@@ -233,9 +222,9 @@ function DialectChat.translateBox(box)
   local bodyOn = allow and (voice.speechDrunk == true or voice.speechHurt == true)
   if not tongue and not dialectOn and not mannerOn and not bodyOn and #text <= CHAT_MAX then return end
   lastText[box] = text
-  local result = text
+  local result, parts = text, nil
   if tongue then
-    result = ns.Speaker.finish(text, kind, voice, true)
+    result, parts = ns.Speaker.finish(text, kind, voice, true)
   elseif dialectOn or mannerOn or bodyOn then
     if dialectOn then
       local settled = 0
@@ -252,7 +241,7 @@ function DialectChat.translateBox(box)
     end
     result = ns.Speaker.finish(result, kind, voice, false)
   end
-  deliverBox(box, kind, text, result)
+  deliverBox(box, kind, text, result, parts)
 end
 
 -- Live rewriting (the voice's opt-in): as the player types, each completed word (everything up to
@@ -262,7 +251,8 @@ function DialectChat.translateLive(box)
   if not canRewrite(box) then return end
   local name, custom, strength, channels, live, words, sounds = activeDialect()
   if not name or not live then return end
-  if ns.Tongue and ns.Tongue.speaking(ns.Store.voice()) then return end
+  local voice = ns.Store.voice()
+  if ns.Tongue and ns.Tongue.speaking(voice) then return end
   local text = box:GetText()
   if type(text) ~= "string" then return end
   -- The per-box state exists even for an empty box or a slash command: an emptied box means the
@@ -276,9 +266,8 @@ function DialectChat.translateLive(box)
     state.len, state.text = #text, text
     return
   end
-  -- A link or color code in the box is left for the send, which shields the whole link: rewriting
-  -- a piece of one here could break the code inside it. What is settled stays settled.
-  if text:find("|", 1, true) then
+  -- A later keystroke can complete a link, aside or protected phrase. Leave that tail for Enter.
+  if text:find("[|(*]") then
     state.text = text
     return
   end
@@ -308,15 +297,22 @@ function DialectChat.translateLive(box)
   if not lastSpace or lastSpace <= start then return end
   local segment = text:sub(start + 1, lastSpace)
   if #segment > LIVE_SEGMENT_MAX then return end
-  local transformed = ns.Dialect.applyWhole(segment, name, custom, strength, words, sounds, text:sub(1, start))
+  for _, phrase in ipairs(voice.keepWords or {}) do
+    if phrase:find("%s") then
+      local lower = segment:lower()
+      for n = 1, math.min(#lower, #phrase - 1) do
+        if lower:sub(-n) == phrase:sub(1, n):lower() then return end
+      end
+    end
+  end
+  local transformed = ns.Dialect.applyWhole(segment, name, custom, strength, words, sounds, text:sub(1, start), voice.keepWords)
   local rest = text:sub(lastSpace + 1)
   if transformed == segment then
     state.len = lastSpace
     return
   end
   local newText = text:sub(1, start) .. transformed .. rest
-  -- A rewrite that would overfill the message is skipped, and the words stay unsettled for the send,
-  -- which keeps the player's own line if the dialected one is still too long.
+  -- Let the send hook split a rewrite that would overfill the box.
   if #newText > CHAT_MAX then return end
   setBoxText(box, newText)
   state.text = newText
