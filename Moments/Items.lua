@@ -5,42 +5,14 @@ local _, ns = ...
 -- rapid gear swap is one event; using from a successful cast of a consumable. Lua 5.1 only.
 local Client, Moments = ns.Client, ns.Moments
 
-local POLL_SECONDS = 0.5
-local pollers, ticker = {}, nil
-local function poll(fn)
-  pollers[#pollers + 1] = ns.Guard.wrap(fn, "Items.poll")
-  if not ticker then
-    ticker = Client.every(POLL_SECONDS, function()
-      for i = 1, #pollers do pollers[i]() end
-    end)
-  end
-end
-
-local function readString(v) return Client.readString(v) end
+local readString = Client.readString
 
 local function contains(text, wanted)
   if type(wanted) ~= "string" or wanted == "" then return true end
   return type(text) == "string" and text:lower():find(wanted:lower(), 1, true) ~= nil
 end
 
-local QUALITY_BY_COLOR = {
-  ["9d9d9d"] = "poor", ["ffffff"] = "common", ["1eff00"] = "uncommon",
-  ["0070dd"] = "rare", ["a335ee"] = "epic", ["ff8000"] = "legendary",
-}
-
-local function qualityOf(link)
-  if type(link) ~= "string" then return nil end
-  local color = link:match("|c%x%x(%x%x%x%x%x%x)|Hitem:")
-  return color and QUALITY_BY_COLOR[color:lower()] or nil
-end
-
-local function itemFromMessage(message)
-  if type(message) ~= "string" then return nil end
-  if not message:find("|Hitem:", 1, true) then return nil end
-  local name = message:match("|Hitem:.-|h%[(.-)%]|h")
-  if not name then return nil end
-  return name, qualityOf(message)
-end
+local QUALITY_NAMES = { [0] = "poor", "common", "uncommon", "rare", "epic", "legendary" }
 
 -- self.itemReceived ------------------------------------------------------------------------------
 
@@ -66,12 +38,14 @@ Moments.define({
     return Client.supports("CHAT_MSG_LOOT") or Client.supports("CHAT_MSG_SYSTEM")
   end,
   start = function(fire)
-    local function heard(message)
+    local function heard(message, loot)
       if not Moments.wanted("self.itemReceived") then return end
       local text = readString(message)
       if not text then return end
-      local name, quality = itemFromMessage(text)
+      if loot then text = Moments.ownLootLink(text) end
+      local name = text and text:match("|Hitem:.-|h%[(.-)%]|h")
       if not name then return end
+      local quality = QUALITY_NAMES[Moments.itemQuality(text)]
       fire({ itemName = name, itemQuality = quality }, function(filters)
         if not contains(name, filters and filters.item) then return false end
         local wanted = filters and filters.quality
@@ -79,8 +53,8 @@ Moments.define({
         return quality == wanted
       end)
     end
-    if Client.supports("CHAT_MSG_LOOT") then Client.listen("CHAT_MSG_LOOT", heard) end
-    if Client.supports("CHAT_MSG_SYSTEM") then Client.listen("CHAT_MSG_SYSTEM", heard) end
+    if Client.supports("CHAT_MSG_LOOT") then Client.listen("CHAT_MSG_LOOT", function(text) heard(text, true) end) end
+    if Client.supports("CHAT_MSG_SYSTEM") then Client.listen("CHAT_MSG_SYSTEM", function(text) heard(text, false) end) end
   end,
 })
 
@@ -89,16 +63,16 @@ Moments.define({
 local EQUIP_DEBOUNCE = 2
 local EQUIP_SLOTS = 19
 
-local function equippedNames()
+local function equippedNames(slots)
   local names = {}
   for slot = 1, EQUIP_SLOTS do
-    local link = readString(GetInventoryItemLink("player", slot))
+    local link = slots[slot] and readString(GetInventoryItemLink("player", slot))
     if link then
       local name = link:match("%[(.-)%]")
       if name then names[#names + 1] = name end
     end
   end
-  return table.concat(names, "\n")
+  return names
 end
 
 Moments.define({
@@ -115,20 +89,33 @@ Moments.define({
     return Client.supports("PLAYER_EQUIPMENT_CHANGED") and Client.has("GetInventoryItemLink")
   end,
   start = function(fire)
-    local changedAt
-    Client.listen("PLAYER_ENTERING_WORLD", function() changedAt = nil end)
-    Client.listen("PLAYER_EQUIPMENT_CHANGED", function()
-      if Moments.wanted("self.itemEquipped") then changedAt = GetTime() end
-    end)
-    poll(function()
-      if not changedAt then return end
-      if GetTime() - changedAt < EQUIP_DEBOUNCE then return end
-      changedAt = nil
-      local names = equippedNames()
-      if names == "" then return end
-      fire({ itemName = names }, function(filters)
-        return contains(names, filters and filters.item)
+    local pending
+    local function settle()
+      if not pending then return end
+      local left = pending.due - GetTime()
+      if left > 0 then Client.after(left, settle) return end
+      local slots = pending.slots
+      pending = nil
+      if not Moments.wanted("self.itemEquipped") then return end
+      local names = equippedNames(slots)
+      if #names == 0 then return end
+      fire({ itemName = table.concat(names, ", ") }, function(filters)
+        for _, name in ipairs(names) do
+          if contains(name, filters and filters.item) then return true end
+        end
+        return false
       end)
+    end
+    Client.listen("PLAYER_ENTERING_WORLD", function() pending = nil end)
+    Client.listen("PLAYER_EQUIPMENT_CHANGED", function(slot, equipped)
+      slot = Client.readNumber(slot)
+      if not slot or slot < 1 or slot > EQUIP_SLOTS or not Moments.wanted("self.itemEquipped") then return end
+      if not pending then
+        pending = { slots = {} }
+        Client.after(EQUIP_DEBOUNCE, settle)
+      end
+      pending.slots[slot] = Client.readable(equipped) ~= false
+      pending.due = GetTime() + EQUIP_DEBOUNCE
     end)
   end,
 })

@@ -191,7 +191,7 @@ local MINIMUM_QUALITY = { uncommon = 2, rare = 3, epic = 4, legendary = 5 }
 local DEFAULT_MINIMUM = "rare"
 
 -- The item's quality from its link's color code, else from the client's item data; nil when unknown.
-local function itemQuality(link)
+function Moments.itemQuality(link)
   -- Newer clients write the quality into the color code itself: |cnIQ4:
   local direct = link:match("|cnIQ(%d+):")
   if direct then return tonumber(direct) end
@@ -214,13 +214,19 @@ end
 -- The multiple-item strings come first: tried after the single ones, their "x3" would stay on the link.
 local LOOT_STRINGS = { "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF" }
 
-local function lootMatchers()
-  local list = {}
-  for _, name in ipairs(LOOT_STRINGS) do
-    local match = Moments.matcherFor(_G[name])
-    if match then list[#list + 1] = match end
+local lootMatchers
+function Moments.ownLootLink(message)
+  if not lootMatchers then
+    lootMatchers = {}
+    for _, name in ipairs(LOOT_STRINGS) do
+      local match = Moments.matcherFor(_G[name])
+      if match then lootMatchers[#lootMatchers + 1] = match end
+    end
   end
-  return list
+  for _, match in ipairs(lootMatchers) do
+    local found = match(message)
+    if found and type(found[1]) == "string" then return found[1] end
+  end
 end
 
 Moments.define({
@@ -235,16 +241,12 @@ Moments.define({
       and Moments.matcherFor(_G.LOOT_ITEM_PUSHED_SELF) ~= nil
   end,
   start = function(fire)
-    local matchers = lootMatchers()
     Client.listen("CHAT_MSG_LOOT", function(text)
       local ok, quality, link = pcall(function()
         local message = readString(text)
         if not message then return nil end
-        for _, match in ipairs(matchers) do
-          local found = match(message)
-          local link = found and found[1]
-          if type(link) == "string" then return itemQuality(link), link end
-        end
+        local item = Moments.ownLootLink(message)
+        if item then return Moments.itemQuality(item), item end
       end)
       if not ok or not quality then return end
       fire({ quality = quality, itemLink = link }, function(filters)

@@ -8,70 +8,56 @@ local Client, Moments = ns.Client, ns.Moments
 
 local POLL_SECONDS = 1
 local pollers, ticker = {}, nil
-local function poll(fn)
-  pollers[#pollers + 1] = ns.Guard.wrap(fn, "Presence.poll")
-  if not ticker then
-    ticker = Client.every(POLL_SECONDS, function()
-      for i = 1, #pollers do pollers[i]() end
-    end)
-  end
-end
-
 local PRESENT_SECONDS = 60
 local ALONE_SECONDS = 30
 local CROWD_THRESHOLD = 5
 
-local heard = {}        -- [bareName] = GetTime() of their last word or emote
-local groupMembers = {} -- [bareName] = true for each party/raid member
+local heard = {}        -- [fullName] = GetTime() of their last word or emote
+local groupMembers = {} -- [fullName] = true for each party/raid member
+local groupCount = 0
 
-local function bare(name)
-  name = Client.readString(name)
-  if not name then return nil end
-  return (name:gsub("%-.*$", ""))
-end
-
-local function myName()
-  return bare((UnitName("player")))
-end
-
-local function isMe(name)
-  local mine = myName()
-  return mine ~= nil and name == mine
-end
+local partyUnits, raidUnits = {}, {}
+for i = 1, 4 do partyUnits[i] = "party" .. i end
+for i = 1, 40 do raidUnits[i] = "raid" .. i end
 
 local function rebuildGroup()
   wipe(groupMembers)
-  if not (type(IsInGroup) == "function" and Client.readable(IsInGroup())) then return end
-  local prefix, count = "party", 4
-  if type(IsInRaid) == "function" and Client.readable(IsInRaid()) then prefix, count = "raid", 40 end
-  for i = 1, count do
-    local unit = prefix .. i
-    if UnitExists(unit) and Client.readBool(UnitIsPlayer(unit)) == true
-        and Client.readBool(UnitIsUnit(unit, "player")) ~= true then
-      local name = bare((UnitName(unit)))
-      if name then groupMembers[name] = true end
+  groupCount = 0
+  if not (IsInGroup and Client.readable(IsInGroup())) then return end
+  local units = IsInRaid and Client.readable(IsInRaid()) and raidUnits or partyUnits
+  for _, unit in ipairs(units) do
+    if Client.readable(UnitExists(unit)) and Client.readBool(UnitIsPlayer(unit))
+        and Client.readBool(UnitIsUnit(unit, "player")) == false then
+      local name = ns.Comm.fullName(UnitName(unit))
+      if name and not groupMembers[name] then
+        groupMembers[name] = true
+        groupCount = groupCount + 1
+      end
     end
   end
 end
 
+-- Prune once per tick even when no presence moments are enabled.
 local function presentCount()
-  local now = GetTime()
-  local count, seen = 0, {}
+  local now, count = GetTime(), groupCount
   for name, at in pairs(heard) do
     if now - at > PRESENT_SECONDS then
       heard[name] = nil
-    elseif not isMe(name) and not seen[name] then
-      seen[name] = true
-      count = count + 1
-    end
-  end
-  for name in pairs(groupMembers) do
-    if not seen[name] then
-      seen[name] = true
+    elseif not groupMembers[name] then
       count = count + 1
     end
   end
   return count
+end
+
+local function poll(fn)
+  pollers[#pollers + 1] = ns.Guard.wrap(fn, "Presence.poll")
+  if not ticker then
+    ticker = Client.every(POLL_SECONDS, function()
+      local count = presentCount()
+      for i = 1, #pollers do pollers[i](count) end
+    end)
+  end
 end
 
 -- Chat listeners and the group roster watch, registered once for all presence moments.
@@ -80,8 +66,8 @@ local function startListening()
   if listening then return end
   listening = true
   local function hearSender(sender)
-    local name = bare(sender)
-    if not name or isMe(name) then return end
+    local name = ns.Comm.fullName(sender)
+    if not name or name == ns.Comm.me() then return end
     heard[name] = GetTime()
   end
   for _, event in ipairs({ "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE", "CHAT_MSG_TEXT_EMOTE" }) do
@@ -108,9 +94,8 @@ Moments.define({
     startListening()
     local aloneSince
     Client.listen("PLAYER_ENTERING_WORLD", function() aloneSince = nil end)
-    poll(function()
+    poll(function(count)
       if not Moments.wanted("social.alone") then aloneSince = nil return end
-      local count = presentCount()
       if count > 0 then aloneSince = nil return end
       local now = GetTime()
       if not aloneSince then aloneSince = now return end
@@ -133,9 +118,8 @@ Moments.define({
     startListening()
     local wasAlone
     Client.listen("PLAYER_ENTERING_WORLD", function() wasAlone = nil end)
-    poll(function()
+    poll(function(count)
       if not Moments.wanted("social.company") then wasAlone = nil return end
-      local count = presentCount()
       local alone = count == 0
       if wasAlone == true and not alone then
         fire({ presence = "company", presentCount = count })
@@ -166,9 +150,8 @@ Moments.define({
     startListening()
     local above = {}
     Client.listen("PLAYER_ENTERING_WORLD", function() wipe(above) end)
-    poll(function()
+    poll(function(count)
       if not Moments.wanted("social.crowd") then wipe(above) return end
-      local count = presentCount()
       for _, moment in ipairs(ns.Store.voice().moments) do
         if moment.type == "social.crowd" and moment.enabled then
           local threshold = Moments.filterNumber(moment.filters, "threshold") or CROWD_DEFAULT
@@ -197,9 +180,8 @@ Moments.define({
     startListening()
     local wasCompany
     Client.listen("PLAYER_ENTERING_WORLD", function() wasCompany = nil end)
-    poll(function()
+    poll(function(count)
       if not Moments.wanted("social.aloneAgain") then wasCompany = nil return end
-      local count = presentCount()
       local company = count > 0
       if wasCompany == true and not company then
         fire({ presence = "alone", presentCount = 0 })
