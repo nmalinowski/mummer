@@ -345,6 +345,7 @@ test("with MyRolePlay each profile is linked to a voice from a dropdown", functi
   local rows = S.ic.profiles
   eq(#rows, 2)
   eq(rows[1].profile, "Default"); eq(rows[2].profile, "Knight")
+  reveal(S, rows[2].frame)   -- the page scrolls; bring the row into view as a player would
   truthy(findText(rows[2].frame, "Knight"))
   eq(rows[2].dropdown.label:GetText(), ns.L.SETTINGS_NOT_LINKED)
   choose(ns, rows[2].dropdown, "Bard")
@@ -377,6 +378,7 @@ test("with Total RP 3 (even beside MyRolePlay) its profiles are the ones linked 
   eq(#rows, 2)
   eq(rows[1].profile, "Default"); eq(rows[2].profile, "Knight")
   eq(findText(S.groups.incharacter.frame, "Rogue"), nil, "MyRolePlay's profiles are not shown")
+  reveal(S, rows[2].frame)   -- the page scrolls; bring the row into view as a player would
   choose(ns, rows[2].dropdown, "Bard")
   eq(ns.Store.voiceForProfile("Knight"), other.key)
 end)

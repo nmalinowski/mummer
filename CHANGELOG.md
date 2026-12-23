@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Quiet in instances:** A new setting under Settings > Pacing holds automatic lines back where you choose — raids, raids and battlegrounds, or every instance. Moments say nothing there; the wheel and /mum still speak when you use them.
 - **Moments:** "I enter a district" and "I sit by a campfire" no longer speak for a place you were already in when you switch the moment on or change to a voice that has it. The first look only seeds, as the other moments do.
 - **Low health:** "My health is low" does no work at all while no such moment is switched on, and a drop that crosses no threshold no longer allocates or fires.
 - **Buffs:** When several "I gain a buff" or "I lose a buff" moments answer one aura change, `{buff}` names the aura of the moment that speaks, not another moment's aura.

@@ -28,7 +28,7 @@ local function validDb()
       usage = { scenes = {}, emotes = {} },
     } },
     chars = { ["Aria-Realm"] = "v1" },
-    settings = { muted = false, pacing = "moderate", globalChance = 40, primeExpiry = 20, speakKey = false, nextId = 4, nextVoice = 2,
+    settings = { muted = false, quietInstances = "off", pacing = "moderate", globalChance = 40, primeExpiry = 20, speakKey = false, nextId = 4, nextVoice = 2,
                  theme = "auto", window = { w = 820, h = 520, scale = 1 }, minimapAngle = 225, minimapHidden = false,
                  seenWelcome = false, wheelScale = 1, debug = false, hideInCombat = true, emoteFavourites = { "WAVE" }, emoteRecent = {},
                  wheelTap = "play", wheelPageRing = true, reduceMotion = false, primeCard = true, newsSeen = "", setupDone = true, loreHeard = {},
