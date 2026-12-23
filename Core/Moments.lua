@@ -284,6 +284,10 @@ local function fireNow(momentType, ctx, match)
   if not candidates then return nil end   -- nothing switched on for this type: no work at all
   if #candidates > 1 then table.sort(candidates, bySpecific) end
   for _, candidate in ipairs(candidates) do
+    -- The match runs once more for the candidate about to be evaluated: a match that reads or
+    -- writes the shared ctx (the aura {buff} names, say) then applies to this candidate alone,
+    -- not to whichever candidate happened to be gathered last.
+    if match then match(candidate.moment.filters) end
     local result = Moments.evaluate(candidate.moment, ctx)
     if result.roll ~= nil or not MOMENT_ONLY[result.outcome] then return result end
   end

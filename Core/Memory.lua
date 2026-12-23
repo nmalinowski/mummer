@@ -147,6 +147,7 @@ end
 -- The unit tokens to scan for a group member, built once: party1..4, and raid1..40 too in a raid.
 local GROUP_UNITS = addUnits({}, "party", PARTY_SIZE)
 local RAID_UNITS = addUnits(addUnits({}, "party", PARTY_SIZE), "raid", RAID_SIZE)
+local RAID_ONLY_UNITS = addUnits({}, "raid", RAID_SIZE)   -- the roster scan reads raid1..40 alone
 
 -- Whether name (or unit) is someone in my party or raid. A hidden name matches nobody.
 function Memory.inMyGroup(name, unit)
@@ -192,11 +193,23 @@ end
 -- the character's memory is not there. With keepAll, the memory is not pruned to its limit: a group
 -- join records everyone first and prunes once after.
 local recent = {}   -- [key] = GetTime() of the latest signal from that person
+local recentKeys = 0
+local RECENT_MAX = 256   -- above this many keys the dead ones (older than RECOUNT_SECONDS) are swept
 local function record(bareName, key, keepAll)
   local memory = entries()
   if not memory then return nil end
   local now = GetTime()
   local last = recent[key]
+  if not last then
+    recentKeys = recentKeys + 1
+    if recentKeys > RECENT_MAX then
+      local kept = 0
+      for k, at in pairs(recent) do
+        if now - at < RECOUNT_SECONDS then kept = kept + 1 else recent[k] = nil end
+      end
+      recentKeys = kept
+    end
+  end
   recent[key] = now
   if last and now - last < RECOUNT_SECONDS then return Memory.entryForKey(key), false, true end
   local entry = rawget(memory, key)
@@ -262,8 +275,7 @@ end
 -- name the client hasn't loaded yet (UNKNOWNOBJECT) is left for the next roster update.
 local function roster()
   local out, seen = {}, {}
-  local units
-  if inRaid() then units = addUnits({}, "raid", RAID_SIZE) else units = addUnits({}, "party", PARTY_SIZE) end
+  local units = inRaid() and RAID_ONLY_UNITS or GROUP_UNITS   -- built once, not per roster update
   local unknown = ns.Client.readString(_G.UNKNOWNOBJECT)
   for _, unitToken in ipairs(units) do
     if UnitExists(unitToken) and ns.Client.readBool(UnitIsUnit(unitToken, "player")) ~= true

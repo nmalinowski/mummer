@@ -331,9 +331,10 @@ local function conditionsFit(line, ctx)
   end
   if conditions.combat ~= nil and not combatFits(conditions.combat) then return false end
   -- The person the moment is about, as the line's variables read them: a token that no longer names
-  -- them, or someone the client could not name, is no unit; with no one named, the current target.
+  -- them, someone the client could not name, or a name with no token behind it, is no unit; with no
+  -- one named at all, the current target.
   local unit = "target"
-  if ctx and (ctx.targetUnit or ctx.targetUnknown) then unit = ns.Variables.targetUnit(ctx) end
+  if ctx and (ctx.targetUnit or ctx.targetUnknown or ctx.targetName) then unit = ns.Variables.targetUnit(ctx) end
   if conditions.target ~= nil and not targetFits(conditions.target, unit) then return false end
   if conditions.metBefore ~= nil and metBefore(ctx, unit) ~= conditions.metBefore then return false end
   if conditions.moodMin ~= nil or conditions.moodMax ~= nil then
