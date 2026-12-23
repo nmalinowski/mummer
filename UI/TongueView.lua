@@ -78,13 +78,11 @@ end
 ----------------------------------------------------------------------------------------------------
 
 -- The rules showing that match the search, each with its place in the saved list.
-local function buildItems()
-  local rules = storedRules()
+local function buildItems(rules)
   local needle = (T.filterText or ""):lower()
   local items = {}
   for i, rule in ipairs(rules) do
-    local from, to = (rule.from or ""):lower(), (rule.to or ""):lower()
-    if needle == "" or from:find(needle, 1, true) or to:find(needle, 1, true) then
+    if needle == "" or (rule.from or ""):lower():find(needle, 1, true) or (rule.to or ""):lower():find(needle, 1, true) then
       items[#items + 1] = { index = i, from = rule.from, to = rule.to }
     end
   end
@@ -280,8 +278,10 @@ end
 
 local function openShare()
   local voice = activeVoice()
-  local code = voice and ns.ShareCode.tongueCode(voice.tongueName, voice.tongueWords, voice.tongueRules)
-  if not T.paste or not code then return end
+  if not voice then return end
+  local code, err = ns.ShareCode.tongueCode(voice.tongueName, voice.tongueWords, voice.tongueRules)
+  if not code then T.notice = err; T.rebuild(); return end
+  if T.notice then T.notice = nil; T.rebuild() end
   T.paste.area:set(code)
   T.paste.frame:Show()
   T.layout()
@@ -295,9 +295,12 @@ end
 function T.rebuild()
   if not T.list then return end
   T.hint:setText(T.notice or L.TONGUE_RULES_TIP)
+  local voice = activeVoice()
+  local rules = voice and voice.tongueRules or {}
   T.list.emptyText = L.TONGUE_EMPTY
+  if #rules > 0 then T.list.emptyText = L.RULE_NO_MATCH end
   T.list.emptyLabel:setText(T.list.emptyText)
-  T.list:setItems(buildItems())
+  T.list:setItems(buildItems(rules))
   T.updatePreview()
   if T.layout then T.layout() end
 end
@@ -310,7 +313,11 @@ local function refresh()
   if voice.key ~= T.shownVoice then
     dropFocus()
     if T.name.edit:HasFocus() then T.name.edit:ClearFocus() end
-    T.shownVoice, T.notice = voice.key, nil
+    T.paste.frame:Hide()
+    T.paste.area:set("")
+    T.filter.edit:ClearFocus()
+    T.filter:set("")
+    T.shownVoice, T.notice, T.filterText = voice.key, nil, ""
   end
   if not T.name.edit:HasFocus() then T.name:set(voice.tongueName or "") end
   T.use:set(voice.tongueOn == true)

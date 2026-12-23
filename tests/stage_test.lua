@@ -203,6 +203,84 @@ test("a long message goes in pieces within the game's allowance and arrives whol
   eq(#all, 8)
 end)
 
+test("a failed play stops at the refused piece without losing the next message", function()
+  local ns = loaded()
+  party()
+  local failures, calls = 0, 0
+  ns.Bus.on("comm.failed", function(kind, target)
+    eq(kind, "play"); eq(target, ROMEO)
+    failures = failures + 1
+  end)
+  MOCK.addonResult = function()
+    calls = calls + 1
+    return calls == 2 and 12 or 0
+  end
+  ns.Comm.send("play", { text = string.rep("x", 1100) }, ROMEO)
+  eq(ns.Comm.pending(), 5)
+  ns.Comm.send("play", { text = "another play" }, ROMEO)
+  advance(2)
+  eq(failures, 1)
+  eq(calls, 3, "no more pieces of the failed play")
+  eq(findSent(addonSent(ns), "play").value.text, "another play")
+  eq(ns.Comm.pending(), 0)
+end)
+
+test("lockdown drops a whole transfer rather than sending its tail after combat", function()
+  local ns = loaded()
+  party()
+  local locked = 0
+  ns.Bus.on("comm.locked", function() locked = locked + 1 end)
+  MOCK.addonResult = 11
+  ns.Comm.send("play", { text = string.rep("x", 3000) })
+  eq(locked, 1)
+  MOCK.addonResult = 0
+  advance(10)
+  eq(#sent(), 0)
+  eq(ns.Comm.pending(), 0)
+end)
+
+test("a throttled whisper retries the same piece and leaves the group burst intact", function()
+  local ns = loaded()
+  party()
+  local tried
+  MOCK.addonResult = function(_, text)
+    if not tried then tried = text; return 8 end
+    return 0
+  end
+  ns.Comm.send("play", { text = string.rep("x", 300) }, ROMEO)
+  ns.Comm.send("state", { text = string.rep("y", 1600) }, nil, { high = true })
+  advance(0.15)
+  eq(#sent(), 8)
+  advance(0.6)
+  local rest = sent()
+  eq(#rest, 2); eq(rest[1].text, tried); eq(ns.Comm.pending(), 0)
+end)
+
+test("expired pieces neither show progress nor complete a reused message id", function()
+  local ns = loaded()
+  local got
+  ns.Bus.on("comm.message", function(_, value) got = value.text end)
+  local body = ns.Comm.prepare({ text = "new" })
+  local function piece(i, text)
+    ns.Comm.receive(ns.Comm.PREFIX, "1|play|7|" .. i .. "|2|" .. text, "PARTY", ROMEO)
+  end
+  piece(1, body:sub(1, -2))
+  eq(ns.Comm.progress(ROMEO, "play"), 1)
+  advance(60)
+  piece(1, body:sub(1, -2))   -- a duplicate is not progress
+  advance(61)
+  eq(ns.Comm.progress(ROMEO, "play"), nil)
+  piece(2, body:sub(-1))
+  eq(got, nil)
+  piece(1, body:sub(1, -2))
+  eq(got, "new", "out-of-order pieces still work")
+  piece(1, body:sub(1, -2))
+  advance(121)
+  got = nil
+  piece(2, body:sub(-1))
+  eq(got, nil, "expiry also applies without a progress check")
+end)
+
 test("a message from a stranger's prefix, my own name or a broken header is ignored", function()
   local ns = loaded()
   local got = 0
