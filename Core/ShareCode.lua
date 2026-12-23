@@ -10,6 +10,9 @@ local INDEX = {}
 for i = 1, #ALPHA do INDEX[ALPHA:sub(i, i)] = i - 1 end
 
 local MAX_BODY = 8000
+-- The longest code a body of MAX_BODY can make: 4 chars per 3 bytes, plus "!MUMD1:" and ":xxxx".
+-- Anything longer is refused before it is decoded.
+local MAX_CODE = 11000
 
 local function encode(data)
   local out, i = {}, 1
@@ -67,7 +70,7 @@ local function seal(kind, body)
 end
 
 local function open(kind, text)
-  if type(text) ~= "string" then return nil end
+  if type(text) ~= "string" or #text > MAX_CODE then return nil end
   text = text:gsub("%s", "")
   local b64, sum = text:match("^!" .. kind .. ":([A-Za-z0-9_%-]+):(%x%x%x%x)$")
   if not b64 or sum ~= checksum(b64) then return nil end

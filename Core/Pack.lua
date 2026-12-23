@@ -535,7 +535,9 @@ local function packData(raw)
     mannerLevel = (type(raw.mannerLevel) == "number") and math.max(0, math.min(3, math.floor(raw.mannerLevel))) or 0,
     keepWords = ns.Schema.cleanWordList(raw.keepWords, ns.Schema.MAX_KEEP_WORDS, ns.Schema.MAX_WORD),
     tongueOn = raw.tongueOn == true,
-    tongueName = cleanWord(raw.tongueName, MAX_CUSTOM_NAME) or "",
+    -- Brackets would break the "[name] " tag other players parse, so they are stripped as in
+    -- Schema.repairVoice and Store.updateVoice.
+    tongueName = (cleanWord(raw.tongueName, MAX_CUSTOM_NAME) or ""):gsub("[%[%]]", ""),
     tongueWords = ns.Schema.cleanWordList(raw.tongueWords, ns.Schema.MAX_TONGUE_WORDS, ns.Schema.MAX_TONGUE_WORD),
     personality = (ns.Personality and ns.Personality.known(raw.personality)) and raw.personality or "none",
     personalityFromProfile = raw.personalityFromProfile == true,

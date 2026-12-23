@@ -154,3 +154,40 @@ test("a party line longer than one message is sent in pieces", function()
   truthy(#texts > 1)
   eq(table.concat(texts, " "), long)
 end)
+
+test("a tongue piece's hidden channel payload fits 255 even when scrambling shrinks the words", function()
+  local ns = loaded()
+  -- A 32-byte name and long words: the scrambled body is short, the original long, and the
+  -- MUM1|name|hash|original payload must still fit one channel message.
+  local voice = { tongueName = string.rep("n", 32), tongueWords = { "alpha", "beta", "gamma" }, keepWords = {} }
+  local original = string.rep("supercalifragilistic ", 30)
+  local scrambled = ns.Tongue.scrambleText(original, voice)
+  local display = ns.Tongue.package(original, scrambled, voice)
+  local parts = ns.Tongue.partsFor(display)
+  truthy(parts and #parts >= 1)
+  for _, part in ipairs(parts) do
+    truthy(#part.tagged <= 255, "tagged fits: " .. #part.tagged)
+    truthy(#part.body <= 255, "body fits: " .. #part.body)
+    truthy(#part.original <= 255, "original fits: " .. #part.original)
+    local payload = "MUM1|" .. part.name .. "|" .. part.hash .. "|" .. part.original
+    truthy(#payload <= 255, "channel payload fits: " .. #payload)
+  end
+  -- and the pieces still carry the whole scrambled line
+  local shown = {}
+  for _, part in ipairs(parts) do shown[#shown + 1] = part.tagged:gsub("^%[[^%]]+%] ", "") end
+  eq(table.concat(shown, " "), scrambled:gsub("^%s+", ""):gsub("%s+$", ""))
+end)
+
+test("an over-long share code is refused without decoding it", function()
+  local ns = loaded()
+  eq(ns.ShareCode.readTongue("!MUMT1:" .. string.rep("A", 100000) .. ":0000"), nil)
+  eq(ns.ShareCode.readDialect("!MUMD1:" .. string.rep("A", 100000) .. ":0000"), nil)
+  -- the largest body a code can carry (MAX_BODY) still fits under the input cap
+  local words = {}
+  for i = 1, 230 do words[i] = string.rep("w", 32) end
+  local code = ns.ShareCode.tongueCode(string.rep("n", 32), words)
+  truthy(code ~= nil, "a near-limit tongue still seals")
+  truthy(#code < 11000, "the largest code fits under the cap: " .. #code)
+  local read = ns.ShareCode.readTongue(code)
+  truthy(read ~= nil and #read.words == 230 and read.name == string.rep("n", 32))
+end)

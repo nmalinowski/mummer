@@ -111,27 +111,34 @@ function Tongue.partsFor(text)
 end
 
 -- Pair original and scrambled text into chat-sized pieces. Each piece carries the tongue's name
--- in brackets. The original travels beside it so a listener can blend.
+-- in brackets. The original travels beside it so a listener can blend. A piece must fit both the
+-- chat line (tag + scrambled body) and the hidden channel payload (MUM1|name|hash|original), so
+-- the original's bytes are budgeted too: scrambling can shrink words and free room the original
+-- then needs.
 function Tongue.package(original, scrambled, voice)
   local name = voice.tongueName
   local tag = "[" .. name .. "] "
-  local budget = 255 - math.max(#tag, #("MUM1|" .. name .. "|") + 9)
-  if budget < 8 then budget = 8 end
+  local bodyBudget = 255 - #tag
+  local origBudget = 255 - (#("MUM1|" .. name .. "|") + 9)   -- hash is 8 hex digits and a pipe
+  if bodyBudget < 8 then bodyBudget = 8 end
+  if origBudget < 8 then origBudget = 8 end
   local ow, sw = pieces(original), pieces(scrambled)
   if #ow ~= #sw then
     local body = safe(scrambled)
-    if #tag + #body > 255 and ns.Dialect then body = ns.Dialect.fit(body, 255 - #tag) end
+    if #tag + #body > 255 and ns.Dialect then body = ns.Dialect.fit(body, bodyBudget) end
+    local source = safe(original)
+    if #source > origBudget and ns.Dialect then source = ns.Dialect.fit(source, origBudget) end
     local tagged = tag .. body
-    local parts = { { name = name, body = body, original = safe(original), hash = digest(body), tagged = tagged } }
+    local parts = { { name = name, body = body, original = source, hash = digest(body), tagged = tagged } }
     rememberNote(tagged, parts)
     return tagged
   end
-  local parts, ob, sb, size = {}, {}, {}, 0
+  local parts, ob, sb, size, osize = {}, {}, {}, 0, 0
   local function flush()
     if #sb == 0 then return end
     local body = safe(table.concat(sb))
     local source = safe(table.concat(ob))
-    ob, sb, size = {}, {}, 0
+    ob, sb, size, osize = {}, {}, 0, 0
     if body == "" then return end
     parts[#parts + 1] = {
       name = name, body = body, original = source, hash = digest(body), tagged = tag .. body,
@@ -140,23 +147,25 @@ function Tongue.package(original, scrambled, voice)
   for i = 1, #sw do
     local piece, source = sw[i], ow[i]
     if piece:find("^%s") then
-      if size > 0 and size + #piece <= budget then
+      if size > 0 and size + #piece <= bodyBudget and osize + #source <= origBudget then
         sb[#sb + 1] = piece
         ob[#ob + 1] = source
         size = size + #piece
+        osize = osize + #source
       end
-    elseif #piece > budget then
+    elseif #piece > bodyBudget or #source > origBudget then
       flush()
-      local fitted = ns.Dialect and ns.Dialect.fit(piece, budget) or piece:sub(1, budget)
-      local fittedSource = ns.Dialect and ns.Dialect.fit(source, budget) or source:sub(1, budget)
-      sb[1], ob[1], size = fitted, fittedSource, #fitted
+      local fitted = ns.Dialect and ns.Dialect.fit(piece, bodyBudget) or piece:sub(1, bodyBudget)
+      local fittedSource = ns.Dialect and ns.Dialect.fit(source, origBudget) or source:sub(1, origBudget)
+      sb[1], ob[1], size, osize = fitted, fittedSource, #fitted, #fittedSource
       flush()
-    elseif size > 0 and size + #piece > budget then
+    elseif size > 0 and (size + #piece > bodyBudget or osize + #source > origBudget) then
       flush()
-      sb[1], ob[1], size = piece, source, #piece
+      sb[1], ob[1], size, osize = piece, source, #piece, #source
     else
       sb[#sb + 1], ob[#ob + 1] = piece, source
       size = size + #piece
+      osize = osize + #source
     end
   end
   flush()

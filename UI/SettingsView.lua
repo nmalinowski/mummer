@@ -632,7 +632,7 @@ local function buildVoices()
   widgets.tongueWordsCaption = UI.Label(group.frame, { text = L.SETTINGS_TONGUE_WORDS, wrap = true })
   widgets.tongueWords = listEdit(group, "tongueWords", L.SETTINGS_TONGUE_WORDS_TIP, 16000)
   widgets.tongueCodeCaption = UI.Label(group.frame, { text = L.SETTINGS_TONGUE_CODE, wrap = true })
-  widgets.tongueCode = UI.Edit(group.frame, { width = WIDGET_W, onEnter = function()
+  widgets.tongueCode = UI.Edit(group.frame, { width = WIDGET_W, maxBytes = 11000, onEnter = function()
     local text = widgets.tongueCode:get()
     if not ns.ShareCode.isTongue(text) then return end
     local read = ns.ShareCode.readTongue(text)
