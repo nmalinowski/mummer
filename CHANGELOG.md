@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Tongue builder:** A tongue's word replacement is now a full builder page (Settings > Voices > Open the tongue builder): rows of whole words and phrases, each replaced as written, with a search, paste, a share code and a live preview. A rule wins over the scramble word list, which still covers every word no rule names; a phrase matches whole words with nothing but whitespace between them, and the longest from wins. Rules travel in the `!MUMT1:` share code and in voice packs — an older Mummer reads a code with rules as its name and words alone — and a voice saved before rules existed keeps working, its rules empty.
 - **Wheel settings:** The tab centers its card — the wheel preview on top, with the page name, the key binding and the buttons centered under it — and the preview scales to fit its box at every wheel size.
 - **Settings window:** Resize the window and every section re-flows to the new width. The page is checked at the narrowest and widest sizes: no section overflows sideways or overlaps its text, and the wheel tab stays centered at any width.
 - **Quiet in instances:** A new setting under Settings > Pacing holds automatic lines back where you choose — raids, raids and battlegrounds, or every instance. Moments say nothing there; the wheel and /mum still speak when you use them.

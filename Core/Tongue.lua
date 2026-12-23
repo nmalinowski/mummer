@@ -30,21 +30,113 @@ local function matchCase(source, repl)
   return repl:lower()
 end
 
-function Tongue.scramble(text, words)
-  if type(text) ~= "string" or type(words) ~= "table" or #words == 0 then return text end
-  local n = #words
+local WORD_RUN = "[%w'\128-\255]+"
+
+-- A rule's from as the words it looks for, lower case; nil when the from holds anything but words
+-- and whitespace, or no word at all: such a rule can never match a whole word or phrase.
+local function ruleWords(from)
+  if type(from) ~= "string" or not from:match("^[%w'\128-\255%s]+$") then return nil end
+  local words = {}
+  for word in from:gmatch(WORD_RUN) do words[#words + 1] = word:lower() end
+  if #words == 0 then return nil end
+  return words
+end
+
+-- Whether a rule's from can ever match: words and whitespace only, at least one word. The builder
+-- uses this to say when a row it saved can never fire.
+function Tongue.matchable(from)
+  return ruleWords(from) ~= nil
+end
+
+-- The rules compiled for matching: first word (lower case) -> the rules starting there, longest
+-- first, so a phrase wins over the single word it starts with. One rule per word sequence, the
+-- first saved. Memoized on the rules' content, the way the dialect engine memoizes its lists.
+local compiled, compiledKey = nil, nil
+
+local function rulesKey(rules)
+  if type(rules) ~= "table" or #rules == 0 then return "" end
+  local parts = {}
+  for _, rule in ipairs(rules) do
+    if type(rule) == "table" then
+      parts[#parts + 1] = tostring(rule.from or "") .. "\0" .. tostring(rule.to or "")
+    else
+      parts[#parts + 1] = ""
+    end
+  end
+  return table.concat(parts, "\1")
+end
+
+local function compile(rules)
+  local key = rulesKey(rules)
+  if key == "" then return nil end
+  if compiled and key == compiledKey then return compiled end
+  local byFirst, seen = {}, {}
+  for _, rule in ipairs(rules) do
+    if type(rule) == "table" and type(rule.to) == "string" and rule.to ~= "" then
+      local words = ruleWords(rule.from)
+      if words then
+        local sig = table.concat(words, " ")
+        if not seen[sig] then
+          seen[sig] = true
+          local list = byFirst[words[1]]
+          if not list then list = {}; byFirst[words[1]] = list end
+          list[#list + 1] = { words = words, to = rule.to }
+        end
+      end
+    end
+  end
+  for _, list in pairs(byFirst) do
+    table.sort(list, function(a, b) return #a.words > #b.words end)
+  end
+  compiled, compiledKey = byFirst, key
+  return byFirst
+end
+
+-- Words are replaced whole, a rule first and the scramble list behind it: a word a rule names
+-- takes the rule's replacement, and every other word takes a word of the list, chosen by its hash
+-- as before. A rule's from may be a phrase; it matches whole words with nothing but whitespace
+-- between them, and the longest from wins. With neither rules nor list the text is unchanged.
+function Tongue.scramble(text, words, rules)
+  if type(text) ~= "string" then return text end
+  local byFirst = compile(rules)
+  local n = type(words) == "table" and #words or 0
+  if not byFirst and n == 0 then return text end
   local out, pos = {}, 1
   while pos <= #text do
-    local a, b = text:find("[%w'\128-\255]+", pos)
+    local a, b = text:find(WORD_RUN, pos)
     if not a then
       out[#out + 1] = text:sub(pos)
       break
     end
     out[#out + 1] = text:sub(pos, a - 1)
     local word = text:sub(a, b)
-    local repl = words[(mix(word:lower()) % n) + 1]
-    out[#out + 1] = matchCase(word, repl)
-    pos = b + 1
+    local list = byFirst and byFirst[word:lower()]
+    local placed = false
+    if list then
+      for _, entry in ipairs(list) do
+        local k = #entry.words
+        local p, ok = b + 1, true
+        for i = 2, k do
+          local sa, sb = text:find(WORD_RUN, p)
+          if not sa or text:sub(p, sa - 1):find("%S") or text:sub(sa, sb):lower() ~= entry.words[i] then
+            ok = false
+            break
+          end
+          p = sb + 1
+        end
+        if ok then
+          out[#out + 1] = matchCase(word, entry.to)
+          pos = p
+          placed = true
+          break
+        end
+      end
+    end
+    if not placed then
+      local repl = n > 0 and words[(mix(word:lower()) % n) + 1] or nil
+      out[#out + 1] = repl and matchCase(word, repl) or word
+      pos = b + 1
+    end
   end
   return table.concat(out)
 end
@@ -52,7 +144,7 @@ end
 function Tongue.scrambleText(text, voice)
   if type(text) ~= "string" or text == "" or not ns.Dialect then return text end
   local shielded, kept = ns.Dialect.shielded(text, voice and voice.keepWords)
-  return ns.Dialect.restored(Tongue.scramble(shielded, voice.tongueWords), kept)
+  return ns.Dialect.restored(Tongue.scramble(shielded, voice and voice.tongueWords, voice and voice.tongueRules), kept)
 end
 
 function Tongue.blend(original, translated, fluency)
@@ -127,9 +219,11 @@ function Tongue.package(original, scrambled, voice, wrap)
 end
 
 function Tongue.ready(voice)
-  return type(voice) == "table" and voice.tongueOn == true
-    and type(voice.tongueName) == "string" and voice.tongueName ~= ""
-    and type(voice.tongueWords) == "table" and #voice.tongueWords > 0
+  if type(voice) ~= "table" or voice.tongueOn ~= true then return false end
+  if type(voice.tongueName) ~= "string" or voice.tongueName == "" then return false end
+  if type(voice.tongueWords) == "table" and #voice.tongueWords > 0 then return true end
+  local byFirst = compile(voice.tongueRules)
+  return byFirst ~= nil and next(byFirst) ~= nil
 end
 
 function Tongue.speaking(voice)

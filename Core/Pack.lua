@@ -311,6 +311,7 @@ function Pack.exportVoice(voiceKey)
     speechDrunk = voice.speechDrunk, speechHurt = voice.speechHurt,
     manner = voice.manner, mannerLevel = voice.mannerLevel, keepWords = voice.keepWords,
     tongueOn = voice.tongueOn, tongueName = voice.tongueName, tongueWords = voice.tongueWords,
+    tongueRules = voice.tongueRules,
     personality = voice.personality, personalityFromProfile = voice.personalityFromProfile,
     scenes = scenes, moments = moments, wheel = { pages = pages, names = pageNames },
   })
@@ -539,6 +540,7 @@ local function packData(raw)
     -- Schema.repairVoice and Store.updateVoice.
     tongueName = (cleanWord(raw.tongueName, MAX_CUSTOM_NAME) or ""):gsub("[%[%]]", ""),
     tongueWords = ns.Schema.cleanWordList(raw.tongueWords, ns.Schema.MAX_TONGUE_WORDS, ns.Schema.MAX_TONGUE_WORD),
+    tongueRules = (ns.Schema.cleanRules(raw.tongueRules, RULE_FROM_BYTES, RULE_TO_BYTES)),
     personality = (ns.Personality and ns.Personality.known(raw.personality)) and raw.personality or "none",
     personalityFromProfile = raw.personalityFromProfile == true,
     scenes = {}, moments = {},

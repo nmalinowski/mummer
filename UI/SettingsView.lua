@@ -673,17 +673,20 @@ local function buildVoices()
     local read = ns.ShareCode.readTongue(text)
     widgets.tongueBad = read == nil
     if not read then S.refresh(); return end
-    ns.Store.updateVoice(ns.Store.voice().key, { tongueName = read.name, tongueWords = read.words })
+    ns.Store.updateVoice(ns.Store.voice().key, { tongueName = read.name, tongueWords = read.words, tongueRules = read.rules })
   end })
   UI.Tooltip.attach(widgets.tongueCode.frame, L.SETTINGS_TONGUE_CODE_TIP)
   widgets.tongueShare = UI.Button(group.frame, { text = L.SETTINGS_TONGUE_SHARE, kind = "plain", tooltip = L.SETTINGS_TONGUE_SHARE_TIP,
     onClick = function()
       local voice = ns.Store.voice()
-      local code = ns.ShareCode.tongueCode(voice.tongueName, voice.tongueWords)
+      local code = ns.ShareCode.tongueCode(voice.tongueName, voice.tongueWords, voice.tongueRules)
       widgets.tongueBad = not ns.ShareCode.readTongue(code)
       widgets.tongueCode:set(not widgets.tongueBad and code or "")
       S.refresh()
     end })
+  -- The tongue's own page: every word rule, with a search, paste, share code and a live preview.
+  widgets.openTongue = UI.Button(group.frame, { text = L.TONGUE_OPEN, kind = "plain", tooltip = L.TONGUE_OPEN_TIP,
+    onClick = function() ns.Window.open("tongue") end })
   widgets.tongueNotice = UI.Label(group.frame, { text = L.DIALECT_SHARE_BAD, color = "danger", wrap = true })
   widgets.tongueNotice.frame:Hide()
   widgets.tongueLearn = UI.Check(group.frame, { label = L.SETTINGS_TONGUE_LEARN, tooltip = L.SETTINGS_TONGUE_LEARN_TIP,
@@ -839,6 +842,7 @@ local function buildVoices()
     widgets.tongueCode.width = math.min(WIDGET_W, width); widgets.tongueCode:paint()
     y = pair(group, widgets.tongueCodeCaption, widgets.tongueCode.frame, width, y)
     y = line(group, widgets.tongueShare.frame, y)
+    y = line(group, widgets.openTongue.frame, y)
     if widgets.tongueNotice.frame:IsShown() then y = para(group, widgets.tongueNotice, width, y) end
     y = line(group, widgets.tongueLearn.frame, y)
     y = line(group, widgets.channelsHeading.frame, y + gap)

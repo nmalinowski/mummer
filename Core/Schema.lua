@@ -675,6 +675,12 @@ local function repairVoice(ctx, key, voice)
   voice.tongueName = voice.tongueName:gsub("[%[%]]", "")
   field(ctx, voice, "tongueWords", isTable, {})
   voice.tongueWords = Schema.cleanWordList(voice.tongueWords, Schema.MAX_TONGUE_WORDS, Schema.MAX_TONGUE_WORD)
+  -- The tongue builder's rules, same shape as the dialect builder's: { from, to } rows, a half-typed
+  -- row kept as a row waiting to be typed into, and only rows with both sides set applied.
+  field(ctx, voice, "tongueRules", isTable, {})
+  local tongueKept, tongueDropped = Schema.cleanRules(voice.tongueRules, RULE_FROM_BYTES, RULE_TO_BYTES)
+  for _ = 1, tongueDropped do note(ctx, "dropped") end
+  voice.tongueRules = tongueKept
   field(ctx, voice, "personality", function(v) return v == "none" or (isString(v) and ns.Personality ~= nil and ns.Personality.known(v)) end, "none")
   field(ctx, voice, "personalityFromProfile", isBoolean, false)
   field(ctx, voice, "dialectStrength", isNumber, 100)

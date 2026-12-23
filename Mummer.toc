@@ -115,6 +115,7 @@ UI/ActivityView.lua
 UI/JournalView.lua
 UI/SettingsView.lua
 UI/DialectView.lua
+UI/TongueView.lua
 UI/WheelView.lua
 UI/StageSchedule.lua
 UI/StageView.lua

@@ -22,11 +22,11 @@ A line longer than 255 bytes goes out as several chat messages on the same key p
 
 ### Share codes
 
-A custom dialect copies as a `!MUMD1:` code and a tongue as a `!MUMT1:` code, ready to paste to another player. A damaged code is refused, and importing a tongue does not switch it on.
+A custom dialect copies as a `!MUMD1:` code and a tongue as a `!MUMT1:` code (its name, words and rules), ready to paste to another player. A damaged code is refused, and importing a tongue does not switch it on.
 
 ### Tongues
 
-A voice can scramble what you send using a word list you write. Another player running Mummer reads more of the original as their fluency with that tongue rises. It stays off during a play unless the director turns it on for that play. No tongue ships with Mummer.
+A voice can scramble what you send using a word list you write, and a tongue builder page (Settings > Voices > Open the tongue builder) replaces whole words and phrases exactly as you write them: a rule wins over the word list, which still covers every word no rule names, and a phrase matches with nothing but whitespace between its words. Another player running Mummer reads more of the original as their fluency with that tongue rises. It stays off during a play unless the director turns it on for that play. No tongue ships with Mummer.
 
 ### Settings and the wheel, refreshed
 
