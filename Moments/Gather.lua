@@ -70,13 +70,19 @@ Moments.define({
     end
 
     -- Event values pass the secret check before they are compared or used as keys.
+    -- Modern clients send (unit, target, castGUID, spellID) and (unit, castGUID, spellID); older
+    -- ones (unit, spell, rank, target) and (unit, spell, rank, lineID, spellID). An older send
+    -- carries no spell id, so those casts are heard at their success instead, once per cast.
     Client.listenUnit("UNIT_SPELLCAST_SENT", "player", function(unit, _, castGUID, spellID)
       castGUID, spellID = Client.readString(castGUID), Client.readNumber(spellID)
       if unit == "player" and spellID then gathered(castGUID, spellID) end
     end)
-    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, castGUID, spellID)
-      castGUID, spellID = Client.readString(castGUID), Client.readNumber(spellID)
-      if unit == "player" and spellID then gathered(castGUID, spellID) end
+    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, castOrSpell, spellOrRank, _, olderSpellID)
+      if unit ~= "player" then return end
+      local spellID = Client.readNumber(spellOrRank)   -- modern: the third value is the spell id
+      if spellID then gathered(Client.readString(castOrSpell), spellID) return end
+      spellID = Client.readNumber(olderSpellID)         -- older: the spell id comes last
+      if spellID then gathered(nil, spellID) end        -- no cast id to remember the send by
     end)
   end,
 })

@@ -118,6 +118,24 @@ local function listOf(words)
   return out
 end
 
+-- A name filter's word list, parsed once per distinct text and kept: every /say, /yell and /emote
+-- heard in a busy town would otherwise re-parse it for every moment and every candidate. Keyed by
+-- the text itself, so an edit reads as a new list; the cache is bounded and wiped when it fills.
+local wordLists, wordListKeys = {}, 0
+local WORD_LISTS_MAX = 64
+local NO_WORDS = {}
+local function wordsOf(filters)
+  local raw = filters and filters.words
+  if type(raw) ~= "string" then return NO_WORDS end
+  local words = wordLists[raw]
+  if not words then
+    if wordListKeys >= WORD_LISTS_MAX then wipe(wordLists); wordListKeys = 0 end
+    words = listOf(raw)
+    wordLists[raw], wordListKeys = words, wordListKeys + 1
+  end
+  return words
+end
+
 -- Titles an RP name may open with; the name the player answers to is the word after them.
 local HONORIFICS = {
   sir = true, dame = true, lady = true, lord = true, master = true, mistress = true, madam = true,
@@ -177,15 +195,16 @@ Moments.define({
       local any = named
       if not any then
         for _, moment in ipairs(ns.Store.voice().moments) do
-          if moment.type == "social.nameSpoken" and moment.enabled and anyWord(message, listOf(moment.filters and moment.filters.words)) then
+          if moment.type == "social.nameSpoken" and moment.enabled
+              and anyWord(message, wordsOf(moment.filters)) then
             any = true
+            break
           end
         end
       end
       if not any then return end
       fire({ targetName = from, targetUnit = unitFor(from) }, function(filters)
-        local words = listOf(filters and filters.words)
-        return named or anyWord(message, words)
+        return named or anyWord(message, wordsOf(filters))
       end)
     end
     for _, event in ipairs({ "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE" }) do Client.listen(event, heard) end
@@ -334,9 +353,10 @@ Moments.define({
       if not now then return end
       previous = auraKeys(now)
     end)
-    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId)
+    -- Modern clients send (unit, castGUID, spellID); older ones (unit, spell, rank, lineID, spellID).
+    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId, _, olderSpellId)
       if readString(unit) ~= "player" then return end
-      local id = Client.readNumber(spellId)
+      local id = Client.readNumber(spellId) or Client.readNumber(olderSpellId)
       local at = GetTime()
       if id then selfCasts["id" .. id] = at end
       local name = id and Client.spellName(id)

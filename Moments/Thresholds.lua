@@ -178,9 +178,9 @@ local function auraMoment(momentType, gained)
         fire(ctx, function(filters)
           local name = firstAccepted(filters)
           if not name then return false end
-          -- A moment with a name filter is the more specific one and is tried first, so its aura
-          -- is the one {buff} names.
-          if Moments.filterText(filters, "name") or ctx.buffName == nil then ctx.buffName = name end
+          -- fireNow runs this match again for the candidate it is about to evaluate, so the aura
+          -- recorded here is the one of the moment that speaks, not of the last one gathered.
+          ctx.buffName = name
           return true
         end)
       end)

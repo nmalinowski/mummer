@@ -231,7 +231,9 @@ local function sendNext()
   end)
   outcome = ok and outcome or "failed"
   if outcome == "later" then
-    tokens = 0
+    -- A whisper outside an instance never drew from the group's allowance (its throttle is its
+    -- own), so its wait must not empty the group's bucket and stall the messages behind it.
+    if not (item.channel == "WHISPER" and not inInstance()) then tokens = 0 end
     return false
   end
   table.remove(queue, 1)

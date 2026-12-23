@@ -12,7 +12,10 @@ local function contains(text, wanted)
   return type(text) == "string" and text:lower():find(wanted:lower(), 1, true) ~= nil
 end
 
-local QUALITY_NAMES = { [0] = "poor", "common", "uncommon", "rare", "epic", "legendary" }
+-- The quality names {item.quality} speaks and the quality filter matches, by the client's number.
+-- Artifact (6) and heirloom (7) loots name too, where the table once stopped at legendary.
+local QUALITY_NAMES = { [0] = "poor", "common", "uncommon", "rare", "epic", "legendary",
+  [6] = "artifact", [7] = "heirloom" }
 
 -- self.itemReceived ------------------------------------------------------------------------------
 
@@ -164,9 +167,10 @@ Moments.define({
   },
   available = function() return Client.supports("UNIT_SPELLCAST_SUCCEEDED") end,
   start = function(fire)
-    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId)
+    -- Modern clients send (unit, castGUID, spellID); older ones (unit, spell, rank, lineID, spellID).
+    Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId, _, olderSpellId)
       if unit ~= "player" or not Moments.wanted("self.itemUsed") then return end
-      local id = Client.readNumber(spellId)
+      local id = Client.readNumber(spellId) or Client.readNumber(olderSpellId)
       local name = id and Client.spellName(id) or nil
       if not isConsumable(id, name) then return end
       fire({ itemName = name or "" }, function(filters)

@@ -79,7 +79,9 @@ Moments.define({
 
     Client.listenUnit("UNIT_HEALTH", "player", function(unit)
       if unit ~= "player" then return end
-      if Client.healthHidden() then previous = nil return end
+      -- No low-health moment switched on: no work at all, and the next look only seeds, so
+      -- switching one on mid-fight cannot read an old percent as a drop.
+      if Client.healthHidden() or not Moments.wanted("combat.lowHealth") then previous = nil return end
       local now = healthPercent()
       local before = previous
       previous = now
@@ -88,14 +90,19 @@ Moments.define({
         if now >= value + REARM then spent[value] = nil end
       end
       if before <= now then return end
-      local crossed, any = {}, false
+      -- No threshold crossed: no fire at all, so a drop that crosses nothing costs one scan and
+      -- nothing else (a fire with no candidate is still a fire something heard).
+      local any = false
       for _, moment in ipairs(ns.Store.voice().moments) do
         if moment.type == "combat.lowHealth" and moment.enabled then
           local value = threshold(moment.filters)
-          if not spent[value] and crossesDown(value, before, now) then any = true end
+          if not spent[value] and crossesDown(value, before, now) then any = true break end
         end
       end
       if not any then return end
+      -- One drop is one chance: every threshold whose crossing matched is spent until health
+      -- climbs back above it, whether the line spoke, was held back or lost its roll.
+      local crossed = {}   -- allocated only now, not on every drop
       fire({}, function(filters)
         local value = threshold(filters)
         if spent[value] or not crossesDown(value, before, now) then return false end

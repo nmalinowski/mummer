@@ -62,6 +62,9 @@ local leftHub = false         -- the pointer has been off the hub since the key 
 local staying = false         -- left open by a tap: clicks choose
 local swallowUp = false       -- the key pressed again on a wheel left open: its release does nothing
 local tabSince = 0            -- seconds pointing at the page tab now pointed at
+local hovered = 0             -- what pick() last returned, kept between frames
+local PICK_AGAIN = 0.5        -- re-pick at least this often, in case the wheel moved under the pointer
+local hoverX, hoverY, hoverAt = 0, 0, -PICK_AGAIN   -- the pointer position and time of that pick
 local ringR = RING_R          -- the slots' radius as laid out now
 local bodyW, bodyH, dotsY = 0, 0, 0
 local SLOT_LABEL_ROOM = SLOT_H - 2 * LABEL_INSET
@@ -158,6 +161,14 @@ local function pick()
   local deg = math.deg(atan2(dx, dy))   -- clockwise from straight up
   if deg < 0 then deg = deg + 360 end
   return math.floor((deg + STEP / 2) / STEP) % SLOTS + 1
+end
+
+-- pick() now, and remember it for the frames until the pointer moves again.
+local function pickNow()
+  local x, y = GetCursorPosition()
+  hoverX, hoverY, hoverAt = x, y, GetTime()
+  hovered = pick()
+  return hovered
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -454,7 +465,11 @@ local function build()
       rank()
       changed = best ~= W.best or second ~= W.second
     end
-    local pointed = pick()
+    -- What the pointer is on only changes when it moves (or the wheel does): re-picking every
+    -- frame would re-measure every tab and slot at frame rate for nothing.
+    local x, y = GetCursorPosition()
+    if x ~= hoverX or y ~= hoverY or GetTime() - hoverAt >= PICK_AGAIN then pickNow() end
+    local pointed = hovered
     if pointed ~= 0 then leftHub = true end
     if pointed ~= selected then selected = pointed; tabSince = 0; changed = true end
     -- Pointing at a page tab for a moment turns to its page (a click does it at once).
@@ -546,6 +561,7 @@ end
 local function placeAtPointer()
   local body = W.body
   body:SetScale(ns.Store.settings().wheelScale or 1)
+  hoverAt = -PICK_AGAIN   -- the wheel moved: what the pointer is on is picked again on the next frame
   local scale = body:GetEffectiveScale()
   local x, y = GetCursorPosition()
   x, y = x / scale, y / scale
@@ -569,6 +585,7 @@ function Wheel.staying() return staying end
 -- Clicks on (EnableMouse) only while a tap holds the wheel open.
 local function setStaying(on)
   staying = on
+  hoverAt = -PICK_AGAIN   -- the hub is measured from elsewhere now: pick again on the next frame
   if W.frame then W.frame:EnableMouse(on) end
 end
 
@@ -595,7 +612,7 @@ function Wheel.open()
   W.frame:Show()
   loadSlots()
   rank()
-  selected = pick()
+  selected = pickNow()
   paintAll()
   W.art:focus(W.art.active, true)
   bindKeys()
@@ -652,12 +669,12 @@ function Wheel.release()
   if swallowUp then swallowUp = false return end
   if staying then return end
   local held = GetTime() - openedAt
-  local pointed = pick()
+  local pointed = pickNow()
   -- A quick tap that never left the hub leaves the wheel open for a click, where chosen.
   if ns.Store.settings().wheelTap == "stay" and held < TAP and pointed == 0 and not leftHub then
     setStaying(true)
     openedAt = GetTime()
-    selected = pick()
+    selected = pickNow()
     paintAll()
     return
   end
@@ -672,7 +689,7 @@ end
 function Wheel.click(button)
   if not open or not staying then return end
   if button == "RightButton" then W.close() return end
-  local pointed = pick()
+  local pointed = pickNow()
   if pointed < 0 then W.jump(-pointed) return end
   local slot = chosen(pointed)
   W.close()
@@ -684,7 +701,7 @@ function Wheel.press()
   if not open then return Wheel.open() end
   if not staying then return false end
   swallowUp = true
-  local slot = chosen(pick())
+  local slot = chosen(pickNow())
   W.close()
   play(slot)
   return true
@@ -719,7 +736,9 @@ end)
 ns.Client.listen("PLAYER_REGEN_ENABLED", function() if not open then unbindSoon() end end)
 
 ns.Bus.on("settings.changed", function(what)
-  if what == "wheelScale" and open then placeAtPointer() end
+  -- The scale changed under the drawn wheel: its borders are snapped to whole pixels of the old
+  -- scale, so the wheel is painted again (as the wheelPageRing change below already does).
+  if what == "wheelScale" and open then placeAtPointer(); paintAll() end
   if what == "reduceMotion" and open then W.art:focus(W.art.active) end
 end)
 ns.Bus.on("settings.changed", function(what)

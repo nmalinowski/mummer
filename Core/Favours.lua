@@ -264,8 +264,10 @@ Client.listen("RESURRECT_REQUEST", function(inviter)
 end)
 Client.listen("PLAYER_ALIVE", raised)
 Client.listen("PLAYER_UNGHOST", raised)
-Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId)
-  if Client.readString(unit) == "player" then castSeen(Client.readNumber(spellId)) end
+-- Modern clients send (unit, castGUID, spellID); older ones (unit, spell, rank, lineID, spellID).
+Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId, _, olderSpellId)
+  if Client.readString(unit) == "player"
+    then castSeen(Client.readNumber(spellId) or Client.readNumber(olderSpellId)) end
 end)
 ns.Bus.on("favour.cured", cured)
 

@@ -212,6 +212,9 @@ Moments.define({
     poll(function()
       if not Moments.wanted("travel.subzone") then here, pending, pendingAt = nil, nil, nil return end
       local now = Client.readString(GetSubZoneText()) or ""
+      -- The first look after the moment is switched on only seeds: standing in a district is not
+      -- entering it, so re-enabling the moment (or switching back to a voice that has it) is silent.
+      if here == nil then here, pending, pendingAt = now, nil, nil return end
       if now == here then pending, pendingAt = nil, nil return end
       if now == pending then
         if pendingAt and GetTime() - pendingAt >= SUBZONE_SETTLE then
@@ -446,15 +449,27 @@ Moments.define({
     return Client.flavor == "forever" and Client.has("C_UnitAuras.GetAuraDataByIndex")
   end,
   start = function(fire)
-    local seated = false
+    local seated      -- whether you are by a campfire; nil when not known (switched off, say)
     local lastFire = {}   -- [momentId] = GetTime() of its last story while seated
     Client.listen("PLAYER_ENTERING_WORLD", function()
       seated, lastFire = byCampfire(), {}
     end)
     poll(function()
       -- No aura look twice a second while no campfire moment is switched on.
-      if not Moments.wanted("travel.campfire") then seated, lastFire = false, {} return end
+      if not Moments.wanted("travel.campfire") then seated, lastFire = nil, nil return end
       local now = byCampfire()
+      if seated == nil then
+        -- The first look after the moment is switched on only seeds: a seat you were already in
+        -- is not a sitting down, and the first story waits its usual interval like any other.
+        seated, lastFire = now, {}
+        if now then
+          local at = GetTime()
+          for _, moment in ipairs(savedMoments()) do
+            if moment.type == "travel.campfire" and moment.enabled then lastFire[moment.id] = at end
+          end
+        end
+        return
+      end
       if now ~= seated then seated, lastFire = now, {} end
       if not seated then return end
       local at, due = GetTime(), nil
