@@ -4,37 +4,27 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3, Kinship or XRP loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-New in 3.2.0: your words keep their parentheses and asterisks, a voice can stutter, lisp, hiss or growl, long lines split themselves, dialects and tongues travel as share codes, and Settings and the wheel are rearranged.
+New in 3.3.0: a tongue builder turns word replacement into rules you write, automatic lines can hold quiet in raids and instances, and the settings window re-flows as you resize it.
 
-## What's new in 3.2.0
+## What's new in 3.3.0
 
-### Speech options
+### Tongue builder
 
-Parentheses and text between asterisks stay exactly as you typed them, through accents, manners and tongues. A voice can also list words and names — people, places, words you coin — that every speech effect leaves alone, even while you are still typing them.
+A tongue's word replacement is now a full builder page (Settings > Voices > Open the tongue builder): rows of whole words and phrases, each replaced exactly as you write them, with a search, paste, a share code and a live preview. A rule wins over the scramble word list, which still covers every word no rule names; a phrase matches whole words with nothing but whitespace between them, and the longest from wins. Rules travel in the `!MUMT1:` share code — its name, words and rules — and in voice packs, and a voice saved before rules existed keeps working, its rules empty.
 
-### Manners
+Another player running Mummer reads more of the original as their fluency with that tongue rises. When a tongue scrambles a line you say, yell or emote, Mummer also sends the original text to a shared channel named for your realm and faction, so other players can learn the tongue: anyone who joins that channel can read the originals, and instance chat originals stay in the instance group. A tongue stays off during a play unless the director turns it on for that play, and importing one does not switch it on. No tongue ships with Mummer.
 
-A voice can stutter, lisp, hiss or growl, at light, moderate or full strength. Manners leave capitalized names alone, so a proper noun never comes out slurred. Drunk and hurt still follow the game.
+### Quiet in instances
 
-### Long lines
+A new setting under Settings > Pacing holds automatic lines back where you choose — raids, raids and battlegrounds, or every instance. Moments say nothing there; the wheel and /mum still speak when you use them.
 
-A line longer than 255 bytes goes out as several chat messages on the same key press. A link, a parenthesis span and an asterisk span stay in one piece when they fit, and lines that grow after variable substitution keep their endings.
+### Settings and the wheel
 
-### Share codes
+The Wheel tab centers its card — the preview on top, with the page name, the key binding and the buttons centered under it — and the preview scales to fit its box at every wheel size. Resize the settings window and every section re-flows to the new width: nothing overflows sideways or overlaps its text at the narrowest or widest sizes.
 
-A custom dialect copies as a `!MUMD1:` code and a tongue as a `!MUMT1:` code (its name, words and rules), ready to paste to another player. A damaged code is refused, and importing a tongue does not switch it on.
+### Fixes
 
-### Tongues
-
-A voice can scramble what you send using a word list you write, and a tongue builder page (Settings > Voices > Open the tongue builder) replaces whole words and phrases exactly as you write them: a rule wins over the word list, which still covers every word no rule names, and a phrase matches with nothing but whitespace between its words. Another player running Mummer reads more of the original as their fluency with that tongue rises. It stays off during a play unless the director turns it on for that play. No tongue ships with Mummer.
-
-### Settings and the wheel, refreshed
-
-Settings jumps to a section from the menu at the top, and the voice settings group speech effects, tongues and chat channels separately. A new Wheel section shows a preview of the page you last edited, with the wheel's size, quick tap and page tabs, a key to bind and a way into the editor. A ripple marks the wheel's opening and each page turn, and a light follows your selection; Reduce motion skips the animations.
-
-### Chat privacy
-
-When a tongue scrambles a line you say, yell or emote, Mummer also sends the original text to a shared channel named for your realm and faction, so other Mummer players can learn the tongue and read more of it as their fluency rises. Anyone who joins that channel can read the originals. Instance chat originals stay in the instance group, even if you also belong to a home party.
+A round of fixes alongside the features: `{buff}` names the aura of the moment that speaks rather than another moment's, a line's target condition reads the person a reply or whisper names, "I gather" and "I use a consumable" fire on older clients too, a throttled whisper no longer empties the group's chat allowance, and the dialect preview no longer draws over the box above it. The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 Older releases are listed in [CHANGELOG.md](CHANGELOG.md).
 
