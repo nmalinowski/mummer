@@ -4,124 +4,39 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3, Kinship or XRP loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-New in 3.1.0: your character can hold a conversation, notice when you are alone or in company, answer a wave with a wave, react to items, and speak to the district you walk into — and deep voices get smarter pacing so they never out-talk their settings.
+New in 3.2.0: your words keep their parentheses and asterisks, a voice can stutter, lisp, hiss or growl, long lines split themselves, dialects and tongues travel as share codes, and Settings and the wheel are rearranged.
 
-## What's new in 3.1.0
+## What's new in 3.2.0
 
-### Conversational replies
+### Speech options
 
-A scene can carry **reply rules**: when someone nearby says a word or phrase, a linked scene is spoken in answer. "Hello, stranger" gets a greeting back; "what brings you here?" gets your character's answer. Whole-word matching, a per-sender cooldown and a pair loop guard keep conversations from running away, and replies spend from the chatter budget like any other line.
+Parentheses and text between asterisks stay exactly as you typed them, through accents, manners and tongues. A voice can also list words and names — people, places, words you coin — that every speech effect leaves alone, even while you are still typing them.
 
-Replies follow the same two-second gap as moments. They stay quiet while you are muted, paused, out of character or in a performance or rehearsal. A reply cannot replace a line you chose yourself.
+### Manners
 
-### Presence moments
+A voice can stutter, lisp, hiss or growl, at light, moderate or full strength. Manners leave capitalized names alone, so a proper noun never comes out slurred. Drunk and hurt still follow the game.
 
-"I am alone", "Someone is nearby", "A crowd gathers around me" and "I am alone again" fire from the players heard speaking or emoting nearby and from your group roster, so a character can speak to solitude or company. On by default. A player who never speaks or emotes is invisible to this — the game offers no way to enumerate nearby strangers.
+### Long lines
 
-### Gesture echo
+A line longer than 255 bytes goes out as several chat messages on the same key press. A link, a parenthesis span and an asterisk span stay in one piece when they fit, and lines that grow after variable substitution keep their endings.
 
-A scene wired to "Someone gestures at me" answers a wave with a wave, a bow with a bow, a salute with a salute. The echo replaces the line's own emote (one key press sends one emote outdoors). On by default; each scene can opt out.
+### Share codes
 
-### Item moments
+A custom dialect copies as a `!MUMD1:` code and a tongue as a `!MUMT1:` code, ready to paste to another player. A damaged code is refused, and importing a tongue does not switch it on.
 
-"I receive an item" listens for your own loot and rewards, with filters for name and quality. Use `{item.name}` and `{item.quality}` in its lines. "I equip an item" groups a gear swap into one event. Its name filter and `{item.name}` apply only to the items you put on. "I use a consumable" can filter potions, food, flasks and bandages by name.
+### Tongues
 
-### Subzone triggers
+A voice can scramble what you send using a word list you write. Another player running Mummer reads more of the original as their fluency with that tongue rises. It stays off during a play unless the director turns it on for that play. No tongue ships with Mummer.
 
-"I enter a district" fires when the subzone changes within a zone — a tavern, a temple district, a neighborhood — with a name filter and a two-second settle against boundary flicker.
+### Settings and the wheel, refreshed
 
-### Smarter pacing for deep voices
+Settings jumps to a section from the menu at the top, and the voice settings group speech effects, tongues and chat channels separately. A new Wheel section shows a preview of the page you last edited, with the wheel's size, quick tap and page tabs, a key to bind and a way into the editor. A ripple marks the wheel's opening and each page turn, and a light follows your selection; Reduce motion skips the animations.
 
-A voice with many moments wired no longer out-talks its presets. Chance is diluted by how many moments share a trigger type, the chatter budget earns more slowly as the total grows, and a trigger type that just spoke is briefly less likely to speak again. Small voices behave exactly as before.
+### Chat privacy
 
-### New variables
+When a tongue scrambles a line you say, yell or emote, Mummer also sends the original text to a shared channel named for your realm and faction, so other Mummer players can learn the tongue and read more of it as their fluency rises. Anyone who joins that channel can read the originals. Instance chat originals stay in the instance group, even if you also belong to a home party.
 
-`{item.name}`, `{item.quality}`, `{presence.count}`, `{presence.state}` and `{gesture}` join the existing set.
-
-## What's new in 3.0.0
-
-Mummer 3.0.0 is the biggest release yet: your whole group can now put on a play together, buffing back from Manners comes built in, and Mummer works with more of the addons roleplayers already use.
-
-### Plays for the whole group
-
-- **Stage a play together.** Put on Hamlet, Romeo and Juliet or a guild drama of your own with your party or raid. Each player is cast in a role, follows the script on a prompter, and says their own lines when their cue comes. As each line is said, everyone's place moves on.
-- **Write or paste a script** on the new Stage page: `ROMEO: But soft...`, emotes and yells, stage directions and scene headings. Long speeches are split into chat-sized lines for you.
-- **Direct the show.** Cast roles from your group, call places with a countdown everyone sees, pause, go back, skip or jump to a scene. Any role nobody plays is read by the director.
-- **Perform in public.** The cast groups up so their lines stay in step, but every line goes out in /say, /yell or /e, so anyone nearby can watch, with or without Mummer.
-- **Rehearse in private.** Run the same play with every line in party or raid chat, for the cast alone. Or rehearse on your own, as one role or reading it through, with nothing said aloud.
-- **Read before you speak.** Your line waits on its card until you click it or press the "Say the waiting line" key, so walking or turning the camera never says it by mistake.
-- **Put it on the calendar.** The Schedule tab makes a calendar event for a showing, for the players you name or as a guild sign-up, and can let the invited actors invite more people.
-- An example scene from Romeo and Juliet to try it with, and `/mumplay` to run everything from chat.
-
-### Courtesy, after Manners
-
-- **Buff them back in one click.** When somebody buffs you, a small card in Mummer's own theme names them and the buff you can give back. A click, or the "Buff them back" key, targets them, casts it and gives your own target back.
-- **A favor ledger** keeps who buffed, raised or cured you and what became of each, and `/mum ask` politely asks your target for a buff you lack.
-- **Thank-you moments** for whoever resurrects or cures you, and class lines in your own accent for when you buff someone back.
-- **Blessings by class**: a paladin picks the blessing each class gets first.
-- **Services**: when somebody in chat asks for water, a portal or a summon you can give, the same card offers it.
-- **Goals**: goals for good manners and for plays, three weekly goals each Monday, and six ranks to climb.
-
-### And more
-
-- **A voice for each place**: pick a voice for the world, dungeons, raids and battlegrounds, and Mummer switches to it as you go.
-- **Pet moments**: a hunter's pet growing hungry, and a companion called out to follow you.
-- **More addons supported**: XRP joins Total RP 3, Kinship and MyRolePlay, and Mummer works with Manners and Ultimate Calendar. See [Works with](#works-with) below.
-
-Scenes, scripts and moments work exactly as before. See [CHANGELOG.md](CHANGELOG.md) for every detail.
-
-### New in 2.4.7
-
-- **Your lines come first**: a moment never pushes aside a line or script step you started, and pausing moments keeps your own waiting line.
-- **Player housing**: neighborhoods and houses count as the open world, for moments and for lines that wait for a key press.
-- **Drafts survive**: a moment being edited, Paste many and the script box keep what you typed when the window closes.
-- **Clearer accents and safer typing**: words that Troll, Stranglethorn and Dwarf listed twice read as meant, and typed chat is left alone during an encounter's chat lockdown and never cut short.
-- Fixes from 2.4.1 to 2.4.6 made meetings need a real hello, gave a waiting line 20 seconds (with a countdown that pauses), sent Party and Raid scenes to the instance channel in finder groups, and added `{player.they}`, `{memory.ago}` and capitalized variables. See [CHANGELOG.md](CHANGELOG.md).
-
-### New in 2.4.0
-
-- **A friendlier wheel**: scenes show their icons (pick one from the icon picker), a quick tap can keep the wheel open to click, and a ring of named pages sits inside it.
-- **Scenes at your fingertips**: drag a scene's icon to an action bar for a button that plays it, give up to ten favorite scenes keys of their own, and open the emote search with a key.
-- **New moments**: your gold reaches an amount, your combo points or other class power fill up, and a buff starts or ends. Every moment can now be kept to the world, dungeons, raids or battlegrounds.
-- **A lore journal** that keeps every zone tale you hear, with `/mum journal`.
-- **RP Currently**: a scene can set the Currently text on your Total RP 3 or MyRolePlay profile when it is said.
-- **Scripts run other addons' commands**, such as a mount or outfit addon's slash command, as a step.
-- **Most used**, a card for the line waiting for a key press, a right-click menu on the minimap button, a first-run setup and a What's new note.
-
-### New in 2.3.0
-
-- **Personality presets**: twelve ready-made personalities, each with six scenes, chosen by you or by the personality traits on your Total RP 3, Kinship or MyRolePlay profile.
-- **Zone lore**: three short tales for each of 79 zones, told by `{lore}`, the Local lore scene or `/mum lore`.
-- **Eleven new moments**: your pet dies, is badly hurt or levels up, your mana runs low, a friend comes online, you learn a spell, your reputation rises, your bags fill up, you defeat a boss, land a critical hit or interrupt a spell.
-- **Critter and corpse reactions**, **keys for a random line, quirk or emote**, a **better emote picker** with moods and favorites, a **data bar launcher**, the window **closing in combat**, and `/mum last`.
-
-### New in 2.2.0
-
-- **Drunk and hurt speech**: a voice can slur its lines more at each stage the game tells you of (tipsy, drunk, smashed) and falter with pauses and stammers when badly hurt, on top of any accent. Both are off until you switch them on in Settings.
-- **Your pet speaks**: a scene sent to "My pet" speaks for your pet or companion as your emote about it, and `{pet.name}` puts its name in any line.
-- **Fuller allied-race accents**: Nightborne, Void Elf, Worgen, Mechagnome, Kul Tiran, Zandalari, Mag'har, Highmountain, Lightforged, Dracthyr and Earthen have many more words of their own, and Dark Iron Dwarf and Vulpera are new.
-- **A lighter Mummer** (2.1.2): moments you haven't switched on no longer cost work in the background, each combat-log event is read once instead of once per kill moment, and a custom dialect's word list is built once.
-- **Tauren (Moo)** (2.1.0): a dialect of cow puns, herd talk and the odd "Moo."
-
-### New in 2.0.0
-
-- **Total RP 3 and Kinship**, alongside MyRolePlay: profiles link to voices, names, titles and pronouns come from the followed profile, and setting IC or OOC in Mummer now sets it in the followed addon too. Precedence is Total RP 3, then Kinship, then MyRolePlay.
-- **A speech dialect engine**: dialects covering every playable race (including Stranglethorn Troll, Zandalari, Pirate and WoW Forever's Skyborne), each with 200+ dictionary entries and phonetic letter rules; typed chat is dialected before it is sent, with strength, per-channel toggles and an optional "rewrite as I type" mode.
-- **The dialect builder**: rows of words and phrases and rows of letter sounds, with a live preview. The first row names the dialect and adds it to the Speech dialect list beside the built-ins.
-- **Pacing, reworked**: a chatter budget (a token bucket that refills over time) replaces the flat overall chance roll. Ordinary lines cost from it, ambient lines cost more, urgent moments are free; each moment's priority can be set, and the 10-second gate is now a 2-second floor.
-- **Race and class starters**: home-ground and racial scenes for every race, a fused race-and-class scene (such as "Darkspear Priest") played on login, and class scenes installed with the voice.
-- **Five scene features**: fragment scenes (@lead/@speech/@close), scripted scenes, social memory, line conditions and a session mood.
-- **New moments and variables**: weather, campfire stories, social gestures, buffs, whispers, idle, skill-ups, bank and auction visits, a kill counter, and variables such as `{weather}`, `{buff}`, `{whisper}`, `{skill}`, `{kills}`, `{mood}` and `{memory.times}`.
-- **A Mummer button in the Escape menu**, chained below other addons' menu buttons and given room by the menu.
-
-<!--
-Screenshots to take for this page and the CurseForge page:
-1. The scene page in the Storybook theme: lines with variable chips, the live preview, When and On the wheel.
-2. The context wheel held open in the world, a suggestion lit and the hub previewing the next line.
-3. The moment editor open under a moment row, with a spell filter filled in.
-4. Settings: the pacing presets (Quiet, Moderate, Chatty, Custom) and the In character group.
-5. The same scene page in Modern Dark, Blizzard and EllesmereUI side by side.
--->
+Older releases are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Moments:** "I enter a district" and "I sit by a campfire" no longer speak for a place you were already in when you switch the moment on or change to a voice that has it. The first look only seeds, as the other moments do.
+- **Low health:** "My health is low" does no work at all while no such moment is switched on, and a drop that crosses no threshold no longer allocates or fires.
+- **Buffs:** When several "I gain a buff" or "I lose a buff" moments answer one aura change, `{buff}` names the aura of the moment that speaks, not another moment's aura.
+- **Line conditions:** A line's target condition (friend, enemy, met before) reads the person a reply, whisper or meeting names, not whoever you happen to be targeting.
+- **Older clients:** "I gather", "I use a consumable", the buff tracker and favor casting read the spell id from the older spellcast event arguments too, so these moments fire where they once stayed silent. On those clients a gather is heard at the cast's success rather than its send.
+- **Items:** `{item.quality}` names artifact and heirloom loots instead of staying blank.
+- **Group chat:** A whispered message the game throttles no longer empties the group's chat allowance and stalls the messages queued behind it.
+- **Performance:** The group roster scan reuses its unit list instead of building one per update, the record of recent meetings stops growing after a while, and "Someone says my name" parses its word lists once instead of per message heard.
+- **Wheel:** What the pointer is on is re-checked when the pointer moves rather than every frame, and the wheel's edges stay crisp when you change its size while it is open.
+- **Dialect page:** The preview lays the page out again when the transformed sample rewraps, so it no longer draws over the box above it. At narrow window widths the search box gets its own row instead of sitting under the action buttons.
+- **Prompter:** Start, Company and Leave say what they do on hover, like the other buttons.
+
 ## 3.2.0
 
 - **Settings:** Jump to a section from the menu at the top. The pacing table has alternating rows, and the voice settings group speech effects, tongues and chat channels separately. About no longer shows the SpeakEasy callout.
