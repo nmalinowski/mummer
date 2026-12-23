@@ -68,6 +68,21 @@ test("reserved words cannot be scene names and run their command instead", funct
   eq(#sent(), 0)
 end)
 
+test("ask, favors and favours stay commands and cannot name a scene", function()
+  local ns = setup()
+  for _, name in ipairs({ "ask", "favors", "favours", "ASK", "Ask the innkeeper", "Favors the brave", "Favours owed" }) do
+    local scene, err = ns.Store.addScene(name)
+    eq(scene, nil, name); eq(err, ns.L("SCENE_NAME_RESERVED"), name)
+  end
+  slash("ask")
+  eq(#sent(), 0, "ask does not play a scene")
+  eq(printed()[1], ns.L.FAVOUR_ASK_NOBODY)
+  slash("favors")
+  eq(ns.Window.current(), "favours")
+  slash("favours")
+  eq(ns.Window.current(), "favours")
+end)
+
 test("a scene name whose first word is a command is refused on add and rename", function()
   local ns = setup()
   for _, name in ipairs({ "Test Drive", "mute the bells", "  Pace yourself", "Voice of Reason" }) do

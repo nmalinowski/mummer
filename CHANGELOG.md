@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.2
+
+- **Slash commands:** A scene can no longer start with Ask, Favors, or Favours. `/mum ask`, `/mum favors`, and `/mum favours` keep their own jobs. A scene already saved under one of those names becomes "Scene ..." on the next login.
+- **Names:** Chat and the group roster now spell a realm the same way. A space, hyphen, or dot in the realm name no longer makes one player count as two. Presence, replies, favors, and asks use that spelling. A favor or a memory saved under the old spelling stays as it was.
+- **Plays:** When you direct a play and `/mumplay pause` or `/mumplay back` cannot run from where the play is, Mummer says the play cannot do that just now. Someone who is not the director still hears that only the director can.
+
 ## 3.1.1
 
 - **Conversational replies:** Replies stay quiet while muted, paused, out of character or on stage. They respect the delay after a loading screen and the two-second gap between lines. A reply no longer replaces a line you chose or plays after you remove its rule.

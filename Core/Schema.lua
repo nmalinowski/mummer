@@ -28,6 +28,7 @@ local RESERVED = {
   export = true, import = true, pace = true, link = true, classes = true, gallery = true, theme = true,
   debug = true, starters = true, personality = true, lore = true, random = true, quirk = true, last = true,
   journal = true, setup = true, news = true,
+  favors = true, favours = true, ask = true,
 }
 
 -- Note kinds in the order they are reported; each maps to a locale key taking a count.

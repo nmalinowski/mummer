@@ -441,6 +441,20 @@ test("scene names are made unique ignoring case, cut to 64 bytes and kept off co
   eq(#again, 0)
 end)
 
+test("a saved scene named Ask, Favors or Favours is renamed so the slash command stays the command", function()
+  local ns = fresh()
+  local db = voiceWith(nil, function(v)
+    v.scenes = { { id = 1, name = "Ask", lines = {} }, { id = 2, name = "Favors the brave", lines = {} },
+                 { id = 3, name = "Favours", lines = {} } }
+    v.moments = {}; v.wheel = nil
+  end)
+  local out = ns.Schema.repair(db)
+  local s = out.voices.v1.scenes
+  eq(s[1].name, "Scene Ask")
+  eq(s[2].name, "Scene Favors the brave")
+  eq(s[3].name, "Scene Favours")
+end)
+
 test("dialect rules lose escape codes and are capped at 1,000 on load", function()
   local ns = fresh()
   local many = {}
