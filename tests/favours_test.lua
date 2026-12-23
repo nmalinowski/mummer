@@ -487,3 +487,31 @@ test("expired requests are released without dropping a more recent request", fun
   end
   error("request queue not found")
 end)
+
+test("the buff back title and text leave the close button clear", function()
+  local ns = loaded()
+  buffedByBob()
+  local parts = card(ns)
+  for _, theme in ipairs({ "modern", "storybook", "blizzard" }) do
+    truthy(ns.Theme.use(theme))
+    eq(overlap(parts.title.frame, parts.close.frame), false, theme)
+    eq(overlap(parts.text.frame, parts.close.frame), false, theme)
+    truthy(within(parts.hint.frame, parts.frame))
+  end
+end)
+
+test("a theme change waits until combat ends to resize the secure card", function()
+  local ns = loaded()
+  buffedByBob()
+  local parts = card(ns)
+  local height = parts.frame:GetHeight()
+  local roomy = ns.Theme.copy("modern")
+  roomy.metrics.pad = 24
+  ns.Theme.register("roomy", roomy)
+  WORLD.combat = true
+  truthy(ns.Theme.use("roomy"))
+  eq(parts.frame:GetHeight(), height)
+  WORLD.combat = false
+  fire("PLAYER_REGEN_ENABLED")
+  truthy(parts.frame:GetHeight() > height)
+end)
