@@ -81,7 +81,10 @@ end
 local function layout()
   local pad, gap = Theme.metric("pad"), Theme.metric("gap")
   local inner = WIDTH - 2 * pad - ICON - gap
-  for _, label in ipairs({ card.title, card.text, card.hint }) do label:setWidth(inner) end
+  local closeSize = card.close.frame:GetWidth()
+  card.title:setWidth(inner - closeSize - gap)
+  card.text:setWidth(inner)
+  card.hint:setWidth(inner)
   card.icon:ClearAllPoints()
   card.icon:SetPoint("TOPLEFT", card.frame, "TOPLEFT", pad, -pad)
   card.icon:SetSize(ICON, ICON)
@@ -92,6 +95,7 @@ local function layout()
     label.frame:ClearAllPoints()
     label.frame:SetPoint("TOPLEFT", card.frame, "TOPLEFT", x, -y)
     y = y + label.frame:GetHeight() + gap / 2
+    if label == card.title then y = math.max(y, pad / 2 + closeSize + gap / 2) end
   end
   card.frame:SetSize(WIDTH, math.max(y, pad + ICON) + pad)
 end
@@ -144,7 +148,10 @@ local function build()
       elseif shown then ns.Favours.letGo(shown.favour.id) end
     end })
   UI.Tooltip.attach(frame, L.BUFF_BACK_TIP)
-  UI.restyle(function() if card.frame:IsShown() then layout() end end)
+  UI.restyle(function()
+    if not card.frame:IsShown() then return end
+    if locked() then behind = true else layout() end
+  end)
 end
 
 local function hide()

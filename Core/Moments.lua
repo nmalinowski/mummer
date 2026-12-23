@@ -150,6 +150,8 @@ local function heldBack(moment, scene, cooldown, now)
   return nil
 end
 
+-- Reply rules have no saved moment id or individual timer. Their caller supplies the liveness
+-- check and tracks the sender cooldown when a held reply finishes.
 function Moments.evaluate(moment, ctx, opts)
   opts = opts or {}
   local def = defs[moment.type]
@@ -193,7 +195,7 @@ function Moments.evaluate(moment, ctx, opts)
     fromMoment = true,
     -- Checked again before a held line or a script's later step is said: the moment is still in
     -- the active voice, switched on and pointed at this scene.
-    live = function()
+    live = opts.live or function()
       for _, candidate in ipairs(ns.Store.voice().moments) do
         if candidate == moment then return candidate.enabled and candidate.sceneId == sceneId end
       end
@@ -207,12 +209,13 @@ function Moments.evaluate(moment, ctx, opts)
         if ns.Pacing and ns.Pacing.noteFired then ns.Pacing.noteFired(moment.type) end
       elseif stamp then
         if lastSpoke == stamp then lastSpoke = previousSpoke end
-        if startedAt[moment.id] == stamp then startedAt[moment.id] = previousStart end
+        if moment.id and startedAt[moment.id] == stamp then startedAt[moment.id] = previousStart end
         if spent and spentEpoch == epoch and tokens ~= nil then
-          tokens = math.min(ns.Pacing.BUCKET_CAP, tokens + spent)   -- an unsaid line spends nothing
+          Moments.refundBudget(spent)
         end
       end
       log(moment, result, { text = sentText })
+      if opts.onResult then opts.onResult(result) end
     end,
   })
   if outcome == "said" and ns.Mood then ns.Mood.onMoment(moment.type) end
@@ -221,7 +224,7 @@ function Moments.evaluate(moment, ctx, opts)
     previousSpoke, previousStart = lastSpoke, startedAt[moment.id]
     timersVoice = ns.Store.voice().key
     lastSpoke = GetTime()
-    startedAt[moment.id] = lastSpoke
+    if moment.id then startedAt[moment.id] = lastSpoke end
     if outcome == "primed" then stamp = lastSpoke end
     if cost > 0 then
       accrue(lastSpoke)

@@ -19,16 +19,8 @@ local PAIR_COOLDOWN = 10
 -- How long a sender is remembered after their last word (seconds).
 local SENDER_KEEP = 300
 
--- The most replies that may fire in one chat message, however many rules match.
-local MAX_PER_MESSAGE = 1
-
-local recentSender = {}   -- [bareName] = GetTime() of the last reply fired to this sender
-local recentPair = {}     -- [bareName] = GetTime() of the last message heard from this sender that fired
-
-local function bare(name)
-  if type(name) ~= "string" then return nil end
-  return (name:gsub("%-.*$", ""))
-end
+local recentSender = {}   -- [fullName] = time of the last reply
+local recentPair = {}     -- [fullName] = time of the message that triggered it
 
 local function isWordChar(char)
   return char:find("^[%w_]") ~= nil or char:byte() >= 128
@@ -38,7 +30,7 @@ end
 -- either side. A multi-word phrase matches as a substring with word boundaries at each end.
 local function hasPhrase(text, phrase)
   if type(phrase) ~= "string" or phrase == "" then return false end
-  text, phrase = text:lower(), phrase:lower()
+  phrase = phrase:lower()
   local pos = 1
   while true do
     local first, last = text:find(phrase, pos, true)
@@ -53,24 +45,26 @@ local function hasPhrase(text, phrase)
 end
 
 -- Every reply rule in the active voice whose match phrase appears in the message. Returns an
--- array of { scene, rule } pairs, longest match first (a specific phrase beats a generic word).
+-- array of { source, rule } pairs, longest match first (a specific phrase beats a generic word).
 local function matchingRules(message)
   local voice = ns.Store.voice()
   if not voice then return nil end
-  local found = {}
+  message = message:lower()
+  local found
   for _, scene in ipairs(voice.scenes) do
     if scene.enabled and scene.replies then
       for _, rule in ipairs(scene.replies) do
         if hasPhrase(message, rule.match) then
           local replyScene = ns.Store.scene(rule.sceneId)
           if replyScene and replyScene.enabled then
-            found[#found + 1] = { scene = replyScene, rule = rule }
+            found = found or {}
+            found[#found + 1] = { source = scene, rule = rule }
           end
         end
       end
     end
   end
-  if #found == 0 then return nil end
+  if not found then return nil end
   table.sort(found, function(a, b) return #a.rule.match > #b.rule.match end)
   return found
 end
@@ -97,10 +91,8 @@ end
 -- Handle one overheard chat message. Returns true when a reply was fired (or primed).
 function Replies.hear(message, sender)
   if type(message) ~= "string" or message == "" then return false end
-  local name = bare(sender)
-  if not name or name == "" then return false end
-  local mine = bare((UnitName("player")))
-  if mine and name == mine then return false end
+  local name = ns.Comm.fullName(sender)
+  if not name or name == ns.Comm.me() then return false end
 
   local now = GetTime()
   prune(now)
@@ -109,32 +101,31 @@ function Replies.hear(message, sender)
   local found = matchingRules(message)
   if not found then return false end
 
-  local fired = 0
   for _, entry in ipairs(found) do
-    if fired >= MAX_PER_MESSAGE then break end
-    local cost = ns.Pacing.cost("normal", nil)
-    if cost > 0 and not ns.Moments.spendBudget(cost) then break end
-    local outcome = ns.Speaker.play(entry.scene, { targetName = name, replyTo = message }, {
-      fromReply = true,
-      onResult = function(result)
-        if result == "said" or result == "primed" then
-          recentSender[name] = GetTime()
-          recentPair[name] = now
-          if ns.Pacing then ns.Pacing.noteFired("social.reply") end
-        else
-          ns.Moments.refundBudget(cost)
+    local source, rule = entry.source, entry.rule
+    local moment = { type = "social.reply", sceneId = rule.sceneId, icOnly = true,
+                     pinned = true, chance = 100, cooldown = 0 }
+    local result = ns.Moments.evaluate(moment, { targetName = name, replyTo = message }, {
+      live = function()
+        if not source.enabled or not source.replies or ns.Store.scene(source.id) ~= source then return false end
+        for _, current in ipairs(source.replies) do
+          if current == rule then return true end
         end
+        return false
+      end,
+      onResult = function(outcome)
+        if recentPair[name] ~= now then return end
+        if outcome == "said" then recentSender[name] = GetTime()
+        else recentSender[name], recentPair[name] = nil, nil end
       end,
     })
-    if outcome == "said" or outcome == "primed" then
-      fired = fired + 1
-      recentSender[name] = GetTime()
-      recentPair[name] = now
-    else
-      ns.Moments.refundBudget(cost)
+    if result.outcome == "said" or result.outcome == "primed" then
+      recentSender[name], recentPair[name] = GetTime(), now
+      return true
     end
+    if not result.roll then break end
   end
-  return fired > 0
+  return false
 end
 
 -- Forget all sender state (on world entry, so a zone change starts fresh).
