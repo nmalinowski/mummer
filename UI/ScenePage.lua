@@ -77,20 +77,40 @@ end
 ScenePage.inert = inert
 
 -- Lay frames out left to right from (x0, -y0) of parent, each { frame, width, height }, starting
--- a new row when the next would pass width. Returns the height used.
-function ScenePage.flow(parent, items, width, y0, gap)
-  local x, y, rowH = 0, y0 or 0, 0
+-- a new row when the next would pass width. With center, each row is centered in width instead of
+-- hugging the left. Returns the height used.
+function ScenePage.flow(parent, items, width, y0, gap, center)
+  local y0 = y0 or 0
+  -- First pass: the rows and each row's width and height, so a centered row can be offset whole.
+  local rows, row, x = {}, {}, 0
   for _, item in ipairs(items) do
     local w, h = item.width or item.frame:GetWidth(), item.height or item.frame:GetHeight()
     if x > 0 and x + w > width + 0.001 then
-      x, y, rowH = 0, y + rowH + gap, 0
+      rows[#rows + 1] = row
+      row, x = {}, 0
     end
-    item.frame:ClearAllPoints()
-    item.frame:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+    row[#row + 1] = { item = item, w = w, h = h }
     x = x + w + gap
-    if h > rowH then rowH = h end
   end
-  return y + rowH - (y0 or 0)
+  rows[#rows + 1] = row
+  -- Second pass: place the rows.
+  local y, height = y0, 0
+  for _, r in ipairs(rows) do
+    local rowW, rowH = -gap, 0
+    for _, entry in ipairs(r) do
+      rowW = rowW + entry.w + gap
+      if entry.h > rowH then rowH = entry.h end
+    end
+    local x = center and math.max(0, (width - rowW) / 2) or 0
+    for _, entry in ipairs(r) do
+      entry.item.frame:ClearAllPoints()
+      entry.item.frame:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+      x = x + entry.w + gap
+    end
+    y = y + rowH + gap
+    height = y - gap - y0
+  end
+  return height
 end
 
 ----------------------------------------------------------------------------------------------------

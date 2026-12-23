@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Wheel settings:** The tab centers its card — the wheel preview on top, with the page name, the key binding and the buttons centered under it — and the preview scales to fit its box at every wheel size.
+- **Settings window:** Resize the window and every section re-flows to the new width. The page is checked at the narrowest and widest sizes: no section overflows sideways or overlaps its text, and the wheel tab stays centered at any width.
 - **Quiet in instances:** A new setting under Settings > Pacing holds automatic lines back where you choose — raids, raids and battlegrounds, or every instance. Moments say nothing there; the wheel and /mum still speak when you use them.
 - **Moments:** "I enter a district" and "I sit by a campfire" no longer speak for a place you were already in when you switch the moment on or change to a voice that has it. The first look only seeds, as the other moments do.
 - **Low health:** "My health is low" does no work at all while no such moment is switched on, and a drop that crosses no threshold no longer allocates or fires.
