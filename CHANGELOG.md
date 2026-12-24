@@ -11,6 +11,7 @@
 - **Animation:** Pages fade and slide in, the segmented pill glides between segments, selector cards lift on hover, sliders ease to a preset's values, and a theme change crossfades the window, matching the polish of the context wheel. The Reduce motion setting turns all of it off at once, and no animation delays a setting from applying.
 - **Themes:** All existing themes remain available and are picked from selector cards in Look and Wheel: Automatic, Storybook, Modern, Blizzard, and Ellesmere when EllesmereUI is installed. The new widgets draw from the theme tokens, so every control renders correctly in every theme.
 - **Scene page:** A scene's enabled switch is a toggle and its cooldown is a slider with a value box. The Lines, When and On the wheel sections are segmented tabs instead of one stacked scroll.
+- **Tongue channel:** The channel Mummer joins to share tongue originals no longer takes channel 1, General's place. It waits until the game's own channels have settled before joining, and a channel an older Mummer left in slot 1 is given up and rejoined behind them. The channel name now ends in a short hash of your realm and faction, so realms whose names read alike after stripping never share a channel by accident.
 
 ## 3.3.1
 
