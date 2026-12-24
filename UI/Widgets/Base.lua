@@ -134,6 +134,67 @@ function UI.font(object, fontKey)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- Animation
+----------------------------------------------------------------------------------------------------
+
+-- The one motion helper, in the shape the compass already uses: an OnUpdate that gathers elapsed
+-- time, eases out over a short run, and is taken off again at the end. Motion is paint only: a
+-- widget changes its value first and animates what shows it, never the other way round.
+
+-- Whether the player has asked for no motion. Asked each time, so turning the setting on stops
+-- the next animation at once; the saved data may not be there yet early on.
+local function reducedMotion()
+  if not (ns.Store and ns.Store.settings) then return false end
+  local ok, settings = pcall(ns.Store.settings)
+  return ok and type(settings) == "table" and settings.reduceMotion and true or false
+end
+
+UI.reducedMotion = reducedMotion
+
+-- Ease-out cubic, as the compass eases: fast at first, settling in. t is held inside 0 to 1.
+function UI.easeOut(t)
+  if t < 0 then t = 0 elseif t > 1 then t = 1 end
+  return 1 - (1 - t) ^ 3
+end
+
+local animHosts = setmetatable({}, { __mode = "k" })   -- a frame -> its animation host
+
+-- Run step(eased) from 0 to 1 over seconds (a short 0.15 to 0.25 in practice), then done() if
+-- given. Reduced motion, a hidden frame, or no time to run means step(1) at once with no
+-- OnUpdate left running. A new call for the same frame replaces the run in flight. Returns a
+-- function that stops the run where it stands.
+function UI.animate(frame, seconds, step, done)
+  local host = animHosts[frame]
+  if not host then
+    host = CreateFrame("Frame", nil, frame)
+    animHosts[frame] = host
+  end
+  host:SetScript("OnUpdate", nil)
+  if reducedMotion() or type(seconds) ~= "number" or seconds <= 0 or not host:IsShown() then
+    step(1)
+    if done then done() end
+    return function() end
+  end
+  local elapsed, stopped = 0, false
+  host:SetScript("OnUpdate", ns.Guard.wrap(function(_, dt)
+    if stopped then return end
+    elapsed = elapsed + (dt or 0)
+    local t = elapsed / seconds
+    if t >= 1 then
+      host:SetScript("OnUpdate", nil)
+      step(1)
+      if done then done() end
+    else
+      step(UI.easeOut(t))
+    end
+  end, "UI.animate"))
+  return function()
+    stopped = true
+    host:SetScript("OnUpdate", nil)
+  end
+end
+
+----------------------------------------------------------------------------------------------------
 -- Border and background
 ----------------------------------------------------------------------------------------------------
 

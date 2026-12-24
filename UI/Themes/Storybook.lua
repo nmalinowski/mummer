@@ -16,6 +16,7 @@ ns.Theme.register("storybook", {
     chip = { 0.97, 0.94, 0.85, 1 }, chipInk = { 0.48, 0.16, 0.09, 1 },
     btn = accent, btnInk = selInk, btnPlain = { 0.83, 0.76, 0.61, 1 }, btnPlainInk = ink,
     danger = { 0.60, 0.10, 0.10, 1 }, ok = { 0.25, 0.45, 0.20, 1 }, shadow = { 0, 0, 0, 0.55 },
+    toggleOff = { 0.45, 0.38, 0.27, 0.65 }, segBg = { 0.83, 0.76, 0.61, 0.95 },
   },
   fonts = {
     head = { "Fonts\\MORPHEUS.TTF", 18, "" },
@@ -23,5 +24,6 @@ ns.Theme.register("storybook", {
     small = { "Fonts\\FRIZQT__.TTF", 10, "" },
   },
   textures = { bg = PARCHMENT, page = PARCHMENT, side = false, title = false, button = false, edge = false },
-  metrics = { pad = 12, gap = 6, row = 22, edge = 3, titleBar = 30 },
+  metrics = { pad = 12, gap = 6, row = 22, edge = 3, titleBar = 30,
+              toggleW = 40, toggleH = 20, segH = 28, cardW = 148, cardH = 104, cardStage = 54 },
 })

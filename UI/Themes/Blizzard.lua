@@ -14,6 +14,7 @@ ns.Theme.register("blizzard", {
     chip = { 0.16, 0.13, 0.06, 1 }, chipInk = gold,
     btn = { 0.54, 0.08, 0.08, 1 }, btnInk = gold, btnPlain = { 0.23, 0.16, 0.09, 1 }, btnPlainInk = gold,
     danger = { 1, 0.25, 0.25, 1 }, ok = { 0.25, 0.85, 0.25, 1 }, shadow = { 0, 0, 0, 0.7 },
+    toggleOff = { 0.27, 0.27, 0.27, 0.65 }, segBg = { 0.13, 0.11, 0.09, 0.95 },
   },
   fonts = {
     head = { FONT, 16, "" },
@@ -26,5 +27,6 @@ ns.Theme.register("blizzard", {
   },
   -- The game's own art is drawn in its own colors.
   untinted = { bg = true },
-  metrics = { pad = 12, gap = 6, row = 22, edge = 2, titleBar = 30 },
+  metrics = { pad = 12, gap = 6, row = 22, edge = 2, titleBar = 30,
+              toggleW = 40, toggleH = 20, segH = 28, cardW = 148, cardH = 104, cardStage = 54 },
 })

@@ -95,6 +95,7 @@ UI/Widgets/Base.lua
 UI/Widgets/Compass.lua
 UI/Widgets/Basic.lua
 UI/Widgets/Input.lua
+UI/Widgets/Controls.lua
 UI/Widgets/Menu.lua
 UI/Widgets/List.lua
 UI/Chips.lua
