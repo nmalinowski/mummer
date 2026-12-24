@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.4.0
+
+- **Menu redesign:** Settings is no longer one scrolling page of groups. It is a set of tabbed panels (Pacing, Voice, Places, Look and Wheel, Keys and Share, About), with settings laid out two to a row in rich panels. The window remembers the last panel you used in each section.
+- **Toggles:** Every checkbox in Settings is now a toggle switch (40 by 20, animated as it slides) with the same setting underneath: mute, in-character options, dialect and tongue switches, the minimap button, hiding in combat, and the rest.
+- **Sliders:** Numeric settings are sliders with an editable value box beside them, including dialect strength, the custom pacing chance, prime expiry, window scale and wheel scale. Drag, scroll, or type the number.
+- **Segmented controls:** Short fixed choices are one-click segmented controls instead of dropdowns, including manner level (0 to 3), quiet in instances (Off, Raids, Raids and battlegrounds, Every instance) and wheel tap (Play, Stay).
+- **Selector cards:** Pacing presets (Quiet, Moderate, Chatty, Custom), voices and themes are picked from styled selector cards, each with a live miniature preview of the choice, an accent ring on the one in use and grey for the rest. Picking Custom pacing reveals its chance slider, mute toggle and quiet-instances control.
+- **Dialect and tongue builders:** Both builders are now in the sidebar navigation instead of behind buttons inside the Voices group.
+- **Animation:** Pages fade and slide in, the segmented pill glides between segments, selector cards lift on hover, sliders ease to a preset's values, and a theme change crossfades the window, matching the polish of the context wheel. The Reduce motion setting turns all of it off at once, and no animation delays a setting from applying.
+- **Themes:** All existing themes remain available and are picked from selector cards in Look and Wheel: Automatic, Storybook, Modern, Blizzard, and Ellesmere when EllesmereUI is installed. The new widgets draw from the theme tokens, so every control renders correctly in every theme.
+- **Scene page:** A scene's enabled switch is a toggle and its cooldown is a slider with a value box. The Lines, When and On the wheel sections are segmented tabs instead of one stacked scroll.
+
 ## 3.3.1
 
 - **Prompter:** The card's once-a-second status refresh now runs only while the card is up — a closed prompter no longer keeps a timer waking every second for nothing — and starts again on the next show. The places countdown and a play arriving piece by piece still update each second while the card is shown.
