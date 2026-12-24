@@ -10,7 +10,7 @@ New in 3.4.0: the menu is rebuilt. Settings is a set of tabbed panels with toggl
 
 ### A rebuilt menu
 
-Settings is no longer one long scrolling page. It is a set of tabbed panels (Pacing, Voice, Places, Look and Wheel, Keys and Share, About) laid out two settings to a row, so the setting you want is a click away instead of a scroll away. The dialect and tongue builders have moved out of the Voices group and into the sidebar, next to Scenes, the Wheel, Stage and Favours.
+Settings is no longer one long scrolling page. It is a set of tabbed panels (Pacing, Voice, Places, Look and Wheel, Keys and Share, About) laid out two settings to a row, so the setting you want is a click away instead of a scroll away. The dialect and tongue builders are in the sidebar too, next to Scenes, the Wheel, Stage and Favours. The buttons in the Voices group stay.
 
 ### Toggles, sliders and cards
 
@@ -18,7 +18,7 @@ Checkboxes are now proper toggles that slide as they switch. Numbers that were t
 
 ### Polish, in every theme
 
-The new panels animate the way the context wheel does: pages fade and slide in, the segmented pill glides, cards lift as you hover, and switching theme crossfades the window instead of snapping it. Every existing theme stays yours to pick (Automatic, Storybook, Modern, Blizzard, and Ellesmere when EllesmereUI is installed), and the new controls draw in all of them. Turn on **Reduce motion** and every animation stops at once; a setting always applies the moment you click, whether it animates or not.
+The new panels animate: pages fade in, the segmented pill glides, a toggle's knob slides as it switches, and a slider set from code eases to the new value. Every existing theme stays yours to pick (Automatic, Storybook, Modern, Blizzard, and Ellesmere when EllesmereUI is installed), and the new controls draw in all of them. Turn on **Reduce motion** and every animation stops at once; a setting always applies the moment you click, whether it animates or not.
 
 Older releases are listed in [CHANGELOG.md](CHANGELOG.md).
 
