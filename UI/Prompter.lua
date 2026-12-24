@@ -23,6 +23,7 @@ local DRAG_MIN = 3
 local P   -- the card's parts, once built
 local hidden = false          -- closed by the player until the next play or offer
 local offerRole               -- the role index chosen to ask for in the offer shown
+local ticker                  -- the once-a-second status refresh, running only while the card is up
 
 local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
@@ -219,6 +220,24 @@ local function paintSession(session)
   paintControls(session)
 end
 
+-- The places countdown and a play arriving piece by piece change what the card says each second.
+-- The ticker runs only while the card is up: a tick that finds it hidden stops it, and paint()
+-- starts it again on the next show, so a closed card costs no wakeups at all.
+local function tick()
+  if not P.frame:IsShown() then
+    if ticker then ticker:Cancel() end
+    ticker = nil
+    return
+  end
+  if P.mode ~= "session" then return end
+  local session = ns.Stage.current()
+  if session and (session.state == "places" or not session.play) then
+    local before = P.status.frame:GetHeight()
+    P.status:setText(statusText(session))
+    if math.abs(P.status.frame:GetHeight() - before) > 0.01 then layout() end
+  end
+end
+
 local function paint()
   if not P then return end
   local session = ns.Stage.current()
@@ -228,6 +247,7 @@ local function paint()
   layout()
   if not P.frame:IsShown() then place() end
   P.frame:Show()
+  if not ticker then ticker = ns.Client.every(1, tick) end
 end
 
 local function startPause()
@@ -325,16 +345,6 @@ local function build()
   buildOfferParts(frame)
   buildSessionParts(frame)
   UI.restyle(function() if P.frame:IsShown() then layout() end end)
-  -- The places countdown and a play arriving piece by piece change what the card says each second.
-  ns.Client.every(1, function()
-    if not (P.frame:IsShown() and P.mode == "session") then return end
-    local session = ns.Stage.current()
-    if session and (session.state == "places" or not session.play) then
-      local before = P.status.frame:GetHeight()
-      P.status:setText(statusText(session))
-      if math.abs(P.status.frame:GetHeight() - before) > 0.01 then layout() end
-    end
-  end)
 end
 
 -- Show the prompter (it stays hidden when there is neither a play nor an offer).
