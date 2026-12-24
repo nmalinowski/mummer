@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.3.1
 
 - **Prompter:** The card's once-a-second status refresh now runs only while the card is up — a closed prompter no longer keeps a timer waking every second for nothing — and starts again on the next show. The places countdown and a play arriving piece by piece still update each second while the card is shown.
 
