@@ -17,6 +17,7 @@ ns.Theme.register("modern", {
     chip = { 0.13, 0.20, 0.23, 1 }, chipInk = selInk,
     btn = accent, btnInk = { 0.05, 0.10, 0.09, 1 }, btnPlain = { 0.17, 0.18, 0.22, 1 }, btnPlainInk = ink,
     danger = { 0.90, 0.36, 0.36, 1 }, ok = { 0.35, 0.76, 0.42, 1 }, shadow = { 0, 0, 0, 0.7 },
+    toggleOff = { 0.27, 0.27, 0.27, 0.65 }, segBg = { 0.125, 0.125, 0.137, 0.95 },
   },
   fonts = {
     head = { FONT, 16, "" },
@@ -24,5 +25,6 @@ ns.Theme.register("modern", {
     small = { FONT, 10, "" },
   },
   textures = { bg = false, page = false, side = false, title = false, button = false, edge = false },
-  metrics = { pad = 12, gap = 6, row = 22, edge = 1, titleBar = 30 },
+  metrics = { pad = 12, gap = 6, row = 22, edge = 1, titleBar = 30,
+              toggleW = 40, toggleH = 20, segH = 28, cardW = 148, cardH = 104, cardStage = 54 },
 })

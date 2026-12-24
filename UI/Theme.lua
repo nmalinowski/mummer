@@ -8,10 +8,12 @@ local Theme = {}
 
 local AUTO, DEFAULT, PREFERRED = "auto", "storybook", "ellesmere"
 local COLORS = { "bg", "page", "side", "title", "titleInk", "ink", "muted", "accent", "line", "stripe", "sel", "selInk",
-                 "chip", "chipInk", "btn", "btnInk", "btnPlain", "btnPlainInk", "danger", "ok", "shadow" }
+                 "chip", "chipInk", "btn", "btnInk", "btnPlain", "btnPlainInk", "danger", "ok", "shadow",
+                 "toggleOff", "segBg" }
 local FONTS = { "head", "body", "small" }
 local TEXTURES = { "bg", "page", "side", "title", "button", "edge" }
-local METRICS = { "pad", "gap", "row", "edge", "titleBar" }
+local METRICS = { "pad", "gap", "row", "edge", "titleBar",
+                  "toggleW", "toggleH", "segH", "cardW", "cardH", "cardStage" }
 
 local themes, order = {}, {}
 local early = AUTO   -- the choice made before the saved data was there; never saved

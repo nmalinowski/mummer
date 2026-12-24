@@ -116,7 +116,10 @@ local function paintFonts(fonts)
   end
 end
 
--- Make the tokens again from Modern's and what the skin says now.
+-- Make the tokens again from Modern's and what the skin says now. The copy above carries
+-- Modern's metrics with it (the toggle, segmented and card sizes among them), and the color
+-- copy below carries its toggleOff and segBg, so the new widgets draw in this theme too; the
+-- panel and accent repaint then recolors them like every other token.
 local function paint()
   local base = Theme.get(BASE)
   if not (base and theme) then return end
