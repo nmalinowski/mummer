@@ -371,6 +371,7 @@ local function buildHeader(parent)
   script(header.name, "OnClick", function() ScenePage.rename() end, "ScenePage.rename")
   UI.Tooltip.attach(header.name, L.SCENE_RENAME_TIP)
   header.nameEdit = UI.Edit(header.frame, {
+    maxBytes = ns.Schema.MAX_NAME,
     onEnter = function(text) tryRename(text) end,
     onEscape = function() stopRename() end,
   })
@@ -449,7 +450,7 @@ local function buildWelcome(parent)
   under:Hide()
   local function lit(on)
     welcome.lines[3]:setColor(on and "accent" or "ink")
-    if on then under:SetColorTexture(Theme.color("accent")) end
+    if on then UI.fillColor(under, "accent") end
     under:SetShown(on)
   end
   link:SetScript("OnEnter", Guard.wrap(function() lit(true) end, "ScenePage.welcomeWheelEnter"))
@@ -623,6 +624,7 @@ function ScenePage.build(parent)
   end, "ScenePage.size")
   buildWelcome(body)
   buildHeader(body)
+  script(frame, "OnHide", function() if renaming then stopRename() end end, "ScenePage.hide")
   for _, entry in ipairs(sections) do instantiate(entry) end
   UI.restyle(function() UI.fillColor(P.thumb, "line") end)
   return frame

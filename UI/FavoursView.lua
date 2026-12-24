@@ -115,8 +115,9 @@ local function renderGoal(row, item, index)
   row.side:ClearAllPoints()
   row.side:SetPoint("RIGHT", row, "RIGHT", -gap, 0)
   row.side:SetWidth(STATE_W)
-  row.side:SetText(FavoursView.goalSide(item))
-  row.side:SetTextColor(Theme.color(FavoursView.goalSide(item) == L.GOAL_DONE and "accent" or "muted"))
+  local side = FavoursView.goalSide(item)
+  row.side:SetText(side)
+  row.side:SetTextColor(Theme.color(side == L.GOAL_DONE and "accent" or "muted"))
   row.text:ClearAllPoints()
   row.text:SetPoint("LEFT", row, "LEFT", item.head and 0 or gap, 0)
   row.text:SetPoint("RIGHT", row.side, "LEFT", -gap, 0)
@@ -199,22 +200,23 @@ local function layout()
   put(V.summary, "TOPLEFT", V.heading.frame, "BOTTOMLEFT", 0, -gap / 2)
   also(V.summary, "RIGHT", f, "RIGHT", -pad, 0)
   put(V.enable, "TOPLEFT", V.summary.frame, "BOTTOMLEFT", 0, -gap)
-  put(V.mannersLedger, "TOPRIGHT", V.askButton.frame, "BOTTOMRIGHT", 0, -gap)
   put(V.services, "LEFT", V.enable.frame, "RIGHT", gap * 2, 0)
+  put(V.mannersLedger, "TOP", V.enable.frame, "BOTTOM", 0, -gap / 2)
+  also(V.mannersLedger, "RIGHT", f, "RIGHT", -pad, 0)
   put(V.manners, "TOPLEFT", V.enable.frame, "BOTTOMLEFT", 0, -gap / 2)
-  also(V.manners, "RIGHT", V.mannersLedger.frame, "LEFT", -gap, 0)
+  also(V.manners, "TOPRIGHT", V.mannersLedger.frame, "TOPLEFT", -gap, 0)
   V.manners:fit()
   put(V.clear, "BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad)
   put(V.status, "BOTTOMLEFT", f, "BOTTOMLEFT", pad, pad + (row - V.status.frame:GetHeight()) / 2)
   also(V.status, "RIGHT", V.clear.frame, "LEFT", -gap, 0)
-  local under = V.manners.frame:IsShown() and V.manners.frame or V.enable.frame
-  put(V.list, "TOPLEFT", under, "BOTTOMLEFT", 0, -gap)
+  local mannersH = V.manners.frame:IsShown()
+    and (math.max(V.manners.frame:GetHeight(), V.mannersLedger.frame:GetHeight()) + gap / 2) or 0
+  put(V.list, "TOPLEFT", V.enable.frame, "BOTTOMLEFT", 0, -(mannersH + gap))
   also(V.list, "BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad + row + gap)
 end
 
 function FavoursView.refresh()
   if not V.frame then return end
-  local list = ns.Favours.ledger()
   local manners = ns.Manners and ns.Manners.present()
   V.enable:set(ns.Favours.enabled())
   V.enable:setEnabled(not manners)
@@ -232,6 +234,7 @@ function FavoursView.refresh()
     V.summary:setText(L("GOAL_SUMMARY", A.rankName(), A.points()))
     V.list:setItems(FavoursView.goalItems())
   else
+    local list = ns.Favours.ledger()
     V.summary:setText(summary(list))
     V.list:setItems(list)
     V.clear:setEnabled(#list > 0)
@@ -242,6 +245,7 @@ end
 function FavoursView.page(name)
   if name ~= "ledger" and name ~= "goals" then return end
   page = name
+  if V.list then V.list.top = 1 end
   FavoursView.refresh()
 end
 
@@ -270,16 +274,13 @@ function FavoursView.build(parent)
   return f
 end
 
-function FavoursView.show() FavoursView.refresh() end
+function FavoursView.show()
+  if V.status then V.status:setText("") end
+  FavoursView.refresh()
+end
 
-ns.Bus.on("store.changed", function(what)
-  if what == "favours" and V.frame and V.frame:IsVisible() then FavoursView.refresh() end
-end)
 ns.Bus.on("goals.changed", function()
   if V.frame and V.frame:IsVisible() then FavoursView.refresh() end
-end)
-ns.Bus.on("settings.changed", function(what)
-  if (what == "buffBack" or what == "services") and V.frame and V.frame:IsVisible() then FavoursView.refresh() end
 end)
 
 ns.Window.view("favours", { build = FavoursView.build, show = FavoursView.show, refresh = FavoursView.refresh })

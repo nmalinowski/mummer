@@ -272,7 +272,6 @@ local function live()
   if A.frame and A.frame:IsVisible() then reload() end
 end
 ns.Bus.on("log.added", live)
-ns.Bus.on("log.cleared", live)
 
 ns.Window.view("activity", { build = Activity.build, show = Activity.show, refresh = Activity.refresh })
 

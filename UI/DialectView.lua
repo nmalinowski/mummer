@@ -69,12 +69,10 @@ local function addNew(rules, seen, from, to)
 end
 
 -- Building something makes the dialect usable and visible: name it, and choose it if nothing is.
-local function ensureNamed(rules)
-  local voice = activeVoice()
-  if not voice or #rules == 0 then return end
-  if voice.dialectCustomName == "" then ns.Store.updateVoice(voice.key, { dialectCustomName = L.SETTINGS_DIALECT_DEFAULT_NAME }) end
-  voice = activeVoice()
-  if voice and voice.dialect == "none" then ns.Store.updateVoice(voice.key, { dialect = "custom" }) end
+local function namedFields(voice, fields)
+  if voice.dialectCustomName == "" then fields.dialectCustomName = L.SETTINGS_DIALECT_DEFAULT_NAME end
+  if voice.dialect == "none" then fields.dialect = "custom" end
+  return fields
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -86,7 +84,8 @@ local function buildItems(rules)
   local needle = (D.filterText or ""):lower()
   local items = {}
   for i, rule in ipairs(rules) do
-    if needle == "" or (rule.from or ""):lower():find(needle, 1, true) or (rule.to or ""):lower():find(needle, 1, true) then
+    if needle == "" or (rule.from or ""):lower():find(needle, 1, true)
+        or (rule.to or ""):lower():find(needle, 1, true) then
       items[#items + 1] = { index = i, from = rule.from, to = rule.to }
     end
   end
@@ -96,12 +95,15 @@ end
 local function saveRow(row)
   local item = row.item
   if not item then return end
+  local voice = activeVoice()
+  if not voice then return end
   local rules = storedRules()
   local rule = rules[item.index]
   if not rule then return end
   rule.from, rule.to = row.from:get(), row.to:get()
-  saveRules(rules)
-  if rule.from ~= "" or rule.to ~= "" then ensureNamed(rules) end
+  local fields = { [keyFor(D.tab)] = rules }
+  if rule.from ~= "" or rule.to ~= "" then namedFields(voice, fields) end
+  ns.Store.updateVoice(voice.key, fields)
 end
 
 -- Let go of the keyboard focus in every rule box. A change that moves rules about (a removal, an
@@ -166,10 +168,8 @@ function D.updatePreview()
   local sample = D.previewIn:get()
   if sample == "" then sample = L.SETTINGS_DIALECT_PREVIEW_SAMPLE end
   local voice = activeVoice()
-  local words = copyRules(voice and voice.dialectWords or {})
-  local sounds = copyRules(voice and voice.dialectSounds or {})
   local before = D.previewOut.frame:GetHeight()
-  D.previewOut:setText(ns.Dialect.apply(sample, "custom", "", 100, words, sounds))
+  D.previewOut:setText(ns.Dialect.apply(sample, "custom", "", 100, voice and voice.dialectWords or {}, voice and voice.dialectSounds or {}))
   -- The output is anchored by its bottom and grows upward: when it rewraps taller or shorter the
   -- rows above it move, so the page is laid out again (as the scene page's preview does).
   if D.layout and math.abs(D.previewOut.frame:GetHeight() - before) > 0.01 then D.layout() end
@@ -184,13 +184,12 @@ function D.addRule()
     return
   end
   D.notice = nil
-  rules[#rules + 1] = { from = "", to = "" }
-  saveRules(rules)
   if D.filterText ~= "" then
     D.filterText = ""
     if D.filter then D.filter:set("") end
   end
-  D.rebuild()
+  rules[#rules + 1] = { from = "", to = "" }
+  saveRules(rules)
   if #D.list.items > 0 then D.list:scrollTo(#D.list.items) end
   for _, row in ipairs(D.list.rows) do
     if row.item and row.item.index == #rules and row.from then row.from:focus() return end
@@ -223,9 +222,8 @@ function D.copyFrom(name)
     fields[key] = rules
   end
   D.notice = full and L("DIALECT_FULL", ns.Schema.MAX_RULES) or nil
+  if #fields.dialectWords > 0 or #fields.dialectSounds > 0 then namedFields(voice, fields) end
   ns.Store.updateVoice(voice.key, fields)
-  ensureNamed(fields.dialectWords)
-  D.rebuild()
 end
 
 function D.copyMenu()
@@ -287,15 +285,19 @@ local function applyPaste()
     local read = ns.ShareCode.readDialect(text)
     local voice = activeVoice()
     if read and voice then
+      dropFocus()
+      if D.name and D.name.edit:HasFocus() then D.name.edit:ClearFocus() end
+      D.filterText = ""
+      if D.filter then D.filter:set("") end
+      D.notice = nil
       ns.Store.updateVoice(voice.key, {
         dialectWords = read.words, dialectSounds = read.sounds,
         dialectCustomName = read.name, dialect = "custom",
       })
-      D.notice = nil
     else
       D.notice = L.DIALECT_SHARE_BAD
+      D.rebuild()
     end
-    D.rebuild()
     closePaste()
     return
   end
@@ -311,11 +313,15 @@ local function applyPaste()
   end
   D.notice = full and L("DIALECT_FULL", ns.Schema.MAX_RULES) or nil
   if #rules > before then
+    local voice = activeVoice()
     dropFocus()
-    saveRules(rules)
-    ensureNamed(rules)
+    if D.name and D.name.edit:HasFocus() then D.name.edit:ClearFocus() end
+    if voice then
+      ns.Store.updateVoice(voice.key, namedFields(voice, { [keyFor(D.tab)] = rules }))
+    end
+  else
+    D.rebuild()
   end
-  D.rebuild()
   closePaste()
 end
 
@@ -333,6 +339,7 @@ local function openShare()
   D.paste.frame:Show()
   D.layout()
   D.paste.area:focus()
+  if D.paste.area.edit.HighlightText then D.paste.area.edit:HighlightText() end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -528,13 +535,16 @@ function D.build(parent)
   -- and leave a blank page: the widgets stay put and the next size/layout pass tries again.
   UI.restyle(Guard.wrap(function() if D.frame then D.layout() end end, "Dialect.restyle"))
   script(f, "OnSizeChanged", function() D.layout() end, "Dialect.size")
+  script(f, "OnHide", function()
+    dropFocus()
+    if D.paste and D.paste.frame:IsShown() then D.paste.frame:Hide(); D.paste.area:set("") end
+  end, "Dialect.hide")
   return f
 end
 
 function D.show()
   D.tab = D.tab or "words"
   refresh()
-  D.layout()
   -- The window may size the page after it is brought in front; lay it out once more when it has.
   ns.Client.after(0, function()
     if D.frame and D.frame:IsShown() then D.layout() end

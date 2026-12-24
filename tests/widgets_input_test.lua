@@ -249,6 +249,28 @@ test("a text area scrolls with the mouse wheel and never past its ends", functio
   script(area.edit, "OnCursorChanged", 0, -28, 2, 14); eq(area.scroll:GetVerticalScroll(), 28)
 end)
 
+test("Edit and TextArea forward hover on their inner EditBox and ScrollFrame to tooltips attached on frame", function()
+  local _, UI = loaded()
+  local parent = host()
+  local edit = place(UI.Edit(parent, { text = "hi" }), parent)
+  UI.Tooltip.attach(edit.frame, "Edit tip")
+  script(edit.edit, "OnEnter")
+  truthy(GameTooltip:IsShown() and GameTooltip:IsOwned(edit.frame))
+  script(edit.edit, "OnLeave")
+  eq(GameTooltip:IsShown(), false)
+
+  local area = place(UI.TextArea(parent, { lines = 2 }), parent, 10, -80)
+  UI.Tooltip.attach(area.frame, "Area tip")
+  script(area.scroll, "OnEnter")
+  truthy(GameTooltip:IsShown() and GameTooltip:IsOwned(area.frame))
+  script(area.scroll, "OnLeave")
+  eq(GameTooltip:IsShown(), false)
+  script(area.edit, "OnEnter")
+  truthy(GameTooltip:IsShown() and GameTooltip:IsOwned(area.frame))
+  script(area.edit, "OnLeave")
+  eq(GameTooltip:IsShown(), false)
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- Slider
 ----------------------------------------------------------------------------------------------------

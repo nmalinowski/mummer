@@ -105,7 +105,7 @@ end
 
 local function previewText()
   local scene = shownScene()
-  if not scene or #scene.lines == 0 then return nil end
+  if not scene or (#scene.lines == 0 and not editing and not (scene.script and #scene.script > 0)) then return nil end
   local line
   if hoverRow and hoverRow:IsShown() and hoverRow.lineId then
     line = findLine(hoverRow.lineId)
@@ -495,9 +495,9 @@ end
 ----------------------------------------------------------------------------------------------------
 
 -- A hidden popup box over the window, with its title.
-local function newPopup(titleText)
+local function newPopup(titleText, name)
   local box = {}
-  local panel = UI.Panel(ns.Window.frame, { kind = "popup" })
+  local panel = UI.Panel(ns.Window.frame, { kind = "popup", name = name })
   box.panel, box.frame = panel, panel.frame
   local f = panel.frame
   f:SetFrameStrata("DIALOG")
@@ -584,7 +584,7 @@ local function layoutPaste()
 end
 
 local function buildPaste()
-  local box = newPopup(L.PASTE_TITLE)
+  local box = newPopup(L.PASTE_TITLE, "MummerPasteBox")
   Lines.paste = box
   local f = box.frame
   box.area = UI.TextArea(f, { lines = PASTE_LINES, onChange = function() pastePaint() end })
@@ -596,6 +596,7 @@ local function buildPaste()
   end })
   box.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closePaste(true) end })
   UI.onEscape(f, function() Lines.closePaste(true) end)
+  UI.escapePopup(f, function() Lines.closePaste(true) end)
   UI.restyle(layoutPaste)
 end
 
@@ -618,7 +619,7 @@ local function layoutScript()
 end
 
 local function buildScript()
-  local box = newPopup(L.SCRIPT_TITLE)
+  local box = newPopup(L.SCRIPT_TITLE, "MummerScriptBox")
   Lines.scriptBox = box
   local f = box.frame
   box.help = UI.Label(f, { text = L.SCRIPT_HELP, color = "muted", wrap = true })
@@ -646,6 +647,7 @@ local function buildScript()
   end })
   box.cancel = UI.Button(f, { text = L.CANCEL, kind = "plain", onClick = function() Lines.closeScript(true) end })
   UI.onEscape(f, function() Lines.closeScript(true) end)
+  UI.escapePopup(f, function() Lines.closeScript(true) end)
   UI.restyle(layoutScript)
 end
 

@@ -138,8 +138,8 @@ local function layout()
     end
     y = y + gap / 2
     y = placeAt(P.status, pad, y) + gap
-    y = buttonRow({ P.places, P.startPause, P.back, P.skip, P.scenes, P.cueAgain }, pad, y, gap)
-    y = y + gap
+    local afterControls = buttonRow({ P.places, P.startPause, P.back, P.skip, P.scenes, P.cueAgain }, pad, y, gap)
+    y = afterControls > y and (afterControls + gap) or afterControls
     y = buttonRow({ P.company, P.leave }, pad, y, gap) + pad
   end
   P.frame:SetSize(WIDTH, y)
@@ -258,16 +258,21 @@ local function makeDraggable(frame)
     P.from = { frame:GetCenter() }
     frame:StartMoving()
   end, "Prompter.drag")
-  script(frame, "OnMouseUp", function()
+  script(frame, "OnMouseUp", function(_, button)
+    if button ~= "LeftButton" or not P.from then return end
     frame:StopMovingOrSizing()
     local x, y = frame:GetCenter()
-    local from = P.from or {}
+    local from = P.from
     P.from = nil
     if x and from[1] and (math.abs(x - from[1]) > DRAG_MIN or math.abs(y - from[2]) > DRAG_MIN) then
       ns.Store.setStagePrompterAt(x, y)
     end
     place()
   end, "Prompter.drop")
+  script(frame, "OnHide", function()
+    if P.from then frame:StopMovingOrSizing() end
+    P.from = nil
+  end, "Prompter.hide")
 end
 
 local function joinOffer()
@@ -324,7 +329,11 @@ local function build()
   ns.Client.every(1, function()
     if not (P.frame:IsShown() and P.mode == "session") then return end
     local session = ns.Stage.current()
-    if session and (session.state == "places" or not session.play) then P.status:setText(statusText(session)) end
+    if session and (session.state == "places" or not session.play) then
+      local before = P.status.frame:GetHeight()
+      P.status:setText(statusText(session))
+      if math.abs(P.status.frame:GetHeight() - before) > 0.01 then layout() end
+    end
   end)
 end
 

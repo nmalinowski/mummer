@@ -67,10 +67,9 @@ end
 
 -- A tongue with rules but no name cannot speak: name it, so the use toggle has something to switch
 -- on. The tongue itself is only switched on from the toggle, never by typing a rule.
-local function ensureNamed(rules)
-  local voice = activeVoice()
-  if not voice or #rules == 0 then return end
-  if voice.tongueName == "" then ns.Store.updateVoice(voice.key, { tongueName = L.TONGUE_DEFAULT_NAME }) end
+local function namedFields(voice, fields)
+  if voice.tongueName == "" then fields.tongueName = L.TONGUE_DEFAULT_NAME end
+  return fields
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -82,7 +81,8 @@ local function buildItems(rules)
   local needle = (T.filterText or ""):lower()
   local items = {}
   for i, rule in ipairs(rules) do
-    if needle == "" or (rule.from or ""):lower():find(needle, 1, true) or (rule.to or ""):lower():find(needle, 1, true) then
+    if needle == "" or (rule.from or ""):lower():find(needle, 1, true)
+        or (rule.to or ""):lower():find(needle, 1, true) then
       items[#items + 1] = { index = i, from = rule.from, to = rule.to }
     end
   end
@@ -92,6 +92,8 @@ end
 local function saveRow(row)
   local item = row.item
   if not item then return end
+  local voice = activeVoice()
+  if not voice then return end
   local rules = storedRules()
   local rule = rules[item.index]
   if not rule then return end
@@ -103,8 +105,9 @@ local function saveRow(row)
   elseif T.notice == L.TONGUE_RULE_BAD then
     T.notice = nil
   end
-  saveRules(rules)
-  if rule.from ~= "" or rule.to ~= "" then ensureNamed(rules) end
+  local fields = { tongueRules = rules }
+  if rule.from ~= "" or rule.to ~= "" then namedFields(voice, fields) end
+  ns.Store.updateVoice(voice.key, fields)
 end
 
 -- Let go of the keyboard focus in every rule box. A change that moves rules about (a removal, an
@@ -185,13 +188,12 @@ function T.addRule()
     return
   end
   T.notice = nil
-  rules[#rules + 1] = { from = "", to = "" }
-  saveRules(rules)
   if T.filterText ~= "" then
     T.filterText = ""
     if T.filter then T.filter:set("") end
   end
-  T.rebuild()
+  rules[#rules + 1] = { from = "", to = "" }
+  saveRules(rules)
   if #T.list.items > 0 then T.list:scrollTo(#T.list.items) end
   for _, row in ipairs(T.list.rows) do
     if row.item and row.item.index == #rules and row.from then row.from:focus() return end
@@ -241,14 +243,18 @@ local function applyPaste()
     local read = ns.ShareCode.readTongue(text)
     local voice = activeVoice()
     if read and voice then
+      dropFocus()
+      if T.name and T.name.edit:HasFocus() then T.name.edit:ClearFocus() end
+      T.filterText = ""
+      if T.filter then T.filter:set("") end
+      T.notice = nil
       ns.Store.updateVoice(voice.key, {
         tongueName = read.name, tongueWords = read.words, tongueRules = read.rules,
       })
-      T.notice = nil
     else
       T.notice = L.DIALECT_SHARE_BAD
+      T.rebuild()
     end
-    T.rebuild()
     closePaste()
     return
   end
@@ -264,11 +270,15 @@ local function applyPaste()
   end
   T.notice = full and L("DIALECT_FULL", ns.Schema.MAX_RULES) or nil
   if #rules > before then
+    local voice = activeVoice()
     dropFocus()
-    saveRules(rules)
-    ensureNamed(rules)
+    if T.name and T.name.edit:HasFocus() then T.name.edit:ClearFocus() end
+    if voice then
+      ns.Store.updateVoice(voice.key, namedFields(voice, { tongueRules = rules }))
+    end
+  else
+    T.rebuild()
   end
-  T.rebuild()
   closePaste()
 end
 
@@ -286,6 +296,7 @@ local function openShare()
   T.paste.frame:Show()
   T.layout()
   T.paste.area:focus()
+  if T.paste.area.edit.HighlightText then T.paste.area.edit:HighlightText() end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -463,12 +474,15 @@ function T.build(parent)
   -- and leave a blank page: the widgets stay put and the next size/layout pass tries again.
   UI.restyle(Guard.wrap(function() if T.frame then T.layout() end end, "Tongue.restyle"))
   script(f, "OnSizeChanged", function() T.layout() end, "Tongue.size")
+  script(f, "OnHide", function()
+    dropFocus()
+    if T.paste and T.paste.frame:IsShown() then T.paste.frame:Hide(); T.paste.area:set("") end
+  end, "Tongue.hide")
   return f
 end
 
 function T.show()
   refresh()
-  T.layout()
   -- The window may size the page after it is brought in front; lay it out once more when it has.
   ns.Client.after(0, function()
     if T.frame and T.frame:IsShown() then T.layout() end

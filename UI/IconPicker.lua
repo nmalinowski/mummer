@@ -83,6 +83,7 @@ end
 function IconPicker.close()
   if not popup then return end
   popup.onPick, popup.anchor = nil, nil
+  for _, cell in ipairs(popup.cells) do cell.hover = false end
   if popup.frame:IsShown() then popup.frame:Hide() end
   if popup.catcher:IsShown() then popup.catcher:Hide() end
 end
@@ -208,8 +209,15 @@ local function buildCell(i)
   cell.tex:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -ICON_INSET, ICON_INSET)
   cell.tex:SetTexCoord(CROP_IN, CROP_OUT, CROP_IN, CROP_OUT)
   script(cell, "OnClick", function() if cell.icon then pick(cell.icon) end end, "IconPicker.pick")
-  script(cell, "OnEnter", function() cell.hover = true; paint() end, "IconPicker.enter")
-  script(cell, "OnLeave", function() cell.hover = false; paint() end, "IconPicker.leave")
+  script(cell, "OnEnter", function()
+    cell.hover = true
+    cell.border:tint("accent")
+  end, "IconPicker.enter")
+  script(cell, "OnLeave", function()
+    cell.hover = false
+    cell.border:tint(cell.icon == popup.current and "accent" or "line")
+  end, "IconPicker.leave")
+  script(cell, "OnHide", function() cell.hover = false end, "IconPicker.cellHide")
   popup.cells[i] = cell
 end
 
@@ -262,17 +270,27 @@ local function build()
   layout()
 end
 
+-- The popup is drawn at its anchor's scale, so it matches the window it belongs to.
+local function anchorScale(anchor)
+  local uiScale = UIParent:GetEffectiveScale()
+  if anchor and uiScale > 0 then
+    local scale = anchor:GetEffectiveScale() / uiScale
+    if scale > 0 then return scale end
+  end
+  return 1
+end
+
 -- Under the anchor, left edges in line, above it where there is no room below; kept on screen.
-local function place(anchor)
+local function place(anchor, scale)
   local frame = popup.frame
-  local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
+  local screenW, screenH = UIParent:GetWidth() / scale, UIParent:GetHeight() / scale
   local width, height = frame:GetWidth(), frame:GetHeight()
   local x, y = (screenW - width) / 2, (screenH + height) / 2
   local left, bottom, top
   if anchor then left, bottom, top = anchor:GetLeft(), anchor:GetBottom(), anchor:GetTop() end
   if left and bottom and top then
-    local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    left, bottom, top = left * scale, bottom * scale, top * scale
+    local ratio = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale() / scale
+    left, bottom, top = left * ratio, bottom * ratio, top * ratio
     x, y = left, bottom
     if y - height < 0 and top + height <= screenH then y = top + height end
   end
@@ -293,8 +311,13 @@ function IconPicker.open(anchor, current, onPick)
   if ns.Pickers then ns.Pickers.close() end
   IconPicker.close()
   popup.anchor, popup.onPick, popup.current = anchor, onPick, current
+  local scale = anchorScale(anchor)
+  if popup.frame:GetScale() ~= scale then
+    popup.frame:SetScale(scale)
+    popup.panel.border:paint()
+  end
   layout()
-  place(anchor)
+  place(anchor, scale)
   popup.catcher:Show()
   popup.frame:Show()
   popup.filter:set("")

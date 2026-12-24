@@ -186,6 +186,7 @@ local function register()
   eui.RegisterSkin(ADDON, Guard.wrap(onSkin, "EllesmereUI skin"))
 end
 
-register()
+local safeRegister = Guard.wrap(register, "EllesmereUI skin")
+safeRegister()
 -- EllesmereUI is an optional dependency so it loads first; should it load later, try again.
-ns.Bus.on("addon.loaded", Guard.wrap(register, "EllesmereUI skin"))
+ns.Bus.on("addon.loaded", safeRegister)

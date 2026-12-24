@@ -188,10 +188,6 @@ function Journal.toggle(zone)
   end
 end
 
-ns.Bus.on("settings.changed", function(key)
-  if key == "loreHeard" and J.frame and J.frame:IsVisible() then reload() end
-end)
-
 ns.Window.view("journal", { build = Journal.build, show = Journal.show, refresh = Journal.refresh })
 
 ns.JournalView = Journal

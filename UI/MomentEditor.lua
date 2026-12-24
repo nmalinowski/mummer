@@ -386,7 +386,7 @@ local function build()
   end, onChange = function(value)
     if not editing then return end
     editing.draft.filters.where = value ~= "any" and value or nil
-    paintSentence()
+    changed()
   end })
   E.priorityLabel = UI.Label(body, { text = L.MOMENT_PRIORITY, font = "small", color = "muted", wrap = true, width = LABEL_W })
   E.priority = UI.Dropdown(body, { width = controlWidth(), tooltip = L.MOMENT_PRIORITY_TIP, options = priorityOptions,

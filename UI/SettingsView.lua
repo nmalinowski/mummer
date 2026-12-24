@@ -1239,9 +1239,19 @@ function Settings.scrollTo(offset)
   paintBar()
   local current, top = S.order[1], offset + Theme.metric("pad") + 1
   for _, name in ipairs(S.order) do
-    if S.groups[name].top <= top then current = name end
+    local group = S.groups[name]
+    if group.top and group.top <= top then current = name end
   end
-  if offset == maxScroll and maxScroll > 0 then current = S.order[#S.order] end
+  if offset == maxScroll and maxScroll > 0 then
+    local chosen = S.section and S.section:get()
+    local chosenGroup = chosen and S.groups[chosen]
+    local view = S.scroll:GetHeight() or 0
+    if chosenGroup and chosenGroup.top and chosenGroup.top >= offset and chosenGroup.top <= offset + view then
+      current = chosen
+    else
+      current = S.order[#S.order]
+    end
+  end
   if current and S.section:get() ~= current then S.section:set(current) end
 end
 
@@ -1314,7 +1324,11 @@ function Settings.build(parent)
   S.body = body
   body:SetSize(1, 1)
   scroll:SetScrollChild(body)
-  script(body, "OnHide", function() body:SetScript("OnUpdate", nil); body:SetAlpha(1) end, "Settings.hide")
+  script(body, "OnHide", function()
+    body:SetScript("OnUpdate", nil)
+    body:SetAlpha(1)
+    if renaming then renaming = nil; showError(nil) end
+  end, "Settings.hide")
   S.thumb = frame:CreateTexture(nil, "ARTWORK")
   S.thumb:Hide()
   scroll:EnableMouseWheel(true)

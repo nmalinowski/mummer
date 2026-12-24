@@ -232,6 +232,7 @@ function Transfer.check()
   local dialog = Transfer.import
   if not dialog then return end
   dialog.due = nil
+  dialog.frame:SetScript("OnUpdate", nil)
   local text = dialog.area:get()
   local plan, err
   if ns.Schema.trim(text) ~= "" then plan, err = ns.Pack.plan(text) end
@@ -326,8 +327,12 @@ local function buildImport()
   dialog.order = { dialog.newVoice, dialog.merge, dialog.replace, dialog.close }
   -- Each change only notes the time: the text is read and checked once it has stayed the same
   -- for DEBOUNCE seconds (a long paste arrives in many pieces).
+  local waitCheck = Guard.wrap(function()
+    if dialog.due and GetTime() >= dialog.due then Transfer.check() end
+  end, "Transfer.wait")
   dialog.area.onChange = function()
     dialog.due = GetTime() + DEBOUNCE
+    dialog.frame:SetScript("OnUpdate", waitCheck)
     -- What was offered was for the old text: nothing is offered until the new one is checked.
     if dialog.plan or dialog.newVoice.frame:IsShown() or dialog.merge.frame:IsShown() or dialog.replace.frame:IsShown() then
       dialog.plan = nil
@@ -335,9 +340,10 @@ local function buildImport()
       dialog:layout()
     end
   end
-  script(dialog.frame, "OnUpdate", function()
-    if dialog.due and GetTime() >= dialog.due then Transfer.check() end
-  end, "Transfer.wait")
+  dialog.frame:HookScript("OnHide", Guard.wrap(function()
+    dialog.due = nil
+    dialog.frame:SetScript("OnUpdate", nil)
+  end, "Transfer.hideWait"))
   return dialog
 end
 

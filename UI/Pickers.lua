@@ -26,6 +26,9 @@ end
 function Pickers.close()
   if not popup then return end
   popup.onPick, popup.anchor, popup.still = nil, nil, nil
+  if popup.list then
+    for _, row in ipairs(popup.list.rows) do row.hover = false end
+  end
   if popup.frame:IsShown() then popup.frame:Hide() end
   if popup.catcher:IsShown() then popup.catcher:Hide() end
 end
@@ -146,6 +149,7 @@ local function createRow(row)
   row.text:SetPoint("RIGHT", row.mood, "LEFT", -ROW_INSET, 0)
   script(row, "OnEnter", function(entered) entered.hover = true; paintRow(entered) end, "Pickers.enter")
   script(row, "OnLeave", function(left) left.hover = false; paintRow(left) end, "Pickers.leave")
+  script(row, "OnHide", function(hidden) hidden.hover = false end, "Pickers.rowHide")
 end
 
 local function renderRow(row, item)
@@ -278,6 +282,7 @@ end
 function Pickers.emote(anchor, current, onPick, still, opts)
   if not popup then build() end
   UI.Menu.close()
+  if ns.IconPicker then ns.IconPicker.close() end
   Pickers.close()
   popup.anchor, popup.onPick, popup.current = anchor, onPick, current
   popup.still = type(still) == "function" and still or nil
@@ -307,6 +312,7 @@ end
 -- Open a menu of the active voice's scenes at anchor; a choice calls onPick(sceneId). A voice with
 -- no scenes shows a line saying so. Returns what UI.Menu.open does.
 function Pickers.scene(anchor, onPick)
+  if ns.IconPicker then ns.IconPicker.close() end
   Pickers.close()
   local items = {}
   for _, scene in ipairs(ns.Store.voice().scenes) do

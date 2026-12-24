@@ -454,3 +454,17 @@ test("the menu fits its buttons when EllesmereUI kept the height of a busier fir
     eq(near(margin, 34), true, label .. ": no empty strip below Log Out (margin " .. margin .. ")")
   end
 end)
+
+test("copyArt applies atlases via Set*Atlas instead of Set*Texture", function()
+  local ns, menu, button, pooled, _, open = pooledMenu(false)
+  local atlasCalls, texCalls = {}, {}
+  button.SetNormalAtlas = function(_, a) atlasCalls.normal = a end
+  button.SetPushedAtlas = function(_, a) atlasCalls.pushed = a end
+  button.SetNormalTexture = function(_, t) if t ~= nil then texCalls.normal = t end end
+  pooled[2].GetNormalTexture = function() return { GetAtlas = function() return "128-RedButton" end, GetTexture = function() return 999 end } end
+  pooled[2].GetPushedTexture = function() return { GetAtlas = function() return "128-RedButton-Pressed" end } end
+  open()
+  eq(atlasCalls.normal, "128-RedButton")
+  eq(atlasCalls.pushed, "128-RedButton-Pressed")
+  eq(texCalls.normal, nil, "atlas name was not passed to SetNormalTexture")
+end)

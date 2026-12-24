@@ -64,6 +64,7 @@ local function layout()
   card.close.frame:ClearAllPoints()
   card.close.frame:SetPoint("TOPRIGHT", card.frame, "TOPRIGHT", -pad / 2, -pad / 2)
   local y = pad + card.title.frame:GetHeight() + gap
+  y = math.max(y, pad / 2 + card.close.frame:GetHeight() + gap / 2)
   y = placeAt(card.text, pad, y) + gap
   y = placeAt(card.hint, pad, y) + gap
   y = placeAt(card.left, pad, y) + pad
@@ -94,15 +95,20 @@ local function build()
     card.from = { frame:GetCenter() }
     frame:StartMoving()
   end, "PrimeCard.drag")
-  script(frame, "OnMouseUp", function()
+  script(frame, "OnMouseUp", function(_, button)
+    if button ~= "LeftButton" or not card.from then return end
     frame:StopMovingOrSizing()
     local x, y = frame:GetCenter()
-    local from = card.from or {}
+    local from = card.from
     card.from = nil
     card.moved = x and from[1] and (math.abs(x - from[1]) > DRAG_MIN or math.abs(y - from[2]) > DRAG_MIN) or false
     if card.moved then ns.Store.setPrimeCardAt(x, y) end
     place()
   end, "PrimeCard.drop")
+  script(frame, "OnHide", function()
+    if card.from then frame:StopMovingOrSizing() end
+    card.from, card.moved = nil, false
+  end, "PrimeCard.hide")
   -- A click is a key press as far as the game is concerned: the line can go from here.
   script(frame, "OnClick", function()
     if card.moved then card.moved = false return end
@@ -155,6 +161,10 @@ ns.Bus.on("prime.tick", function(seconds, kept)
   if (kept and true or false) ~= card.kept then card.kept = kept and true or false; layout() end
 end)
 ns.Bus.on("settings.changed", function(what)
+  if what == "speakKey" then
+    if card and card.frame:IsShown() then card.hint:setText(hint()); layout() end
+    return
+  end
   if what ~= "primeCard" then return end
   if ns.Store.settings().primeCard == false then PrimeCard.hide()
   elseif ns.Prime.pending() then PrimeCard.show(ns.Prime.waiting()) end
