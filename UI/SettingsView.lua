@@ -1,10 +1,11 @@
 local _, ns = ...
 
--- The Settings view: one scrolling page of groups under headings (how often I speak, in
--- character, voices, speaking outdoors, look, favorite scenes, share, troubleshooting, about).
--- Built on the window's first use of the view. Every group reads the saved data afresh each time it
--- is drawn and changes it only through the Store and friends. Window.open("settings", name) scrolls
--- to the group of that name. Lua 5.1 only.
+-- The Settings view: groups under headings, one tab of them in view at a time under a segmented
+-- tab bar (pacing; in character and voices; places; look and the wheel; outdoors, favorite scenes,
+-- share and troubleshooting; about). Built on the window's first use of the view. Every group reads
+-- the saved data afresh each time it is drawn and changes it only through the Store and friends.
+-- Window.open("settings", name) brings up the tab of the group of that name and scrolls to it.
+-- Lua 5.1 only.
 local Settings = {}
 local S = Settings
 local UI = ns.UI
@@ -22,11 +23,29 @@ local WIDGET_W = 180             -- the theme dropdown and the sliders
 local WORD_W = 160
 local NAME_MIN_W = 100           -- a voice's name keeps at least this beside its buttons
 local MAX_WORD = 32
-local TITLE_GAP = 3              -- between a pacing option's name and its description
 local FAMILIES = { "spell", "combat", "gather", "place", "target", "social", "alarm", "routine", "milestone" }
 local DIALECT_CHANNELS = { "say", "emote", "group", "guild", "whisper" }   -- the order their checks show in
 
 S.groups, S.order = {}, {}
+-- The tabs of the page, in the order the segmented bar shows them, and the groups each one holds.
+-- A later phase plugs its groups into a tab by naming the tab here; the shell lays out, shows and
+-- scrolls only the groups of the tab in front, and remembers the tab last used (S.tab, in memory
+-- only: no saved field is added for it).
+local TABS = {
+  { name = "pacing", text = L.SETTINGS_TAB_PACING, groups = { "pacing" } },
+  { name = "voice", text = L.SETTINGS_TAB_VOICE, groups = { "incharacter", "voices" } },
+  { name = "places", text = L.SETTINGS_TAB_PLACES, groups = { "places" } },
+  { name = "look", text = L.SETTINGS_TAB_LOOK, groups = { "look", "wheel" } },
+  { name = "keys", text = L.SETTINGS_TAB_KEYS, groups = { "outdoors", "favourites", "share", "troubleshooting" } },
+  { name = "about", text = L.SETTINGS_ABOUT, groups = { "about" } },
+}
+local TAB_OF, TAB_NAMES = {}, {}
+for _, tab in ipairs(TABS) do
+  TAB_NAMES[tab.name] = true
+  for _, name in ipairs(tab.groups) do TAB_OF[name] = tab.name end
+end
+S.TABS, S.TAB_OF = TABS, TAB_OF
+S.tab = "pacing"      -- the tab in front; the one last used, kept while the addon runs
 local wanted          -- the group to bring to the top once the page is laid out
 local renaming        -- the key of the voice being renamed
 local pendingScale    -- a window size dragged to, put in force when the drag ends
@@ -120,54 +139,17 @@ end
 -- How often I speak
 ----------------------------------------------------------------------------------------------------
 
-local function paintOption(option)
-  local selected = option.selected
-  option.border:setColors((selected or option.hover) and "accent" or "line", selected and "sel" or "page")
-  option.mark:SetShown(selected)
-  UI.fillColor(option.mark, "selInk")
-  option.title:SetTextColor(Theme.color(selected and "selInk" or "ink"))
-  option.desc:SetTextColor(Theme.color(selected and "selInk" or "muted"))
-end
-
+-- A pacing preset as a selector card: its name and its line of description, and a stage that
+-- previews what it means (the spell family's cell, or the player's own chance under Custom).
 local function newOption(parent, name)
-  local option = CreateFrame("Button", nil, parent)
-  option.name, option.selected, option.hover = name, false, false
-  option.border = UI.border(option, "line", "page", nil, 1)
-  option.mark = option:CreateTexture(nil, "ARTWORK")
-  option.mark:SetPoint("BOTTOM", option, "BOTTOM", 0, 2)
-  option.mark:SetSize(26, 2)
-  option.title = option:CreateFontString(nil, "OVERLAY")
-  option.title:SetWordWrap(false)
-  option.title:SetJustifyH("LEFT")
-  option.desc = option:CreateFontString(nil, "OVERLAY")
-  option.desc:SetWordWrap(true)
-  option.desc:SetJustifyH("LEFT")
-  option.desc:SetJustifyV("TOP")
-  UI.font(option.title, "body"); UI.font(option.desc, "small")
-  script(option, "OnClick", function() ns.Pacing.set(name) end, "Settings.pacing")
-  script(option, "OnEnter", function() option.hover = true; paintOption(option) end, "Settings.optionEnter")
-  script(option, "OnLeave", function() option.hover = false; paintOption(option) end, "Settings.optionLeave")
-  return option
-end
-
--- Size an option to colW: its name, and its line of description wrapped. Returns its height.
-local function sizeOption(option, colW)
-  local gap = Theme.metric("gap")
-  UI.font(option.title, "body"); UI.font(option.desc, "small")
-  option.title:SetText(L["PACING_NAME_" .. option.name])
-  option.desc:SetText(L["PACING_DESC_" .. option.name])
-  local inner = math.max(1, colW - 2 * gap)
-  option.title:ClearAllPoints()
-  option.title:SetPoint("TOPLEFT", option, "TOPLEFT", gap, -gap)
-  option.title:SetWidth(inner)
-  local titleH = fontSize(option.title)
-  option.desc:ClearAllPoints()
-  option.desc:SetPoint("TOPLEFT", option, "TOPLEFT", gap, -(gap + titleH + TITLE_GAP))
-  option.desc:SetWidth(inner)
-  local descH = option.desc:GetStringHeight() or fontSize(option.desc)
-  option.desc:SetHeight(descH)
-  paintOption(option)
-  return gap + titleH + TITLE_GAP + descH + gap
+  local card = UI.Card(parent, { title = L["PACING_NAME_" .. name], caption = L["PACING_DESC_" .. name],
+    onClick = function() ns.Pacing.set(name) end })
+  card.stageText = card.stage:CreateFontString(nil, "OVERLAY")
+  card.stageText:SetPoint("CENTER", card.stage, "CENTER", 0, 0)
+  card.stageText:SetJustifyH("CENTER")
+  UI.font(card.stageText, "body")
+  UI.restyle(function() card.stageText:SetTextColor(Theme.color("ink")) end)
+  return card
 end
 
 local function cellText(cell)
@@ -213,15 +195,20 @@ local function buildPacing()
   end
   for _, family in ipairs(FAMILIES) do widgets.cells[family] = newCell() end
   widgets.cells.global = newCell()   -- the overall chance, after the families
-  widgets.mute = UI.Check(group.frame, { label = L.SETTINGS_MUTE, tooltip = L.SETTINGS_MUTE_TIP,
+  widgets.mute = UI.Toggle(group.frame, { label = L.SETTINGS_MUTE, tooltip = L.SETTINGS_MUTE_TIP,
     onChange = function(value) ns.Store.setMuted(value) end })
   widgets.quietCaption = UI.Label(group.frame, { text = L.SETTINGS_QUIET, wrap = true })
-  widgets.quiet = UI.Dropdown(group.frame, { width = WIDGET_W, options = quietOptions, tooltip = L.SETTINGS_QUIET_TIP,
+  widgets.quiet = UI.Segmented(group.frame, { options = quietOptions(), tooltip = L.SETTINGS_QUIET_TIP,
     onChange = function(value) ns.Store.setQuietInstances(value) end })
 
   function group.refresh()
     local current = ns.Pacing.current()
-    for name, option in pairs(widgets.options) do option.selected = name == current; paintOption(option) end
+    for name, card in pairs(widgets.options) do
+      card:setSelected(name == current)
+      local preset = ns.Pacing.presets[name]
+      card.stageText:SetText(preset and preset.spell and cellText(preset.spell)
+        or L("MOMENT_CHANCE_FORMAT", ns.Store.settings().globalChance))
+    end
     local row = ns.Pacing.presets[current]
     for _, family in ipairs(FAMILIES) do
       local cell = widgets.cells[family]
@@ -243,22 +230,21 @@ local function buildPacing()
     widgets.quiet:set(ns.Store.settings().quietInstances)
   end
 
-  -- The presets in rows of four (two where four do not fit), each row as tall as its tallest.
+  -- The preset cards in rows of four (two where four do not fit), every card the theme's card size
+  -- wide as its column.
   local function layoutOptions(width, y)
     local gap = Theme.metric("gap")
     local cols = width >= 4 * OPTION_MIN_W + 3 * gap and 4 or 2
     local colW = (width - (cols - 1) * gap) / cols
-    local heights = {}
-    for i, name in ipairs(ns.Pacing.names) do heights[i] = sizeOption(widgets.options[name], colW) end
+    local rowH = Theme.metric("cardH")
     local count = #ns.Pacing.names
     for first = 1, count, cols do
       local last = math.min(count, first + cols - 1)
-      local rowH = 0
-      for i = first, last do rowH = math.max(rowH, heights[i]) end
       for i = first, last do
-        local option = widgets.options[ns.Pacing.names[i]]
-        option:SetSize(colW, rowH)
-        put(group, option, (i - first) * (colW + gap), y)
+        local card = widgets.options[ns.Pacing.names[i]]
+        card.width = colW
+        card:paint()
+        put(group, card.frame, (i - first) * (colW + gap), y)
       end
       y = y + rowH + gap
     end
@@ -308,7 +294,6 @@ local function buildPacing()
       y = para(group, widgets.globalCustom, width, y)
     end
     y = line(group, widgets.mute.frame, y)
-    widgets.quiet.width = math.min(WIDGET_W, width); widgets.quiet:paint()
     y = pair(group, widgets.quietCaption, widgets.quiet.frame, width, y)
     return y
   end
@@ -368,7 +353,7 @@ local function buildInCharacter()
   local group = addGroup("incharacter", L.SETTINGS_INCHARACTER)
   local widgets = { pool = {}, profiles = {} }
   S.ic = widgets
-  widgets.check = UI.Check(group.frame, { label = L.SETTINGS_IC, tooltip = L.SETTINGS_IC_TIP,
+  widgets.check = UI.Toggle(group.frame, { label = L.SETTINGS_IC, tooltip = L.SETTINGS_IC_TIP,
     onChange = function(value) ns.Persona.setManual(not value) end })
   widgets.paused = UI.Label(group.frame, { color = "danger", wrap = true })
   widgets.carryOn = UI.Button(group.frame, { text = L.SETTINGS_CARRY_ON, kind = "plain", tooltip = L.SETTINGS_CARRY_ON_TIP,
@@ -590,13 +575,52 @@ local function listEdit(group, field, tip, maxBytes)
   return edit
 end
 
+-- A voice as a selector card: its name, a caption of its dialect, personality and manner, and a
+-- stage naming its dialect. Picking the card speaks with that voice, as the row's Use does.
+local function voiceSummary(voice)
+  local parts = {}
+  local dialect = ns.Dialect.known(voice.dialect) and voice.dialect or "none"
+  for _, entry in ipairs(ns.Dialect.list()) do
+    if entry.name == dialect then parts[#parts + 1] = entry.label break end
+  end
+  if voice.personality and voice.personality ~= "none" and ns.Personality.known(voice.personality) then
+    parts[#parts + 1] = ns.Personality.label(voice.personality)
+  end
+  local manner = voice.manner or "none"
+  if manner ~= "none" then
+    local labels = { stutter = L.SETTINGS_MANNER_STUTTER, lisp = L.SETTINGS_MANNER_LISP,
+      hiss = L.SETTINGS_MANNER_HISS, growl = L.SETTINGS_MANNER_GROWL }
+    if labels[manner] then parts[#parts + 1] = labels[manner] end
+  end
+  return table.concat(parts, ", ")
+end
+
+local function voiceCard(group, i)
+  local widgets = S.voices
+  local card = widgets.cards[i]
+  if card then return card end
+  card = UI.Card(group.frame, { onClick = function()
+    if card.voiceKey then
+      showError(nil)
+      ns.Store.useVoice(card.voiceKey)
+    end
+  end })
+  card.stageText = card.stage:CreateFontString(nil, "OVERLAY")
+  card.stageText:SetPoint("CENTER", card.stage, "CENTER", 0, 0)
+  card.stageText:SetJustifyH("CENTER")
+  UI.font(card.stageText, "body")
+  UI.restyle(function() card.stageText:SetTextColor(Theme.color("ink")) end)
+  widgets.cards[i] = card
+  return card
+end
+
 local function classesShown()
   return ns.Premades ~= nil and ns.Premades.classAvailable() and true or false
 end
 
 local function buildVoices()
   local group = addGroup("voices", L.SETTINGS_VOICES)
-  local widgets = { rows = {} }
+  local widgets = { rows = {}, cards = {} }
   S.voices = widgets
   widgets.error = UI.Label(group.frame, { color = "danger", wrap = true })
   widgets.error.frame:Hide()
@@ -619,7 +643,7 @@ local function buildVoices()
     return out
   end, onChange = function(value) ns.Personality.choose(value ~= "none" and value or nil) end })
   UI.Tooltip.attach(widgets.personality.frame, L.SETTINGS_PERSONALITY_TIP)
-  widgets.personalityProfile = UI.Check(group.frame, { label = L.SETTINGS_PERSONALITY_PROFILE, tooltip = L.SETTINGS_PERSONALITY_PROFILE_TIP,
+  widgets.personalityProfile = UI.Toggle(group.frame, { label = L.SETTINGS_PERSONALITY_PROFILE, tooltip = L.SETTINGS_PERSONALITY_PROFILE_TIP,
     onChange = function(value) ns.Personality.useProfile(value) end })
   widgets.personalityNow = UI.Label(group.frame, { text = "", wrap = true, color = "muted" })
   widgets.dialectCaption = UI.Label(group.frame, { text = L.SETTINGS_DIALECT, wrap = true })
@@ -636,13 +660,13 @@ local function buildVoices()
   -- The dialect's own page: every word, phrase and letter sound, with search, paste, copy and preview.
   widgets.openDialect = UI.Button(group.frame, { text = L.DIALECT_OPEN, kind = "plain", tooltip = L.DIALECT_OPEN_TIP,
     onClick = function() ns.Window.open("dialect") end })
-  widgets.dialectAccept = UI.Check(group.frame, { label = L.SETTINGS_DIALECT_ACCEPT, tooltip = L.SETTINGS_DIALECT_ACCEPT_TIP,
+  widgets.dialectAccept = UI.Toggle(group.frame, { label = L.SETTINGS_DIALECT_ACCEPT, tooltip = L.SETTINGS_DIALECT_ACCEPT_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectAccept = value }) end })
-  widgets.dialectLive = UI.Check(group.frame, { label = L.SETTINGS_DIALECT_LIVE, tooltip = L.SETTINGS_DIALECT_LIVE_TIP,
+  widgets.dialectLive = UI.Toggle(group.frame, { label = L.SETTINGS_DIALECT_LIVE, tooltip = L.SETTINGS_DIALECT_LIVE_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { dialectLive = value }) end })
-  widgets.speechDrunk = UI.Check(group.frame, { label = L.SETTINGS_SPEECH_DRUNK, tooltip = L.SETTINGS_SPEECH_DRUNK_TIP,
+  widgets.speechDrunk = UI.Toggle(group.frame, { label = L.SETTINGS_SPEECH_DRUNK, tooltip = L.SETTINGS_SPEECH_DRUNK_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { speechDrunk = value }) end })
-  widgets.speechHurt = UI.Check(group.frame, { label = L.SETTINGS_SPEECH_HURT, tooltip = L.SETTINGS_SPEECH_HURT_TIP,
+  widgets.speechHurt = UI.Toggle(group.frame, { label = L.SETTINGS_SPEECH_HURT, tooltip = L.SETTINGS_SPEECH_HURT_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { speechHurt = value }) end })
   widgets.effectsHeading = UI.Label(group.frame, { text = L.SETTINGS_VOICE_EFFECTS, color = "accent" })
   widgets.tongueHeading = UI.Label(group.frame, { text = L.SETTINGS_VOICE_TONGUE, color = "accent" })
@@ -656,11 +680,11 @@ local function buildVoices()
     { value = "growl", text = L.SETTINGS_MANNER_GROWL },
   }, onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { manner = value }) end })
   widgets.mannerLevelCaption = UI.Label(group.frame, { text = L.SETTINGS_MANNER_LEVEL, wrap = true })
-  widgets.mannerLevel = UI.Dropdown(group.frame, { width = WIDGET_W, tooltip = L.SETTINGS_MANNER_LEVEL_TIP, options = {
-    { value = "0", text = L.SETTINGS_MANNER_OFF }, { value = "1", text = L.SETTINGS_MANNER_LIGHT },
-    { value = "2", text = L.SETTINGS_MANNER_MODERATE }, { value = "3", text = L.SETTINGS_MANNER_FULL },
-  }, onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { mannerLevel = tonumber(value) or 0 }) end })
-  widgets.tongue = UI.Check(group.frame, { label = L.SETTINGS_TONGUE, tooltip = L.SETTINGS_TONGUE_TIP,
+  widgets.mannerLevel = UI.Segmented(group.frame, { tooltip = L.SETTINGS_MANNER_LEVEL_TIP, options = {
+    { value = 0, text = L.SETTINGS_MANNER_OFF }, { value = 1, text = L.SETTINGS_MANNER_LIGHT },
+    { value = 2, text = L.SETTINGS_MANNER_MODERATE }, { value = 3, text = L.SETTINGS_MANNER_FULL },
+  }, onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { mannerLevel = value or 0 }) end })
+  widgets.tongue = UI.Toggle(group.frame, { label = L.SETTINGS_TONGUE, tooltip = L.SETTINGS_TONGUE_TIP,
     onChange = function(value) ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = value }) end })
   widgets.tongueNameCaption = UI.Label(group.frame, { text = L.SETTINGS_TONGUE_NAME, wrap = true })
   widgets.tongueName = wordEdit(group, "tongueName", L.SETTINGS_TONGUE_NAME_TIP)
@@ -689,7 +713,7 @@ local function buildVoices()
     onClick = function() ns.Window.open("tongue") end })
   widgets.tongueNotice = UI.Label(group.frame, { color = "danger", wrap = true })
   widgets.tongueNotice.frame:Hide()
-  widgets.tongueLearn = UI.Check(group.frame, { label = L.SETTINGS_TONGUE_LEARN, tooltip = L.SETTINGS_TONGUE_LEARN_TIP,
+  widgets.tongueLearn = UI.Toggle(group.frame, { label = L.SETTINGS_TONGUE_LEARN, tooltip = L.SETTINGS_TONGUE_LEARN_TIP,
     onChange = function(value) ns.Store.setTongueLearn(value) end })
   widgets.dialectStrengthCaption = UI.Label(group.frame, { text = L.SETTINGS_DIALECT_STRENGTH, wrap = true })
   local startVoice = ns.Store.voice()
@@ -703,7 +727,7 @@ local function buildVoices()
     { "whisper", L.SETTINGS_DIALECT_CH_WHISPER },
   }) do
     local key = entry[1]
-    widgets.dialectChecks[key] = UI.Check(group.frame, { label = entry[2], onChange = function(value)
+    widgets.dialectChecks[key] = UI.Toggle(group.frame, { label = entry[2], onChange = function(value)
       local voice = ns.Store.voice()
       local channels = {}
       for k, v in pairs(voice.dialectChannels or {}) do channels[k] = v end
@@ -711,7 +735,7 @@ local function buildVoices()
       ns.Store.updateVoice(voice.key, { dialectChannels = channels })
     end })
   end
-  widgets.classes = UI.Check(group.frame, { label = L.SETTINGS_CLASS_SCENES, tooltip = L.SETTINGS_CLASS_SCENES_TIP,
+  widgets.classes = UI.Toggle(group.frame, { label = L.SETTINGS_CLASS_SCENES, tooltip = L.SETTINGS_CLASS_SCENES_TIP,
     onChange = function(value)
       ns.Premades.setClassSet(value)
       widgets.classes:set(ns.Premades.hasClassSet())
@@ -725,6 +749,19 @@ local function buildVoices()
       widgets.tongueCode:set("")
     end
     local voices = ns.Store.voices()
+    for i, voice in ipairs(voices) do
+      local card = voiceCard(group, i)
+      card.voiceKey = voice.key
+      card:setTitle(inert(voice.name))
+      card:setCaption(voiceSummary(voice))
+      local dialect = ns.Dialect.known(voice.dialect) and voice.dialect or "none"
+      for _, entry in ipairs(ns.Dialect.list()) do
+        if entry.name == dialect then card.stageText:SetText(entry.label) break end
+      end
+      card:setSelected(voice.key == active.key)
+      card.frame:Show()
+    end
+    for i = #voices + 1, #widgets.cards do widgets.cards[i].frame:Hide(); widgets.cards[i].voiceKey = nil end
     local exists = false
     for i, voice in ipairs(voices) do
       local row = voiceRow(group, i)
@@ -758,7 +795,7 @@ local function buildVoices()
     widgets.speechHurt:set(active.speechHurt == true)
     if not widgets.keep.edit:HasFocus() then widgets.keep:set(joined(active.keepWords)) end
     widgets.manner:set(active.manner or "none")
-    widgets.mannerLevel:set(tostring(active.mannerLevel or 0))
+    widgets.mannerLevel:set(active.mannerLevel or 0)
     widgets.tongue:set(active.tongueOn == true)
     if not widgets.tongueName.edit:HasFocus() then widgets.tongueName:set(active.tongueName or "") end
     if not widgets.tongueWords.edit:HasFocus() then widgets.tongueWords:set(joined(active.tongueWords)) end
@@ -778,9 +815,29 @@ local function buildVoices()
     if classes then widgets.classes:set(ns.Premades.hasClassSet()) end
   end
 
+  -- The voice cards across the top of the group, as many to a row as fit at the card width.
+  local function layoutCards(group, width, y)
+    local gap = Theme.metric("gap")
+    local cardW, cardH = Theme.metric("cardW"), Theme.metric("cardH")
+    local cols = math.max(1, math.floor((width + gap) / (cardW + gap)))
+    local colW = (width - (cols - 1) * gap) / cols
+    local shown = 0
+    for _, card in ipairs(widgets.cards) do if card.frame:IsShown() then shown = shown + 1 end end
+    for i, card in ipairs(widgets.cards) do
+      if card.frame:IsShown() then
+        card.width = colW
+        card:paint()
+        put(group, card.frame, ((i - 1) % cols) * (colW + gap), y + math.floor((i - 1) / cols) * (cardH + gap))
+      end
+    end
+    if shown > 0 then y = y + math.ceil(shown / cols) * (cardH + gap) end
+    return y
+  end
+
   function group.layout(width)
     local gap, rowH = Theme.metric("gap"), Theme.metric("row")
     local y = start(group)
+    y = layoutCards(group, width, y)
     for _, row in ipairs(widgets.rows) do
       if row.frame:IsShown() then
         UI.font(row.nameText, "body")
@@ -874,7 +931,7 @@ local function buildOutdoors()
   widgets.waitCaption = UI.Label(group.frame, { text = L.SETTINGS_WAIT, wrap = true })
   widgets.wait = UI.Slider(group.frame, { min = 1, max = ns.Schema.PRIME_EXPIRY_MAX, step = 1, format = L.SETTINGS_WAIT_FORMAT, width = WIDGET_W,
     value = ns.Store.settings().primeExpiry, onChange = function(value) ns.Store.setPrimeExpiry(value) end })
-  widgets.speakKey = UI.Check(group.frame, { label = L.SETTINGS_SPEAK_KEY, tooltip = L.SETTINGS_SPEAK_KEY_TIP,
+  widgets.speakKey = UI.Toggle(group.frame, { label = L.SETTINGS_SPEAK_KEY, tooltip = L.SETTINGS_SPEAK_KEY_TIP,
     onChange = function(value) ns.Store.setSpeakKey(value) end })
   widgets.binding = UI.Label(group.frame, { color = "muted", wrap = true })
 
@@ -907,13 +964,45 @@ local function themeOptions()
   return out
 end
 
+-- Paint a theme card's stage with the colors of the theme it picks: a page band, an accent
+-- stripe and an ink line, drawn from that theme's own definition (for "auto", the theme the
+-- client is drawing now). Called again on refresh, as "auto" follows the current theme.
+local function paintThemeStage(entry)
+  local def = entry.value == "auto" and ns.Theme.get(ns.Theme.current()) or ns.Theme.get(entry.value)
+  local colors = def and def.colors
+  if not colors then return end
+  UI.fill(entry.band, colors.page[1], colors.page[2], colors.page[3], colors.page[4] or 1)
+  UI.fill(entry.stripe, colors.accent[1], colors.accent[2], colors.accent[3], colors.accent[4] or 1)
+  UI.fill(entry.lineSwatch, colors.ink[1], colors.ink[2], colors.ink[3], colors.ink[4] or 1)
+end
+
+-- The Look half of the Look & Wheel tab's builder (buildWheel below is the Wheel half).
 local function buildLook()
   local group = addGroup("look", L.SETTINGS_LOOK)
   local widgets = {}
   S.look = widgets
   widgets.themeCaption = UI.Label(group.frame, { text = L.SETTINGS_THEME, wrap = true })
-  widgets.theme = UI.Dropdown(group.frame, { width = WIDGET_W, options = themeOptions,
-    onChange = function(value) ns.Theme.use(value) end })
+  -- The themes are selector cards, one per choice themeOptions() offers ("auto" first, then
+  -- every registered theme, EllesmereUI's included when its skin is there): a stage painted
+  -- in that theme's own colors, its name, and a line about it. Picking one uses it at once.
+  widgets.themeCards = {}
+  for _, option in ipairs(themeOptions()) do
+    local entry = { value = option.value }
+    entry.card = UI.Card(group.frame, { title = option.text, caption = L["THEME_CAPTION_" .. option.value:upper()] or "",
+      onClick = function() ns.Theme.use(option.value) end,
+      stage = function(stage)
+        entry.band = stage:CreateTexture(nil, "BACKGROUND")
+        entry.band:SetAllPoints(stage)
+        entry.stripe = stage:CreateTexture(nil, "ARTWORK")
+        entry.stripe:SetPoint("BOTTOMLEFT", stage, "BOTTOMLEFT", 0, 0)
+        entry.stripe:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
+        entry.stripe:SetHeight(6)
+        entry.lineSwatch = stage:CreateTexture(nil, "ARTWORK")
+        entry.lineSwatch:SetPoint("TOPLEFT", stage, "TOPLEFT", 8, -8)
+        entry.lineSwatch:SetSize(44, 4)
+      end })
+    widgets.themeCards[#widgets.themeCards + 1] = entry
+  end
   widgets.scaleCaption = UI.Label(group.frame, { text = L.SETTINGS_SCALE, wrap = true })
   widgets.scale = UI.Slider(group.frame, { min = 0.6, max = 1.5, step = 0.05, format = L.SETTINGS_SCALE_FORMAT, width = WIDGET_W,
     value = ns.Store.settings().window.scale, onChange = function(value)
@@ -928,12 +1017,12 @@ local function buildLook()
     if value then ns.Window.setScale(value) end
   end
   widgets.scale.frame:HookScript("OnHide", Guard.wrap(function() pendingScale = nil end, "Settings.scaleHide"))
-  widgets.primeCard = UI.Check(group.frame, { label = L.SETTINGS_PRIME_CARD, tooltip = L.SETTINGS_PRIME_CARD_TIP,
+  widgets.primeCard = UI.Toggle(group.frame, { label = L.SETTINGS_PRIME_CARD, tooltip = L.SETTINGS_PRIME_CARD_TIP,
     onChange = function(value) ns.Store.setSetting("primeCard", value) end })
-  widgets.minimap = UI.Check(group.frame, { label = L.SETTINGS_MINIMAP, onChange = function(value)
+  widgets.minimap = UI.Toggle(group.frame, { label = L.SETTINGS_MINIMAP, onChange = function(value)
     if ns.Launcher then ns.Launcher.setHidden(not value) else ns.Store.setMinimap({ hidden = not value }) end
   end })
-  widgets.hideInCombat = UI.Check(group.frame, { label = L.SETTINGS_HIDE_IN_COMBAT, onChange = function(value)
+  widgets.hideInCombat = UI.Toggle(group.frame, { label = L.SETTINGS_HIDE_IN_COMBAT, onChange = function(value)
     ns.Store.setHideInCombat(value)
   end })
 
@@ -941,7 +1030,10 @@ local function buildLook()
     local settings = ns.Store.settings()
     local choice = ns.Theme.setting()
     if choice ~= "auto" and not ns.Theme.available(choice) then choice = "auto" end
-    widgets.theme:set(choice)
+    for _, entry in ipairs(widgets.themeCards) do
+      entry.card:setSelected(entry.value == choice)
+      paintThemeStage(entry)
+    end
     if not widgets.scale.dragging and not pendingScale then widgets.scale:set(settings.window.scale) end
     widgets.primeCard:set(settings.primeCard ~= false)
     widgets.minimap:set(not settings.minimapHidden)
@@ -949,9 +1041,20 @@ local function buildLook()
   end
 
   function group.layout(width)
+    local gap = Theme.metric("gap")
     local y = start(group)
-    widgets.theme.width = math.min(WIDGET_W, width); widgets.theme:paint()
-    y = pair(group, widgets.themeCaption, widgets.theme.frame, width, y)
+    y = para(group, widgets.themeCaption, width, y)
+    -- The cards flow across the width, as many to a row as fit, each the theme's card size.
+    local cardW = math.min(Theme.metric("cardW"), width)
+    local perRow = math.max(1, math.floor((width + gap) / (cardW + gap)))
+    for i, entry in ipairs(widgets.themeCards) do
+      entry.card.width = cardW
+      entry.card:paint()
+      local col = (i - 1) % perRow
+      if col == 0 and i > 1 then y = y + Theme.metric("cardH") + gap end
+      put(group, entry.card.frame, col * (cardW + gap), y)
+    end
+    if #widgets.themeCards > 0 then y = y + Theme.metric("cardH") + gap end
     widgets.scale.width = math.min(WIDGET_W, width); widgets.scale:paint()
     y = pair(group, widgets.scaleCaption, widgets.scale.frame, width, y)
     y = line(group, widgets.primeCard.frame, y)
@@ -984,12 +1087,12 @@ local function buildWheel()
       ns.Store.setWheelScale(value)
     end })
   widgets.wheelTapCaption = UI.Label(group.frame, { text = L.SETTINGS_WHEEL_TAP, wrap = true })
-  widgets.wheelTap = UI.Dropdown(group.frame, { width = WIDGET_W, tooltip = L.SETTINGS_WHEEL_TAP_TIP, options = {
+  widgets.wheelTap = UI.Segmented(group.frame, { width = WIDGET_W, tooltip = L.SETTINGS_WHEEL_TAP_TIP, options = {
     { value = "play", text = L.SETTINGS_WHEEL_TAP_PLAY }, { value = "stay", text = L.SETTINGS_WHEEL_TAP_STAY },
   }, onChange = function(value) ns.Store.setSetting("wheelTap", value) end })
-  widgets.pageRing = UI.Check(group.frame, { label = L.SETTINGS_PAGE_RING, tooltip = L.SETTINGS_PAGE_RING_TIP,
+  widgets.pageRing = UI.Toggle(group.frame, { label = L.SETTINGS_PAGE_RING, tooltip = L.SETTINGS_PAGE_RING_TIP,
     onChange = function(value) ns.Store.setSetting("wheelPageRing", value) end })
-  widgets.reduceMotion = UI.Check(group.frame, { label = L.SETTINGS_WHEEL_MOTION, tooltip = L.SETTINGS_WHEEL_MOTION_TIP,
+  widgets.reduceMotion = UI.Toggle(group.frame, { label = L.SETTINGS_WHEEL_MOTION, tooltip = L.SETTINGS_WHEEL_MOTION_TIP,
     onChange = function(value) ns.Store.setSetting("reduceMotion", value) end })
   function group.refresh()
     local settings = ns.Store.settings()
@@ -1083,12 +1186,29 @@ local function buildFavourites()
   end
 
   function group.layout(width)
+    local gap = Theme.metric("gap")
     local y = start(group)
     y = para(group, widgets.why, width, y)
-    for _, row in ipairs(widgets.rows) do
-      row.pick.width = math.min(WIDGET_W, width); row.pick:paint()
-      y = pair(group, row.caption, row.pick.frame, width, y)
+    if width < 2 * CELL_MIN_W then   -- no room for two: one column, caption beside its pick
+      for _, row in ipairs(widgets.rows) do
+        row.pick.width = math.min(WIDGET_W, width); row.pick:paint()
+        y = pair(group, row.caption, row.pick.frame, width, y)
+      end
+      return y
     end
+    -- Two columns of slots: in each cell the key's caption over its scene pick.
+    local cellW = math.floor((width - gap) / 2)
+    for i, row in ipairs(widgets.rows) do
+      local col = (i - 1) % 2
+      if col == 0 and i > 1 then y = y + row.caption.frame:GetHeight() + gap + row.pick.frame:GetHeight() + gap end
+      local x = col * (cellW + gap)
+      row.caption:setWidth(cellW)
+      put(group, row.caption.frame, x, y)
+      row.pick.width = math.min(WIDGET_W, cellW); row.pick:paint()
+      put(group, row.pick.frame, x, y + row.caption.frame:GetHeight() + gap)
+    end
+    local last = widgets.rows[#widgets.rows]
+    if last then y = y + last.caption.frame:GetHeight() + gap + last.pick.frame:GetHeight() + gap end
     return y
   end
 end
@@ -1174,7 +1294,7 @@ local function buildTroubleshooting()
   local widgets = {}
   S.troubleshooting = widgets
   widgets.why = UI.Label(group.frame, { text = L.SETTINGS_TROUBLESHOOTING_WHY, color = "muted", wrap = true })
-  widgets.debug = UI.Check(group.frame, { label = L.SETTINGS_DEBUG, tooltip = L.SETTINGS_DEBUG_TIP,
+  widgets.debug = UI.Toggle(group.frame, { label = L.SETTINGS_DEBUG, tooltip = L.SETTINGS_DEBUG_TIP,
     onChange = function(value) ns.Store.setDebug(value) end })
   widgets.report = UI.Button(group.frame, { text = L.SETTINGS_REPORT, kind = "plain", tooltip = L.SETTINGS_REPORT_TIP,
     onClick = function() ns.Debug.report() end })
@@ -1237,27 +1357,27 @@ function Settings.scrollTo(offset)
   if offset < 0 then offset = 0 end
   S.scroll:SetVerticalScroll(offset)
   paintBar()
-  local current, top = S.order[1], offset + Theme.metric("pad") + 1
-  for _, name in ipairs(S.order) do
-    local group = S.groups[name]
-    if group.top and group.top <= top then current = name end
-  end
-  if offset == maxScroll and maxScroll > 0 then
-    local chosen = S.section and S.section:get()
-    local chosenGroup = chosen and S.groups[chosen]
-    local view = S.scroll:GetHeight() or 0
-    if chosenGroup and chosenGroup.top and chosenGroup.top >= offset and chosenGroup.top <= offset + view then
-      current = chosen
-    else
-      current = S.order[#S.order]
-    end
-  end
-  if current and S.section:get() ~= current then S.section:set(current) end
 end
 
--- Scroll so that a part of the page (a frame or region on it) is in view, its top first.
+-- The group a region belongs to, by walking up its parents, or nil when it is on no group.
+local function groupOf(region)
+  local frame = region
+  while frame do
+    for _, name in ipairs(S.order) do
+      if S.groups[name].frame == frame then return name end
+    end
+    if type(frame.GetParent) ~= "function" then return nil end
+    frame = frame:GetParent()
+  end
+  return nil
+end
+
+-- Scroll so that a part of the page (a frame or region on it) is in view, its top first. A part on
+-- another tab brings that tab to the front first, as a player going to it would.
 function Settings.reveal(region)
   if not (S.scroll and region and region.GetTop) then return end
+  local name = groupOf(region)
+  if name and TAB_OF[name] and TAB_OF[name] ~= S.tab then Settings.selectTab(TAB_OF[name]) end
   local top, bodyTop = region:GetTop(), S.body:GetTop()
   if not (top and bodyTop) then return end
   local y = bodyTop - top
@@ -1267,7 +1387,18 @@ function Settings.reveal(region)
   elseif y + height > at + view then S.scrollTo(math.min(y, y + height - view)) end
 end
 
--- Place the groups one under another and size the page to them.
+-- Bring a tab to the front: the page shows its groups from the top. The tab is remembered while
+-- the addon runs, so leaving Settings and coming back finds it where it was left.
+function Settings.selectTab(name)
+  if not TAB_NAMES[name] then return end
+  S.tab = name
+  if S.scroll then S.scroll:SetVerticalScroll(0) end
+  S.refresh()
+end
+
+-- Place the groups of the tab in front one under another and size the page to them. Every group
+-- is laid out at the page's width, so a tab brought to the front is ready and a resize re-flows
+-- them all; the groups of the other tabs wait hidden above the page.
 function Settings.layout()
   if not S.frame then return end
   local width = S.scroll:GetWidth()
@@ -1275,23 +1406,37 @@ function Settings.layout()
   local pad = Theme.metric("pad")
   local inner = width - 2 * pad
   S.body:SetWidth(width)
+  if S.tabs then
+    local title = S.frameTitle
+    local room = width - (title and title.frame:GetWidth() or 0) - 3 * pad
+    if room > 0 and S.tabs.width ~= room then S.tabs.width = room; S.tabs:paint() end
+    S.tabs:set(S.tab)
+  end
   local y = pad
   for _, name in ipairs(S.order) do
     local group = S.groups[name]
+    local active = TAB_OF[name] == S.tab
+    -- Anchor before laying out, as the one-page page did: a group with no point gives its
+    -- widgets no geometry to paint against (a slider would place its thumb blind).
     group.frame:ClearAllPoints()
-    group.frame:SetPoint("TOPLEFT", S.body, "TOPLEFT", pad, -y)
+    group.frame:SetPoint("TOPLEFT", S.body, "TOPLEFT", pad, active and -y or -pad)
     group.frame:SetWidth(inner)
     local height = math.max(1, tonumber(group.safeLayout(inner)) or 1)
     group.frame:SetHeight(height)
-    group.top = y
-    y = y + height + pad
+    if active then
+      group.frame:Show()
+      group.top = y
+      y = y + height + pad
+    else
+      group.frame:Hide()
+      group.top = nil
+    end
   end
   S.body:SetHeight(math.max(1, y))
   if wanted and S.groups[wanted] then
     local section = wanted
     wanted = nil
     S.scrollTo(S.groups[section].top - pad)
-    S.section:set(section)
     if section == "wheel" then S.wheel.preview:focus(nil, true) end
   else
     S.scrollTo(S.scroll:GetVerticalScroll())
@@ -1317,6 +1462,7 @@ function Settings.build(parent)
   bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
   UI.border(bar, nil, "side")
   local title = UI.Label(bar, { text = L.NAV_SETTINGS, font = "head" })
+  S.frameTitle = title
   title.frame:SetPoint("LEFT", bar, "LEFT", Theme.metric("pad"), 0)
   scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
   scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(BAR_W + BAR_GAP), 0)
@@ -1355,12 +1501,12 @@ function Settings.build(parent)
   buildTroubleshooting()
   buildAbout()
   local options = {}
-  for _, name in ipairs(S.order) do
-    options[#options + 1] = { value = name, text = S.groups[name].heading.text }
+  for _, tab in ipairs(TABS) do
+    options[#options + 1] = { value = tab.name, text = tab.text }
   end
-  S.section = UI.Dropdown(bar, { width = 210, options = options, tooltip = L.SETTINGS_SECTION,
-    onChange = function(name) S.show(name) end })
-  S.section.frame:SetPoint("RIGHT", bar, "RIGHT", -Theme.metric("pad"), 0)
+  S.tabs = UI.Segmented(bar, { options = options, tooltip = L.SETTINGS_SECTION,
+    onChange = function(name) Settings.selectTab(name) end })
+  S.tabs.frame:SetPoint("RIGHT", bar, "RIGHT", -Theme.metric("pad"), 0)
   for _, name in ipairs(S.order) do   -- wrapped once here, not on every draw
     local group = S.groups[name]
     group.safeLayout = Guard.wrap(group.layout, "Settings." .. name)
@@ -1389,9 +1535,11 @@ local fadeIn = Guard.wrap(function(body, elapsed)
   if alpha == 1 then body:SetScript("OnUpdate", nil) end
 end, "Settings.transition")
 
--- Bring the page up; arg, a group's name ("incharacter"), scrolls to that group, else to the top.
+-- Bring the page up; arg, a group's name ("incharacter"), brings that group's tab to the front
+-- and scrolls to the group. With no arg the tab last used stands, at its top.
 function Settings.show(arg)
   if arg ~= nil and S.groups[arg] then
+    S.tab = TAB_OF[arg] or S.tab
     wanted = arg
   else
     wanted = nil

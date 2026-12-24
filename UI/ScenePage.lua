@@ -3,9 +3,11 @@ local _, ns = ...
 -- The scene page: the "scene" view of the window. One page that scrolls up and down: the header
 -- (the scene's name, renamed in place; its icon, channel, default emote, cooldown, RP Currently
 -- text, switch, Test, and a menu of icon, action bar button, Duplicate, Export and Delete), then
--- the sections in the order they were added (Lines, When, On the wheel, the "just now" strip).
--- Built on the window's first use of the view. Plain frames only; a ScrollFrame clips the page.
--- Lua 5.1 only.
+-- a segmented bar switching between the sections in the order they were added (Lines, When, On
+-- the wheel), with the "just now" strip pinned under whichever section is showing. Sections
+-- still plug in with ScenePage.section, exactly as they did when they were stacked; the bar
+-- only chooses which one is on the page. Built on the window's first use of the view. Plain
+-- frames only; a ScrollFrame clips the page. Lua 5.1 only.
 local ScenePage = {}
 local UI = ns.UI
 local Theme = ns.Theme
@@ -14,7 +16,7 @@ local L = ns.L
 
 local BAR_W, BAR_GAP = 6, 2      -- the thin bar on the right that shows where the page is scrolled
 local WHEEL_ROWS = 3             -- rows of page one turn of the mouse wheel scrolls
-local CHANNEL_W, EMOTE_W, COOLDOWN_W, CURRENTLY_W = 100, 110, 48, 190
+local CHANNEL_W, EMOTE_W, COOLDOWN_SLIDER_W, CURRENTLY_W = 100, 110, 132, 190
 local THUMB_MIN = 16
 local UNIT_GAP = 3               -- between the cooldown box and its unit
 local NO_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"   -- a scene with no icon of its own
@@ -25,7 +27,10 @@ local CHANNEL_TEXT = { SAY = "CHANNEL_SAY", YELL = "CHANNEL_YELL", EMOTE = "CHAN
                        AUTO = "CHANNEL_AUTO", PET = "CHANNEL_PET" }
 
 local sections = {}   -- { name, build, part } in the order added
+local PINNED = { justnow = true }   -- sections that stay under the bar, never a segment of it
 local current         -- the id of the scene shown, or nil
+local activeSegment   -- the name of the section the bar has chosen, or nil before any is added
+local segmentSig      -- the segment names the bar was last built from, joined, to spot a change
 local renaming = false
 local P = ScenePage
 
@@ -114,6 +119,80 @@ function ScenePage.flow(parent, items, width, y0, gap, center)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- Segments: the bar over the sections
+----------------------------------------------------------------------------------------------------
+
+-- The sections the bar switches between, in the order they were added (the pinned ones are not
+-- segments: they stay under whichever section is showing).
+local function segmentEntries()
+  local out = {}
+  for _, entry in ipairs(sections) do
+    if not PINNED[entry.name] then out[#out + 1] = entry end
+  end
+  return out
+end
+
+-- The words on a segment: the section's own heading where it has one.
+local function segmentLabel(name)
+  if name == "lines" then return (L("LINES_HEADING", 0):gsub("%s*·%s*0$", "")) end
+  if name == "when" then return L.WHEN_HEADING end
+  if name == "wheel" then return L.WHEEL_HEADING end
+  return (name:gsub("^%l", string.upper))
+end
+
+-- Rebuild the bar's choices when the sections have changed since it was last built, and keep
+-- its pill on the chosen segment. Called from layout; a steady state costs a string compare.
+local function refreshSegments()
+  if not P.segmented then return end
+  local entries = segmentEntries()
+  local names = {}
+  for i, entry in ipairs(entries) do names[i] = entry.name end
+  local sig = table.concat(names, "\n")
+  if sig ~= segmentSig then
+    segmentSig = sig
+    local options = {}
+    for i, entry in ipairs(entries) do options[i] = { value = entry.name, text = segmentLabel(entry.name) } end
+    P.segmented:setOptions(options)
+  end
+  if P.segmented:get() ~= activeSegment then P.segmented:set(activeSegment) end
+end
+
+-- Fade a section in as it takes the page: a short rise of alpha, instant under reduced motion
+-- (UI.animate settles at once there). The section is fully laid out and usable either way;
+-- the fade only paints the change.
+local fading
+local function fadeIn(frame)
+  frame:SetAlpha(0.3)
+  fading = frame
+  UI.animate(frame, 0.18, function(eased)
+    frame:SetAlpha(0.3 + 0.7 * eased)
+  end, function()
+    frame:SetAlpha(1)
+    if fading == frame then fading = nil end
+  end)
+end
+
+-- The name of the section the bar has chosen.
+function ScenePage.segment() return activeSegment end
+
+-- Choose the section the bar shows (a name given to ScenePage.section, other than a pinned
+-- one). The pill glides to it, the section fades in, and the page is laid out again.
+function ScenePage.showSegment(name)
+  if PINNED[name] then return end
+  local found = false
+  for _, entry in ipairs(sections) do if entry.name == name then found = true break end end
+  if not found then return end
+  local changed = name ~= activeSegment
+  activeSegment = name
+  if P.segmented and P.segmented:get() ~= name then P.segmented:set(name) end
+  ScenePage.layout()
+  if changed then
+    local part = ScenePage.part(name)
+    if part and part.frame and part.frame:IsShown() then fadeIn(part.frame) end
+  end
+end
+
+----------------------------------------------------------------------------------------------------
 -- Scrolling
 ----------------------------------------------------------------------------------------------------
 
@@ -148,9 +227,14 @@ function ScenePage.scrollTo(offset)
   paintBar()
 end
 
--- Bring y .. y + height of a section's frame (y down from its top) into view.
+-- Bring y .. y + height of a section's frame (y down from its top) into view. A section the
+-- bar is not showing is chosen first: what is being brought into view is what the player
+-- should be looking at.
 function ScenePage.reveal(part, y, height)
   if not (P.scroll and part and part.top) then return end
+  if part.name and part.name ~= activeSegment and not PINNED[part.name] then
+    ScenePage.showSegment(part.name)
+  end
   local top = part.top + (y or 0)
   local bottom = top + (height or 0)
   local at, view = P.scroll:GetVerticalScroll(), P.scroll:GetHeight()
@@ -189,7 +273,7 @@ local function layoutHeader(width)
   header.cooldownUnit:SetPoint("LEFT", header.cooldown.frame, "RIGHT", UNIT_GAP, 0)
   header.cooldown.frame:ClearAllPoints()
   header.cooldown.frame:SetPoint("LEFT", header.cooldownGroup, "LEFT", 0, 0)
-  header.cooldownGroup:SetSize(COOLDOWN_W + UNIT_GAP + unitW, row)
+  header.cooldownGroup:SetSize(COOLDOWN_SLIDER_W + UNIT_GAP + unitW, row)
   y = y + ScenePage.flow(header.frame, {
     { frame = header.icon.frame }, { frame = header.channel.frame }, { frame = header.emote.frame }, { frame = header.cooldownGroup },
     { frame = header.currently.frame }, { frame = header.enabled.frame }, { frame = header.test.frame }, { frame = header.more.frame },
@@ -209,7 +293,7 @@ local function renderHeader(scene)
   if not renaming then header.error.frame:Hide() end
   header.channel:set(scene.channel)
   header.emote:setText(ScenePage.emoteText(scene.emote))
-  if not header.cooldown.focused then header.cooldown:set(tostring(scene.cooldown or 0)) end
+  if not header.cooldown.boxFocused then header.cooldown:set(scene.cooldown or 0) end
   if not header.currently.focused then header.currently:set(scene.currently or "") end
   header.enabled:set(scene.enabled ~= false)
   header.icon:setTexture(scene.icon or NO_ICON)
@@ -271,15 +355,14 @@ local function commitCurrently()
   if text ~= (scene.currently or "") then ns.Store.updateScene(scene.id, { currently = text }) end
 end
 
-local function commitCooldown()
+-- The cooldown slider has spoken (a typed value, the wheel, or a drag let go): save it on the
+-- scene shown. The slider itself holds the value inside 0 to 3600, and the Store holds it
+-- there again, so what is saved is what the slider shows.
+local function commitCooldown(value)
   local scene = shownScene()
   if not scene then return end
-  local n = tonumber(P.header.cooldown:get()) or 0
-  if n ~= (scene.cooldown or 0) then
-    ns.Store.updateScene(scene.id, { cooldown = n })
-  else
-    P.header.cooldown:set(tostring(scene.cooldown or 0))
-  end
+  local n = tonumber(value) or 0
+  if n ~= (scene.cooldown or 0) then ns.Store.updateScene(scene.id, { cooldown = n }) end
 end
 
 local function test()
@@ -398,9 +481,14 @@ local function buildHeader(parent)
     end, function() return ns.Store.scene(id) ~= nil end)
   end })
   header.cooldownGroup = CreateFrame("Frame", nil, header.frame)
-  header.cooldown = UI.Edit(header.cooldownGroup, { numeric = true, maxBytes = 4, width = COOLDOWN_W,
-    onEnter = function() commitCooldown() end })
-  header.cooldown.edit:HookScript("OnEditFocusLost", Guard.wrap(function() commitCooldown() end, "ScenePage.cooldown"))
+  -- A slider with a value box: a drag saves when it is let go (onDragEnd), a number typed in
+  -- the box or a turn of the wheel saves at once (onChange, which a drag also fires, so a
+  -- drag in flight is left to its end).
+  header.cooldown = UI.Slider(header.cooldownGroup, { min = 0, max = 3600, step = 1, format = "%d",
+    width = COOLDOWN_SLIDER_W, onChange = function(value, widget)
+      if not widget.dragging then commitCooldown(value) end
+    end })
+  header.cooldown.onDragEnd = function(value) commitCooldown(value) end
   UI.Tooltip.attach(header.cooldown.frame, L.COOLDOWN_TIP)
   header.cooldownUnit = header.cooldownGroup:CreateFontString(nil, "OVERLAY")
   header.cooldownUnit:SetWordWrap(false)
@@ -410,7 +498,7 @@ local function buildHeader(parent)
     onEnter = function() commitCurrently() end })
   header.currently.edit:HookScript("OnEditFocusLost", Guard.wrap(function() commitCurrently() end, "ScenePage.currently"))
   UI.Tooltip.attach(header.currently.frame, L.SCENE_CURRENTLY_TIP)
-  header.enabled = UI.Check(header.frame, { label = L.SCENE_ENABLED, tooltip = L.SCENE_ENABLED_TIP, onChange = function(value)
+  header.enabled = UI.Toggle(header.frame, { label = L.SCENE_ENABLED, tooltip = L.SCENE_ENABLED_TIP, onChange = function(value)
     if current then ns.Store.updateScene(current, { enabled = value }) end
   end })
   header.test = UI.Button(header.frame, { text = L.SCENE_TEST, kind = "primary", tooltip = L.SCENE_TEST_TIP, onClick = test })
@@ -492,15 +580,48 @@ end
 -- The page
 ----------------------------------------------------------------------------------------------------
 
+-- The bar the sections are chosen with: a plain holder for the segmented pill, built with the
+-- page and filled in by refreshSegments as sections are added.
+local function buildSegments(parent)
+  local holder = CreateFrame("Frame", nil, parent)
+  P.segments = { frame = holder }
+  P.segmented = UI.Segmented(holder, { options = {}, onChange = function(value)
+    ScenePage.showSegment(value)
+  end })
+  return P.segments
+end
+
 local function instantiate(entry)
   local part = Guard.wrap(entry.build, "ScenePage." .. tostring(entry.name))(P.body, ScenePage)
   if type(part) ~= "table" or not part.frame then return end
   part.name = entry.name
   entry.part = part
+  -- A section the bar is not showing starts hidden; layout places it when it is chosen.
+  if not PINNED[entry.name] and entry.name ~= activeSegment then part.frame:Hide() end
 end
 
--- Place the header and the sections one under another and size the page to them. A section whose
--- height changed (a row became an editor) calls this.
+-- Place a section in the page at y and size it; returns the y under it.
+local function placePart(entry, inner, pad, y)
+  local part = entry.part
+  local partFrame = part.frame
+  partFrame:ClearAllPoints()
+  partFrame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
+  partFrame:SetWidth(inner)
+  local height
+  if part.layout then
+    height = tonumber(Guard.wrap(part.layout, "ScenePage." .. tostring(entry.name))(inner)) or 0
+  else
+    height = partFrame:GetHeight() or 0
+  end
+  if height < 1 then height = 1 end
+  partFrame:SetHeight(height)
+  part.top = y
+  return y + height + pad
+end
+
+-- Place the header, the segment bar, the section the bar has chosen and the pinned sections
+-- under it, and size the page to them. A section whose height changed (a row became an
+-- editor) calls this.
 function ScenePage.layout()
   if not P.frame then return end
   local width = P.scroll:GetWidth()
@@ -529,23 +650,37 @@ function ScenePage.layout()
   local headerH = layoutHeader(inner)
   header.frame:SetHeight(headerH)
   y = y + headerH + pad
+  -- The bar, and the sections it does not choose put away first: hiding one can settle what
+  -- it was editing (the moment editor keeps its draft), before the chosen one is laid out.
+  refreshSegments()
+  local barH = Theme.metric("segH")
+  P.segments.frame:ClearAllPoints()
+  P.segments.frame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
+  P.segments.frame:SetSize(inner, barH)
+  P.segmented.frame:ClearAllPoints()
+  P.segmented.frame:SetPoint("TOPLEFT", P.segments.frame, "TOPLEFT", 0, 0)
+  y = y + barH + pad
+  local areaTop = y
   for _, entry in ipairs(sections) do
     local part = entry.part
-    if part then
-      local partFrame = part.frame
-      partFrame:ClearAllPoints()
-      partFrame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
-      partFrame:SetWidth(inner)
-      local height
-      if part.layout then
-        height = tonumber(Guard.wrap(part.layout, "ScenePage." .. tostring(part.name))(inner)) or 0
-      else
-        height = partFrame:GetHeight() or 0
-      end
-      if height < 1 then height = 1 end
-      partFrame:SetHeight(height)
-      part.top = y
-      y = y + height + pad
+    if part and not PINNED[entry.name] and entry.name ~= activeSegment then
+      part.frame:Hide()
+      part.top = areaTop
+    end
+  end
+  for _, entry in ipairs(sections) do
+    local part = entry.part
+    if part and entry.name == activeSegment then
+      if fading ~= part.frame then part.frame:SetAlpha(1) end
+      part.frame:Show()
+      y = placePart(entry, inner, pad, y)
+    end
+  end
+  for _, entry in ipairs(sections) do
+    local part = entry.part
+    if part and PINNED[entry.name] then
+      part.frame:Show()
+      y = placePart(entry, inner, pad, y)
     end
   end
   P.body:SetHeight(math.max(1, y))
@@ -579,6 +714,7 @@ function ScenePage.section(name, build)
   if type(name) ~= "string" or type(build) ~= "function" then return end
   local entry = { name = name, build = build }
   sections[#sections + 1] = entry
+  if activeSegment == nil and not PINNED[name] then activeSegment = name end
   if P.body then
     instantiate(entry)
     ScenePage.render(true)
@@ -624,6 +760,7 @@ function ScenePage.build(parent)
   end, "ScenePage.size")
   buildWelcome(body)
   buildHeader(body)
+  buildSegments(body)
   script(frame, "OnHide", function() if renaming then stopRename() end end, "ScenePage.hide")
   for _, entry in ipairs(sections) do instantiate(entry) end
   UI.restyle(function() UI.fillColor(P.thumb, "line") end)
@@ -635,7 +772,7 @@ function ScenePage.show(sceneId, opts)
   local changed = sceneId ~= current
   -- A cooldown or RP Currently being typed belongs to the scene it was typed for: let it go (and so save it there)
   -- before another scene comes in.
-  if changed and P.header and P.header.cooldown.edit:HasFocus() then P.header.cooldown.edit:ClearFocus() end
+  if changed and P.header and P.header.cooldown.valueBox and P.header.cooldown.valueBox:HasFocus() then P.header.cooldown.valueBox:ClearFocus() end
   if changed and P.header and P.header.currently.edit:HasFocus() then P.header.currently.edit:ClearFocus() end
   -- So does a new name half typed: letting the box go saves it on the scene it was typed for.
   if changed and P.header and renaming and P.header.nameEdit.edit:HasFocus() then P.header.nameEdit.edit:ClearFocus() end

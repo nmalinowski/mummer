@@ -4,29 +4,21 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3, Kinship or XRP loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-New in 3.3.0: a tongue builder turns word replacement into rules you write, automatic lines can hold quiet in raids and instances, and the settings window re-flows as you resize it.
+New in 3.4.0: the menu is rebuilt. Settings is a set of tabbed panels with toggles, sliders and selector cards, the dialect and tongue builders sit in the sidebar, and the whole window animates as elegantly as the context wheel, in every theme.
 
-## What's new in 3.3.0
+## What's new in 3.4.0
 
-### Tongue builder
+### A rebuilt menu
 
-A tongue's word replacement is now a full builder page (Settings > Voices > Open the tongue builder): rows of whole words and phrases, each replaced exactly as you write them, with a search, paste, a share code and a live preview. A rule wins over the scramble word list, which still covers every word no rule names; a phrase matches whole words with nothing but whitespace between them, and the longest from wins. Rules travel in the `!MUMT1:` share code — its name, words and rules — and in voice packs, and a voice saved before rules existed keeps working, its rules empty.
+Settings is no longer one long scrolling page. It is a set of tabbed panels (Pacing, Voice, Places, Look and Wheel, Keys and Share, About) laid out two settings to a row, so the setting you want is a click away instead of a scroll away. The dialect and tongue builders are in the sidebar too, next to Scenes, the Wheel, Stage and Favours. The buttons in the Voices group stay.
 
-Another player running Mummer reads more of the original as their fluency with that tongue rises. When a tongue scrambles a line you say, yell or emote, Mummer also sends the original text to a shared channel named for your realm and faction, so other players can learn the tongue: anyone who joins that channel can read the originals, and instance chat originals stay in the instance group. A tongue stays off during a play unless the director turns it on for that play, and importing one does not switch it on. No tongue ships with Mummer.
+### Toggles, sliders and cards
 
-### Quiet in instances
+Checkboxes are now proper toggles that slide as they switch. Numbers that were typed into boxes, such as a scene's cooldown, are sliders with a value you can also type. Choices that were dropdowns of a few steps, such as a voice's manner level, are segmented controls you pick with one click. The big choices are selector cards with a live preview of what you are picking: the four pacing presets (Quiet, Moderate, Chatty, Custom), your voices, and your theme.
 
-A new setting under Settings > Pacing holds automatic lines back where you choose — raids, raids and battlegrounds, or every instance. Moments say nothing there; the wheel and /mum still speak when you use them.
+### Polish, in every theme
 
-### Settings and the wheel
-
-The Wheel tab centers its card — the preview on top, with the page name, the key binding and the buttons centered under it — and the preview scales to fit its box at every wheel size. Resize the settings window and every section re-flows to the new width: nothing overflows sideways or overlaps its text at the narrowest or widest sizes.
-
-### Fixes
-
-Whisper effects are off until you check **Whispers typed in chat** under Settings > Voices. Switching voices clears pending tongue codes, unfinished pastes and searches in the rule builders. To share a tongue, give it a name and at least one word or complete rule. If a dictionary is too large for a share code, you can try a full voice export instead.
-
-A round of fixes alongside the features: `{buff}` names the aura of the moment that speaks rather than another moment's, a line's target condition reads the person a reply or whisper names, "I gather" and "I use a consumable" fire on older clients too, a throttled whisper no longer empties the group's chat allowance, and the dialect preview no longer draws over the box above it. The full list is in [CHANGELOG.md](CHANGELOG.md).
+The new panels animate: pages fade in, the segmented pill glides, a toggle's knob slides as it switches, and a slider set from code eases to the new value. Every existing theme stays yours to pick (Automatic, Storybook, Modern, Blizzard, and Ellesmere when EllesmereUI is installed), and the new controls draw in all of them. Turn on **Reduce motion** and every animation stops at once; a setting always applies the moment you click, whether it animates or not.
 
 Older releases are listed in [CHANGELOG.md](CHANGELOG.md).
 

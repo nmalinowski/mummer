@@ -144,6 +144,19 @@ test("Escape closes the window, but an edit with the focus or an open menu takes
   eq(#printed(), 0)
 end)
 
+test("the sidebar offers the dialect and tongue builders beside the other views", function()
+  local ns = loaded()
+  local W, S = ns.Window, ns.Sidebar
+  W.open()
+  truthy(S.nav.dialect, "the dialect button"); truthy(S.nav.tongue, "the tongue button")
+  truthy(findText(S.frame, ns.L.NAV_TONGUE), "the tongue button is labelled")
+  click(S.nav.tongue)
+  eq(W.current(), "tongue")
+  click(S.nav.dialect)
+  eq(W.current(), "dialect")
+  eq(#printed(), 0)
+end)
+
 test("views are built once, on first use, and shown with their argument", function()
   local ns = loaded()
   local W, S = ns.Window, ns.Sidebar

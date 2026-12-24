@@ -18,6 +18,7 @@ local WHEEL_LINES = 2              -- lines a text area scrolls for one turn of 
 local ENGAGED_FOR = 2              -- seconds after a press that the wheel still moves a slider
 local THUMB_W, THUMB_H, TRACK_H = 10, 16, 4
 local VALUE_W = 44                 -- room for a slider's value
+local VALUE_BOX_W = 52             -- room for a slider's editable value box
 local SNAP_PRECISION = 1000000     -- a snapped value is rounded to this fraction, so 0.6 + 8 * 0.1 reads 1.4
 local WHEEL_STEPS = 20             -- wheel turns across a stepless slider's whole range
 
@@ -368,22 +369,36 @@ local function snap(self, value)
   local lo, hi, step = self.min, self.max, self.step
   if type(value) ~= "number" or value ~= value then value = lo end
   if step > 0 then value = lo + math.floor((value - lo) / step + 0.5) * step end
-  value = math.floor(value * SNAP_PRECISION + 0.5) / SNAP_PRECISION
+  -- Only the fraction is rounded: value * SNAP_PRECISION overflows a 32-bit integer in
+  -- interpreters with integer numbers (the test suite's) once the value passes about 2147,
+  -- and the whole part needs no rounding.
+  local whole = math.floor(value)
+  value = whole + math.floor((value - whole) * SNAP_PRECISION + 0.5) / SNAP_PRECISION
   if value > hi then value = hi end
   if value < lo then value = lo end
   return value
 end
 
--- Put the thumb where the value is and write the value.
+-- Put the thumb where the shown value is and write the value. The shown value is the value
+-- itself, except while a set from code is easing the thumb to it (see Slider:set).
 function Slider:place()
   local usable = self.track:GetWidth() - THUMB_W
   if usable < 0 then usable = 0 end
   local span = self.max - self.min
-  local frac = span > 0 and (self.value - self.min) / span or 0
+  local shown = self.shownValue
+  local frac = span > 0 and (shown - self.min) / span or 0
   self.thumb:ClearAllPoints()
   self.thumb:SetPoint("CENTER", self.track, "LEFT", THUMB_W / 2 + frac * usable, 0)
   self.fill:SetPoint("RIGHT", self.thumb, "CENTER", 0, 0)
-  self.valueText:SetText(string.format(self.format, self.value))
+  local written = string.format(self.format, self.value)
+  -- With the value box the box writes the value, and the text beside the track stays empty:
+  -- the one writing of it is the box's, so nothing shows it twice.
+  self.valueText:SetText(self.valueBox and "" or written)
+  if self.valueBox and not self.boxFocused then
+    self.boxSettling = true
+    self.valueBox:SetText(written)
+    self.boxSettling = nil
+  end
 end
 
 function Slider:paint()
@@ -394,17 +409,54 @@ function Slider:paint()
   text:SetTextColor(Theme.color("ink"))
   track:ClearAllPoints()
   track:SetPoint("LEFT", frame, "LEFT", 0, 0)
-  track:SetPoint("RIGHT", frame, "RIGHT", -(VALUE_W + gap), 0)
+  track:SetPoint("RIGHT", frame, "RIGHT", -((self.valueBox and VALUE_BOX_W or VALUE_W) + gap), 0)
   UI.fillColor(self.trackTexture, "line")
   UI.fillColor(self.fill, "accent")
   UI.fillColor(self.thumbTexture, "accent")
+  if self.valueBox then
+    local boxFrame, box = self.valueBoxFrame, self.valueBox
+    boxFrame:ClearAllPoints()
+    boxFrame:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
+    boxFrame:SetSize(VALUE_BOX_W, Theme.metric("row"))
+    UI.font(box, "body")
+    box:SetTextColor(Theme.color("ink"))
+  end
+  self:place()
+end
+
+-- What the value box says, as a number: the first number written in it, or nil when there is
+-- none (an empty box, a stray letter, a second point). The format's dressing (a %, a unit) is
+-- not part of the number and is skipped over.
+local function boxNumber(text)
+  if type(text) ~= "string" then return nil end
+  local _, finish, written = text:find("^[^%d%.%-]*(-?%d*%.?%d+)")
+  if not written or written == "" or written == "-" or written == "." or written == "-." then return nil end
+  -- The dressing may follow the number ("90 s", "40%"); a further digit, point or sign after
+  -- it means the writing was a second number or a second point, not a number to take a piece of.
+  if text:sub(finish + 1):find("[%d%.%-]") then return nil end
+  return tonumber(written)
+end
+
+-- The player has finished with the value box (Enter, or the focus let go): a number there is
+-- taken as the slider's value, through take, so onChange hears of it as of a drag; anything
+-- else puts the value's own writing back.
+function Slider:commitBox()
+  if not self.valueBox then return end
+  local value = boxNumber(self.valueBox:GetText())
+  self.boxFocused = false
+  self.valueBoxBorder:tint("line")
+  if value then self:take(value) end
   self:place()
 end
 
 -- Take a value from the player: snapped, shown, and told to onChange when it is a new one.
+-- The player's own hand is never eased: the thumb is where the hand is, at once.
 function Slider:take(value)
   value = snap(self, value)
-  if value == self.value then return end
+  if self.stopAnim then self.stopAnim(); self.stopAnim = nil end
+  self.animTo = nil
+  self.shownValue = value
+  if value == self.value then self:place() return end
   self.value = value
   self:place()
   if self.onChange then self.onChange(value, self) end
@@ -453,27 +505,47 @@ end
 
 function Slider:get() return self.value end
 
--- Set the value from code (snapped and clamped); onChange is not called.
+-- Set the value from code (snapped and clamped); onChange is not called. The value is the new
+-- one at once; only the thumb eases to it (0.2 seconds, and not at all under reduced motion),
+-- so a preset driving several sliders moves them together without delaying any of them.
 function Slider:set(value)
-  self.value = snap(self, value)
+  local to = snap(self, value)
+  if self.stopAnim and self.animTo == to then return end   -- already easing there; let it arrive
+  self.value = to
+  if self.stopAnim then self.stopAnim(); self.stopAnim = nil end
+  self.animTo = nil
+  local from = self.shownValue
+  if from == to then self:place() return end
+  self.animTo = to
+  self.stopAnim = UI.animate(self.frame, 0.2, function(eased)
+    self.shownValue = from + (to - from) * eased
+    self:place()
+  end, function() self.shownValue = to; self.animTo = nil; self:place() end)
   self:place()
 end
 
 function Slider:setEnabled(on)
   on = on and true or false
   self.enabled = on
-  if not on then self:stopDrag() end
+  if not on then
+    self:stopDrag()
+    if self.valueBox then self.valueBox:ClearFocus() end
+  end
+  if self.valueBox and self.valueBox.SetEnabled then self.valueBox:SetEnabled(on) end
   self.frame:SetAlpha(on and 1 or DISABLED_ALPHA)
 end
 
 -- A value on a track, one row high: drag the thumb (or press anywhere on the track) or turn the
 -- mouse wheel over it. opts: min (0), max (100), step (1; 0 for any value), value (min),
--- format ("%d": how the value is written beside the track), onChange(value, widget) (a drag or
--- the wheel, not set), width (180, the value's text included). The wheel moves it only while it is
--- in use (held, or pressed in the last two seconds) or when nothing above it takes the wheel;
--- otherwise the wheel scrolls the page it lies in. Set .onDragEnd(value, widget) to hear when a
--- drag ends, however it ends (let go, the release found a frame late, hidden, disabled).
--- Returns { frame, track, thumb, valueText, get(), set(v), setEnabled(b) }.
+-- format ("%d": how the value is written), onChange(value, widget) (a drag, the wheel or the
+-- value box, not set), width (180, the value included), valueBox (true: the value stands in an
+-- editable box beside the track, and typing a number and pressing Enter takes it as a drag
+-- does; false keeps the plain text beside the track, as before). The wheel moves it only while
+-- it is in use (held, or pressed in the last two seconds) or when nothing above it takes the
+-- wheel; otherwise the wheel scrolls the page it lies in. Set .onDragEnd(value, widget) to hear
+-- when a drag ends, however it ends (let go, the release found a frame late, hidden, disabled).
+-- Returns { frame, track, thumb, valueText, valueBox (the EditBox, or nil), valueBoxFrame,
+-- get(), set(v), setEnabled(b) }.
 function UI.Slider(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, Slider)
@@ -486,6 +558,7 @@ function UI.Slider(parent, opts)
   self.onChange, self.width = opts.onChange, opts.width or SLIDER_WIDTH
   self.enabled, self.dragging = true, false
   self.value = snap(self, type(opts.value) == "number" and opts.value or lo)
+  self.shownValue = self.value
 
   local frame = CreateFrame("Frame", nil, parent)
   self.frame = frame
@@ -508,6 +581,31 @@ function UI.Slider(parent, opts)
   text:SetJustifyH("RIGHT")
   text:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
   text:SetWidth(VALUE_W)
+  if opts.valueBox ~= false then
+    local boxFrame = CreateFrame("Frame", nil, frame)
+    self.valueBoxFrame = boxFrame
+    self.valueBoxBorder = UI.border(boxFrame, "line", "page", nil, 1)
+    local box = CreateFrame("EditBox", nil, boxFrame)
+    self.valueBox = box
+    box:SetAutoFocus(false)
+    box:SetMultiLine(false)
+    box:SetPoint("TOPLEFT", boxFrame, "TOPLEFT", INSET, 0)
+    box:SetPoint("BOTTOMRIGHT", boxFrame, "BOTTOMRIGHT", -INSET, 0)
+    script(box, "OnEditFocusGained", function()
+      self.boxFocused = true
+      self.valueBoxBorder:tint("accent")
+      box:HighlightText()
+    end, "SliderBox.focus")
+    script(box, "OnEditFocusLost", function() if self.boxFocused then self:commitBox() end end, "SliderBox.blur")
+    script(box, "OnEnterPressed", function() box:ClearFocus() end, "SliderBox.enter")
+    script(box, "OnEscapePressed", function()
+      self.boxFocused = false
+      self.valueBoxBorder:tint("line")
+      box:ClearFocus()
+      self:place()
+    end, "SliderBox.escape")
+    script(box, "OnHide", function() box:ClearFocus() end, "SliderBox.hide")
+  end
   UI.restyle(function() self:paint() end)
 
   -- While the button is held the thumb follows the mouse each frame. Should the release be

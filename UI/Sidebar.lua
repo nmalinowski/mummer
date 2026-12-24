@@ -3,7 +3,8 @@ local _, ns = ...
 -- The window's left side: the active voice (its name opens a menu of voices; a dot and a word
 -- for in character, out of character or paused, a click on it switching in and out of character,
 -- unmuting, or opening the In character settings), a filter, the scene list, "+ New scene", and
--- the way to the Wheel, Activity, Journal, Dialect, Stage and Settings views. Built by the window when it
+-- the way to the Wheel, Activity, Journal, Dialect, Tongue, Stage, Favours and Settings views (the
+-- dialect and tongue builders sit here now, not only behind buttons in Settings). Built by the window when it
 -- is first opened.
 local Sidebar = {}
 local UI = ns.UI
@@ -18,9 +19,9 @@ local INSET_EXTRA = 2         -- the sidebar's inset is the theme's gap plus thi
 local LINE_PAD = 6            -- added to a font's size for the voice and status lines' height
 local NAME_ARROW_GAP = 4      -- between the voice's name and its dropdown arrow
 local DOT_TEXT_GAP = 5        -- between the status dot and its word
-local NAV = { "wheel", "activity", "journal", "dialect", "stage", "favours", "settings" }
-local NAV_TEXT = { wheel = "NAV_WHEEL", activity = "NAV_ACTIVITY", dialect = "NAV_DIALECT", journal = "NAV_JOURNAL",
-  stage = "NAV_STAGE", favours = "NAV_FAVOURS", settings = "NAV_SETTINGS" }
+local NAV = { "wheel", "activity", "journal", "dialect", "tongue", "stage", "favours", "settings" }
+local NAV_TEXT = { wheel = "NAV_WHEEL", activity = "NAV_ACTIVITY", dialect = "NAV_DIALECT", tongue = "NAV_TONGUE",
+  journal = "NAV_JOURNAL", stage = "NAV_STAGE", favours = "NAV_FAVOURS", settings = "NAV_SETTINGS" }
 
 local selectedId      -- the scene selected (it may be filtered out of view)
 local filterText = ""
@@ -139,14 +140,15 @@ local function stackFromBottom(frame, part, inset, bottom)
   part:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, bottom)
 end
 
--- From the bottom up: the views, a rule, "+ New scene". Returns the room they take.
-local function layoutFoot(frame, inset, gap, row)
+-- From the bottom up: the views, a rule, "+ New scene". Returns the room they take. The views
+-- are laid out navRow high: the theme's row at ease, less when the window is short (see layout).
+local function layoutFoot(frame, inset, gap, row, navRow)
   local bottom = inset
   for i = #NAV, 1, -1 do
     local button = Sidebar.nav[NAV[i]]
     stackFromBottom(frame, button, inset, bottom)
-    button:SetHeight(row)
-    bottom = bottom + row
+    button:SetHeight(navRow)
+    bottom = bottom + navRow
   end
   bottom = bottom + gap
   local foot = Sidebar.footDivider.frame
@@ -192,7 +194,16 @@ local function layout()
   stack(Sidebar.filter.frame, row)
   y = y + gap
 
-  local bottom = layoutFoot(frame, inset, gap, row)
+  -- The scene list keeps at least five rows: at a short window the view buttons give up the
+  -- room first, down to a floor, rather than the list losing its rows to the extra views.
+  local navRow = row
+  local frameH = frame:GetHeight()
+  if frameH and frameH > 0 then
+    local fixed = inset + gap + Sidebar.footDivider.frame:GetHeight() + gap + row + gap
+    local spare = frameH - y - fixed - 5 * row
+    if spare < #NAV * row then navRow = math.max(14, math.min(row, math.floor(spare / #NAV))) end
+  end
+  local bottom = layoutFoot(frame, inset, gap, row, navRow)
   local list = Sidebar.list.frame
   list:ClearAllPoints()
   list:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -y)

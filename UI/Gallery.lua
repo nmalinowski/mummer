@@ -142,6 +142,46 @@ local function build()
     UI.Slider(parent, { min = 0, max = 100, step = 5, value = 40, format = "%d%%" }),
   }
 
+  -- The redesign widgets: toggles in their states, and a slider with no value box.
+  local toggleRow = addRow({})
+  parent = toggleRow.frame
+  local offToggle = UI.Toggle(parent, { label = L.GALLERY_CHECK_OFF })
+  local disabledToggle = UI.Toggle(parent, { label = L.GALLERY_DISABLED, value = true, tooltip = L.GALLERY_DISABLED_TIP })
+  disabledToggle:setEnabled(false)
+  toggleRow.parts = {
+    UI.Toggle(parent, { label = L.GALLERY_CHECK, value = true, tooltip = L.GALLERY_TIP }),
+    offToggle,
+    disabledToggle,
+    UI.Slider(parent, { min = 0.6, max = 1.5, step = 0.1, value = 1, format = "%.1f", valueBox = false }),
+  }
+
+  -- A segmented pill and selector cards: one card chosen, one idle, one disabled.
+  local cardRow = addRow({})
+  parent = cardRow.frame
+  local segmented = UI.Segmented(parent, { value = "YELL", options = {
+    { "SAY", L.GALLERY_SAY }, { "YELL", L.GALLERY_YELL }, { "EMOTE", L.GALLERY_EMOTE_CHANNEL },
+  }, tooltip = L.GALLERY_TIP })
+  local cards = {}
+  local function pickCard(picked)
+    for _, card in ipairs(cards) do card:setSelected(card == picked) end
+    Gallery.layout()
+  end
+  local function galleryCard(title, selected)
+    local card = UI.Card(parent, { title = title, caption = L.GALLERY_THEME, selected = selected,
+      tooltip = L.GALLERY_TIP, onClick = function(picked) pickCard(picked) end,
+      stage = function(stage)
+        local mini = UI.Panel(stage, { kind = "inset" })
+        mini.frame:SetPoint("TOPLEFT", stage, "TOPLEFT", 6, -6)
+        mini.frame:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", -6, 6)
+      end })
+    cards[#cards + 1] = card
+    return card
+  end
+  local idleCard = galleryCard(L.THEME_MODERN, false)
+  local disabledCard = galleryCard(L.THEME_BLIZZARD, false)
+  disabledCard:setEnabled(false)
+  cardRow.parts = { segmented, galleryCard(L.THEME_STORYBOOK, true), idleCard, disabledCard }
+
   -- Text boxes and a dropdown.
   local editRow = addRow({})
   parent = editRow.frame

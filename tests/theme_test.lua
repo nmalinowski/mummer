@@ -1,9 +1,11 @@
 local TOKENS = {
   colors = { "bg", "page", "side", "title", "titleInk", "ink", "muted", "accent", "line", "stripe", "sel", "selInk",
-             "chip", "chipInk", "btn", "btnInk", "btnPlain", "btnPlainInk", "danger", "ok", "shadow" },
+             "chip", "chipInk", "btn", "btnInk", "btnPlain", "btnPlainInk", "danger", "ok", "shadow",
+             "toggleOff", "segBg" },
   fonts = { "head", "body", "small" },
   textures = { "bg", "page", "side", "title", "button", "edge" },
-  metrics = { "pad", "gap", "row", "edge", "titleBar" },
+  metrics = { "pad", "gap", "row", "edge", "titleBar",
+              "toggleW", "toggleH", "segH", "cardW", "cardH", "cardStage" },
 }
 
 local function loaded(db)
