@@ -22,8 +22,8 @@ end
 
 -- A chat message and its sender, or nil when either is hidden or the sender is blank.
 local function readSpeech(text, sender)
-  local ok, message, from = pcall(function() return readString(text), readString(sender) end)
-  if not ok or not message or not from or from == "" then return nil end
+  local message, from = readString(text), readString(sender)
+  if not message or not from or from == "" then return nil end
   return message, from
 end
 
@@ -93,9 +93,9 @@ Moments.define({
   available = function() return Client.supports("CHAT_MSG_TEXT_EMOTE") end,
   start = function(fire)
     Client.listen("CHAT_MSG_TEXT_EMOTE", function(text, sender)
+      if not Moments.wanted("social.emoteAtMe") then return end
       local message, from = readSpeech(text, sender)
       if not message or isMe(from) then return end
-      if not Moments.wanted("social.emoteAtMe") then return end
       if not aimedAtMe(message) then return end
       fire({ targetName = from, targetUnit = unitFor(from) }, function(filters)
         local wanted = filters and filters.emote
@@ -249,9 +249,9 @@ Moments.define({
   available = function() return Client.supports("CHAT_MSG_TEXT_EMOTE") end,
   start = function(fire)
     Client.listen("CHAT_MSG_TEXT_EMOTE", function(text, sender)
+      if not Moments.wanted("social.gesture") then return end
       local message, from = readSpeech(text, sender)
       if not message or isMe(from) then return end
-      if not Moments.wanted("social.gesture") then return end
       if not aimedAtMe(message) then return end
       local kind = gestureKind(message)
       if not kind then return end
@@ -268,30 +268,30 @@ Moments.define({
 -- Someone casts a helpful spell on you: a helpful aura appears that you did not cast yourself.
 -- Self-casts are recognized by their source where the client says, and otherwise by a spell you
 -- just successfully cast yourself. The aura's name travels in ctx.buffName ({buff}).
+-- Helpful aura at index i: done = true past the last aura; otherwise done = false with readable
+-- name/spellId/source/unowned (name == nil when hidden).
+local function readAuraAt(modern, i)
+  if modern then
+    local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+    if not data then return true end
+    local fromPlayer = Client.readBool(data.isFromPlayerOrPlayerPet) == true
+    return false, readString(data.name), Client.readNumber(data.spellId), readString(data.sourceUnit), not fromPlayer
+  end
+  -- name, icon, count, dispelType, duration, expires, caster, stealable, nameplateShowPersonal,
+  -- spellId, canApplyAura, isBossAura, castByPlayer (the flag AuraData calls isFromPlayerOrPlayerPet).
+  local auraName, _, _, _, _, _, caster, _, _, auraId, _, _, castByPlayer = UnitAura("player", i, "HELPFUL")
+  if not auraName then return true end
+  return false, readString(auraName), Client.readNumber(auraId), readString(caster), Client.readable(castByPlayer) == false
+end
+
 local function readAuras()
   local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
   if not modern and type(UnitAura) ~= "function" then return nil end
   local list = {}
   for i = 1, MAX_AURAS do
-    local ok, name, spellId, source, unowned = pcall(function()
-      if modern then
-        local data = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
-        if not data then return nil end
-        -- Only a player (or a player's pet) counts as someone casting on you; an aura no player cast
-        -- comes from a zone, a creature, a quest or an item. Where the client cannot say, it is skipped.
-        -- A player the client has no unit token for (a passer-by out of your group, not targeted) gives
-        -- no sourceUnit, yet the aura is theirs: it fires without a named caster.
-        local fromPlayer = Client.readBool(data.isFromPlayerOrPlayerPet) == true
-        return readString(data.name), Client.readNumber(data.spellId), readString(data.sourceUnit), not fromPlayer
-      end
-      -- name, icon, count, dispelType, duration, expires, caster, stealable, nameplateShowPersonal,
-      -- spellId, canApplyAura, isBossAura, castByPlayer (the flag AuraData calls isFromPlayerOrPlayerPet).
-      local auraName, _, _, _, _, _, caster, _, _, auraId, _, _, castByPlayer = UnitAura("player", i, "HELPFUL")
-      if not auraName then return nil end
-      return readString(auraName), Client.readNumber(auraId), readString(caster), Client.readable(castByPlayer) == false
-    end)
+    local ok, done, name, spellId, source, unowned = pcall(readAuraAt, modern, i)
     if not ok then return nil end
-    if name == nil and spellId == nil and source == nil then break end   -- past the last aura
+    if done then break end                                               -- past the last aura
     if name == nil then return nil end                                    -- a hidden aura: skip this look
     list[#list + 1] = { key = spellId and ("id" .. spellId) or name, name = name, source = source, unowned = unowned }
   end
@@ -342,6 +342,7 @@ Moments.define({
       return false
     end
     local function baseline()
+      wipe(selfCasts)
       if not wanted() then return end
       previous = auraKeys(readAuras() or {})
     end
@@ -355,7 +356,7 @@ Moments.define({
     end)
     -- Modern clients send (unit, castGUID, spellID); older ones (unit, spell, rank, lineID, spellID).
     Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId, _, olderSpellId)
-      if readString(unit) ~= "player" then return end
+      if readString(unit) ~= "player" or not wanted() or Client.readable(UnitAffectingCombat("player")) then return end
       local id = Client.readNumber(spellId) or Client.readNumber(olderSpellId)
       local at = GetTime()
       if id then selfCasts["id" .. id] = at end
@@ -385,8 +386,7 @@ Moments.define({
             ns.Bus.emit("favour.gift", gift)
             -- One line for one look, however many buffs it found.
             if not said and Moments.wanted("social.buffed") then
-              said = true
-              fire({ buffName = aura.name, targetName = gift.short, targetUnit = gift.unit,
+              local outcome = fire({ buffName = aura.name, targetName = gift.short, targetUnit = gift.unit,
                      targetUnknown = gift.short == nil or nil }, function(filters)
                 local wantedName = filters and filters.name
                 if type(wantedName) == "string" and wantedName ~= ""
@@ -395,6 +395,7 @@ Moments.define({
                 end
                 return true
               end)
+              if outcome then said = true end
             end
           end
         end
@@ -454,8 +455,18 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_social.cured"), tags = { "friendlyTarget" },
   available = logOpen,
   start = function(fire)
+    local wantCured = false
+    local function refreshCured()
+      wantCured = ns.Store and ns.Store.ready() and Moments.wanted("social.cured") or false
+    end
+    Client.listen("PLAYER_ENTERING_WORLD", refreshCured)
+    ns.Bus.on("store.loaded", refreshCured)
+    ns.Bus.on("store.changed", function(what)
+      if what == "moment" or what == "scene" or what == "voice" or what == "active" then refreshCured() end
+    end)
+    refreshCured()
     Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function()
-      if not Moments.wanted("social.cured") then return end
+      if not wantCured then return end
       local name, spell = dispelOnMe()
       if not name then return end
       ns.Bus.emit("favour.cured", name, spell)
@@ -472,6 +483,7 @@ Moments.define({
   available = function() return Client.supports("CHAT_MSG_WHISPER") end,
   start = function(fire)
     Client.listen("CHAT_MSG_WHISPER", function(text, sender)
+      if not Moments.wanted("social.whisper") then return end
       local message, from = readSpeech(text, sender)
       if not message or isMe(from) then return end
       fire({ targetName = from, targetUnit = unitFor(from), whisper = message })
@@ -579,20 +591,20 @@ local function duelResult(momentType, playerWins)
     start = function(fire)
       -- Both strings put the winner first (%1$s) and the loser second, whatever the word order.
       local matchers = {}
-      for _, format in ipairs({ _G.DUEL_WINNER_KNOCKOUT, _G.DUEL_WINNER_RETREAT }) do
-        local match = matcherFor(format)
-        if match then matchers[#matchers + 1] = match end
-      end
+      local knockout = matcherFor(_G.DUEL_WINNER_KNOCKOUT)
+      if knockout then matchers[#matchers + 1] = knockout end
+      local retreat = matcherFor(_G.DUEL_WINNER_RETREAT)
+      if retreat then matchers[#matchers + 1] = retreat end
       Client.listen("CHAT_MSG_SYSTEM", function(text)
-        local ok, found = pcall(function()
-          local message = readString(text)
-          if not message then return nil end
-          for _, match in ipairs(matchers) do
-            local result = match(message)
-            if result then return result end
-          end
-        end)
-        if not ok or not found then return end
+        if not Moments.wanted(momentType) then return end
+        local message = readString(text)
+        if not message then return end
+        local found
+        for _, match in ipairs(matchers) do
+          found = match(message)
+          if found then break end
+        end
+        if not found then return end
         local winner, loser = found[1], found[2]
         if type(winner) ~= "string" or type(loser) ~= "string" then return end
         local other

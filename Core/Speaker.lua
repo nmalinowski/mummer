@@ -116,14 +116,17 @@ function Speaker.finish(text, channel, voice, useTongue, wrap)
       return ns.Dialect.quoted(text, pipe, true)
     end
     local original = ns.Dialect.quoted(text, pipe, true)
+    local hasQuote = false
     local scrambled = ns.Dialect.quoted(original, function(piece)
+      hasQuote = true
       return ns.Tongue.scrambleText(piece, voice)
     end, true)
+    if not hasQuote then return original end
     return ns.Tongue.package(original, scrambled, voice, wrap)
   end
   local original = pipe(text)
   if not useTongue or not (ns.Tongue and ns.Tongue.ready(voice)) then return original end
-  return ns.Tongue.package(original, ns.Tongue.scrambleText(original, voice), voice)
+  return ns.Tongue.package(original, ns.Tongue.scrambleText(original, voice), voice, wrap)
 end
 
 -- The active voice's dialect, applied to a resolved line just before it is shown or sent. An
@@ -144,7 +147,7 @@ local function dialect(text, channel, mode, wrap)
     if voice.dialectAccept then out = ns.Dialect.external(out, true) end
     return out
   end
-  local base = text
+  local base = useTongue and speechSafe(text) or text
   if not useTongue then
     if channel == "EMOTE" then base = ns.Dialect.quoted(text, translate, true)
     else base = translate(text) end
@@ -305,17 +308,17 @@ local function metBefore(ctx, unit)
 end
 
 local function combatFits(wanted)
-  local inCombat = ns.Client.readable(UnitAffectingCombat("player"))
+  local inCombat = ns.Client.readBool(UnitAffectingCombat("player"))
   if inCombat == nil then return false end
-  if wanted == "in" then return inCombat and true or false end
+  if wanted == "in" then return inCombat end
   if wanted == "out" then return not inCombat end
   return true
 end
 
 local function targetFits(wanted, unit)
   if not (unit and UnitExists(unit)) then return false end
-  if wanted == "friend" then return ns.Client.readable(UnitIsFriend("player", unit)) == true end
-  if wanted == "enemy" then return ns.Client.readable(UnitCanAttack("player", unit)) == true end
+  if wanted == "friend" then return ns.Client.readBool(UnitIsFriend("player", unit)) == true end
+  if wanted == "enemy" then return ns.Client.readBool(UnitCanAttack("player", unit)) == true end
   return true
 end
 
@@ -440,7 +443,7 @@ function Speaker.parseScript(text)
         unplayable = unplayable or {}
         unplayable[#unplayable + 1] = "/" .. chat
       end
-      local token = rest:match("^/(%w+)$")
+      local token = rest:match("^/([%w_]+)$")
       local command = rest:match("^/[%w_]+%s+%S") and rest or (token and Speaker.findCommand(rest) and rest)
       if command then
         steps[#steps + 1] = { wait = wait, command = ns.Schema.cut(command, MAX_TEXT) }
@@ -596,7 +599,8 @@ local function playScript(scene, ctx, opts)
       ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L("DEBUG_NO_HARDWARE"), ns.L("DEBUG_ALOUD")))
       done()
     end
-    if RESTRICTED[channel] and not hardware and ns.Client.chatNeedsHardware() then
+    -- Public tongue lines also post to the hidden realm channel, which needs a hardware event even in instances.
+    if RESTRICTED[channel] and not hardware and (ns.Client.chatNeedsHardware() or (parts and #parts > 0)) then
       -- A moment's later step never takes the place of a line the player is waiting to say.
       if opts.fromMoment and (ns.Prime.heldByPlayer() or ns.Stage.performing()) then finish("expired", text) return end
       ns.Prime.hold(function()
@@ -696,7 +700,7 @@ function Speaker.play(scene, ctx, opts)
     return "said"
   end
 
-  if RESTRICTED[channel] and not opts.hardware and ns.Client.chatNeedsHardware() then
+  if RESTRICTED[channel] and not opts.hardware and (ns.Client.chatNeedsHardware() or (chosenParts and #chosenParts > 0)) then
     -- Held, with its emote token (or as that token alone), for the next key press or click, and
     -- sent from that handler (Prime), while the game counts it as the player's own action. Not
     -- sent if, by then, its scene was deleted or switched off, or its moment switched off.

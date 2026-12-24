@@ -82,7 +82,10 @@ end
 function Achievements.count(deed) return char().deeds[deed] or 0 end
 function Achievements.weekCount(deed) return week().counts[deed] or 0 end
 function Achievements.reached(key) return char().goals[key] == true end
-function Achievements.streak() return week().streak or 0 end
+function Achievements.streak()
+  local w = week()
+  return (w.streak or 0) + (w.done and 1 or 0)
+end
 function Achievements.weekDone() return week().done == true end
 
 function Achievements.points()
@@ -146,8 +149,11 @@ function Achievements.add(deed, who)
     w.done = true
     print(L("GOAL_WEEK_DONE", (w.streak or 0) + 1))
   end
-  for _, goal in ipairs(Achievements.GOALS) do
-    if goal.deed == deed and not Achievements.reached(goal.key) and c.deeds[deed] >= goal.count then reach(goal) end
+  if new then
+    local total = c.deeds[deed] or 0
+    for _, goal in ipairs(Achievements.GOALS) do
+      if goal.deed == deed and not Achievements.reached(goal.key) and total >= goal.count then reach(goal) end
+    end
   end
   ns.Bus.emit("goals.changed", deed)
 end

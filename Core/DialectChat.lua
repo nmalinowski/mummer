@@ -148,7 +148,13 @@ local function tellTarget(box)
 end
 
 local function boxLanguage(box)
-  return boxAttribute(box, "language") or box.language
+  if type(box.languageID) == "number" then return box.languageID end
+  if type(box.GetAttribute) == "function" then
+    local ok, value = pcall(box.GetAttribute, box, "languageID")
+    if ok and type(value) == "number" then return value end
+  end
+  if type(box.language) == "number" then return box.language end
+  return nil
 end
 
 local function setBoxText(box, text)
@@ -187,6 +193,8 @@ local function deliverBox(box, kind, original, result, parts)
     if type(box.AddHistoryLine) == "function" then pcall(box.AddHistoryLine, box, original) end
     lastText[box] = ""
     setBoxText(box, "")
+    local state = liveState[box]
+    if state then state.text, state.len = "", 0 end
     return
   end
   if parts then ns.Tongue.publish(parts[1], kind, target) end
@@ -197,6 +205,39 @@ local function deliverBox(box, kind, original, result, parts)
   setBoxText(box, result)
   local state = liveState[box]
   if state then state.text, state.len = result, #result end
+end
+
+-- Keep settled out of the middle of a link, color code, texture or aside so head..tail never
+-- splits a shielded span when Enter finishes the line.
+local SAFE_SPANS = { "|H.-|h.-|h", "|T.-|t", "|A.-|a", "|K.-|k", "|c%x%x%x%x%x%x%x%x", "|cn[^:]+:", "|r" }
+
+local function pastSpan(text, len)
+  if len <= 0 or len >= #text or not text:find("[|(*]") then return len end
+  local changed = true
+  while changed and len < #text do
+    changed = false
+    for _, pat in ipairs(SAFE_SPANS) do
+      local pos = 1
+      while pos <= len do
+        local a, b = text:find(pat, pos)
+        if not a or a > len then break end
+        if b > len then len = b; changed = true end
+        pos = b + 1
+      end
+    end
+    -- Parens and *...* asides outside WoW escapes.
+    local pos = 1
+    while pos <= len do
+      local a = text:find("[(*]", pos)
+      if not a or a > len then break end
+      local ch = text:sub(a, a)
+      local close = ch == "(" and ")" or "*"
+      local b = text:find(close, a + 1, true) or #text
+      if b > len then len = b; changed = true end
+      pos = b + 1
+    end
+  end
+  return len
 end
 
 -- Rewrite a box's text now, as at send time. Exposed for tests and for addons that want to
@@ -215,7 +256,7 @@ function DialectChat.translateBox(box)
   local kind = channelKind(box)
   if not kind or not GROUP_OF[kind] then return end
   local allow = channelOn(voice.dialectChannels, kind)
-  local tongue = allow and ns.Tongue and ns.Tongue.speaking(voice)
+  local tongue = allow and kind ~= "BN_WHISPER" and ns.Tongue and ns.Tongue.speaking(voice)
   local name, custom, strength, _, live, words, sounds = activeDialect()
   local dialectOn = allow and not tongue and name ~= nil
   local mannerOn = allow and type(voice.manner) == "string" and voice.manner ~= "none" and (voice.mannerLevel or 0) > 0
@@ -229,7 +270,7 @@ function DialectChat.translateBox(box)
     if dialectOn then
       local settled = 0
       local state = liveState[box]
-      if live and state and state.text == text then settled = pastWord(text, math.min(state.len, #text)) end
+      if live and state and state.text == text then settled = pastSpan(text, pastWord(text, math.min(state.len, #text))) end
       local head, tail = text:sub(1, settled), text:sub(settled + 1)
       local function translate(piece)
         local out = ns.Dialect.applyWhole(piece, name, custom, strength, words, sounds, kind ~= "EMOTE" and head or nil, voice.keepWords)
@@ -266,11 +307,6 @@ function DialectChat.translateLive(box)
     state.len, state.text = #text, text
     return
   end
-  -- A later keystroke can complete a link, aside or protected phrase. Leave that tail for Enter.
-  if text:find("[|(*]") then
-    state.text = text
-    return
-  end
   local kind = channelKind(box)
   if not channelOn(channels, kind) then return end
   -- Emote narration is left alone until send, where only the quoted speech is translated: rewriting
@@ -280,8 +316,6 @@ function DialectChat.translateLive(box)
     return
   end
   if text == state.text then return end    -- our own SetText echo, or nothing new
-  local cursor = type(box.GetCursorPosition) == "function" and box:GetCursorPosition() or #text
-  if type(cursor) ~= "number" then cursor = #text end
   -- Only text typed on at the end is ever dialected. Anything else (backspace, a selection deleted,
   -- typing in the middle) settles what is there as it is, so deleting never fights a replacement or
   -- re-dialects text that has already been transformed.
@@ -289,6 +323,13 @@ function DialectChat.translateLive(box)
     state.len, state.text = #text, text
     return
   end
+  -- A later keystroke can complete a link, aside or protected phrase. Leave that tail for Enter.
+  if text:find("[|(*]") then
+    state.text = text
+    return
+  end
+  local cursor = type(box.GetCursorPosition) == "function" and box:GetCursorPosition() or #text
+  if type(cursor) ~= "number" then cursor = #text end
   state.text = text
   if cursor ~= #text then return end   -- only the tail is being typed into
   if state.len > #text then state.len = #text end

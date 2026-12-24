@@ -1559,7 +1559,7 @@ local function spliceMatches(text, matches)
   for _, match in ipairs(matches) do
     if match.a >= pos then
       out[#out + 1] = text:sub(pos, match.a - 1)
-      out[#out + 1] = match.word and unrepeated(table.concat(out), match.value) or match.value
+      out[#out + 1] = (match.word and match.value:find("%s")) and unrepeated(table.concat(out), match.value) or match.value
       pos = match.b + 1
     end
   end
@@ -1936,6 +1936,9 @@ function Dialect.fit(text, limit)
   if word > 0 then stop, open = word, wordColour end
   local out = restore(shielded:sub(1, stop), kept):gsub("%s+$", "")
   if open then out = out .. "|r" end
+  local last = #out
+  while last > 0 and out:byte(last) == 124 do last = last - 1 end
+  if (#out - last) % 2 == 1 then out = out:sub(1, -2) end
   return out
 end
 
@@ -2011,6 +2014,7 @@ end
 -- chat sends the player's own text instead of a cut one).
 function Dialect.quoted(text, transform, whole)
   if type(text) ~= "string" or text == "" or type(transform) ~= "function" then return text end
+  if not text:find('"', 1, true) and not text:find("“", 1, true) then return text end
   local ranges = protectedRanges(text)
   local out, pos = {}, 1
   while true do

@@ -200,10 +200,11 @@ Moments.define({
   end,
   start = function(fire)
     Client.listen("PLAYER_ENTERING_WORLD", function(isInitialLogin)
-      if not isInitialLogin then return end
+      if not isInitialLogin or not Moments.wanted("world.holiday") then return end
       -- The calendar may need asking for its data before it has any.
       if Client.has("C_Calendar.OpenCalendar") then pcall(C_Calendar.OpenCalendar) end
       Client.after(LOGIN_DELAY, function()
+        if not Moments.wanted("world.holiday") then return end
         local titles = holidayTitles()
         if #titles == 0 then return end
         fire({ holiday = titles[1] }, function(filters)

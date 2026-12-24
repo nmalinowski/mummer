@@ -355,3 +355,76 @@ test("channel payloads round trip through the game API and ignore untrusted form
   local _, plain = ns.Tongue.filter({}, "CHAT_MSG_PARTY", out[2].text, "Ann")
   eq(plain, "hello")
 end)
+
+test("multi-chunk typed chat passes numeric languageID and resets live state for the next line", function()
+  local seenLang
+  local ns = loaded()
+  local realSend = C_ChatInfo.SendChatMessage
+  C_ChatInfo.SendChatMessage = function(text, channel, lang, target)
+    seenLang = lang
+    return realSend(text, channel, lang, target)
+  end
+  ns.Store.updateVoice(ns.Store.voice().key, { dialect = "troll", dialectLive = true })
+  local box = { text = "", chatType = "PARTY", language = "Common", languageID = 7 }
+  function box:GetText() return self.text end
+  function box:SetText(text) self.text = text end
+  box.text = string.rep("hello ", 46)
+  ns.DialectChat.translateBox(box)
+  eq(seenLang, 7, "numeric languageID passed, not string language name")
+  eq(box.text, "")
+  -- Next line typed live after a multi-chunk send still dialects its first word.
+  for c in ("hello friend"):gmatch(".") do
+    box.text = box.text .. c
+    ns.DialectChat.translateLive(box)
+  end
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "howzit bruddah")
+end)
+
+test("live backspace with an aside does not bisect it on Enter", function()
+  local ns = loaded()
+  ns.Store.updateVoice(ns.Store.voice().key, { dialect = "troll", dialectLive = true })
+  local box = { text = "", chatType = "SAY" }
+  function box:GetText() return self.text end
+  function box:SetText(text) self.text = text end
+  for c in ("hello (my friend"):gmatch(".") do
+    box.text = box.text .. c
+    ns.DialectChat.translateLive(box)
+  end
+  box.text = "(my friend"
+  ns.DialectChat.translateLive(box)
+  box.text = "(my friend) hello"
+  ns.DialectChat.translateLive(box)
+  ns.DialectChat.translateBox(box)
+  eq(box.text, "(my friend) howzit")
+end)
+
+test("outgoing tongue whispers decode on CHAT_MSG_WHISPER_INFORM, BN_WHISPER skips tongues, and quote-less emotes stay plain", function()
+  local ns = loaded()
+  ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = true, tongueName = "Old", tongueWords = "alpha",
+    dialectChannels = { say = true, emote = true, group = true, guild = true, whisper = true } })
+  local _, parts = ns.Tongue.package("secret", "alpha", { tongueName = "Old" })
+  ns.Tongue.publish(parts[1], "WHISPER", "Bob")
+  local hide, shown = ns.Tongue.filter({}, "CHAT_MSG_WHISPER_INFORM", "[Old] alpha", "Bob")
+  eq(hide, false); eq(shown, "secret")
+  local bnet = { text = "hello there", chatType = "BN_WHISPER" }
+  function bnet:GetText() return self.text end
+  function bnet:SetText(t) self.text = t end
+  ns.DialectChat.translateBox(bnet)
+  eq(bnet.text, "hello there", "BN_WHISPER never scrambles into undecodable tongue")
+  local voice = ns.Store.voice()
+  local emoteOut, emoteParts = ns.Speaker.finish("bows deeply.", "EMOTE", voice, true)
+  eq(emoteOut, "bows deeply."); eq(emoteParts, nil)
+  local wrappedOut, wrappedParts = ns.Speaker.finish("hello", "SAY", voice, true, function(s) return "*" .. s .. "*" end)
+  eq(wrappedOut, "[Old] *alpha*"); truthy(wrappedParts and wrappedParts[1].original == "*hello*")
+end)
+
+test("an automatic public tongue line primes even inside an instance", function()
+  local ns = loaded()
+  WORLD.instance = true
+  ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = true, tongueName = "Old", tongueWords = "alpha" })
+  local scene = ns.Store.addScene("Chant")
+  ns.Store.updateScene(scene.id, { channel = "SAY" })
+  ns.Store.addLine(scene.id, "hello")
+  eq(ns.Speaker.play(ns.Store.scene(scene.id), {}, { fromMoment = true }), "primed")
+end)

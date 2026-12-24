@@ -132,7 +132,7 @@ function Schema.cleanRules(rules, fromBytes, toBytes)
   if type(rules) ~= "table" then return kept, dropped end
   local function side(v, bytes)
     if type(v) ~= "string" then return "" end
-    return Schema.trim(Schema.cut(Schema.trim(Schema.stripEscapes(v, "drop")), bytes))
+    return Schema.trim(Schema.cut(Schema.trim(Schema.stripEscapes(v, "drop"):gsub("%c", " ")), bytes))
   end
   for _, rule in ipairs(rules) do
     if type(rule) == "table" then
@@ -158,8 +158,8 @@ function Schema.cleanWordList(list, maxWords, maxBytes)
   for _, item in ipairs(list) do
     if #kept >= maxWords then break end
     if type(item) == "string" then
-      local word = Schema.trim(Schema.cut(Schema.trim(Schema.stripEscapes(item, "drop"):gsub("%c", "")), maxBytes))
-      word = word:gsub("[%[%]]", "")
+      local word = Schema.stripEscapes(item, "drop"):gsub("%c", ""):gsub("[%[%]]", "")
+      word = Schema.trim(Schema.cut(Schema.trim(word), maxBytes))
       local key = word:lower()
       if word ~= "" and not seen[key] then
         seen[key] = true
@@ -403,11 +403,10 @@ end
 local MAX_REPLIES = 20
 local MAX_REPLY_MATCH = 64
 
-local function repairReplies(ctx, voice, scene)
+local function repairReplies(ctx, scene, sceneIds)
   local replies = scene.replies
   if replies == nil then return end
   if not isTable(replies) then scene.replies = nil; note(ctx, "type") return end
-  local sceneIds = sceneIdSet(voice)
   local kept = {}
   for _, rule in ipairs(replies) do
     if #kept >= MAX_REPLIES then note(ctx, "dropped") break end
@@ -494,7 +493,7 @@ end
 -- An icon: a texture path (a string such as "Interface\\Icons\\INV_Misc_QuestionMark") or a file id.
 local MAX_ICON = 200
 function Schema.isIcon(v)
-  if type(v) == "number" then return v > 0 and v == math.floor(v) end
+  if type(v) == "number" then return isId(v) end
   return type(v) == "string" and v ~= "" and #v <= MAX_ICON and not v:find("[|\n]")
 end
 
@@ -509,8 +508,8 @@ local function repairSlot(ctx, slot, sceneIds)
   return false
 end
 
-local function repairWheel(ctx, voice)
-  local sceneIds = sceneIdSet(voice)
+local function repairWheel(ctx, voice, sceneIds)
+  sceneIds = sceneIds or sceneIdSet(voice)
   if voice.wheel ~= nil and not isTable(voice.wheel) then note(ctx, "type"); voice.wheel = nil end
   if voice.wheel == nil then voice.wheel = {} end
   local wheel = voice.wheel
@@ -557,8 +556,8 @@ end
 
 -- The voice's favorite scenes (sceneKeys[1..10]: a scene id or false), played by the favorite
 -- scene keys and listed in the minimap button's menu; and how often each scene and emote was used.
-local function repairFavourites(ctx, voice)
-  local sceneIds = sceneIdSet(voice)
+local function repairFavourites(ctx, voice, sceneIds)
+  sceneIds = sceneIds or sceneIdSet(voice)
   if voice.sceneKeys ~= nil and not isTable(voice.sceneKeys) then note(ctx, "type") end
   local keys = {}
   for n = 1, Schema.SCENE_KEYS do
@@ -672,7 +671,7 @@ local function repairVoice(ctx, key, voice)
     voice.tongueName = Schema.cut(voice.tongueName, MAX_CUSTOM_NAME)
     note(ctx, "cut")
   end
-  voice.tongueName = voice.tongueName:gsub("[%[%]]", "")
+  voice.tongueName = Schema.trim(voice.tongueName:gsub("[%[%]]", ""))
   field(ctx, voice, "tongueWords", isTable, {})
   voice.tongueWords = Schema.cleanWordList(voice.tongueWords, Schema.MAX_TONGUE_WORDS, Schema.MAX_TONGUE_WORD)
   -- The tongue builder's rules, same shape as the dialect builder's: { from, to } rows, a half-typed
@@ -702,8 +701,6 @@ local function repairVoice(ctx, key, voice)
   voice.rpProfiles = names
   voice.scenes = repairEach(ctx, list(ctx, voice, "scenes"), repairScene)
   voice.moments = repairEach(ctx, list(ctx, voice, "moments"), repairMoment)
-  -- Replies reference other scenes by id, so they are repaired once every scene is known.
-  for _, scene in ipairs(voice.scenes) do repairReplies(ctx, voice, scene) end
   repairInstalledPersonality(ctx, voice)
   return voice
 end
@@ -997,18 +994,20 @@ local function repairFavours(ctx, db)
   field(ctx, db, "favours", isTable, {})
   local kept, seen, perOwner = {}, {}, {}
   local raws = db.favours
-  -- From the newest back, so each character keeps its newest.
+  -- From the newest back, so each character keeps its newest; reversed in place to preserve order.
   for i = #raws, 1, -1 do
     local favour = repairFavour(raws[i])
     if favour and not seen[favour.id] and (perOwner[favour.owner] or 0) < MAX_FAVOURS then
       seen[favour.id] = true
       perOwner[favour.owner] = (perOwner[favour.owner] or 0) + 1
-      table.insert(kept, 1, favour)
+      kept[#kept + 1] = favour
       if favour.id >= db.settings.nextFavour then db.settings.nextFavour = favour.id + 1 end
     else
       note(ctx, "dropped")
     end
   end
+  local lo, hi = 1, #kept
+  while lo < hi do kept[lo], kept[hi] = kept[hi], kept[lo]; lo, hi = lo + 1, hi - 1 end
   db.favours = kept
 end
 
@@ -1104,9 +1103,12 @@ local function repairDb(ctx, db)
 
   repairIds(ctx, db)
   for _, key in ipairs(sortedStringKeys(voices)) do
-    uniqueNames(ctx, voices[key].scenes)
-    repairWheel(ctx, voices[key])
-    repairFavourites(ctx, voices[key])
+    local voice = voices[key]
+    uniqueNames(ctx, voice.scenes)
+    local sceneIds = sceneIdSet(voice)
+    for _, scene in ipairs(voice.scenes) do repairReplies(ctx, scene, sceneIds) end
+    repairWheel(ctx, voice, sceneIds)
+    repairFavourites(ctx, voice, sceneIds)
   end
 
   field(ctx, db, "chars", isTable, {})

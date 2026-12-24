@@ -169,7 +169,8 @@ Moments.define({
 
 -- self.drunk ------------------------------------------------------------------------------------------
 
-local STAGES = { "tipsy", "drunk", "smashed" }   -- DRUNK_MESSAGE_SELF1..3; SELF4 is sobering up
+-- In WoW's GlobalStrings, DRUNK_MESSAGE_SELF1 is sobering up and SELF2..4 are tipsy, drunk, smashed.
+local STAGES = { [2] = "tipsy", [3] = "drunk", [4] = "smashed" }
 
 Moments.define({
   type = "self.drunk", group = "self", family = "milestone", label = "MOMENT_self.drunk",
@@ -186,17 +187,28 @@ Moments.define({
     return true
   end,
   start = function(fire)
-    local matchers = {}
-    for i, stage in ipairs(STAGES) do matchers[i] = { stage = stage, match = Moments.matcherFor(_G["DRUNK_MESSAGE_SELF" .. i]) } end
-    Client.listen("CHAT_MSG_SYSTEM", function(text)
-      local ok, stage = pcall(function()
-        local message = readString(text)
-        if not message then return nil end
-        for _, entry in ipairs(matchers) do
-          if entry.match(message) then return entry.stage end
+    local exact, matchers = {}, {}
+    for i = 2, 4 do
+      local raw = rawget(_G, "DRUNK_MESSAGE_SELF" .. i)
+      if type(raw) == "string" and raw ~= "" then
+        if raw:find("%", 1, true) then
+          matchers[#matchers + 1] = { stage = STAGES[i], match = Moments.matcherFor(raw) }
+        else
+          exact[raw] = STAGES[i]
         end
-      end)
-      if not ok or not stage then return end
+      end
+    end
+    Client.listen("CHAT_MSG_SYSTEM", function(text)
+      if not Moments.wanted("self.drunk") then return end
+      local message = readString(text)
+      if not message then return end
+      local stage = exact[message]
+      if not stage then
+        for _, entry in ipairs(matchers) do
+          if entry.match(message) then stage = entry.stage break end
+        end
+      end
+      if not stage then return end
       fire({ stage = stage }, function(filters)
         local wanted = filters and filters.stage
         return wanted == nil or wanted == "" or wanted == "any" or wanted == stage
@@ -341,20 +353,20 @@ local IDLE_MINUTES_DEFAULT, IDLE_MINUTES_MIN, IDLE_MINUTES_MAX = 2, 1, 30
 
 -- Doing something: moving, casting or channeling, or in combat. A reading the client hides (the
 -- speed while casting on the newest clients) is simply not counted; the cast check covers that case.
+local function castingWith(fn)
+  if type(fn) ~= "function" then return false end
+  local ok, name = pcall(fn, "player")
+  -- A cast the client hides is still a cast; the secret is never tested for truth.
+  return ok and (Client.isSecret(name) or name ~= nil)
+end
+
 local function doingSomething()
   if type(GetUnitSpeed) == "function" then
     local ok, speed = pcall(GetUnitSpeed, "player")
     if ok and (Client.readNumber(speed) or 0) > 0 then return true end
   end
   if Client.readable(UnitAffectingCombat("player")) then return true end
-  for _, fn in ipairs({ UnitCastingInfo, UnitChannelInfo }) do
-    if type(fn) == "function" then
-      local ok, name = pcall(fn, "player")
-      -- A cast the client hides is still a cast; the secret is never tested for truth.
-      if ok and (Client.isSecret(name) or name ~= nil) then return true end
-    end
-  end
-  return false
+  return castingWith(UnitCastingInfo) or castingWith(UnitChannelInfo)
 end
 
 Moments.define({
@@ -373,6 +385,10 @@ Moments.define({
     end)
     Client.every(IDLE_POLL_SECONDS, function()
       if not ns.Store.ready() then return end
+      if not Moments.wanted("self.idle") then
+        idleSince, firedAt = nil, {}
+        return
+      end
       local now = GetTime()
       if doingSomething() then
         idleSince, firedAt = nil, {}

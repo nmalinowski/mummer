@@ -81,12 +81,14 @@ function Share.dialectCode(voice)
   if type(voice) ~= "table" then return nil end
   local lines = { "N" .. plain(voice.dialectCustomName) }
   for _, rule in ipairs(voice.dialectWords or {}) do
-    if type(rule) == "table" and rule.from ~= "" and rule.to ~= "" then
+    if type(rule) == "table" and type(rule.from) == "string" and rule.from ~= ""
+        and type(rule.to) == "string" and rule.to ~= "" then
       lines[#lines + 1] = "W" .. plain(rule.from) .. "\t" .. plain(rule.to)
     end
   end
   for _, rule in ipairs(voice.dialectSounds or {}) do
-    if type(rule) == "table" and rule.from ~= "" and rule.to ~= "" then
+    if type(rule) == "table" and type(rule.from) == "string" and rule.from ~= ""
+        and type(rule.to) == "string" and rule.to ~= "" then
       lines[#lines + 1] = "S" .. plain(rule.from) .. "\t" .. plain(rule.to)
     end
   end
@@ -123,7 +125,8 @@ function Share.tongueCode(name, words, rules)
     if type(word) == "string" and word ~= "" then lines[#lines + 1] = "W" .. plain(word) end
   end
   for _, rule in ipairs(rules or {}) do
-    if type(rule) == "table" and rule.from ~= "" and rule.to ~= "" then
+    if type(rule) == "table" and type(rule.from) == "string" and rule.from ~= ""
+        and type(rule.to) == "string" and rule.to ~= "" then
       lines[#lines + 1] = "R" .. plain(rule.from) .. "\t" .. plain(rule.to)
     end
   end

@@ -21,6 +21,35 @@ local SENDER_KEEP = 300
 
 local recentSender = {}   -- [fullName] = time of the last reply
 local recentPair = {}     -- [fullName] = time of the message that triggered it
+local PRUNE_EVERY = 30
+local prunedAt = 0
+
+-- Active reply rules cached longest-first with pre-lowercased match phrases; invalidated on store changes.
+local cachedRules
+
+local function activeRules()
+  if cachedRules then return cachedRules end
+  local voice = ns.Store.ready() and ns.Store.voice()
+  if not voice then return {} end
+  local byId = {}
+  for _, scene in ipairs(voice.scenes) do byId[scene.id] = scene end
+  local list = {}
+  for _, scene in ipairs(voice.scenes) do
+    if scene.enabled and scene.replies then
+      for _, rule in ipairs(scene.replies) do
+        local target = byId[rule.sceneId]
+        if target and target.enabled and type(rule.match) == "string" and rule.match ~= "" then
+          list[#list + 1] = { source = scene, rule = rule, lower = rule.match:lower() }
+        end
+      end
+    end
+  end
+  table.sort(list, function(a, b) return #a.lower > #b.lower end)
+  cachedRules = list
+  return list
+end
+
+local function invalidate() cachedRules = nil end
 
 local function isWordChar(char)
   return char:find("^[%w_]") ~= nil or char:byte() >= 128
@@ -30,7 +59,6 @@ end
 -- either side. A multi-word phrase matches as a substring with word boundaries at each end.
 local function hasPhrase(text, phrase)
   if type(phrase) ~= "string" or phrase == "" then return false end
-  phrase = phrase:lower()
   local pos = 1
   while true do
     local first, last = text:find(phrase, pos, true)
@@ -47,25 +75,16 @@ end
 -- Every reply rule in the active voice whose match phrase appears in the message. Returns an
 -- array of { source, rule } pairs, longest match first (a specific phrase beats a generic word).
 local function matchingRules(message)
-  local voice = ns.Store.voice()
-  if not voice then return nil end
+  local rules = activeRules()
+  if #rules == 0 then return nil end
   message = message:lower()
   local found
-  for _, scene in ipairs(voice.scenes) do
-    if scene.enabled and scene.replies then
-      for _, rule in ipairs(scene.replies) do
-        if hasPhrase(message, rule.match) then
-          local replyScene = ns.Store.scene(rule.sceneId)
-          if replyScene and replyScene.enabled then
-            found = found or {}
-            found[#found + 1] = { source = scene, rule = rule }
-          end
-        end
-      end
+  for _, entry in ipairs(rules) do
+    if hasPhrase(message, entry.lower) then
+      found = found or {}
+      found[#found + 1] = entry
     end
   end
-  if not found then return nil end
-  table.sort(found, function(a, b) return #a.rule.match > #b.rule.match end)
   return found
 end
 
@@ -80,6 +99,8 @@ end
 
 -- Prune senders not heard from in SENDER_KEEP seconds.
 local function prune(now)
+  if now - prunedAt < PRUNE_EVERY or (not next(recentSender) and not next(recentPair)) then return end
+  prunedAt = now
   for name, at in pairs(recentSender) do
     if now - at > SENDER_KEEP then recentSender[name] = nil end
   end
@@ -132,16 +153,17 @@ end
 function Replies.reset()
   wipe(recentSender)
   wipe(recentPair)
+  prunedAt = 0
 end
 
 -- Whether any scene in the active voice has at least one reply rule.
 function Replies.wanted()
-  local voice = ns.Store.voice()
-  if not voice then return false end
-  for _, scene in ipairs(voice.scenes) do
-    if scene.enabled and scene.replies and #scene.replies > 0 then return true end
-  end
-  return false
+  return #activeRules() > 0
 end
+
+ns.Bus.on("store.loaded", invalidate)
+ns.Bus.on("store.changed", function(what)
+  if what == "scene" or what == "voice" or what == "active" or what == "import" then invalidate() end
+end)
 
 ns.Replies = Replies

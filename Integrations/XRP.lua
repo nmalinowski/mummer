@@ -135,9 +135,10 @@ function provider.setIC(ic) call("SetStatus", ic and "ic" or "ooc") end
 
 -- A scene's Currently text goes to XRP's CU field.
 function provider.setCurrently(text)
-  if not api() then return false end
-  call("SetField", "CU", text)
-  return true
+  local root = api()
+  local fn = root and rawget(root, "SetField")
+  if type(fn) ~= "function" then return false end
+  return pcall(fn, "CU", text) == true
 end
 
 function provider.currently()
@@ -223,7 +224,7 @@ end
 
 local function poll()
   if outranked() then
-    if type(ticker) == "table" and type(ticker.Cancel) == "function" then pcall(ticker.Cancel, ticker) end
+    if ticker and type(ticker.Cancel) == "function" then pcall(ticker.Cancel, ticker); ticker = nil end
     return
   end
   local status = statusOf()

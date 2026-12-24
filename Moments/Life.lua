@@ -65,7 +65,7 @@ Moments.define({
       local now = manaShare()
       local before = last
       last = now
-      if not now or not before or not Moments.wanted("combat.lowMana") then return end
+      if not now or not before or now >= before or not Moments.wanted("combat.lowMana") then return end
       fire({}, function(filters)
         local below = (Moments.filterNumber(filters, "below") or LOW_MANA_DEFAULT) / 100
         return crossesBelow(below, before, now)
@@ -300,7 +300,7 @@ Moments.define({
       local now = petHealthShare()
       local before = last
       last = now
-      if not now or not before or not Moments.wanted("self.petLowHealth") then return end
+      if not now or not before or now >= before or not Moments.wanted("self.petLowHealth") then return end
       fire({}, function(filters)
         local below = (Moments.filterNumber(filters, "below") or PET_LOW_HEALTH_DEFAULT) / 100
         return crossesBelow(below, before, now)

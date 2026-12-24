@@ -97,3 +97,14 @@ test("the manual override is run-time only: set on one load, gone after a fresh 
   eq(ns2.Persona.manual(), nil)
   eq(ns2.Persona.isIC(), true)
 end)
+
+test("clearing the manual override does not tell the RP provider to switch OOC", function()
+  local ns = fresh()
+  local calls = {}
+  ns.Persona.setProvider({ setIC = function(ic) calls[#calls + 1] = ic end, myStatus = function() return "ic" end })
+  ns.Persona.setManual(true)
+  eq(calls[1], false)
+  ns.Persona.setManual(nil)
+  eq(#calls, 1, "nil override does not call setIC(false)")
+  eq(ns.Persona.isIC(), true)
+end)

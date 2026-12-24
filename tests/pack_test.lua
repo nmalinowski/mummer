@@ -833,3 +833,30 @@ test("a voice pack's tongue name loses its brackets", function()
   eq(made.tongueName, "BadName")
   eq(made.tongueOn, true)
 end)
+
+test("pack export and import preserve echoGesture, remap replies on replace, and keep default dialectChannels on older packs", function()
+  local ns, Store, Pack = setup()
+  local listener = Store.addScene("Listener")
+  local answer = Store.addScene("Answer")
+  Store.updateScene(answer.id, { echoGesture = false })
+  Store.addLine(answer.id, "Hello!")
+  assert(Store.addReply(listener.id, "hi", answer.id))
+  local exported = assert(Pack.exportScene(answer.id))
+  local plan = assert(Pack.plan(exported))
+  truthy(Pack.apply(plan, "replace"))
+  local replaced = Store.scene("Answer")
+  eq(replaced.echoGesture, false, "echoGesture = false survives export/import")
+  eq(Store.scene("Listener").replies[1].sceneId, replaced.id, "reply points at the replacement scene")
+
+  -- An older pack without echoGesture or dialectChannels keeps the defaults.
+  local older = Pack.encode({
+    kind = "voice", name = "OldVoice", dialect = "troll",
+    scenes = { { name = "Greet", lines = { { text = "Hi" } } } },
+  })
+  truthy(Pack.apply(assert(Pack.plan(older)), "newVoice"))
+  local made
+  for _, v in ipairs(Store.voices()) do if v.name == "OldVoice" then made = v end end
+  eq(made.scenes[1].echoGesture, true)
+  eq(made.dialectChannels.say, true)
+  eq(made.dialectChannels.group, true)
+end)

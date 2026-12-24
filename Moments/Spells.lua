@@ -110,18 +110,19 @@ local function isAutoAttack(spellID, name)
   if spellID and AUTO_ID_SET[spellID] then return true end
   if type(name) ~= "string" then return false end
   if not autoNames then
-    local names, complete = {}, true
+    local names, any = {}, false
     for _, id in ipairs(AUTO_IDS) do
       local known = Client.spellName(id)
-      if known then names[known] = true else complete = false end
+      if known then names[known] = true; any = true end
     end
-    if complete then autoNames = names end
+    if any then autoNames = names end
     if names[name] then return true end
   elseif autoNames[name] then
     return true
   end
-  if Client.has("IsAutoRepeatSpell") then
-    local ok, auto = pcall(IsAutoRepeatSpell, name)
+  local autoRepeat = rawget(_G, "IsAutoRepeatSpell")
+  if type(autoRepeat) == "function" then
+    local ok, auto = pcall(autoRepeat, name)
     return ok and Client.readBool(auto) == true
   end
   return false

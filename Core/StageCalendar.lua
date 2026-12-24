@@ -54,8 +54,17 @@ end
 
 -- Now, in calendar time.
 function Cal.now()
-  local t = C_DateAndTime.GetCurrentCalendarTime()
-  return { year = t.year, month = t.month, day = t.monthDay, hour = t.hour or 0, minute = t.minute or 0 }
+  if ns.Client.has("C_DateAndTime.GetCurrentCalendarTime") then
+    local ok, t = pcall(C_DateAndTime.GetCurrentCalendarTime)
+    if ok and type(t) == "table" and t.year and t.month and t.monthDay then
+      return { year = t.year, month = t.month, day = t.monthDay, hour = t.hour or 0, minute = t.minute or 0 }
+    end
+  end
+  local d = type(date) == "function" and date("*t") or nil
+  if type(d) == "table" and d.year then
+    return { year = d.year, month = d.month, day = d.day, hour = d.hour or 0, minute = d.min or 0 }
+  end
+  return { year = 1970, month = 1, day = 1, hour = 0, minute = 0 }
 end
 
 local function lastBookable()
@@ -397,14 +406,18 @@ function Cal.opened()
   opening = nil
   local info = openEvent()
   local showing = info and showingFor(info)
-  if not (showing and #showing.mods > 0 and canPromote()) then return end
-  local asked = promote(showing)
-  ns.Store.updateShowing(showing.id, { mods = {}, seen = true })
-  if asked > 0 then print(L("STAGE_CAL_MODS", asked, showing.title)) end
+  local promoted = false
+  if showing and #showing.mods > 0 and canPromote() then
+    local asked = promote(showing)
+    ns.Store.updateShowing(showing.id, { mods = {}, seen = true })
+    if asked > 0 then print(L("STAGE_CAL_MODS", asked, showing.title)) end
+    promoted = true
+  end
   local frame = rawget(_G, "CalendarFrame")
   if wasOpening and not (frame and frame:IsShown()) and ns.Client.has("C_Calendar.CloseEvent") then
     pcall(C_Calendar.CloseEvent)
   end
+  if wasOpening and promoted then Cal.look() end
 end
 
 -- Showings this character still has to see on the calendar or finish.

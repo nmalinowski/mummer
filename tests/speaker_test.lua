@@ -686,3 +686,29 @@ test("muting still drops a held line a moment chose, and its script step", funct
   eq(#sent(), 0)
   ns.Store.setMuted(false)
 end)
+
+test("a first-call SetPropagateKeyboardInput block does not leave keyboard capture on", function()
+  MOCK.forbidden = { SetPropagateKeyboardInput = true }
+  local ns = fresh()
+  ns.Store.load({}, {}, "Aria-Realm")
+  eq(keyboardFrame(), nil, "no keyboard-capturing frame left enabled")
+end)
+
+test("endless Prime holds start no countdown ticker, parseScript accepts underscores, and Log keeps distinct scenes separate", function()
+  local ns, scene = setup()
+  local tickers, realTicker = 0, C_Timer.NewTicker
+  C_Timer.NewTicker = function(d, fn, it) tickers = tickers + 1; return realTicker(d, fn, it) end
+  ns.Prime.hold(function() end, nil, { text = "Cue", endless = true })
+  eq(tickers, 0)
+  ns.Prime.clear()
+  C_Timer.NewTicker = realTicker
+
+  local steps = ns.Speaker.parseScript("/battle_shout")
+  eq(steps and steps[1].emote, "battle_shout")
+
+  local other = ns.Store.addScene("Farewell")
+  ns.Log.add({ outcome = "cooldown", sceneId = scene.id, wait = 10 })
+  ns.Log.add({ outcome = "cooldown", sceneId = other.id, wait = 20 })
+  eq(#ns.Log.entries(), 2)
+  eq(ns.Log.latestFor(other.id).wait, 20)
+end)

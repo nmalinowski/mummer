@@ -201,3 +201,22 @@ test("a pet scene is saved and its channel shown in the scene editor", function(
   eq(scene.channel, "PET")
   eq(ns.Schema.cleanScene({ id = 1, name = "Pet", channel = "PET", lines = {} }).channel, "PET")
 end)
+
+test("DRUNK_MESSAGE_SELF1..4 follow WoW's sober-to-smashed order and fullscreen panels do not mark the player hurt", function()
+  local ns = setup()
+  fire("CHAT_MSG_SYSTEM", DRUNK_MESSAGE_SELF2)
+  eq(ns.Condition.drunk(), "tipsy")
+  fire("CHAT_MSG_SYSTEM", DRUNK_MESSAGE_SELF3)
+  eq(ns.Condition.drunk(), "drunk")
+  fire("CHAT_MSG_SYSTEM", DRUNK_MESSAGE_SELF4)
+  eq(ns.Condition.drunk(), "smashed")
+  fire("CHAT_MSG_SYSTEM", DRUNK_MESSAGE_SELF1)
+  eq(ns.Condition.drunk(), nil)
+
+  WORLD.player.health, WORLD.player.healthMax = 100, 100
+  WORLD.combat, WORLD.lowHealth = true, true
+  _G.GetUIPanel = function(kind) return kind == "fullscreen" and {} or nil end
+  eq(ns.Condition.wound(), nil, "fullscreen world map does not trigger hurt speech")
+  _G.GetUIPanel = nil
+  eq(ns.Condition.wound(), "hurt")
+end)

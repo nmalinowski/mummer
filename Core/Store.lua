@@ -653,7 +653,7 @@ function Store.updateVoice(key, fields)
   for _, field in ipairs(VOICE_WORDS) do
     local value = fields[field]
     if value ~= nil then
-      local word = trim(ns.Schema.stripEscapes(ns.Schema.cut(tostring(value), MAX_WORD), "drop"))
+      local word = trim(ns.Schema.cut(trim(ns.Schema.stripEscapes(tostring(value), "drop")), MAX_WORD))
       if word == "" then return false, L("VOICE_WORD_EMPTY") end
       clean[field] = word
     end
@@ -666,11 +666,11 @@ function Store.updateVoice(key, fields)
     if name == "" or ns.Dialect.known(name) then voice.dialect = name == "" and "none" or name end
   end
   if fields.dialectCustom ~= nil then
-    local custom = ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.dialectCustom), MAX_CUSTOM), "drop")
+    local custom = ns.Schema.cut(trim(ns.Schema.stripEscapes(tostring(fields.dialectCustom), "drop")), MAX_CUSTOM)
     voice.dialectCustom = trim(custom)
   end
   if fields.dialectCustomName ~= nil then
-    local name = ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.dialectCustomName), MAX_CUSTOM_NAME), "drop")
+    local name = ns.Schema.cut(trim(ns.Schema.stripEscapes(tostring(fields.dialectCustomName), "drop")), MAX_CUSTOM_NAME)
     voice.dialectCustomName = trim(name)
   end
   -- The builder's rule lists. Rows may be half-typed as they are being edited, so a rule with one
@@ -692,8 +692,8 @@ function Store.updateVoice(key, fields)
   if fields.keepWords ~= nil then voice.keepWords = wordList(fields.keepWords, ns.Schema.MAX_KEEP_WORDS, MAX_WORD, "[^,]+") end
   if type(fields.tongueOn) == "boolean" then voice.tongueOn = fields.tongueOn end
   if fields.tongueName ~= nil then
-    local name = trim(ns.Schema.stripEscapes(ns.Schema.cut(tostring(fields.tongueName), MAX_CUSTOM_NAME), "drop"))
-    voice.tongueName = name:gsub("[%[%]]", "")
+    local name = ns.Schema.stripEscapes(tostring(fields.tongueName), "drop"):gsub("[%[%]]", "")
+    voice.tongueName = trim(ns.Schema.cut(trim(name), MAX_CUSTOM_NAME))
   end
   if fields.tongueWords ~= nil then
     voice.tongueWords = wordList(fields.tongueWords, ns.Schema.MAX_TONGUE_WORDS, ns.Schema.MAX_TONGUE_WORD, "[^,%s]+")
@@ -965,7 +965,10 @@ cleanFragments = function(frags)
     if type(pool) == "table" then
       local clean = {}
       for _, frag in ipairs(pool) do
-        if type(frag) == "string" and frag ~= "" and #clean < MAX_FRAGMENTS then clean[#clean + 1] = cutText(trim(frag)) end
+        if type(frag) == "string" and #clean < MAX_FRAGMENTS then
+          local trimmed = trim(frag)
+          if trimmed ~= "" then clean[#clean + 1] = cutText(trimmed) end
+        end
       end
       if #clean > 0 then kept[group] = clean end
     end
@@ -992,7 +995,8 @@ cleanScript = function(script)
   for _, step in ipairs(script) do
     if type(step) == "table" and #kept < MAX_STEPS then
       local clean = { wait = isNumber(step.wait) and clampNumber(math.floor(step.wait), 0, MAX_STEP_WAIT) or 0 }
-      if type(step.text) == "string" and step.text ~= "" then clean.text = cutText(trim(step.text)) end
+      local text = type(step.text) == "string" and trim(step.text) or ""
+      if text ~= "" then clean.text = cutText(text) end
       if type(step.emote) == "string" and step.emote:match("^[%w_]+$") then clean.emote = step.emote end
       if ns.Schema.isCommand(step.command) then clean.command = cutText(trim(step.command)) end
       if clean.text or clean.emote or clean.command then kept[#kept + 1] = clean end
@@ -1209,7 +1213,7 @@ local function sceneFromPack(packed)
     id = newId(), name = packed.name, channel = packed.channel, emote = packed.emote,
     cooldown = packed.cooldown, enabled = packed.enabled, tags = copyTable(packed.tags),
     script = packed.script and copyTable(packed.script) or nil, lines = {},
-    icon = packed.icon, currently = packed.currently,
+    icon = packed.icon, currently = packed.currently, echoGesture = packed.echoGesture ~= false,
   }
   for i, line in ipairs(packed.lines) do
     scene.lines[i] = { id = newId(), text = line.text, emote = line.emote, enabled = line.enabled,
@@ -1266,6 +1270,13 @@ local function followReplacements(voice, data, byName, replaced)
   end)
   for n, id in ipairs(voice.sceneKeys or {}) do
     if id and replaced[id] then voice.sceneKeys[n] = replaced[id] end
+  end
+  for _, scene in ipairs(voice.scenes) do
+    if scene.replies then
+      for _, rule in ipairs(scene.replies) do
+        if rule.sceneId and replaced[rule.sceneId] then rule.sceneId = replaced[rule.sceneId] end
+      end
+    end
   end
   local used = voice.usage and voice.usage.scenes
   if used then

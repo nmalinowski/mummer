@@ -451,8 +451,20 @@ Moments.define({
   start = function(fire)
     local seated      -- whether you are by a campfire; nil when not known (switched off, say)
     local lastFire = {}   -- [momentId] = GetTime() of its last story while seated
+    local function seedMoments()
+      if seated ~= true then return end
+      local at = GetTime()
+      for _, moment in ipairs(savedMoments()) do
+        if moment.type == "travel.campfire" and moment.enabled and not lastFire[moment.id] then
+          lastFire[moment.id] = at
+        end
+      end
+    end
     Client.listen("PLAYER_ENTERING_WORLD", function()
-      seated, lastFire = byCampfire(), {}
+      seated, lastFire = nil, {}
+    end)
+    ns.Bus.on("store.changed", function(what)
+      if what == "moment" or what == "voice" or what == "active" then seedMoments() end
     end)
     poll(function()
       -- No aura look twice a second while no campfire moment is switched on.
@@ -462,12 +474,7 @@ Moments.define({
         -- The first look after the moment is switched on only seeds: a seat you were already in
         -- is not a sitting down, and the first story waits its usual interval like any other.
         seated, lastFire = now, {}
-        if now then
-          local at = GetTime()
-          for _, moment in ipairs(savedMoments()) do
-            if moment.type == "travel.campfire" and moment.enabled then lastFire[moment.id] = at end
-          end
-        end
+        seedMoments()
         return
       end
       if now ~= seated then seated, lastFire = now, {} end

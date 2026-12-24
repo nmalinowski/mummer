@@ -162,20 +162,29 @@ Moments.define({
     local function look(changed)
       local npc = npcTarget()
       if not npc then approach = nil return end
+      if changed and not Moments.wanted("target.npc") then
+        approach = { guid = npc.guid, fired = {}, silent = true }
+        return
+      end
       if changed or not approach or approach.guid ~= npc.guid then approach = { guid = npc.guid, fired = {} } end
       if approach.silent then return end
-      local known, near, far
-      local function yards()
-        if not known then known, near, far = true, rangeToTarget() end
-        return near, far
-      end
-      local wanted, any = {}, false
+      local known, near, far, yards
+      local wanted
       for _, moment in ipairs(savedMoments()) do
-        if moment.type == "target.npc" and moment.enabled and not approach.fired[moment.filters] and fits(moment.filters, npc, yards) then
-          wanted[moment.filters], any = true, true
+        if moment.type == "target.npc" and moment.enabled and not approach.fired[moment.filters] then
+          if not yards then
+            yards = function()
+              if not known then known, near, far = true, rangeToTarget() end
+              return near, far
+            end
+          end
+          if fits(moment.filters, npc, yards) then
+            wanted = wanted or {}
+            wanted[moment.filters] = true
+          end
         end
       end
-      if not any then return end
+      if not wanted then return end
       for filters in pairs(wanted) do approach.fired[filters] = true end
       fire({ targetName = npc.name, targetUnit = "target", tags = { (npc.hostile and not npc.dead) and "hostileTarget" or "friendlyTarget" } },
         function(filters) return wanted[filters] == true end)

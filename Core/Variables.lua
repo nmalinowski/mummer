@@ -250,6 +250,15 @@ function Variables.list()
   return out
 end
 
+local function canonicalKey(key)
+  if BY_KEY[key] then return key end
+  if key:find("^%u") then
+    local lower = key:sub(1, 1):lower() .. key:sub(2)
+    if BY_KEY[lower] then return lower end
+  end
+  return nil
+end
+
 function Variables.tokens(text)
   local out = {}
   text = tostring(text or "")
@@ -258,7 +267,8 @@ function Variables.tokens(text)
     local first, last, key = text:find("{([%w%.]+)}", pos)
     if not first then break end
     if first > pos then out[#out + 1] = { text = text:sub(pos, first - 1) } end
-    out[#out + 1] = { var = key, known = BY_KEY[key] ~= nil }
+    local canonical = canonicalKey(key)
+    out[#out + 1] = { var = key, key = canonical, known = canonical ~= nil }
     pos = last + 1
   end
   if pos <= #text then out[#out + 1] = { text = text:sub(pos) } end
@@ -289,7 +299,7 @@ function Variables.resolve(text, ctx, whole)
   aboutCache = savedCache
   -- A stray "|" makes the chat send throw; escapes go and a lone pipe is sent as a literal one.
   text = ns.Schema.stripEscapes(text, "double")
-  text = text:gsub("[\r\n]+", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")
+  text = text:gsub("%c+", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")
   if whole then return text end
   return Variables.fit(text, MAX_TEXT)
 end

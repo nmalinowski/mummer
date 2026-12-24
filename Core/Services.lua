@@ -44,7 +44,22 @@ local PORTALS = {
 }
 
 local CHANNELS = { "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_WHISPER", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
-  "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_GUILD", "CHAT_MSG_CHANNEL", "CHAT_MSG_INSTANCE_CHAT" }
+  "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_GUILD", "CHAT_MSG_CHANNEL", "CHAT_MSG_INSTANCE_CHAT",
+  "CHAT_MSG_INSTANCE_CHAT_LEADER" }
+
+local function padList(words)
+  local out = {}
+  for i, word in ipairs(words) do out[i] = " " .. word .. " " end
+  return out
+end
+
+local ASKING_PADDED = padList(ASKING)
+local WORDS_PADDED = {
+  water = padList(WORDS.water),
+  portal = padList(WORDS.portal),
+  summon = padList(WORDS.summon),
+}
+for _, portal in ipairs(PORTALS) do portal.padded = padList(portal.words) end
 
 local asks = {}   -- newest first: { name, target, kind, spellId, spell, at }
 
@@ -52,11 +67,12 @@ function Services.enabled()
   return ns.Store.settings().services ~= false and not (ns.Manners and ns.Manners.handlesServices())
 end
 
-local function padded(text) return " " .. text:lower():gsub("[%p]", function(c) return c == "?" and " ? " or " " end) .. " " end
+local function punct(c) return c == "?" and " ? " or " " end
+local function padded(text) return " " .. text:lower():gsub("[%p]", punct) .. " " end
 
 local function has(text, words)
-  for _, word in ipairs(words) do
-    if text:find(" " .. word .. " ", 1, true) then return true end
+  for i = 1, #words do
+    if text:find(words[i], 1, true) then return true end
   end
   return false
 end
@@ -71,7 +87,7 @@ end
 
 local function portalFor(text, message)
   for _, portal in ipairs(PORTALS) do
-    if has(text, portal.words) then return firstKnown(portal.ids) end
+    if has(text, portal.padded) then return firstKnown(portal.ids) end
   end
   -- The abbreviation IF also reads as an ordinary word. Prefer any explicit destination.
   if text:find(" to if ", 1, true) or message:find("%f[%a]IF%f[%A]") then return firstKnown(IRONFORGE) end
@@ -80,16 +96,16 @@ end
 -- What a chat line asks you for: kind, spellId, spell; or nil when it asks nothing you can give.
 function Services.read(message)
   local text = padded(message)
-  if not has(text, ASKING) then return nil end
-  if has(text, WORDS.summon) then
+  if not has(text, ASKING_PADDED) then return nil end
+  if has(text, WORDS_PADDED.summon) then
     local id, name = firstKnown(SUMMON)
     if id then return "summon", id, name end
   end
-  if has(text, WORDS.portal) then
+  if has(text, WORDS_PADDED.portal) then
     local id, name = portalFor(text, message)
     if id then return "portal", id, name end
   end
-  if has(text, WORDS.water) then
+  if has(text, WORDS_PADDED.water) then
     local id, name = firstKnown(WATER)
     if id then return "water", id, name end
   end
@@ -118,6 +134,9 @@ end
 -- Somebody's chat line: an ask you can answer becomes one, replacing their earlier one.
 function Services.heard(message, sender)
   if not Services.enabled() then return end
+  local _, class = UnitClass("player")
+  class = Client.readString(class)
+  if class ~= "MAGE" and class ~= "WARLOCK" then return end
   message, sender = Client.readString(message), Client.readString(sender)
   if not (message and sender and sender ~= "") then return end
   local full = ns.Comm.fullName(sender)

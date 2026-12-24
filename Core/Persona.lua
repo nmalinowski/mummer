@@ -73,7 +73,7 @@ function Persona.setManual(ooc)
   manualOOC = ooc
   -- Setting in/out of character here sets it in the roleplay addon too, when one is followed:
   -- the provider writes its own status, and its next change clears this manual override above.
-  ask("setIC", manualOOC == false)
+  if manualOOC ~= nil then ask("setIC", manualOOC == false) end
   ns.Bus.emit("persona.changed")
 end
 

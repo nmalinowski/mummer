@@ -1234,3 +1234,43 @@ test("a private tongue emote keeps its action markers and its matching original"
   eq(findSent(addonSent(ns), "tongue").value.o, '*says "hello".*')
   eq(chatSent()[1].channel, "PARTY")
 end)
+
+test("cast-before-join marks the actor ready, re-offer keeps a pre-sent play, and late said or recasts stay clean", function()
+  local ns = loaded()
+  party()
+  local play, fp = offered(ns)
+  local id = "Romeo-TestRealm:1"
+  -- Play arrives before the actor clicks Join; a second offer arrives before joining.
+  ns.Stage.receive("play", { s = id, p = play }, ROMEO)
+  ns.Stage.receive("offer", { s = id, n = "Balcony", r = play.roles, c = #play.rows, f = fp }, ROMEO)
+  addonSent(ns)
+  truthy(ns.Stage.join(id, "JULIET"))
+  local joinMsg = findSent(addonSent(ns), "join")
+  eq(joinMsg.value.h, fp, "join carries the fingerprint of the pre-received play")
+  -- Late said while not playing is ignored.
+  ns.Stage.receive("state", { s = id, f = fp, st = "casting", at = 1, ca = { { 1, ROMEO }, { 2, ME } } }, ROMEO)
+  ns.Stage.receive("said", { s = id, i = 1, m = 0 }, ROMEO)
+  eq(ns.Stage.current().at, 1)
+  -- Recasting the current row clears stale session.dropped.
+  ns.Stage.receive("state", { s = id, f = fp, st = "playing", at = 6, ca = { { 2, ME } } }, ROMEO)
+  ns.Prime.clear()
+  eq(ns.Stage.current().dropped, 6)
+  ns.Stage.receive("state", { s = id, f = fp, st = "playing", at = 6, ca = { { 2, ROMEO } } }, ROMEO)
+  eq(ns.Stage.current().dropped, nil)
+end)
+
+test("StageView keeps script focus across background store changes and clears errors when switching plays", function()
+  local ns = loaded()
+  local a = assert(ns.Store.savePlay(nil, "First", ns.Play.parse("ROMEO: One.")))
+  local b = assert(ns.Store.savePlay(nil, "Second", ns.Play.parse("JULIET: Two.")))
+  ns.Window.open("stage")
+  local V = ns.StageView
+  V.select(a)
+  V.script:focus()
+  V.script.edit:SetCursorPosition(3)
+  ns.Store.addFavour({ owner = ME, kind = "buff", name = ROMEO, target = "Romeo", buff = "Mark", at = time(), state = "thanked" })
+  eq(V.script.edit:GetCursorPosition(), 3, "background store update does not jump the cursor")
+  V.error:setText("old error")
+  V.select(b)
+  eq(V.error.text, "", "switching plays clears the stale error")
+end)

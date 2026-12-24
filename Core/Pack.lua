@@ -235,7 +235,7 @@ local function sceneRecord(scene)
   local record = {
     name = scene.name, channel = scene.channel, emote = scene.emote, cooldown = scene.cooldown,
     enabled = scene.enabled, tags = tagList(scene.tags), script = scene.script, lines = {},
-    icon = scene.icon, currently = scene.currently,
+    icon = scene.icon, currently = scene.currently, echoGesture = scene.echoGesture,
   }
   for i, line in ipairs(scene.lines) do
     record.lines[i] = { text = line.text, emote = line.emote, enabled = line.enabled,
@@ -276,10 +276,7 @@ function Pack.exportScene(sceneId)
 end
 
 function Pack.exportVoice(voiceKey)
-  local voice
-  for _, candidate in ipairs(ns.Store.voices()) do
-    if candidate.key == voiceKey then voice = candidate end
-  end
+  local voice = ns.Store.voiceByKey(voiceKey)
   if not voice then return nil, L("VOICE_MISSING") end
   local names, scenes, moments, pages, pageNames = {}, {}, {}, {}, {}
   for i, scene in ipairs(voice.scenes) do
@@ -423,6 +420,7 @@ local function cleanScene(raw)
   local scene = {
     name = str(raw.name), channel = raw.channel, emote = str(raw.emote), cooldown = raw.cooldown,
     enabled = raw.enabled, tags = cleanTags(raw.tags), script = noCommands(copyPlain(raw.script, 1)), lines = cleanLines(raw.lines),
+    echoGesture = raw.echoGesture,
   }
   if scene.emote == "" then scene.emote = nil end
   -- An icon is a texture path or a file id; the RP Currently text is cleaned as a line is, as it
@@ -530,7 +528,7 @@ local function packData(raw)
     dialectWords = (ns.Schema.cleanRules(raw.dialectWords, RULE_FROM_BYTES, RULE_TO_BYTES)),
     dialectSounds = (ns.Schema.cleanRules(raw.dialectSounds, RULE_FROM_BYTES, RULE_TO_BYTES)),
     dialectStrength = cleanStrength(raw.dialectStrength),
-    dialectChannels = ns.Schema.cleanDialectChannels(raw.dialectChannels),
+    dialectChannels = type(raw.dialectChannels) == "table" and ns.Schema.cleanDialectChannels(raw.dialectChannels) or nil,
     speechDrunk = raw.speechDrunk == true, speechHurt = raw.speechHurt == true,
     manner = (raw.manner == "stutter" or raw.manner == "lisp" or raw.manner == "hiss" or raw.manner == "growl") and raw.manner or "none",
     mannerLevel = (type(raw.mannerLevel) == "number") and math.max(0, math.min(3, math.floor(raw.mannerLevel))) or 0,
@@ -538,7 +536,7 @@ local function packData(raw)
     tongueOn = raw.tongueOn == true,
     -- Brackets would break the "[name] " tag other players parse, so they are stripped as in
     -- Schema.repairVoice and Store.updateVoice.
-    tongueName = (cleanWord(raw.tongueName, MAX_CUSTOM_NAME) or ""):gsub("[%[%]]", ""),
+    tongueName = trim((cleanWord(raw.tongueName, MAX_CUSTOM_NAME) or ""):gsub("[%[%]]", "")),
     tongueWords = ns.Schema.cleanWordList(raw.tongueWords, ns.Schema.MAX_TONGUE_WORDS, ns.Schema.MAX_TONGUE_WORD),
     tongueRules = (ns.Schema.cleanRules(raw.tongueRules, RULE_FROM_BYTES, RULE_TO_BYTES)),
     personality = (ns.Personality and ns.Personality.known(raw.personality)) and raw.personality or "none",

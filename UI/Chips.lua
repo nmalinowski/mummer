@@ -29,7 +29,7 @@ function Chips.display(text)
   local parts = {}
   for _, piece in ipairs(ns.Variables.tokens(text)) do
     if piece.var and piece.known then
-      parts[#parts + 1] = L("CHIP", hex("chipInk"), inert(L["VAR_" .. piece.var]))
+      parts[#parts + 1] = L("CHIP", hex("chipInk"), inert(L["VAR_" .. (piece.key or piece.var)]))
     elseif piece.var then
       parts[#parts + 1] = L("CHIP_UNKNOWN", hex("danger"), inert(piece.var))
     else

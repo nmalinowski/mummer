@@ -288,3 +288,23 @@ test("listenUnit makes no new frame for each listener that falls back to a plain
     eq(#MOCK.frames, made, noUnitEvents and "without RegisterUnitEvent" or "for an event the client rejects")
   end
 end)
+
+test("supports, listen and listenUnit refuse newly forbidden events on the first session", function()
+  MOCK.forbidden = { QUEST_ACCEPTED = true, UNIT_AURA = true }
+  local ns = fresh()
+  ns.Store.load({}, {}, "Aria-Realm")
+  eq(ns.Client.supports("QUEST_ACCEPTED"), false)
+  eq(ns.Client.refusal() and ns.Client.refusal().why, "blocked")
+  eq(ns.Client.listen("QUEST_ACCEPTED", function() end), false)
+  eq(ns.Client.listenUnit("UNIT_AURA", "player", function() end), false)
+end)
+
+test("spellName and lowHealthWarning guard against secret values", function()
+  MOCK.globals = {
+    C_Spell = { GetSpellInfo = function() return MOCK.secret() end },
+    LowHealthFrame = { IsShown = function() return MOCK.secret() end },
+  }
+  local ns = fresh()
+  eq(ns.Client.spellName(12345), nil)
+  eq(ns.Client.lowHealthWarning(), false)
+end)
