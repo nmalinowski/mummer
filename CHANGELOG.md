@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Prompter:** The card's once-a-second status refresh now runs only while the card is up — a closed prompter no longer keeps a timer waking every second for nothing — and starts again on the next show. The places countdown and a play arriving piece by piece still update each second while the card is shown.
+
 ## 3.3.0
 
 - **Tongue builder:** A tongue's word replacement is now a full builder page (Settings > Voices > Open the tongue builder): rows of whole words and phrases, each replaced as written, with a search, paste, a share code and a live preview. A rule wins over the scramble word list, which still covers every word no rule names; a phrase matches whole words with nothing but whitespace between them, and the longest from wins. Rules travel in the `!MUMT1:` share code and in voice packs — an older Mummer reads a code with rules as its name and words alone — and a voice saved before rules existed keeps working, its rules empty.
