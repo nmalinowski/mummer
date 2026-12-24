@@ -258,10 +258,11 @@ test("a tongue channel found in slot 1 is left and rejoined only once General ho
         if state.general then return 1, "General" end
         return 0
       end
-      return state.mummerAt or 0
+      return arg == state.name and (state.mummerAt or 0) or 0
     end,
   }
   local ns = loaded()
+  state.name = ns.Tongue.channelName()
   eq(ns.Tongue.join(), nil, "leaving slot 1 does not rejoin before the defaults settle")
   eq(state.left, ns.Tongue.channelName())
   eq(state.joined, nil)
@@ -285,6 +286,69 @@ test("the tongue channel name carries a realm hash and stays within the limit", 
   truthy(long:find("^MummerNLong"), long)
   truthy(long:find("%x%x%x%x%x$"), long)
   WORLD.realm = "TestRealm"
+end)
+
+test("a tongue channel named the old way is left, and slot 1 is never handed back while it goes", function()
+  -- Before the realm hash, TestRealm's channel was plain "MummerNTestRealm" with no suffix; an
+  -- update mid-session (or a saved channel on a client with no temporary channels) can still
+  -- be a member of it, in slot 1, when the new Mummer loads.
+  local legacy = "MummerNTestRealm"
+  local state = { legacyAt = 1, joined = nil, left = {} }
+  MOCK.globals = {
+    JoinChannelByName = function(name) state.joined = name end,
+    LeaveChannelByName = function(name) state.left[#state.left + 1] = name end,   -- the roster lags behind
+    GetChannelName = function(arg)
+      if type(arg) == "number" then
+        if arg == 1 and state.legacyAt == 1 then return 1, legacy end
+        if arg == 1 then return 1, "General" end
+        return 0
+      end
+      if arg == legacy then return state.legacyAt or 0 end
+      return arg == state.joined and 4 or 0
+    end,
+  }
+  local ns = loaded()
+  eq(ns.Tongue.join(), nil, "nothing to send on while the old channel still holds slot 1")
+  eq(state.left[1], legacy, "the channel named the old way is given up")
+  eq(state.joined, nil, "and the new channel does not race the leave into slot 1")
+  state.legacyAt = nil
+  fire("CHANNEL_UI_UPDATE")
+  eq(state.joined, ns.Tongue.channelName())
+  eq(ns.Tongue.join(), 4)
+end)
+
+test("a tongue channel in slot 1 whose leave is still in flight is not handed back to a sender", function()
+  -- LeaveChannelByName does not change the roster at once in the game, so asking again right
+  -- away still finds the channel in slot 1; returning that 1 would send tongue payloads to /1.
+  local state = { at = 1, left = nil }
+  MOCK.globals = {
+    JoinChannelByName = function() end,
+    LeaveChannelByName = function(name) state.left = name end,
+    GetChannelName = function(arg)
+      if type(arg) == "number" then return arg == 1 and 1 or 0, arg == 1 and "MummerChannel" or nil end
+      return arg == state.name and (state.at or 0) or 0
+    end,
+  }
+  local ns = loaded()
+  state.name = ns.Tongue.channelName()
+  eq(ns.Tongue.join(), nil)
+  eq(state.left, ns.Tongue.channelName())
+end)
+
+test("leaving the tongue channel by hand sticks instead of the next channel update rejoining it", function()
+  local joined
+  MOCK.globals = {
+    JoinChannelByName = function(name) joined = name end,
+    GetChannelName = function(arg)
+      if type(arg) == "number" then return arg == 1 and 1 or 0, arg == 1 and "General" or nil end
+      return arg == joined and 4 or 0
+    end,
+  }
+  local ns = loaded()
+  eq(ns.Tongue.join(), 4)
+  joined = nil   -- the player left it themselves
+  fire("CHANNEL_UI_UPDATE")
+  eq(joined, nil, "joining once does not keep wanting it forever")
 end)
 
 test("a held tongue line owns its original even when a preview scrambles identically", function()

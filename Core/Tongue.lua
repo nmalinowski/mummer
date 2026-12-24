@@ -293,15 +293,25 @@ function Tongue.recall(sender, name, body, channel, lineId)
   end
 end
 
-function Tongue.channelName()
+local function realmAndFaction()
   local realm = (GetRealmName and GetRealmName()) or "Realm"
   local faction = "N"
   if UnitFactionGroup then
     local group = UnitFactionGroup("player")
     if type(group) == "string" and group ~= "" then faction = group:sub(1, 1) end
   end
+  return realm, faction
+end
+
+local function strippedName(realm, faction)
   local raw = ("Mummer" .. faction .. tostring(realm)):gsub("[^%w]", "")
   if #raw < 2 then raw = "MummerTongue" end
+  return raw
+end
+
+function Tongue.channelName()
+  local realm, faction = realmAndFaction()
+  local raw = strippedName(realm, faction)
   -- A short hash of the full realm name and faction rides at the end, so two realms whose
   -- names strip or truncate to the same prefix still never share a channel.
   local suffix = digest(tostring(realm) .. "|" .. faction):sub(1, 5)
@@ -309,9 +319,22 @@ function Tongue.channelName()
   return raw .. suffix
 end
 
-local function channelId()
-  local id = GetChannelName and GetChannelName(Tongue.channelName())
+-- The name before the realm hash rode on it. A member of that channel can still be seated
+-- when this Mummer loads: an update taken mid-session keeps the membership across a reload,
+-- and a client with no temporary channels saved it with the chat settings.
+local function legacyChannelName()
+  local raw = strippedName(realmAndFaction())
+  if #raw > 31 then raw = raw:sub(1, 31) end
+  return raw
+end
+
+local function channelId(name)
+  local id = GetChannelName and GetChannelName(name or Tongue.channelName())
   if type(id) == "number" and id > 0 then return id end
+end
+
+local function leaveChannel(name)
+  if LeaveChannelByName then pcall(LeaveChannelByName, name) end
 end
 
 -- The tongue channel must never take channel 1, where General belongs: a custom channel
@@ -344,12 +367,25 @@ end
 function Tongue.join()
   joinWanted = true
   local name = Tongue.channelName()
-  local id = channelId()
-  if id == 1 then
-    if LeaveChannelByName then pcall(LeaveChannelByName, name) end
-    id = channelId()
+  -- Give up the channel named the old way first: this Mummer will never speak on it again.
+  -- A leave does not change the roster at once, so while the old channel still reads as
+  -- slot 1 nothing is handed back and nothing is joined behind it this call; whichever
+  -- channel took the slot, a sender given 1 would put tongue payloads into /1 itself.
+  local legacy = legacyChannelName()
+  if legacy ~= name then
+    local legacyId = channelId(legacy)
+    if legacyId then
+      leaveChannel(legacy)
+      if legacyId == 1 then scheduleJoinRetry() return end
+    end
   end
-  if id then return id end
+  local id = channelId(name)
+  if id == 1 then
+    leaveChannel(name)
+    scheduleJoinRetry()
+    return
+  end
+  if id then joinWanted = false return id end
   local join = JoinTemporaryChannel or JoinChannelByName
   if not join then return end
   if defaultsReady() ~= true then
@@ -360,7 +396,14 @@ function Tongue.join()
   pcall(join, name)
   local frame = rawget(_G, "DEFAULT_CHAT_FRAME")
   if frame and ChatFrame_RemoveChannel then pcall(ChatFrame_RemoveChannel, frame, name) end
-  return channelId()
+  id = channelId(name)
+  if id == 1 then   -- slot 1 freed itself between the check and the join; do not stay there
+    leaveChannel(name)
+    scheduleJoinRetry()
+    return
+  end
+  if id then joinWanted = false end
+  return id
 end
 
 local function warnChannel()
