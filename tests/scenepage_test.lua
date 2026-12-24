@@ -113,13 +113,14 @@ test("channel, cooldown, enabled and default emote go to the Store and survive a
   click(H.channel.frame)
   chooseInMenu(ns, ns.L.CHANNEL_YELL)
   eq(ns.Store.scene(scene.id).channel, "YELL")
-  typeInto(H.cooldown.edit, "45")
+  typeInto(H.cooldown.valueBox, "45")
   press("ENTER")
   eq(ns.Store.scene(scene.id).cooldown, 45)
-  typeInto(H.cooldown.edit, "9999")
+  typeInto(H.cooldown.valueBox, "9999")
   press("ENTER")
   eq(ns.Store.scene(scene.id).cooldown, 3600, "held to an hour")
-  eq(H.cooldown:get(), "3600", "the box shows what was kept")
+  eq(H.cooldown:get(), 3600, "the slider shows what was kept")
+  eq(H.cooldown.valueBox:GetText(), "3600", "and its box writes it")
   click(H.enabled.frame)
   eq(ns.Store.scene(scene.id).enabled, false)
   click(H.emote.frame)
@@ -131,7 +132,7 @@ test("channel, cooldown, enabled and default emote go to the Store and survive a
   -- Close and open again: everything is drawn from the Store.
   ns.Window.close(); ns.Window.open()
   eq(H.channel:get(), "YELL"); truthy(findText(H.frame, ns.L.CHANNEL_YELL))
-  eq(H.cooldown:get(), "3600"); eq(H.enabled:get(), false)
+  eq(H.cooldown:get(), 3600); eq(H.enabled:get(), false)
   truthy(findText(H.frame, "/bow"))
   -- Clearing the emote.
   click(H.emote.frame)
@@ -479,8 +480,11 @@ test("the empty and single-line hints appear", function()
   truthy(findText(Lines.frame, ns.L.HINT_ONE_LINE), "one enabled line")
 end)
 
-test("sections are stacked in the order they were added, after the lines", function()
+test("sections are segments in the order they were added, and the bar chooses between them", function()
   local ns, _, P, Lines = page({ "One" })
+  eq(P.segment(), "lines", "the first section added is the one showing")
+  truthy(visible(Lines.frame))
+  eq(visible(ns.When.frame), false, "the others wait behind the bar")
   local made
   P.section("extra", function(parent)
     local f = CreateFrame("Frame", nil, parent)
@@ -488,10 +492,31 @@ test("sections are stacked in the order they were added, after the lines", funct
     return { frame = f, layout = function() return 40 end }
   end)
   truthy(made)
-  local _, lb = rect(Lines.frame)
-  local _, eb, _, eh = rect(made)
-  truthy(eb + eh <= lb + 0.001, "below the lines")
-  eq(eh, 40)
+  eq(visible(made), false, "a section added later is a segment, not stacked under the lines")
+  P.showSegment("extra")
+  eq(P.segment(), "extra")
+  truthy(visible(made), "chosen, it is on the page")
+  eq(visible(Lines.frame), false, "and the lines give it the page")
+  local _, _, _, eh = rect(made)
+  eq(eh, 40, "its layout height stands")
+  local strip = P.part("justnow")
+  truthy(visible(strip.frame), "the just now strip stays under whichever segment is showing")
+  P.showSegment("lines")
+  truthy(visible(Lines.frame)); eq(visible(made), false)
+  eq(visible(strip.frame), true, "and under the lines too")
+end)
+
+test("the bar's pill picks a section as a click on it does", function()
+  local ns, _, P = page({ "One" })
+  local bar = P.segmented
+  truthy(bar, "the bar is there")
+  eq(bar:get(), "lines")
+  for _, segment in ipairs(bar.segments) do
+    if segment.value == "when" then click(segment.frame) end
+  end
+  eq(P.segment(), "when")
+  truthy(visible(ns.When.frame))
+  eq(bar:get(), "when", "the pill is on the chosen segment")
 end)
 
 ----------------------------------------------------------------------------------------------------
@@ -648,10 +673,11 @@ test("Escape in the cooldown box puts the old value back and saves nothing", fun
   local ns, scene, P = page({ "Hi" })
   local H = P.header
   ns.Store.updateScene(scene.id, { cooldown = 30 })
-  typeInto(H.cooldown.edit, "45")
+  typeInto(H.cooldown.valueBox, "45")
   press("ESCAPE")
   eq(ns.Store.scene(scene.id).cooldown, 30, "the typed value was not saved")
-  eq(H.cooldown:get(), "30", "the box shows the saved value again")
+  eq(H.cooldown:get(), 30, "the slider shows the saved value again")
+  eq(H.cooldown.valueBox:GetText(), "30", "and its box writes it")
   eq(focused(), nil)
 end)
 

@@ -140,14 +140,22 @@ function Toggle:paint()
   self:paintState()
 end
 
--- Slide the knob to where the value stands.
+-- Slide the knob to where the value stands. Already there, or already sliding there,
+-- nothing runs anew: a refresh that sets the value a toggle already holds (or is sliding
+-- to) must not start (or wrap) an animation for it; the run in flight runs on.
 function Toggle:slide()
-  if self.stopAnim then self.stopAnim() end
-  local from, to = self.shown, self.value and 1 or 0
+  local to = self.value and 1 or 0
+  if self.stopAnim then
+    if self.animTo == to then return end   -- already sliding there
+    self.stopAnim(); self.stopAnim = nil
+  end
+  if self.shown == to then self.animTo = nil; self:paintShown() return end
+  local from = self.shown
+  self.animTo = to
   self.stopAnim = UI.animate(self.frame, ANIM, function(eased)
     self.shown = from + (to - from) * eased
     self:paintShown()
-  end)
+  end, function() self.animTo, self.stopAnim = nil, nil end)
 end
 
 function Toggle:clicked()
@@ -159,9 +167,12 @@ end
 function Toggle:get() return self.value end
 
 -- Set the value from code; onChange is not called. The knob slides to it (at once under
--- reduced motion), as it does for a click.
+-- reduced motion), as it does for a click. Setting the value it already holds does nothing:
+-- a slide already running toward it runs on, and a refresh changes nothing.
 function Toggle:set(value)
-  self.value = value and true or false
+  value = value and true or false
+  if value == self.value then return end
+  self.value = value
   self:slide()
 end
 
@@ -237,22 +248,27 @@ function Segmented:glide()
   local target
   for _, segment in ipairs(self.segments) do if segment.value == self.value then target = segment end end
   if not target then self.pill:Hide() return end
-  if self.stopAnim then self.stopAnim() end
-  local fromX, fromW = self.pillX, self.pillW
   local toX, toW = target.x + 1, target.width - 2
-  if fromX == nil then
+  if self.stopAnim then
+    if self.animToX == toX and self.animToW == toW then return end   -- already gliding there
+    self.stopAnim(); self.stopAnim = nil
+  end
+  local fromX, fromW = self.pillX, self.pillW
+  if fromX == nil or (fromX == toX and fromW == toW) then
+    self.animToX, self.animToW = nil, nil
     self.pillX, self.pillW = toX, toW
     self:placePill()
     return
   end
   self.pill:Show()
+  self.animToX, self.animToW = toX, toW
   self.stopAnim = UI.animate(self.frame, ANIM, function(eased)
     self.pillX = fromX + (toX - fromX) * eased
     self.pillW = fromW + (toW - fromW) * eased
     self.pill:ClearAllPoints()
     self.pill:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.pillX, -1)
     self.pill:SetSize(self.pillW, Theme.metric("segH") - 2)
-  end, function() self.pillX, self.pillW = toX, toW end)
+  end, function() self.pillX, self.pillW = toX, toW; self.animToX, self.animToW, self.stopAnim = nil, nil, nil end)
 end
 
 function Segmented:paint()
@@ -282,8 +298,10 @@ end
 
 function Segmented:get() return self.value end
 
--- Set the choice from code; onChange is not called. The pill glides to it.
+-- Set the choice from code; onChange is not called. The pill glides to it. Setting the
+-- choice it already holds does nothing, as with Toggle: a glide running toward it runs on.
 function Segmented:set(value)
+  if value == self.value then self:paintState() return end
   self.value = value
   self:glide()
   self:paintState()

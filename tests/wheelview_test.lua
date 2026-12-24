@@ -440,7 +440,8 @@ test("wheel editor and settings link both ways and show the active page", functi
   click(V.preferences.frame)
   local S = ns.SettingsView
   eq(ns.Window.current(), "settings")
-  eq(S.section:get(), "wheel")
+  eq(S.tabs:get(), "look", "the wheel's group is on the Look tab")
+  S.reveal(S.wheel.edit.frame)
   truthy(visible(S.wheel.edit.frame))
   truthy(S.wheel.preview.nodes[1].filled)
   eq(S.wheel.preview.nodes[2].filled, false)
@@ -457,16 +458,20 @@ test("settings navigation reaches the wheel and the motion switch persists", fun
   local ns = loaded(SMALL)
   ns.Window.open("settings")
   local S = ns.SettingsView
-  click(S.section.frame)
-  chooseInMenu(ns, ns.L.NAV_WHEEL)
+  for _, segment in ipairs(S.tabs.segments) do
+    if segment.value == "look" then click(segment.frame) end
+  end
+  eq(S.tabs:get(), "look")
+  S.reveal(S.groups.wheel.heading.frame)
   truthy(visible(S.groups.wheel.heading.frame))
+  S.reveal(S.wheel.reduceMotion.frame)
   click(S.wheel.reduceMotion.frame)
   eq(ns.Store.settings().reduceMotion, true)
   eq(S.body:GetAlpha(), 1); eq(S.body:GetScript("OnUpdate"), nil)
   click(S.wheel.edit.frame)
   eq(ns.WheelView.art.frame:GetScript("OnUpdate"), nil)
   ns.Window.open("settings", "about")
-  eq(S.section:get(), "about")
+  eq(S.tabs:get(), "about")
   eq(findText(S.groups.about.frame, "SpeakEasy"), nil)
 end)
 

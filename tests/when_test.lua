@@ -7,12 +7,15 @@ local function loaded(db)
   return ns
 end
 
--- A scene called Greeting with a line, shown on the page of an open window.
+-- A scene called Greeting with a line, shown on the page of an open window, with the page's
+-- bar on the When segment (the sections are segments now, chosen with the bar, where they
+-- were stacked before).
 local function page(db)
   local ns = loaded(db)
   local scene = assert(ns.Store.addScene("Greeting"))
   ns.Store.addLine(scene.id, "Hello there")
   truthy(ns.Window.showScene(scene.id))
+  ns.ScenePage.showSegment("when")
   return ns, scene, ns.When, ns.MomentEditor
 end
 
@@ -360,6 +363,7 @@ test("the wheel summary says where the scene is pinned and when it is suggested;
   ns.Window.view("wheel", { build = function(parent) return CreateFrame("Frame", nil, parent) end,
                             show = function() opened = true end })
   local summary = P.part("wheel")
+  P.showSegment("wheel")
   truthy(findText(summary.frame, ns.L.WHEEL_HEADING)); truthy(findText(summary.frame, ns.L.WHEEL_NOT_ON))
   ns.Store.setSlot(1, 3, { kind = "scene", id = scene.id })
   truthy(findText(summary.frame, ns.L("WHEEL_PINNED", 1, 3)))
@@ -454,7 +458,7 @@ end)
 test("the moment editor closes, keeping its draft, when its row scrolls out of the page's view", function()
   local ns, scene, W, E = page({ settings = { window = { w = 720, h = 460, scale = 1 } } })
   local first = moment(ns, scene, "spell.cast", { spell = "Old", on = "any", kind = "any" })
-  for _ = 1, 14 do moment(ns, scene, "combat.enter", {}) end
+  for _ = 1, 40 do moment(ns, scene, "combat.enter", {}) end
   ns.ScenePage.scrollTo(0)
   local row = W.rowFor(first.id)
   ns.ScenePage.reveal(W.part, row.top or 0, row:GetHeight())

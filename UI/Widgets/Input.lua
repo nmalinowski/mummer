@@ -369,7 +369,11 @@ local function snap(self, value)
   local lo, hi, step = self.min, self.max, self.step
   if type(value) ~= "number" or value ~= value then value = lo end
   if step > 0 then value = lo + math.floor((value - lo) / step + 0.5) * step end
-  value = math.floor(value * SNAP_PRECISION + 0.5) / SNAP_PRECISION
+  -- Only the fraction is rounded: value * SNAP_PRECISION overflows a 32-bit integer in
+  -- interpreters with integer numbers (the test suite's) once the value passes about 2147,
+  -- and the whole part needs no rounding.
+  local whole = math.floor(value)
+  value = whole + math.floor((value - whole) * SNAP_PRECISION + 0.5) / SNAP_PRECISION
   if value > hi then value = hi end
   if value < lo then value = lo end
   return value

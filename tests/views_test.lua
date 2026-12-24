@@ -238,7 +238,7 @@ test("choosing Chatty sets the pacing and the table shows Chatty's numbers", fun
   local asked = {}
   local real = ns.Pacing.set
   ns.Pacing.set = function(name) asked[#asked + 1] = name; return real(name) end
-  click(S.pacing.options.chatty)
+  click(S.pacing.options.chatty.frame)
   ns.Pacing.set = real
   eq(asked[1], "chatty"); eq(ns.Pacing.current(), "chatty")
   eq(S.pacing.cells.spell.value:GetText(), "40% / 45 s")
@@ -249,7 +249,7 @@ test("choosing Chatty sets the pacing and the table shows Chatty's numbers", fun
   ns.Pacing.set("quiet")
   eq(S.pacing.cells.spell.value:GetText(), "15% / 180 s")
   -- Custom has no table: every moment keeps its own.
-  click(S.pacing.options.custom)
+  click(S.pacing.options.custom.frame)
   eq(ns.Pacing.current(), "custom")
   eq(visible(S.pacing.cells.spell.value), false)
   truthy(findText(S.groups.pacing.frame, ns.L.PACING_TABLE_CUSTOM))
@@ -262,7 +262,7 @@ test("the chatter rate shows under a preset and custom has a slider for its own"
   eq(S.pacing.cells.global.value:GetText(), "1.2 lines/min")
   truthy(findText(S.groups.pacing.frame, ns.L.FAMILY_global))
   eq(S.pacing.globalSlider.frame:IsShown(), false, "no slider under a preset: the rate is the preset's")
-  click(S.pacing.options.custom)
+  click(S.pacing.options.custom.frame)
   eq(S.pacing.globalSlider.frame:IsShown(), true)
   eq(S.pacing.globalSlider.min, 0); eq(S.pacing.globalSlider.max, 100)
   eq(S.pacing.globalSlider:get(), 100, "custom starts with the fastest refill")
@@ -300,7 +300,7 @@ test("the chatter budget is explained under every preset; the slider's sentence 
   ns.Pacing.set("quiet");    eq(P.cells.global.value:GetText(), ns.L("PACING_RATE", 1.2))
   ns.Pacing.set("moderate"); eq(P.cells.global.value:GetText(), ns.L("PACING_RATE", 3.0))
   ns.Pacing.set("chatty");   eq(P.cells.global.value:GetText(), ns.L("PACING_RATE", 6.0))
-  click(P.options.custom)
+  click(P.options.custom.frame)
   truthy(visible(P.globalWhy.frame)); truthy(visible(P.globalCustom.frame))
   truthy(findText(S.groups.pacing.frame, ns.L.PACING_GLOBAL_CUSTOM))
   eq(overlap(P.globalWhy.frame, P.globalCustom.frame), false)
@@ -326,6 +326,7 @@ end)
 test("the in character switch goes out and back in", function()
   local ns = loaded()
   local S = settings(ns)
+  S.show("incharacter")
   eq(S.ic.check:get(), true)
   click(S.ic.check.frame)
   eq(ns.Persona.isIC(), false)
@@ -341,6 +342,7 @@ test("with MyRolePlay each profile is linked to a voice from a dropdown", functi
   fire("PLAYER_LOGIN")
   local other = ns.Store.newVoice("Bard")
   local S = settings(ns)
+  S.show("incharacter")
   eq(findText(S.groups.incharacter.frame, ns.L.SETTINGS_MRP_OPTIONAL), nil)
   local rows = S.ic.profiles
   eq(#rows, 2)
@@ -372,6 +374,7 @@ test("with Total RP 3 (even beside MyRolePlay) its profiles are the ones linked 
   fire("PLAYER_LOGIN")
   local other = ns.Store.newVoice("Bard")
   local S = settings(ns)
+  S.show("incharacter")
   truthy(findText(S.groups.incharacter.frame, ns.L.SETTINGS_TRP3_PROFILES), "the Total RP 3 intro shows")
   eq(findText(S.groups.incharacter.frame, ns.L.SETTINGS_MRP_OPTIONAL), nil)
   local rows = S.ic.profiles
@@ -391,7 +394,8 @@ test("opened from a paused sidebar the page shows In character, and Carry on let
   click(ns.Sidebar.status)
   eq(ns.Window.current(), "settings")
   local S = ns.SettingsView
-  truthy(S.scroll:GetVerticalScroll() > 0, "scrolled down to it")
+  eq(S.tabs:get(), "voice", "the Voice tab is in front")
+  eq(S.scroll:GetVerticalScroll(), 0, "no scrolling: the tab brought it to the top")
   truthy(visible(S.groups.incharacter.heading.frame), "the In character heading is in view")
   truthy(visible(S.ic.carryOn.frame))
   click(S.ic.carryOn.frame)
@@ -806,16 +810,20 @@ test("the Speak key check saves and the binding is shown", function()
   truthy(findText(S.groups.outdoors.frame, ns.L.SETTINGS_SPEAK_UNBOUND))
 end)
 
-test("the theme dropdown switches the theme at once and offers EllesmereUI only when it is there", function()
+local function themeCard(S, value)
+  for _, entry in ipairs(S.look.themeCards) do if entry.value == value then return entry.card end end
+end
+
+test("the theme cards switch the theme at once and offer EllesmereUI only when it is there", function()
   local ns = loaded()
   local S = settings(ns)
-  reveal(S, S.look.theme.frame)
-  click(S.look.theme.frame)
-  local texts = menuTexts(ns)
-  eq(texts[1], ns.L.THEME_AUTO)
-  truthy(has(texts, ns.L.THEME_MODERN)); eq(has(texts, ns.L.THEME_ELLESMERE), false)
-  chooseInMenu(ns, ns.L.THEME_MODERN)
+  eq(S.look.themeCards[1].value, "auto", "Automatic is the first card")
+  truthy(themeCard(S, "modern")); eq(themeCard(S, "ellesmere"), nil)
+  eq(themeCard(S, "auto"):get(), true, "the saved choice is the selected card")
+  reveal(S, themeCard(S, "modern").frame)
+  click(themeCard(S, "modern").frame)
   eq(ns.Theme.current(), "modern"); eq(ns.Store.settings().theme, "modern")
+  eq(themeCard(S, "modern"):get(), true); eq(themeCard(S, "auto"):get(), false)
   local r, g, b = S.groups.pacing.heading.fontString:GetTextColor()
   local mr, mg, mb = ns.Theme.color("accent")
   eq(string.format("%.3f,%.3f,%.3f", r, g, b), string.format("%.3f,%.3f,%.3f", mr, mg, mb), "the page repainted")
@@ -824,9 +832,10 @@ test("the theme dropdown switches the theme at once and offers EllesmereUI only 
   local ns2 = loaded()
   fire("PLAYER_LOGIN")
   local S2 = settings(ns2)
-  reveal(S2, S2.look.theme.frame)
-  click(S2.look.theme.frame)
-  truthy(has(menuTexts(ns2), ns2.L.THEME_ELLESMERE))
+  truthy(themeCard(S2, "ellesmere"), "the EllesmereUI card is offered")
+  reveal(S2, themeCard(S2, "ellesmere").frame)
+  click(themeCard(S2, "ellesmere").frame)
+  eq(ns2.Store.settings().theme, "ellesmere")
 end)
 
 test("the scale slider changes the window's scale and saves it", function()
@@ -863,6 +872,23 @@ test("the minimap check hides and shows the button; Export and Import go to the 
   eq(got[1][1], "export"); eq(type(got[1][2]), "string"); eq(got[2][1], "import")
 end)
 
+test("the favourite keys sit two to a row at a wide window, and the wheel tap is a segmented pick", function()
+  local ns = loaded()   -- the default window is wide enough for two columns
+  local S = settings(ns)
+  local rows = S.favourites.rows
+  eq(#rows, 10)
+  local _, top1 = rect(rows[1].pick.frame)
+  local _, top2 = rect(rows[2].pick.frame)
+  local _, top3 = rect(rows[3].pick.frame)
+  eq(top2, top1, "the second slot shares the first row")
+  truthy(top3 < top1, "the third slot starts the next row")
+  local tap = S.wheel.wheelTap
+  eq(tap:get(), "play")
+  reveal(S, tap.frame)
+  click(tap.segments[2].frame)
+  eq(ns.Store.settings().wheelTap, "stay"); eq(tap:get(), "stay")
+end)
+
 test("About shows the version from the TOC, on a client without C_AddOns too", function()
   local ns = loaded()
   local S = settings(ns)
@@ -881,7 +907,7 @@ end)
 -- Layout
 ----------------------------------------------------------------------------------------------------
 
-test("at the smallest window in each theme every group fits the page, nothing overlaps, and the page scrolls", function()
+test("at the smallest window in each theme every tab's groups fit the page, nothing overlaps, and the page scrolls", function()
   local ns = loaded(SMALL)
   ns.Store.newVoice("A voice with a rather long name indeed")
   ns.Log.add({ outcome = "said", text = "Hi" })
@@ -889,27 +915,33 @@ test("at the smallest window in each theme every group fits the page, nothing ov
   local Aview
   for _, theme in ipairs(ns.Theme.list()) do
     truthy(ns.Theme.use(theme.name))
-    S.scrollTo(0)
-    local _, _, pageW = rect(S.scroll)
-    local last
-    for _, name in ipairs(S.order) do
-      local g = S.groups[name]
-      local l, _, w = rect(g.frame)
-      local pl = rect(S.scroll)
-      truthy(l >= pl - 0.01 and l + w <= pl + pageW + 0.01, theme.name .. ": " .. name .. " fits the page width")
-      for i, a in ipairs(g.items) do
-        truthy(within(a, g.frame), theme.name .. ": " .. name .. " item " .. i .. " inside its group")
-        for j = i + 1, #g.items do
-          eq(overlap(a, g.items[j]), false, theme.name .. ": " .. name .. " items " .. i .. " and " .. j)
+    for _, tab in ipairs(S.TABS) do
+      S.selectTab(tab.name)
+      local _, _, pageW = rect(S.scroll)
+      local last
+      for _, name in ipairs(tab.groups) do
+        local g = S.groups[name]
+        local l, _, w = rect(g.frame)
+        local pl = rect(S.scroll)
+        truthy(l >= pl - 0.01 and l + w <= pl + pageW + 0.01, theme.name .. ": " .. name .. " fits the page width")
+        for i, a in ipairs(g.items) do
+          truthy(within(a, g.frame), theme.name .. ": " .. name .. " item " .. i .. " inside its group")
+          for j = i + 1, #g.items do
+            eq(overlap(a, g.items[j]), false, theme.name .. ": " .. name .. " items " .. i .. " and " .. j)
+          end
         end
+        if last then eq(overlap(last.frame, g.frame), false, theme.name .. ": " .. name .. " below the one before") end
+        last = g
       end
-      if last then eq(overlap(last.frame, g.frame), false, theme.name .. ": " .. name .. " below the one before") end
-      last = g
     end
-    eq(visible(S.groups.about.heading.frame), false, theme.name .. ": About is below the fold")
+    S.selectTab("pacing")
+    eq(visible(S.groups.about.heading.frame), false, theme.name .. ": About waits on its own tab")
+    S.selectTab("keys")
     for _ = 1, 100 do wheel(S.scroll, -1) end
     truthy(S.scroll:GetVerticalScroll() > 0)
-    truthy(visible(S.groups.about.heading.frame), theme.name .. ": scrolled to the end")
+    truthy(visible(S.groups.troubleshooting.heading.frame), theme.name .. ": scrolled to the end")
+    S.selectTab("about")
+    truthy(visible(S.groups.about.heading.frame), theme.name .. ": About shows on its tab")
     Aview = Aview or activity(ns)
     local rows = shownRows(Aview.list)
     for _, row in ipairs(rows) do
@@ -1012,11 +1044,13 @@ end)
 local function noOverlaps(S, label)
   for _, name in ipairs(S.order) do
     local g = S.groups[name]
+    if g.frame:IsShown() then
     for i, a in ipairs(g.items) do
       truthy(within(a, g.frame), label .. ": " .. name .. " item " .. i .. " inside its group")
       for j = i + 1, #g.items do
         eq(overlap(a, g.items[j]), false, label .. ": " .. name .. " items " .. i .. " and " .. j)
       end
+    end
     end
   end
 end
@@ -1029,6 +1063,7 @@ test("Settings lays out with every optional part showing, a narrow voice row, an
   ns.Store.newVoice("Bard")
   ns.Moments.setPaused(true)
   local S = settings(ns)
+  S.show("incharacter")
   eq(#S.ic.profiles, 2); truthy(S.ic.paused.frame:IsShown(), "the paused banner")
   local bard = voiceRow(S, "Bard")
   reveal(S, bard.frame)
