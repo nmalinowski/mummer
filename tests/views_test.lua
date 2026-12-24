@@ -872,6 +872,31 @@ test("the minimap check hides and shows the button; Export and Import go to the 
   eq(got[1][1], "export"); eq(type(got[1][2]), "string"); eq(got[2][1], "import")
 end)
 
+test("every switch in Settings is a toggle, the dialect channels and class scenes included", function()
+  local ns = loaded()
+  local S = settings(ns)
+  local function isToggle(widget) return widget and widget.track ~= nil and widget.knob ~= nil end
+  truthy(isToggle(S.ic.check), "in character")
+  truthy(isToggle(S.voices.personalityProfile), "personality from the profile")
+  for key, widget in pairs(S.voices.dialectChecks) do truthy(isToggle(widget), "dialect channel " .. key) end
+  truthy(isToggle(S.voices.classes), "class scenes")
+  truthy(isToggle(S.pacing.mute), "mute")
+end)
+
+test("picking a Settings tab glides its pill there instead of the layout settling it at once", function()
+  local ns = loaded(SMALL)
+  local S = settings(ns)
+  local look
+  for _, segment in ipairs(S.tabs.segments) do if segment.value == "look" then look = segment end end
+  truthy(look)
+  local before = rect(S.tabs.pill)
+  click(look.frame)
+  eq(S.tabs:get(), "look")
+  eq(rect(S.tabs.pill), before, "the pill is still leaving the first tab; only its run of motion moves it")
+  advance(0.3)
+  truthy(rect(S.tabs.pill) > before, "and the glide arrives on the tab picked")
+end)
+
 test("the favourite keys sit two to a row at a wide window, and the wheel tap is a segmented pick", function()
   local ns = loaded()   -- the default window is wide enough for two columns
   local S = settings(ns)

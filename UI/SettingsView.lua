@@ -353,7 +353,7 @@ local function buildInCharacter()
   local group = addGroup("incharacter", L.SETTINGS_INCHARACTER)
   local widgets = { pool = {}, profiles = {} }
   S.ic = widgets
-  widgets.check = UI.Check(group.frame, { label = L.SETTINGS_IC, tooltip = L.SETTINGS_IC_TIP,
+  widgets.check = UI.Toggle(group.frame, { label = L.SETTINGS_IC, tooltip = L.SETTINGS_IC_TIP,
     onChange = function(value) ns.Persona.setManual(not value) end })
   widgets.paused = UI.Label(group.frame, { color = "danger", wrap = true })
   widgets.carryOn = UI.Button(group.frame, { text = L.SETTINGS_CARRY_ON, kind = "plain", tooltip = L.SETTINGS_CARRY_ON_TIP,
@@ -643,7 +643,7 @@ local function buildVoices()
     return out
   end, onChange = function(value) ns.Personality.choose(value ~= "none" and value or nil) end })
   UI.Tooltip.attach(widgets.personality.frame, L.SETTINGS_PERSONALITY_TIP)
-  widgets.personalityProfile = UI.Check(group.frame, { label = L.SETTINGS_PERSONALITY_PROFILE, tooltip = L.SETTINGS_PERSONALITY_PROFILE_TIP,
+  widgets.personalityProfile = UI.Toggle(group.frame, { label = L.SETTINGS_PERSONALITY_PROFILE, tooltip = L.SETTINGS_PERSONALITY_PROFILE_TIP,
     onChange = function(value) ns.Personality.useProfile(value) end })
   widgets.personalityNow = UI.Label(group.frame, { text = "", wrap = true, color = "muted" })
   widgets.dialectCaption = UI.Label(group.frame, { text = L.SETTINGS_DIALECT, wrap = true })
@@ -727,7 +727,7 @@ local function buildVoices()
     { "whisper", L.SETTINGS_DIALECT_CH_WHISPER },
   }) do
     local key = entry[1]
-    widgets.dialectChecks[key] = UI.Check(group.frame, { label = entry[2], onChange = function(value)
+    widgets.dialectChecks[key] = UI.Toggle(group.frame, { label = entry[2], onChange = function(value)
       local voice = ns.Store.voice()
       local channels = {}
       for k, v in pairs(voice.dialectChannels or {}) do channels[k] = v end
@@ -735,7 +735,7 @@ local function buildVoices()
       ns.Store.updateVoice(voice.key, { dialectChannels = channels })
     end })
   end
-  widgets.classes = UI.Check(group.frame, { label = L.SETTINGS_CLASS_SCENES, tooltip = L.SETTINGS_CLASS_SCENES_TIP,
+  widgets.classes = UI.Toggle(group.frame, { label = L.SETTINGS_CLASS_SCENES, tooltip = L.SETTINGS_CLASS_SCENES_TIP,
     onChange = function(value)
       ns.Premades.setClassSet(value)
       widgets.classes:set(ns.Premades.hasClassSet())
@@ -975,8 +975,6 @@ local function paintThemeStage(entry)
   UI.fill(entry.stripe, colors.accent[1], colors.accent[2], colors.accent[3], colors.accent[4] or 1)
   UI.fill(entry.lineSwatch, colors.ink[1], colors.ink[2], colors.ink[3], colors.ink[4] or 1)
 end
-
--- The Look half of the Look & Wheel tab's builder (buildWheel below is the Wheel half).
 
 -- The Look half of the Look & Wheel tab's builder (buildWheel below is the Wheel half).
 local function buildLook()
@@ -1411,7 +1409,7 @@ function Settings.layout()
   if S.tabs then
     local title = S.frameTitle
     local room = width - (title and title.frame:GetWidth() or 0) - 3 * pad
-    if room > 0 then S.tabs.width = room; S.tabs:paint() end
+    if room > 0 and S.tabs.width ~= room then S.tabs.width = room; S.tabs:paint() end
     S.tabs:set(S.tab)
   end
   local y = pad
