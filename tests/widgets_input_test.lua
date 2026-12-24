@@ -361,6 +361,34 @@ test("a slider shows its value in its format, with the thumb on the track where 
   eq(slider:get(), 100); eq(slider.frame:GetScript("OnUpdate"), nil, "a disabled slider does not move")
 end)
 
+test("a slider set again to the value it is easing to keeps the run already in flight", function()
+  local _, UI = loaded()
+  local parent = host()
+  local slider = place(UI.Slider(parent, { min = 0, max = 100, step = 1, value = 0 }), parent)
+  slider:set(100)
+  advance(0.1)   -- halfway through the 0.2s ease
+  slider:set(100)
+  advance(0.11)
+  eq(slider.shownValue, 100, "settled 0.21s after the first set, not 0.2s after the second")
+  eq(slider:get(), 100)
+end)
+
+test("the slider value box takes a typed number with its format's dressing, and nothing else", function()
+  local _, UI = loaded()
+  local parent = host()
+  local seen = {}
+  local slider = place(UI.Slider(parent, { min = 0, max = 3600, step = 1, value = 40, format = "%d s",
+    onChange = function(value) seen[#seen + 1] = value end }), parent)
+  typeInto(slider.valueBox, "12.34.56"); press("ENTER")
+  eq(slider:get(), 40, "a second point is not a number the box takes")
+  eq(#seen, 0); eq(slider.valueBox:GetText(), "40 s", "the value's own writing is back")
+  typeInto(slider.valueBox, "90 s"); press("ENTER")
+  eq(slider:get(), 90); eq(seen[1], 90)
+  local scaled = place(UI.Slider(parent, { min = 0.6, max = 1.5, step = 0.05, value = 1, format = "%.2f" }), parent, 10, -50)
+  typeInto(scaled.valueBox, ".8"); press("ENTER")
+  eq(scaled:get(), 0.8, "a leading point reads as the fraction it is")
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- Menu
 ----------------------------------------------------------------------------------------------------

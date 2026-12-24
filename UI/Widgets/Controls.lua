@@ -230,16 +230,20 @@ function Segmented:paintState()
 end
 
 -- Put the pill behind the checked segment: at x (from the left) and as wide as that segment.
+-- Where it was put is kept (pillX, pillW): that is where the next glide starts from, and a
+-- pill whose start was thrown away could only snap to its next segment instead of gliding.
 function Segmented:placePill()
   for _, segment in ipairs(self.segments) do
     if segment.value == self.value then
+      self.pillX, self.pillW = segment.x + 1, segment.width - 2
       self.pill:ClearAllPoints()
-      self.pill:SetPoint("TOPLEFT", self.frame, "TOPLEFT", segment.x + 1, -1)
-      self.pill:SetSize(segment.width - 2, Theme.metric("segH") - 2)
+      self.pill:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.pillX, -1)
+      self.pill:SetSize(self.pillW, Theme.metric("segH") - 2)
       self.pill:Show()
       return
     end
   end
+  self.pillX, self.pillW = nil, nil
   self.pill:Hide()
 end
 
@@ -291,8 +295,7 @@ function Segmented:paint()
     x = x + segment.width
   end
   self.frame:SetSize(self.width or x, height)
-  self.pillX, self.pillW = nil, nil   -- sizes may have changed with the theme: settle, no glide
-  self:placePill()
+  self:placePill()   -- sizes may have changed with the theme: settle where they stand now
   self:paintState()
 end
 
@@ -307,36 +310,47 @@ function Segmented:set(value)
   self:paintState()
 end
 
+-- A segment button, made once and kept in the pool for whichever choice it shows next: the
+-- game never frees a frame, so new choices never mean new buttons. The scripts read the
+-- segment's fields as they stand, so a later setOptions can give the button a new choice.
+local function newSegment(widget)
+  local segment = {}
+  local button = CreateFrame("Button", nil, widget.frame)
+  segment.frame = button
+  segment.label = newCaption(button)
+  script(button, "OnClick", function()
+    if not widget.enabled or segment.disabled or segment.value == widget.value then return end
+    widget.value = segment.value
+    widget:glide()
+    widget:paintState()
+    if widget.onChange then widget.onChange(segment.value, widget) end
+  end, "Segmented.pick")
+  script(button, "OnEnter", function()
+    widget.hover = true
+    if not segment.disabled then segment.label:SetTextColor(Theme.color(segment.value == widget.value and "btnInk" or "ink")) end
+  end, "Segmented.hover")
+  script(button, "OnLeave", function() widget.hover = false; widget:paintState() end, "Segmented.hover")
+  return segment
+end
+
 -- Replace the choices. The choice is kept when it is still among them, else the first stands.
+-- Buttons beyond the new choices wait hidden in the pool for the next wider set.
 function Segmented:setOptions(options)
   self.options = options or {}
-  for _, segment in ipairs(self.segments) do segment.frame:Hide() end
   self.segments = {}
   local kept = false
   for i, option in ipairs(self.options) do
     local value = optionValue(option)
     if value == self.value then kept = true end
-    local segment = { value = value, text = asText(optionText(option)),
-                      disabled = option.disabled and true or false }
-    local button = CreateFrame("Button", nil, self.frame)
-    segment.frame = button
-    segment.label = newCaption(button)
-    if option.tooltip ~= nil then UI.Tooltip.attach(button, option.tooltip) end
-    local widget = self
-    script(button, "OnClick", function()
-      if not widget.enabled or segment.disabled or segment.value == widget.value then return end
-      widget.value = segment.value
-      widget:glide()
-      widget:paintState()
-      if widget.onChange then widget.onChange(segment.value, widget) end
-    end, "Segmented.pick")
-    script(button, "OnEnter", function()
-      widget.hover = true
-      if not segment.disabled then segment.label:SetTextColor(Theme.color(segment.value == widget.value and "btnInk" or "ink")) end
-    end, "Segmented.hover")
-    script(button, "OnLeave", function() widget.hover = false; widget:paintState() end, "Segmented.hover")
+    if not self.pool[i] then self.pool[i] = newSegment(self) end
+    local segment = self.pool[i]
+    segment.value, segment.text = value, asText(optionText(option))
+    segment.disabled = option.disabled and true or false
+    UI.Tooltip.attach(segment.frame, option.tooltip)
+    segment.frame:Show()
     self.segments[i] = segment
   end
+  for i = #self.options + 1, #self.pool do self.pool[i].frame:Hide() end
   if not kept then self.value = self.segments[1] and self.segments[1].value or nil end
   self:paint()
 end
@@ -359,7 +373,7 @@ function UI.Segmented(parent, opts)
   local self = setmetatable({}, Segmented)
   self.onChange, self.width = opts.onChange, opts.width
   self.enabled, self.hover = true, false
-  self.segments = {}
+  self.segments, self.pool = {}, {}
   local frame = CreateFrame("Frame", nil, parent)
   self.frame = frame
   self.border = UI.border(frame, "line", "segBg", nil, 1)
@@ -392,7 +406,7 @@ end
 
 function Card:paint()
   local frame = self.frame
-  local pad, gap = Theme.metric("pad"), Theme.metric("gap")
+  local gap = Theme.metric("gap")
   local width = self.width or Theme.metric("cardW")
   local height = self.height or Theme.metric("cardH")
   local stageH = self.stageHeight or Theme.metric("cardStage")
@@ -436,11 +450,14 @@ function Card:setSelected(on)
   local from = self.bar:GetAlpha()
   local to = on and 1 or 0
   self.border:setColors(on and "accent" or "line", on and "sel" or "page")
+  -- Settle every other color first and put the bar back at from: the run then takes the bar
+  -- to its end, and when the run is instant (reduced motion, a hidden card) its last step is
+  -- the last word, so the bar cannot be left at the old strength behind it.
+  self:paintState()
+  self.bar:SetAlpha(from)
   self.stopAnim = UI.animate(self.frame, ANIM, function(eased)
     self.bar:SetAlpha(from + (to - from) * eased)
   end, function() self:paintState() end)
-  self:paintState()
-  self.bar:SetAlpha(from)   -- paintState settled it at the end; the run takes it there
 end
 
 -- set() in the shape of the other widgets: the same as setSelected.

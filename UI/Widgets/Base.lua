@@ -170,7 +170,11 @@ function UI.animate(frame, seconds, step, done)
     animHosts[frame] = host
   end
   host:SetScript("OnUpdate", nil)
-  if reducedMotion() or type(seconds) ~= "number" or seconds <= 0 or not host:IsShown() then
+  -- Drawn means the frame itself can be seen: the host's own shown flag says nothing here,
+  -- since a child stays locally shown under a hidden parent while its OnUpdate never runs.
+  local drawn = host:IsShown()
+  if frame.IsVisible then drawn = frame:IsVisible() end
+  if reducedMotion() or type(seconds) ~= "number" or seconds <= 0 or not drawn then
     step(1)
     if done then done() end
     return function() end

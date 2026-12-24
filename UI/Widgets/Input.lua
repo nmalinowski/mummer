@@ -429,8 +429,11 @@ end
 -- not part of the number and is skipped over.
 local function boxNumber(text)
   if type(text) ~= "string" then return nil end
-  local written = text:match("^[^%d%-]*(-?%d*%.?%d+)")
+  local _, finish, written = text:find("^[^%d%.%-]*(-?%d*%.?%d+)")
   if not written or written == "" or written == "-" or written == "." or written == "-." then return nil end
+  -- The dressing may follow the number ("90 s", "40%"); a further digit, point or sign after
+  -- it means the writing was a second number or a second point, not a number to take a piece of.
+  if text:sub(finish + 1):find("[%d%.%-]") then return nil end
   return tonumber(written)
 end
 
@@ -451,6 +454,7 @@ end
 function Slider:take(value)
   value = snap(self, value)
   if self.stopAnim then self.stopAnim(); self.stopAnim = nil end
+  self.animTo = nil
   self.shownValue = value
   if value == self.value then self:place() return end
   self.value = value
@@ -505,15 +509,18 @@ function Slider:get() return self.value end
 -- one at once; only the thumb eases to it (0.2 seconds, and not at all under reduced motion),
 -- so a preset driving several sliders moves them together without delaying any of them.
 function Slider:set(value)
-  self.value = snap(self, value)
+  local to = snap(self, value)
+  if self.stopAnim and self.animTo == to then return end   -- already easing there; let it arrive
+  self.value = to
   if self.stopAnim then self.stopAnim(); self.stopAnim = nil end
+  self.animTo = nil
   local from = self.shownValue
-  if from == self.value then self:place() return end
-  local to = self.value
+  if from == to then self:place() return end
+  self.animTo = to
   self.stopAnim = UI.animate(self.frame, 0.2, function(eased)
     self.shownValue = from + (to - from) * eased
     self:place()
-  end, function() self.shownValue = to; self:place() end)
+  end, function() self.shownValue = to; self.animTo = nil; self:place() end)
   self:place()
 end
 
