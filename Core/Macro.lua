@@ -64,22 +64,34 @@ function Macro.pickUp(sceneId)
     local other = ns.Store.scene(oldBody:sub(#PREFIX + 1))
     return other ~= nil and other.id ~= scene.id
   end
-  local index = find(name)
+  local first = tonumber(_G.MAX_ACCOUNT_MACROS) or ACCOUNT_MACROS
+  local _, have = characterRoom()
+  local function findOwn(wanted)
+    if info then
+      for i = first + 1, first + have do
+        local macroName = info(i)
+        if macroName == wanted then return i end
+      end
+    end
+    return find(wanted)
+  end
+  local index = findOwn(name)
   local n = 1
-  while index and index > 0 and anotherScenes(bodyAt(index)) and n < MAX_NUMBERED do
+  while index and index > 0 and index > first and anotherScenes(bodyAt(index)) and n < MAX_NUMBERED do
     n = n + 1
     local suffix = " " .. n
     name = ns.Schema.cut(scene.name, NAME_MAX - #suffix):gsub("%s+$", "") .. suffix
-    index = find(name)
+    index = findOwn(name)
   end
   if index and index > 0 then
     local oldBody = bodyAt(index)
-    if not ours(oldBody) or anotherScenes(oldBody) then
+    if index <= first or not ours(oldBody) or anotherScenes(oldBody) then
       return nil, L("MACRO_NAME_TAKEN", ns.ScenePage and ns.ScenePage.inert(name) or name)
     end
     index = edit(index, name, icon, body) or index
   else
-    local most, have = characterRoom()
+    local most
+    most, have = characterRoom()
     if have >= most then return nil, L.MACRO_FULL end
     index = create(name, icon, body, true)
     if not index or index == 0 then return nil, L.MACRO_FULL end

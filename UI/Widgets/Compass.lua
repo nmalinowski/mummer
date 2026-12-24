@@ -79,7 +79,7 @@ local animate = ns.Guard.wrap(update, "Compass.motion")
 
 function Compass:focus(index, ripple)
   local reduced = ns.Store.settings().reduceMotion
-  if index == self.active and not ripple and not reduced then return end
+  if index == self.active and not ripple and (not reduced or (self.turn == 1 and self.phase == 1)) then return end
   self.active = index
   self.from = self.angle
   -- Take the short way around the seam between the last and first slots.
@@ -89,8 +89,8 @@ function Compass:focus(index, ripple)
   if reduced then self.phase = 1 elseif ripple then self.phase = 0 end
   self.pin:SetShown(index ~= nil)
   self.light:SetShown(index ~= nil)
-  self.frame:SetScript("OnUpdate", animate)
   update(self.frame, 0)
+  if self.phase < 1 or self.turn < 1 then self.frame:SetScript("OnUpdate", animate) end
 end
 
 function UI.Compass(parent, radius, mini)

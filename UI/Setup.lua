@@ -43,9 +43,12 @@ end
 local function layout()
   local pad, gap, row = Theme.metric("pad"), Theme.metric("gap"), Theme.metric("row")
   local inner = WIDTH - 2 * pad
+  local labelW = inner - FIELD_W - gap
   dialog.title:setWidth(inner)
   dialog.intro:setWidth(inner)
-  dialog.keyNow:setWidth(inner - FIELD_W - gap)
+  dialog.personalityLabel:setWidth(labelW)
+  dialog.dialectLabel:setWidth(labelW)
+  dialog.keyNow:setWidth(labelW)
   local y = pad
   local function put(part)
     part:ClearAllPoints()
@@ -58,12 +61,13 @@ local function layout()
                    { dialog.keyNow, dialog.key } }
   for _, field in ipairs(fields) do
     local label, widget = field[1], field[2]
+    local step = math.max(row, label.frame:GetHeight())
     label.frame:ClearAllPoints()
-    label.frame:SetPoint("LEFT", dialog.frame, "TOPLEFT", pad, -(y + row / 2))
+    label.frame:SetPoint("LEFT", dialog.frame, "TOPLEFT", pad, -(y + step / 2))
     widget.frame:ClearAllPoints()
-    widget.frame:SetPoint("TOPRIGHT", dialog.frame, "TOPRIGHT", -pad, -y)
+    widget.frame:SetPoint("RIGHT", dialog.frame, "TOPRIGHT", -pad, -(y + step / 2))
     widget.frame:SetWidth(FIELD_W)
-    y = y + row + gap
+    y = y + step + gap
   end
   y = y + gap
   dialog.done.frame:ClearAllPoints()

@@ -46,9 +46,11 @@ Moments.define({
       local text = readString(message)
       if not text then return end
       if loot then text = Moments.ownLootLink(text) end
-      local name = text and text:match("|Hitem:.-|h%[(.-)%]|h")
+      local itemLink = text and (text:match("|c%x%x%x%x%x%x%x%x|Hitem:.-|h%[.-%]|h|r")
+        or text:match("|cnIQ%d+:|Hitem:.-|h%[.-%]|h|r") or text:match("|Hitem:.-|h%[.-%]|h"))
+      local name = itemLink and itemLink:match("|Hitem:.-|h%[(.-)%]|h")
       if not name then return end
-      local quality = QUALITY_NAMES[Moments.itemQuality(text)]
+      local quality = QUALITY_NAMES[Moments.itemQuality(itemLink)]
       fire({ itemName = name, itemQuality = quality }, function(filters)
         if not contains(name, filters and filters.item) then return false end
         local wanted = filters and filters.quality

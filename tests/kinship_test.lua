@@ -389,3 +389,24 @@ test("/mum ooc and ic set the status in Kinship itself", function()
   SlashCmdList.MUMMER("ic")
   eq(seen, "ic")
 end)
+
+test("an outranked Kinship ticker cancels even when the ticker handle is userdata", function()
+  local ns = fresh()
+  local cancelled = false
+  local realEvery = ns.Client.every
+  ns.Client.every = function(delay, fn)
+    local t = realEvery(delay, fn)
+    if newproxy then
+      local ud = newproxy(true)
+      getmetatable(ud).__index = { Cancel = function() cancelled = true; t:Cancel() end }
+      return ud
+    end
+    local orig = t.Cancel
+    t.Cancel = function(self) cancelled = true; return orig(self) end
+    return t
+  end
+  fire("ADDON_LOADED", "Mummer")
+  ns.TotalRP3.present = function() return true end
+  advance(1)
+  eq(cancelled, true)
+end)

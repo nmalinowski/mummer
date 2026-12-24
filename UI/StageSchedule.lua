@@ -74,12 +74,12 @@ local function kindOptions()
   return { { value = "players", text = L.STAGE_CAL_FOR_PLAYERS }, { value = "guild", text = L.STAGE_CAL_FOR_GUILD } }
 end
 
--- The day chosen, or the first one offered when the chosen day has gone by.
+-- The day chosen, or the first one offered when the chosen day has gone by. Also returns options.
 local function chosenDay()
   local options = dayOptions()
-  for _, option in ipairs(options) do if option.value == form.day then return option.day end end
+  for _, option in ipairs(options) do if option.value == form.day then return option.day, options end end
   form.day = options[1] and options[1].value
-  return options[1] and options[1].day
+  return options[1] and options[1].day, options
 end
 
 local function spec()
@@ -110,13 +110,13 @@ end
 local function schedule()
   local what, message = cal().prepare(spec())
   say(message, not what)
-  Schedule.refresh()
+  if what ~= "ready" then Schedule.refresh() end
 end
 
 local function saveToCalendar()
   local ok, message = cal().save()
   say(message, not ok)
-  Schedule.refresh()
+  if not ok then Schedule.refresh() end
 end
 
 local function fillFrom(showing)
@@ -185,8 +185,8 @@ local function paintForm(way)
   if not (form.playId and ns.Store.play(form.playId)) then form.playId = plays[1] and plays[1].value end
   V.play:setOptions(plays)
   V.play:set(form.playId)
-  chosenDay()
-  V.day:setOptions(dayOptions())
+  local _, days = chosenDay()
+  V.day:setOptions(days)
   V.day:set(form.day)
   V.hour:set(form.hour)
   V.minute:set(form.minute)
@@ -242,10 +242,21 @@ function Schedule.layout()
   formRow(V.titleLabel, V.title, V.playLabel.frame, gap, row)
   also(V.title, "RIGHT", p, "RIGHT")
   formRow(V.whenLabel, V.day, V.titleLabel.frame, gap, row)
-  put(V.hour, "LEFT", V.day.frame, "RIGHT", gap, 0)
-  put(V.minute, "LEFT", V.hour.frame, "RIGHT", gap / 2, 0)
-  put(V.realm, "LEFT", V.minute.frame, "RIGHT", gap, 0)
-  formRow(V.kindLabel, V.kind, V.whenLabel.frame, gap, row)
+  local avail = (p:GetWidth() or 0) - left - LABEL_W
+  local inlineW = DAY_W + gap + CLOCK_W + gap / 2 + CLOCK_W + gap + (V.realm.frame:GetWidth() or 60)
+  if avail > 0 and inlineW > avail then
+    put(V.hour, "TOPLEFT", V.day.frame, "BOTTOMLEFT", 0, -gap)
+    put(V.minute, "LEFT", V.hour.frame, "RIGHT", gap / 2, 0)
+    put(V.realm, "LEFT", V.minute.frame, "RIGHT", gap, 0)
+    put(V.kindLabel, "TOPLEFT", V.whenLabel.frame, "BOTTOMLEFT", 0, -(row + gap * 2))
+    V.kindLabel.frame:SetHeight(row)
+    put(V.kind, "LEFT", V.kindLabel.frame, "LEFT", LABEL_W, 0)
+  else
+    put(V.hour, "LEFT", V.day.frame, "RIGHT", gap, 0)
+    put(V.minute, "LEFT", V.hour.frame, "RIGHT", gap / 2, 0)
+    put(V.realm, "LEFT", V.minute.frame, "RIGHT", gap, 0)
+    formRow(V.kindLabel, V.kind, V.whenLabel.frame, gap, row)
+  end
   formRow(V.inviteLabel, V.invite, V.kindLabel.frame, gap, row)
   put(V.group, "TOP", V.inviteLabel.frame, "TOP")
   also(V.group, "RIGHT", p, "RIGHT")
@@ -302,7 +313,8 @@ end
 function Schedule.widgets() return V end
 function Schedule.spec() return spec() end
 
-ns.Bus.on("stage.calendar", function() Schedule.refresh() end)
-ns.Bus.on("store.changed", function(what) if what == "showings" or what == "plays" then Schedule.refresh() end end)
+ns.Bus.on("stage.calendar", function()
+  if V.frame and V.frame:IsVisible() then Schedule.refresh() end
+end)
 
 ns.StageSchedule = Schedule

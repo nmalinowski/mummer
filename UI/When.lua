@@ -180,6 +180,8 @@ end
 local function layoutRow(row, moment, def, index, width, y, spoke)
   local gap, rowH = Theme.metric("gap"), Theme.metric("row")
   row.momentId = moment.id
+  row.momentEnabled = moment.enabled
+  row.dotSpoke = spoke and true or false
   row.unavailable = def == nil
   UI.font(row.sentence, "body")
   UI.font(row.timing, "small")
@@ -262,8 +264,11 @@ function When.updateDots()
   local spoke = spokeRecently()
   for _, row in ipairs(rows) do
     if row:IsShown() and row.momentId and not row.unavailable then
-      local moment = findMoment(row.momentId)
-      if moment then paintDot(row.dot, moment.enabled, spoke[moment.id]) end
+      local spokeNow = spoke[row.momentId] and true or false
+      if spokeNow ~= row.dotSpoke then
+        row.dotSpoke = spokeNow
+        paintDot(row.dot, row.momentEnabled, spokeNow)
+      end
     end
   end
 end

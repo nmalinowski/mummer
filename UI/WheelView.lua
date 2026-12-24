@@ -151,8 +151,15 @@ local function paintSlots()
   end
 end
 
+local shownVoice, shownPage
+
 local function paintPages()
   local n = #pages()
+  local key = ns.Store.voice().key
+  if key ~= shownVoice or V.page ~= shownPage then
+    if V.pageName.edit:HasFocus() then V.pageName.edit:ClearFocus() end
+    shownVoice, shownPage = key, V.page
+  end
   V.pageLabel:setText(L("WHEELVIEW_PAGE", V.page, n))
   V.hubTitle:SetText(ns.ScenePage.inert(ns.Store.pageName(V.page) or L("WHEEL_PAGE", V.page)))
   V.hubText:SetText(countText(filled(currentPage()), "WHEELVIEW_SLOT_ONE", "WHEELVIEW_SLOTS"))

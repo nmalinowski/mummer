@@ -269,7 +269,7 @@ end
 -- poll, as it is then followed instead.
 local function poll()
   if ns.TotalRP3 and ns.TotalRP3.present() then
-    if type(ticker) == "table" and type(ticker.Cancel) == "function" then pcall(ticker.Cancel, ticker) end
+    if ticker and type(ticker.Cancel) == "function" then pcall(ticker.Cancel, ticker); ticker = nil end
     return
   end
   if not started then trySetup() return end

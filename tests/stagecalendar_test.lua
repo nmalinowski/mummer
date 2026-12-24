@@ -294,3 +294,38 @@ test("the calendar is asked for its events once a login, not at every loading sc
   for _ = 1, 3 do fire("PLAYER_ENTERING_WORLD") end
   eq(asked, 1)
 end)
+
+test("Schedule opens safely without C_DateAndTime, chains moderator promotion, and fits at the narrowest window width", function()
+  local ns = loaded()
+  local id = savedPlay(ns)
+  -- Two showings needing moderator promotion both get processed in sequence.
+  ns.StageCalendar.prepare({ playId = id, title = "Show 1", at = at(26), names = { "Romeo" }, mayInvite = true })
+  ns.StageCalendar.save()
+  ns.StageCalendar.prepare({ playId = id, title = "Show 2", at = at(27), names = { "Juliet" }, mayInvite = true })
+  ns.StageCalendar.save()
+  WORLD.openEvent = nil
+  WORLD.calendar = {
+    { title = "Show 1", calendarType = "PLAYER", modStatus = "CREATOR", startTime = { hour = 19, minute = 30 } },
+    { title = "Show 2", calendarType = "PLAYER", modStatus = "CREATOR", startTime = { hour = 19, minute = 30 } },
+  }
+  fire("CALENDAR_UPDATE_EVENT_LIST")
+  eq(#calls("OpenEvent"), 1)
+  WORLD.openEvent = { title = "Show 1", time = { year = 2026, month = 12, monthDay = 26, hour = 19, minute = 30 } }
+  WORLD.invites = { { name = "Romeo", modStatus = "" } }
+  fire("CALENDAR_OPEN_EVENT", "PLAYER")
+  eq(#calls("OpenEvent"), 2, "second showing opened automatically after closing the first")
+  -- Narrowest window (720px): time controls stay inside the schedule frame.
+  ns.Window.open("stage", "schedule")
+  ns.Window.frame:SetSize(720, 460)
+  ns.StageSchedule.layout()
+  local V = ns.StageSchedule.widgets()
+  truthy(within(V.hour.frame, V.frame), "hour inside frame at 720px")
+  truthy(within(V.minute.frame, V.frame), "minute inside frame at 720px")
+  truthy(within(V.realm.frame, V.frame), "realm time inside frame at 720px")
+  -- Missing C_DateAndTime does not error.
+  local savedDT = C_DateAndTime
+  C_DateAndTime = nil
+  truthy(ns.StageCalendar.now().year >= 1970)
+  ns.StageSchedule.refresh()
+  C_DateAndTime = savedDT
+end)

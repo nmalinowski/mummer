@@ -18,15 +18,27 @@ end
 
 Client.flavor = detectFlavor()
 
+-- Walk a dotted global path ("C_ChatInfo.SendChatMessage") without allocating or erroring.
+local function resolve(path)
+  if type(path) ~= "string" then return nil end
+  local dot = path:find(".", 1, true)
+  if not dot then return _G[path] end
+  local node, pos = _G, 1
+  while true do
+    if type(node) ~= "table" then return nil end
+    if dot ~= pos then
+      node = node[dot and path:sub(pos, dot - 1) or path:sub(pos)]
+      if node == nil then return nil end
+    end
+    if not dot then return node end
+    pos = dot + 1
+    dot = path:find(".", pos, true)
+  end
+end
+
 -- Walk a dotted global path ("C_ChatInfo.SendChatMessage") without erroring; true if it exists.
 function Client.has(path)
-  local node = _G
-  for part in string.gmatch(path, "[^%.]+") do
-    if type(node) ~= "table" then return false end
-    node = node[part]
-    if node == nil then return false end
-  end
-  return true
+  return resolve(path) ~= nil
 end
 
 function Client.chat(text, channel, target, language)
@@ -87,7 +99,11 @@ function Client.listen(event, fn)
   if Client.closed(event) then return false end
   ensureFrame()
   if not handlers[event] then
-    if not pcall(ns.Debug.run, "RegisterEvent " .. event, frame.RegisterEvent, frame, event) then return false end
+    local blocks = ns.Debug.blocks()
+    if not pcall(ns.Debug.run, "RegisterEvent " .. event, frame.RegisterEvent, frame, event)
+        or ns.Debug.blocks() ~= blocks then
+      return false
+    end
     handlers[event] = {}
   end
   local list = handlers[event]
@@ -109,8 +125,14 @@ function Client.listenUnit(event, unit, fn)
   if not list then
     local unitFrame = spareFrame or CreateFrame("Frame")
     spareFrame = nil
-    if not (unitFrame.RegisterUnitEvent
-        and pcall(ns.Debug.run, "RegisterEvent " .. event, unitFrame.RegisterUnitEvent, unitFrame, event, unit)) then
+    local blocks = ns.Debug.blocks()
+    local registered = unitFrame.RegisterUnitEvent
+      and pcall(ns.Debug.run, "RegisterEvent " .. event, unitFrame.RegisterUnitEvent, unitFrame, event, unit)
+    if ns.Debug.blocks() ~= blocks then
+      spareFrame = unitFrame
+      return false
+    end
+    if not registered then
       spareFrame = unitFrame
       return Client.listen(event, function(eventUnit, ...)
         if eventUnit == unit then return fn(eventUnit, ...) end
@@ -215,11 +237,16 @@ function Client.supports(...)
   if not probe then probe = CreateFrame("Frame") end
   for i = 1, select("#", ...) do
     local event = select(i, ...)
+    local blocks = ns.Debug.blocks()
     if not pcall(ns.Debug.run, "RegisterEvent " .. event, probe.RegisterEvent, probe, event) then
       refusal = { event = event, why = "rejected" }
       return false
     end
     pcall(probe.UnregisterEvent, probe, event)
+    if ns.Debug.blocks() ~= blocks then
+      refusal = { event = event, why = "blocked" }
+      return false
+    end
   end
   return true
 end
@@ -249,7 +276,7 @@ function Client.lowHealthWarning()
   local frame = _G.LowHealthFrame
   if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
   local ok, shown = pcall(frame.IsShown, frame)
-  return ok and shown and true or false
+  return ok and Client.readBool(shown) == true
 end
 
 -- Whether a full-screen panel (the maximized world map) is open. The game shows its low-health
@@ -289,7 +316,7 @@ function Client.spellName(id)
   end
   if Client.has("C_Spell.GetSpellInfo") then
     local ok, info = pcall(C_Spell.GetSpellInfo, id)
-    local name = ok and type(info) == "table" and Client.readString(info.name)
+    local name = ok and not Client.isSecret(info) and type(info) == "table" and Client.readString(info.name)
     if name and name ~= "" then return name end
   end
   if GetSpellInfo then return named(GetSpellInfo, id) end
@@ -303,15 +330,12 @@ local KNOWS = { "IsPlayerSpell", "C_SpellBook.IsSpellKnown", "IsSpellKnown" }
 function Client.knowsSpell(id)
   if type(id) ~= "number" then return nil end
   for _, path in ipairs(KNOWS) do
-    if Client.has(path) then
-      local fn = _G
-      for part in string.gmatch(path, "[^%.]+") do fn = fn[part] end
-      if type(fn) == "function" then
-        local ok, known = pcall(fn, id)
-        if ok then
-          known = Client.readBool(known)
-          if known ~= nil then return known end
-        end
+    local fn = resolve(path)
+    if type(fn) == "function" then
+      local ok, known = pcall(fn, id)
+      if ok then
+        known = Client.readBool(known)
+        if known ~= nil then return known end
       end
     end
   end

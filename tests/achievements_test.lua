@@ -97,3 +97,22 @@ test("saved deeds, people and goals are repaired", function()
   truthy(char.people.returned["Bob-TestRealm"])
   eq(char.people.returned[5], nil)
 end)
+
+test("streak includes the completed current week and handles a missing deed counter safely", function()
+  local ns = loaded()
+  local A = ns.Achievements
+  eq(A.streak(), 0)
+  for _, goal in ipairs(A.weekly()) do
+    for i = 1, goal.count do A.add(goal.deed, "Person" .. i .. "-TestRealm") end
+  end
+  truthy(A.weekDone())
+  eq(A.streak(), 1, "completed week counts in streak straight away")
+  -- A character who already recorded Bob in people but had their deed count dropped still does not error.
+  local c = ns.Store.char()
+  c.deeds.returned = nil
+  c.people.returned = { ["Bob-TestRealm"] = true }
+  local w = A.weekNumber()
+  A.weekNumber = function() return w + 1 end
+  A.add("returned", "Bob-TestRealm")
+  eq(A.weekCount("returned"), 1)
+end)

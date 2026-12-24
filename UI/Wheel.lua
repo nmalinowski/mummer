@@ -405,8 +405,9 @@ local function build()
   script(f, "OnMouseWheel", function(_, delta) W.flip(delta < 0 and 1 or -1) end, "Wheel.flip")
   -- Clicks reach the wheel only once a tap has left it open (EnableMouse then).
   script(f, "OnMouseDown", function(_, button) W.click(button) end, "Wheel.click")
-  -- Escape hides it (UISpecialFrames): put away as a cancel.
+  -- Escape cancels the wheel without closing the window underneath (UISpecialFrames stays as combat fallback).
   script(f, "OnHide", function() if open then W.close() end end, "Wheel.hide")
+  UI.onEscape(f, function() if open then W.close() end end)
   if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "MummerWheel") end
 
   local body = CreateFrame("Frame", nil, f)
@@ -511,14 +512,17 @@ end
 local function bindKeys()
   if bound or inCombat() or type(SetOverrideBindingClick) ~= "function" then return end
   if ns.Debug.isBlocked("SetOverrideBindingClick") then return end
-  local own = wheelKeys()
+  local own, any = wheelKeys(), false
   for n = 1, PAGE_KEYS do
     local key = tostring(n)
     if not own[key] then
+      local blocks = ns.Debug.blocks()
       ns.Debug.run("SetOverrideBindingClick", SetOverrideBindingClick, W.frame, true, key, "MummerWheelPage" .. n)
+      if ns.Debug.blocks() ~= blocks then break end
+      any = true
     end
   end
-  bound = true
+  if any then bound = true end
 end
 
 local function unbindKeys()
@@ -600,6 +604,7 @@ function Wheel.open()
   -- A menu, emote picker or question left up would sit under the wheel waiting: put away, unanswered.
   UI.Menu.close()
   if ns.Pickers then ns.Pickers.close() end
+  if ns.IconPicker then ns.IconPicker.close() end
   UI.closeConfirm()
   pressX, pressY = GetCursorPosition()
   local n = #pages()

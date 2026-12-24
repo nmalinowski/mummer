@@ -59,9 +59,11 @@ function handlers.offer(value, sender)
     if value.a ~= true then return end
     Core.declined[value.s] = nil
   end
-  local isNew = Core.offers[value.s] == nil
+  local existing = Core.offers[value.s]
+  local isNew = existing == nil
   local offer = { id = value.s, director = sender, name = ns.Play.cleanName(value.n), roles = offeredRoles(value.r),
-    count = tonumber(value.c) or 0, fingerprint = value.f, private = value.pv == true, at = GetTime() }
+    count = tonumber(value.c) or 0, fingerprint = value.f, private = value.pv == true, at = GetTime(),
+    play = existing and existing.fingerprint == value.f and existing.play or nil }
   Core.offers[value.s] = offer
   if isNew then Core.say(L("STAGE_OFFER_CHAT", ns.Comm.shortName(sender), offer.name)) end
   Core.emit("offer")
@@ -70,7 +72,7 @@ end
 -- Anyone in the play said their line: whoever is cast in it moves everyone on.
 function handlers.said(value, sender)
   local session = about(value)
-  if not session or type(value.i) ~= "number" or not session.play then return end
+  if not session or session.state ~= "playing" or type(value.i) ~= "number" or not session.play then return end
   if Core.ownerOf(value.i) ~= sender then return end
   -- Said before a move the director chose (a step back at the same moment): the move stands.
   if (tonumber(value.m) or 0) < session.move then return end
@@ -82,9 +84,10 @@ end
 function handlers.join(value, sender)
   local session = toDirector(value)
   if not session or session.state == "ended" or not ns.Comm.inGroup(sender) then return end
+  local firstJoin = session.company[sender] == nil
   session.company[sender] = { want = type(value.w) == "string" and value.w or nil }
   if value.h == session.fingerprint then session.ready[sender] = true
-  elseif not session.sentTo[sender] then Core.sendPlayTo(sender) end
+  elseif not session.sentTo[sender] or (firstJoin and not session.ready[sender]) then Core.sendPlayTo(sender) end
   local wanted = roleByName(session, value.w)
   if wanted and not session.cast[wanted] then session.cast[wanted] = sender end
   Core.broadcastState()

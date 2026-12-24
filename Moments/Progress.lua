@@ -242,13 +242,12 @@ Moments.define({
   end,
   start = function(fire)
     Client.listen("CHAT_MSG_LOOT", function(text)
-      local ok, quality, link = pcall(function()
-        local message = readString(text)
-        if not message then return nil end
-        local item = Moments.ownLootLink(message)
-        if item then return Moments.itemQuality(item), item end
-      end)
-      if not ok or not quality then return end
+      if not Moments.wanted("progress.loot") then return end
+      local message = readString(text)
+      if not message then return end
+      local link = Moments.ownLootLink(message)
+      local quality = link and Moments.itemQuality(link)
+      if not quality then return end
       fire({ quality = quality, itemLink = link }, function(filters)
         local wanted = filters and filters.quality
         return quality >= (MINIMUM_QUALITY[wanted] or MINIMUM_QUALITY[DEFAULT_MINIMUM])

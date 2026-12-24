@@ -63,7 +63,7 @@ function Prime.hold(sendFn, onExpire, opts)
   if previous and previous.onExpire then previous.onExpire() end
   ns.Bus.emit("prime.held", held.text, held.scene)
   -- Counted down a second at a time, so time spent typing or reading the card isn't counted.
-  held.ticker = ns.Client.every(1, function() tick(held) end)
+  if not held.endless then held.ticker = ns.Client.every(1, function() tick(held) end) end
 end
 
 function Prime.flush()
@@ -142,7 +142,9 @@ local function hookKeyboard()
   if ns.Debug.isBlocked("SetPropagateKeyboardInput") then return end
   local frame = CreateFrame("Frame")
   if not (frame.EnableKeyboard and frame.SetPropagateKeyboardInput) then return end
+  local blocks = ns.Debug.blocks()
   ns.Debug.run("SetPropagateKeyboardInput", frame.SetPropagateKeyboardInput, frame, true)
+  if ns.Debug.blocks() ~= blocks then return end
   frame:EnableKeyboard(true)
   frame:SetScript("OnKeyUp", ns.Guard.wrap(hardware, "Prime:OnKeyUp"))
 end

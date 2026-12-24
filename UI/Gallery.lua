@@ -43,6 +43,10 @@ function Gallery.layout()
   local pad, gap = Theme.metric("pad"), Theme.metric("gap")
   Gallery.theme:set(Theme.setting())
   Gallery.emoteButton:setText(L("GALLERY_EMOTE", Gallery.emoteLabel or L.EMOTE_NONE))
+  if Gallery.preview and Gallery.textArea then
+    local text = Gallery.textArea:get()
+    Gallery.preview:setText(ns.Chips.display(text ~= "" and text or L("GALLERY_SAMPLE", SAMPLE)))
+  end
   local inner = MIN_INNER
   for _, row in ipairs(Gallery.rowDefs) do
     if row.parts then

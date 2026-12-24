@@ -132,13 +132,33 @@ local function build()
   script(frame, "PostClick", function()
     if shown and shown.ask then ns.Services.letGo(shown.ask) end
   end, "BuffBack.answered")
-  script(frame, "OnDragStart", function() if not locked() then frame:StartMoving() end end, "BuffBack.drag")
+  local dragging = false
+  local function endDrag(save)
+    if not dragging then return end
+    dragging = false
+    if not locked() then pcall(frame.StopMovingOrSizing, frame) end
+    if save then
+      ns.Store.setBuffBackAt(frame:GetCenter())
+      if locked() then behind = true else place() end
+    end
+  end
+  card.endDrag = endDrag
+  script(frame, "OnDragStart", function()
+    if locked() then return end
+    dragging = true
+    frame:StartMoving()
+  end, "BuffBack.drag")
   -- A drag that a fight caught halfway: the place is kept, and the card is set there once it ends.
   script(frame, "OnDragStop", function()
-    pcall(frame.StopMovingOrSizing, frame)
-    ns.Store.setBuffBackAt(frame:GetCenter())
-    if locked() then behind = true else place() end
+    if dragging then
+      endDrag(true)
+    else
+      if not locked() then pcall(frame.StopMovingOrSizing, frame) end
+      ns.Store.setBuffBackAt(frame:GetCenter())
+      if locked() then behind = true else place() end
+    end
   end, "BuffBack.drop")
+  script(frame, "OnHide", function() endDrag(false) end, "BuffBack.hide")
   card.icon = frame:CreateTexture(nil, "ARTWORK")
   card.title = UI.Label(frame, { font = "small", color = "accent", wrap = true })
   card.text = UI.Label(frame, { wrap = true })
@@ -222,6 +242,9 @@ end
 
 ns.Client.listen("CVAR_UPDATE", function(name)
   if ns.Client.readString(name) == "ActionButtonUseKeyDown" then applyClicks() end
+end)
+ns.Client.listen("PLAYER_REGEN_DISABLED", function()
+  if card and card.endDrag then card.endDrag(true) end
 end)
 ns.Client.listen("PLAYER_REGEN_ENABLED", function()
   if clicksBehind then applyClicks() end

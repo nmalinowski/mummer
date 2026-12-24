@@ -49,37 +49,53 @@ function Suggest.sceneTags(scene, into)
   return set
 end
 
-local function score(scene, state, tags)
-  local points = 0
-  for _, moment in ipairs(ns.Store.voice().moments) do
-    if moment.sceneId == scene.id and moment.enabled then
-      local def = ns.Moments.def(moment.type)
-      if def and def.holds then
-        local ok, holds = pcall(def.holds, moment.filters, state)
-        if ok and holds then points = points + HOLDS_POINTS end
-      end
-    end
-  end
-  for tag in pairs(Suggest.sceneTags(scene, tags)) do
-    if tag ~= "tags" and state[tag] then points = points + 1 end
-  end
-  if state.combat and tags.combat then points = points * 2 end
-  return points
-end
-
 -- The best and second best slot indexes on a page (an index or the page table); nil where nothing scores.
 function Suggest.rank(page)
   if type(page) == "number" then page = ns.Store.voice().wheel.pages[page] end
   if type(page) ~= "table" then return nil, nil end
-  local state, tags = Suggest.context(), {}
+  local state = Suggest.context()
   state.tags = state   -- what a def's holds(filters, state) reads: state.tags.combat, or the flag itself
-  local best, second, bestScore, secondScore = nil, nil, 0, 0
+  local scenes, pointsById, tagsById = {}, {}, {}
   for index = 1, WHEEL_SLOTS do
     local slot = page[index]
     local scene = slot and slot.kind == "scene" and ns.Store.scene(slot.id)
     if scene and scene.enabled then
-      wipe(tags)
-      local points = score(scene, state, tags)
+      scenes[index] = scene
+      if not tagsById[scene.id] then
+        local set = {}
+        for _, tag in ipairs(scene.tags or {}) do set[tag] = true end
+        tagsById[scene.id] = set
+        pointsById[scene.id] = 0
+      end
+    end
+  end
+  if next(tagsById) then
+    for _, moment in ipairs(ns.Store.voice().moments) do
+      local set = moment.enabled and tagsById[moment.sceneId]
+      if set then
+        local def = ns.Moments.def(moment.type)
+        if def then
+          if def.holds then
+            local ok, holds = pcall(def.holds, moment.filters, state)
+            if ok and holds then pointsById[moment.sceneId] = pointsById[moment.sceneId] + HOLDS_POINTS end
+          end
+          if def.tags then
+            for _, tag in ipairs(def.tags) do set[tag] = true end
+          end
+        end
+      end
+    end
+  end
+  local best, second, bestScore, secondScore = nil, nil, 0, 0
+  for index = 1, WHEEL_SLOTS do
+    local scene = scenes[index]
+    if scene then
+      local tags = tagsById[scene.id]
+      local points = pointsById[scene.id]
+      for tag in pairs(tags) do
+        if tag ~= "tags" and state[tag] then points = points + 1 end
+      end
+      if state.combat and tags.combat then points = points * 2 end
       if points > bestScore then
         second, secondScore = best, bestScore
         best, bestScore = index, points

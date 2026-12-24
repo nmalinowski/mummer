@@ -129,11 +129,13 @@ end
 -- mouse each frame only while the drag lasts; a drag is never a click.
 local function makeDraggable(button)
   button:RegisterForDrag("LeftButton")
+  local angleArg = {}
   local function follow()
     local centerX, centerY = Minimap:GetCenter()
     if not centerX then return end
     local x, y = cursor()
-    ns.Store.setMinimap({ angle = math.deg(atan2(y - centerY, x - centerX)) })
+    angleArg.angle = math.deg(atan2(y - centerY, x - centerX))
+    ns.Store.setMinimap(angleArg)
     place()
   end
   local following = Guard.wrap(follow, "Launcher.drag")

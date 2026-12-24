@@ -549,3 +549,25 @@ test("repair says so when it shortens a script's command or removes script steps
   eq(repaired.voices.v1.scenes[1].script[1].text, "Step 1")
   eq(#notes, 1); eq(notes[1], ns.L("SCHEMA_DROPPED", 3), "the step that is not one and the two past ten")
 end)
+
+test("repair drops reply rules pointing to reassigned duplicate ids, strips rule control chars, and rejects infinite icons", function()
+  local ns = fresh()
+  local db = {
+    voices = {
+      v1 = { name = "One", scenes = { { id = 10, name = "First", lines = {} } } },
+      v2 = { name = "Two", scenes = {
+        { id = 10, name = "Dup", lines = {} },
+        { id = 11, name = "Caller", lines = {}, replies = { { match = "hi", sceneId = 10 } } },
+      } },
+    },
+    chars = {}, settings = {},
+  }
+  local repaired = ns.Schema.repair(db, {})
+  -- v2's scene 10 got a new id during repairIds, so Caller's stale reference to 10 must be dropped.
+  eq(repaired.voices.v2.scenes[2].replies, nil)
+  local rules = ns.Schema.cleanRules({ { from = "hi\tthere", to = "a\nb" } }, 40, 60)
+  eq(rules[1].from, "hi there"); eq(rules[1].to, "a b")
+  eq(ns.Schema.isIcon(math.huge), false)
+  eq(#ns.Schema.cleanWordList({ "[   ]", "[ok]" }, 10, 32), 1)
+  eq(ns.ShareCode.tongueCode("Old", {}, { {} }), nil)
+end)

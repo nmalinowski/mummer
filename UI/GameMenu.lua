@@ -30,12 +30,12 @@ local lastError
 local styledFrom          -- the menu button whose look ours was last given
 local styledMode          -- "ellesmere" or "copy"
 
--- A button's art, as the getter and setter of each texture, in the order they are copied.
+-- A button's art, as the getter, texture setter and atlas setter of each state, in copy order.
 local ART = {
-  { "GetNormalTexture", "SetNormalTexture" },
-  { "GetPushedTexture", "SetPushedTexture" },
-  { "GetHighlightTexture", "SetHighlightTexture" },
-  { "GetDisabledTexture", "SetDisabledTexture" },
+  { "GetNormalTexture", "SetNormalTexture", "SetNormalAtlas" },
+  { "GetPushedTexture", "SetPushedTexture", "SetPushedAtlas" },
+  { "GetHighlightTexture", "SetHighlightTexture", "SetHighlightAtlas" },
+  { "GetDisabledTexture", "SetDisabledTexture", "SetDisabledAtlas" },
 }
 
 -- Remove the template's own art (the red plate a raw menu button shows) so a skin or a copied look
@@ -47,15 +47,17 @@ local function clearArt()
   end
 end
 
--- Give our button model's texture (an atlas where it has one, else a file) for one art slot.
-local function copyArt(model, getter, setter)
+-- Give our button model's texture (an atlas via Set*Atlas where it has one, else a texture file)
+-- for one art slot.
+local function copyArt(model, getter, setter, atlasSetter)
   local ok, tex = pcall(function() return model[getter] and model[getter](model) end)
   if not ok or not tex then return end
-  local okValue, value = pcall(function()
-    local atlas = tex.GetAtlas and tex:GetAtlas()
-    if atlas then return atlas end
-    return tex.GetTexture and tex:GetTexture()
-  end)
+  local okAtlas, atlas = pcall(function() return tex.GetAtlas and tex:GetAtlas() end)
+  if okAtlas and type(atlas) == "string" and atlas ~= "" and type(button[atlasSetter]) == "function" then
+    pcall(button[atlasSetter], button, atlas)
+    return
+  end
+  local okValue, value = pcall(function() return tex.GetTexture and tex:GetTexture() end)
   if okValue and value then pcall(button[setter], button, value) end
 end
 
@@ -104,7 +106,7 @@ local function styleLike(model)
   end
   if styledMode == "copy" and model == styledFrom then return end
   clearArt()
-  for _, accessors in ipairs(ART) do copyArt(model, accessors[1], accessors[2]) end
+  for _, accessors in ipairs(ART) do copyArt(model, accessors[1], accessors[2], accessors[3]) end
   applyFont(fontSource(model))
   button:SetText(ns.L.GAMEMENU_MUMMER)
   styledFrom, styledMode = model, "copy"

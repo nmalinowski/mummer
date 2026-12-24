@@ -42,7 +42,9 @@ function Log.add(entry)
   entry.at = entry.at or GetTime()
   entry.wall = entry.wall or time()
   local last = size > 0 and ring[head]
-  if last and COLLAPSE[entry.outcome] and last.outcome == entry.outcome and last.momentId == entry.momentId then
+  if last and COLLAPSE[entry.outcome] and last.outcome == entry.outcome
+      and last.momentId == entry.momentId and last.sceneId == entry.sceneId
+      and last.type == entry.type then
     last.count = (last.count or 1) + 1
     last.at, last.wall, last.wait = entry.at, entry.wall, entry.wait
     ns.Bus.emit("log.added", last)

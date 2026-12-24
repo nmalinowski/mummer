@@ -187,8 +187,9 @@ function commands.personality(arg)
   arg = arg:lower()
   if arg == "" then describePersonality(Personality) return end
   if arg == "off" then
-    Personality.useProfile(false)
-    Personality.choose(nil)
+    local voice = ns.Store.voice()
+    ns.Store.updateVoice(voice.key, { personalityFromProfile = false, personality = "none" })
+    Personality.apply()
     say(ns.L("SLASH_PERSONALITY_OFF"))
     return
   end

@@ -90,6 +90,12 @@ function Tooltip.attach(frame, textOrFn)
   frame:HookScript("OnHide", Guard.wrap(function(self) Tooltip.hide(self) end, "Tooltip.hide"))
 end
 
+-- Forward hover from a child region (such as an EditBox inside a wrapper frame) to its owner's tooltip.
+function Tooltip.forward(child, owner)
+  child:HookScript("OnEnter", Guard.wrap(function() if tips[owner] ~= nil then Tooltip.show(owner) end end, "Tooltip.show"))
+  child:HookScript("OnLeave", Guard.wrap(function() if tips[owner] ~= nil then Tooltip.hide(owner) end end, "Tooltip.hide"))
+end
+
 UI.Tooltip = Tooltip
 
 ----------------------------------------------------------------------------------------------------
@@ -111,7 +117,7 @@ function UI.Panel(parent, opts)
   opts = opts or {}
   local kind = PANELS[opts.kind] and opts.kind or "inset"
   local look = PANELS[kind]
-  local frame = CreateFrame("Frame", nil, parent)
+  local frame = CreateFrame("Frame", opts.name, parent)
   if look.mouse then frame:EnableMouse(true) end   -- a click on it does not fall through to the world
   if look.strata then frame:SetFrameStrata(look.strata) end
   return { frame = frame, kind = kind, border = UI.border(frame, look.edge, look.bg, look.tex, look.thickness) }
@@ -519,7 +525,7 @@ end
 function UI.Divider(parent, opts)
   opts = opts or {}
   local strong = opts.strong and true or false
-  local frame = CreateFrame("Frame", nil, parent)
+  local frame = CreateFrame("Frame", opts.name, parent)
   local line = frame:CreateTexture(nil, "ARTWORK")
   line:SetAllPoints(frame)
   UI.restyle(function()

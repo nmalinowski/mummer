@@ -41,17 +41,27 @@ local function hasMana(unit)
   return not ok or Client.readable(power) == nil or Client.readable(power) == 0
 end
 
+local MAX_AURAS = 255
+
+-- Helpful aura name at index i: string when readable, false when hidden, nil past the last aura.
+local function auraNameAt(modern, unit, i)
+  if modern then
+    local data = C_UnitAuras.GetAuraDataByIndex(unit, i, "HELPFUL")
+    if not data then return nil end
+    return Client.readString(data.name) or false
+  end
+  local auraName = UnitAura(unit, i, "HELPFUL")
+  if not auraName then return nil end
+  return Client.readString(auraName) or false
+end
+
 -- Whether the unit wears an aura of that name. Unknown (no unit, hidden auras) reads as no.
 function Favours.wears(unit, spellName)
   if not (unit and spellName and UnitExists(unit)) then return false end
-  for i = 1, 40 do
-    local ok, name = pcall(function()
-      if Client.has("C_UnitAuras.GetAuraDataByIndex") then
-        local data = C_UnitAuras.GetAuraDataByIndex(unit, i, "HELPFUL")
-        return data and (Client.readString(data.name) or false)
-      end
-      return (Client.readString((UnitAura(unit, i, "HELPFUL"))) or false)
-    end)
+  local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
+  if not modern and type(UnitAura) ~= "function" then return false end
+  for i = 1, MAX_AURAS do
+    local ok, name = pcall(auraNameAt, modern, unit, i)
     if not ok or name == nil then return false end
     if name == spellName then return true end
   end
@@ -112,9 +122,10 @@ end
 
 -- This character's favors, newest first.
 function Favours.ledger()
-  local out, me = {}, ns.Comm.me()
-  for _, favour in ipairs(ns.Store.favours()) do
-    if favour.owner == me then table.insert(out, 1, favour) end
+  local out, me, all = {}, ns.Comm.me(), ns.Store.favours()
+  for i = #all, 1, -1 do
+    local favour = all[i]
+    if favour.owner == me then out[#out + 1] = favour end
   end
   return out
 end
@@ -221,15 +232,20 @@ local function wearsMine(spell) return Favours.wears("player", spell) end
 function Favours.wanted(unit)
   local _, class = UnitClass(unit)
   for _, buff in ipairs(ns.Data.Courtesy[Client.readString(class) or ""] or {}) do
-    local spell = not buff.selfCast and Client.spellName(buff.id)
-    if spell and not wearsMine(spell) then return spell end
+    if not buff.selfCast
+        and not (buff.clients and not buff.clients[Client.flavor])
+        and not (buff.manaOnly and not hasMana("player")) then
+      local spell = Client.spellName(buff.id)
+      if spell and not wearsMine(spell) then return spell end
+    end
   end
   return nil
 end
 
 local function askable(unit)
-  return UnitExists(unit) and Client.readable(UnitIsPlayer(unit)) and Client.readable(UnitIsFriend("player", unit))
-    and not Client.readable(UnitIsUnit(unit, "player"))
+  return UnitExists(unit) and Client.readBool(UnitIsPlayer(unit)) == true
+    and Client.readBool(UnitIsFriend("player", unit)) == true
+    and Client.readBool(UnitIsUnit(unit, "player")) == false
 end
 
 -- Whisper your target one polite line asking for a buff their class gives and you lack. Returns

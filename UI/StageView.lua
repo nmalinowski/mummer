@@ -63,8 +63,8 @@ end
 
 local function paintPlays()
   local name, text = shown()
-  V.name:set(name)
-  V.script:set(text)
+  if V.name:get() ~= name then V.name:set(name) end
+  if V.script:get() ~= text then V.script:set(text) end
   V.summary:setText(summaryText(text))
   local play = selected()
   local dirty = draft ~= nil and draft.id == selectedId
@@ -114,13 +114,14 @@ local function choose(id)
   if id ~= selectedId then draft = nil end
   selectedId = id
   rehearseRole = nil
+  V.error:setText("")
   V.list:setItems(playItems())
   paintPlays()
 end
 
-local function edited()
+local function edited(scriptChanged)
   draft = { id = selectedId, name = V.name:get(), text = V.script:get() }
-  V.summary:setText(summaryText(draft.text))
+  if scriptChanged then V.summary:setText(summaryText(draft.text)) end
   local play = selected()
   V.save:setEnabled(true)
   V.revert:setEnabled(play ~= nil)
@@ -169,9 +170,11 @@ end
 local function deletePlay()
   local play = selected()
   if not play then return end
+  local id = play.id
   UI.Confirm(L("STAGE_DELETE_CONFIRM", inert(play.name)), L.DELETE, function()
-    ns.Store.deletePlay(play.id)
     selectedId, draft = nil, nil
+    V.error:setText("")
+    ns.Store.deletePlay(id)
     V.list:setItems(playItems())
     paintPlays()
   end)
@@ -192,19 +195,14 @@ end
 -- Company page
 ----------------------------------------------------------------------------------------------------
 
-local function linesFor(index)
-  local session = ns.Stage.current()
-  local play = session and session.play
-  if not play then return nil end
-  return ns.Play.summary(play).byRole[index] or 0
-end
-
 local function companyItems()
   local session = ns.Stage.current()
   if not session then return {} end
+  local byRole = session.play and ns.Play.summary(session.play).byRole or nil
   local items = { { kind = "head", text = L.STAGE_ROLES } }
   for i, name in ipairs(session.roles) do
-    items[#items + 1] = { kind = "role", index = i, role = name, player = session.cast[i], lines = linesFor(i) }
+    items[#items + 1] = { kind = "role", index = i, role = name, player = session.cast[i],
+      lines = byRole and (byRole[i] or 0) or nil }
   end
   if not session.rehearsal then
     items[#items + 1] = { kind = "head", text = L.STAGE_COMPANY }
@@ -450,12 +448,15 @@ local function buildPlaysPage(f)
   V.newPlay = UI.Button(p, { kind = "plain", text = L.STAGE_NEW_PLAY, width = LIST_W, onClick = newPlay })
   V.example = UI.Button(p, { kind = "plain", text = L.STAGE_EXAMPLE, tooltip = L.STAGE_EXAMPLE_TIP, width = LIST_W,
     onClick = addExample })
-  V.name = UI.Edit(p, { placeholder = L.STAGE_NAME_HINT, maxBytes = ns.Play.MAX_NAME, onChange = edited })
+  V.name = UI.Edit(p, { placeholder = L.STAGE_NAME_HINT, maxBytes = ns.Play.MAX_NAME,
+    onChange = function() edited(false) end })
   V.help = UI.Label(p, { text = L.STAGE_FORMAT_HELP, font = "small", color = "muted", wrap = true })
-  V.script = UI.TextArea(p, { lines = SCRIPT_LINES, onChange = edited })
+  V.script = UI.TextArea(p, { lines = SCRIPT_LINES, onChange = function() edited(true) end })
   V.summary = UI.Label(p, { text = "", font = "small", color = "muted" })
+  UI.Tooltip.attach(V.summary.frame, function() return V.summary.text ~= "" and V.summary.text or nil end)
   V.delete = UI.Button(p, { kind = "danger", text = L.DELETE, onClick = deletePlay })
   V.error = UI.Label(p, { text = "", font = "small", color = "danger" })
+  UI.Tooltip.attach(V.error.frame, function() return V.error.text ~= "" and V.error.text or nil end)
   V.revert = UI.Button(p, { kind = "plain", text = L.STAGE_REVERT, onClick = revert })
   V.save = UI.Button(p, { kind = "primary", text = L.SAVE, onClick = save })
   V.accent = UI.Check(p, { label = L.STAGE_ACCENT, tooltip = L.STAGE_ACCENT_TIP,

@@ -437,13 +437,16 @@ function Moments.matcherFor(format)
   end
   parts[#parts + 1] = "$"
   local pattern = table.concat(parts)
-  return function(message)
-    local found = { message:match(pattern) }
-    if #found == 0 then return nil end
+  local function packMatch(first, ...)
+    if first == nil then return nil end
     local byPosition = {}
     if count == 0 then return byPosition end   -- no placeholders: a match returns the whole text
-    for i, value in ipairs(found) do byPosition[positions[i]] = value end
+    byPosition[positions[1]] = first
+    for i = 2, count do byPosition[positions[i]] = select(i - 1, ...) end
     return byPosition
+  end
+  return function(message)
+    return packMatch(message:match(pattern))
   end
 end
 

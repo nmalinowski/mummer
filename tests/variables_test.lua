@@ -282,3 +282,12 @@ test("a meeting again carries when we met before it", function()
   eq(#said, 1); eq(said[1].text, "Last time was 2 days ago.")
   WORLD.target = nil
 end)
+
+test("Variables.tokens and Chips.display recognize capitalized variables", function()
+  local ns = fresh()
+  local tokens = ns.Variables.tokens("{Target.they} entered {Zone}.")
+  eq(tokens[1].known, true); eq(tokens[1].key, "target.they")
+  eq(tokens[3].known, true); eq(tokens[3].key, "zone")
+  local shown = ns.Chips.display("{Target.they}")
+  truthy(shown:find(ns.L["VAR_target.they"], 1, true), shown)
+end)

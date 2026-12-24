@@ -759,3 +759,32 @@ test("Paste many and the script box are never open together", function()
   Lines.openPaste()
   eq(visible(Lines.scriptBox.frame), false, "and the other way round")
 end)
+
+test("Setup keeps wrapped key labels clear of adjacent rows, IconPicker matches anchor scale, and Macro.pickUp leaves account macros alone", function()
+  local ns = loaded()
+  WORLD.bindings = { MUMMER_WHEEL = "ALT-SHIFT-CTRL-BUTTON4" }
+  ns.Setup.open()
+  local parts = ns.Setup.parts()
+  eq(overlap(parts.keyNow.frame, parts.dialect.frame), false)
+  eq(overlap(parts.keyNow.frame, parts.done.frame), false)
+
+  ns.Window.open()
+  ns.Window.setScale(1.25)
+  ns.IconPicker.open(ns.Window.frame, nil, function() end)
+  eq(ns.IconPicker.popup().frame:GetScale(), 1.25)
+  ns.IconPicker.close()
+
+  -- Account-wide macro at index 1 (<= MAX_ACCOUNT_MACROS = 120) must not be overwritten.
+  local edited = false
+  _G.MAX_ACCOUNT_MACROS, _G.MAX_CHARACTER_MACROS = 120, 18
+  _G.GetNumMacros = function() return 1, 0 end
+  _G.GetMacroIndexByName = function(name) return name == "Toast" and 1 or 0 end
+  _G.GetMacroInfo = function(i) if i == 1 then return "Toast", 1, "/mum OtherCharScene" end end
+  _G.CreateMacro = function() return 121 end
+  _G.EditMacro = function() edited = true return 1 end
+  _G.PickupMacro = function() end
+  local scene = assert(ns.Store.addScene("Toast"))
+  local ok, err = ns.Macro.pickUp(scene.id)
+  eq(ok, nil); truthy(err)
+  eq(edited, false, "account-wide macro was not overwritten")
+end)

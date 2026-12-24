@@ -10,31 +10,38 @@ local L = ns.L
 
 Places.KINDS = { "world", "dungeon", "raid", "pvp" }
 
-local function picks() return ns.Store.char().placeVoices end
+local function picks()
+  local char = ns.Store.ready() and ns.Store.char()
+  return char and char.placeVoices or nil
+end
 
 -- The voice picked for a kind of place, or nil.
 function Places.voiceFor(kind)
-  local key = picks()[kind]
+  local map = picks()
+  local key = map and map[kind]
   if key and ns.Store.voiceByKey(key) then return key end
   return nil
 end
 
 -- Pick a voice for a kind of place (nil: none).
 function Places.pick(kind, key)
+  local map = picks()
+  if not map then return false end
   local valid = false
   for _, k in ipairs(Places.KINDS) do if k == kind then valid = true end end
   if not valid then return false end
-  picks()[kind] = type(key) == "string" and key or nil
+  map[kind] = type(key) == "string" and key or nil
   ns.Bus.emit("settings.changed", "placeVoices")
   return true
 end
 
 -- Look where the player is, and switch voice when the kind of place changed and has a voice.
 function Places.look()
+  if not ns.Store.ready() then return end
   local kind = ns.Moments.whereNow()
   -- Kept for the character, so a /reload (or a login where you logged out) changes nothing.
   local char = ns.Store.char()
-  if kind == char.lastPlace then return end
+  if not char or kind == char.lastPlace then return end
   char.lastPlace = kind
   local key = Places.voiceFor(kind)
   if not key or key == ns.Store.voice().key then return end

@@ -525,3 +525,25 @@ test("a tongue's hidden original does not put a service request on the card", fu
   fire("CHAT_MSG_CHANNEL", "water please", "Ann", "", "", "", "", 0, 2)
   eq(#ns.Services.asks(), 1)
 end)
+
+test("ask skips mana-only buffs for non-mana classes, services hear instance leader, and FavoursView clears Manners controls", function()
+  local ns = loaded("WARRIOR", {})
+  WORLD.spells[AI] = { name = "Arcane Intellect", helpful = true }
+  UnitPowerType = function() return 1 end   -- rage
+  WORLD.target = { name = "Bob", class = "MAGE", classLocal = "Mage", guid = "Player-1-0002" }
+  eq(ns.Favours.wanted("target"), nil, "a warrior does not ask a mage for Arcane Intellect")
+  UnitPowerType = nil
+
+  local ns2 = loaded("MAGE", { [5504] = true })
+  WORLD.spells[5504] = { name = "Conjure Water", helpful = true }
+  fire("CHAT_MSG_INSTANCE_CHAT_LEADER", "water please", "Lead-TestRealm")
+  eq(#ns2.Services.asks(), 1, "instance leader requests are heard")
+
+  -- FavoursView with Manners present: Manners ledger button does not overlap summary.
+  local ns3 = loaded()
+  ns3.Manners.present = function() return true end
+  ns3.Window.open("favours")
+  local V = ns3.FavoursView
+  eq(overlap(V.mannersLedger.frame, V.summary.frame), false)
+  eq(overlap(V.mannersLedger.frame, V.manners.frame), false)
+end)

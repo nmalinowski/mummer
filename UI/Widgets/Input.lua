@@ -208,6 +208,7 @@ function UI.Edit(parent, opts)
   -- A click on the edge around the text is a click on the text.
   frame:EnableMouse(true)
   script(frame, "OnMouseDown", function() if self.enabled then edit:SetFocus() end end, "Edit.click")
+  UI.Tooltip.forward(edit, frame)
   return self
 end
 
@@ -350,6 +351,8 @@ function UI.TextArea(parent, opts)
   -- A click below the last line is a click on the text.
   scroll:EnableMouse(true)
   script(scroll, "OnMouseDown", function() if self.enabled then edit:SetFocus() end end, "TextArea.click")
+  UI.Tooltip.forward(scroll, frame)
+  UI.Tooltip.forward(edit, frame)
   return self
 end
 

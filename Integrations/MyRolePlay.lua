@@ -243,7 +243,7 @@ end
 -- polls switching voices.
 local function poll()
   if outranked() then
-    if type(ticker) == "table" and type(ticker.Cancel) == "function" then pcall(ticker.Cancel, ticker) end
+    if ticker and type(ticker.Cancel) == "function" then pcall(ticker.Cancel, ticker); ticker = nil end
     return
   end
   local status = statusOf()

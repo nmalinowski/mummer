@@ -48,9 +48,13 @@ local POWERS = {
   COMBO_POINTS = 4, SOUL_SHARDS = 7, HOLY_POWER = 9, CHI = 12, ARCANE_CHARGES = 16, ESSENCE = 19,
 }
 
+local function readPower(index)
+  return UnitPower("player", index), UnitPowerMax("player", index)
+end
+
 -- The power's amount now and its most, or nil when the client will not say.
 local function powerAmount(index)
-  local ok, now, most = pcall(function() return UnitPower("player", index), UnitPowerMax("player", index) end)
+  local ok, now, most = pcall(readPower, index)
   if not ok then return nil end
   now, most = Client.readNumber(now), Client.readNumber(most)
   if not now or not most or most <= 0 then return nil end

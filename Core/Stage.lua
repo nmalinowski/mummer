@@ -229,7 +229,7 @@ local function hold(i)
   local settings = ns.Store.settings()
   local wrap = session.private and row.c == "EMOTE" and groupEmote or nil
   local text, parts = ns.Speaker.playText(row.t, row.c, settings.stageAccent, session.tongue, wrap)
-  if wrap and not parts then text = wrap(ns.Schema.cut(text, MAX_CHAT - #wrap(""))) end
+  if wrap and not parts then text = wrap(ns.Variables.fit(text, MAX_CHAT - #wrap(""))) end
   local tag = { session = session.id, i = i }
   session.held, session.holdTag, session.dropped = i, tag, nil
   local function putAway()
@@ -259,6 +259,7 @@ cue = function()
   local owner = ownerOf(i)
   if session.held and session.held ~= i then dropHeld() end
   if session.held == i and owner ~= me() then dropHeld() end
+  if session.dropped == i and owner ~= me() then session.dropped = nil end
   if owner == me() then hold(i)
   elseif owner == nil and session.rehearsal then moveOnAfter(readTime(row.t), i) end
 end
@@ -390,7 +391,7 @@ function Stage.join(offerId, wanted)
   local kept = ns.Store.playByFingerprint(offer.fingerprint)
   session.play = kept and ns.Play.copy(kept) or offer.play
   if ns.Comm.canSend() then
-    send("join", { s = session.id, w = wanted, h = kept and offer.fingerprint or nil })
+    send("join", { s = session.id, w = wanted, h = session.play and offer.fingerprint or nil })
   else
     say(L("STAGE_CANNOT_SEND"))
   end

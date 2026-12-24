@@ -72,7 +72,7 @@ local function compile(rules)
   if compiled and key == compiledKey then return compiled end
   local byFirst, seen = {}, {}
   for _, rule in ipairs(rules) do
-    if type(rule) == "table" and type(rule.to) == "string" and rule.to ~= "" then
+    if type(rule) == "table" and type(rule.to) == "string" and rule.to ~= "" and not rule.to:find("[%c|]") then
       local words = ruleWords(rule.from)
       if words then
         local sig = table.concat(words, " ")
@@ -281,6 +281,7 @@ function Tongue.remember(sender, name, hash, original, channel)
 end
 
 function Tongue.recall(sender, name, body, channel, lineId)
+  if #cache == 0 then return end
   local want, hash, now = ns.Comm.fullName(sender), digest(body), GetTime()
   while cache[1] and now - cache[1].at > CACHE_SECONDS do table.remove(cache, 1) end
   for _, item in ipairs(cache) do
@@ -342,9 +343,9 @@ function Tongue.publish(part, channel, target)
   if dest == "LOCAL" then return channelSend(part) end
   local payload = { n = part.name, h = part.hash, o = part.original }
   if dest == "WHISPER" then
-    if target then ns.Comm.send("tongue", payload, target) end
+    if target then ns.Comm.send("tongue", payload, target, { high = true }) end
   else
-    ns.Comm.send("tongue", payload, nil, { channel = dest })
+    ns.Comm.send("tongue", payload, nil, { channel = dest, high = true })
   end
 end
 
@@ -360,16 +361,19 @@ function Tongue.filter(_, event, msg, author, ...)
   if event == "CHAT_MSG_CHANNEL" then
     return Tongue.channelData(msg, ns.Client.readNumber(select(6, ...))) ~= nil
   end
+  if #cache == 0 then return false end
   local name, body = msg:match("^%[([^%]]+)%]%s+(.*)$")
   if not name then return false end
-  local sender = ns.Comm.fullName(author)
+  local inform = event == "CHAT_MSG_WHISPER_INFORM"
+  local sender = inform and ns.Comm.me() or ns.Comm.fullName(author)
   if not sender then return false end
   local lineId = ns.Client.readNumber(select(9, ...))
-  local original, item = Tongue.recall(sender, name, body, route(event:sub(10)), lineId)
+  local chan = inform and "WHISPER" or route(event:sub(10))
+  local original, item = Tongue.recall(sender, name, body, chan, lineId)
   if not original then return false end
   -- WoW calls the filter once per chat frame for the same line.
   if not item.shown then
-    local own = sender == ns.Comm.me()
+    local own = inform or sender == ns.Comm.me()
     item.lineId = lineId
     item.shown = Tongue.blend(original, body, own and 100 or Tongue.fluency(name))
     if not own then Tongue.consider(name, sender) end
@@ -395,7 +399,7 @@ local FILTERS = {
   "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
   "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING", "CHAT_MSG_INSTANCE_CHAT",
   "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_WHISPER",
-  "CHAT_MSG_CHANNEL",
+  "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_CHANNEL",
 }
 local addFilter = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
 if addFilter then

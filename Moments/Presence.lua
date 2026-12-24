@@ -50,10 +50,25 @@ local function presentCount()
   return count
 end
 
+local PRESENCE_TYPES = { "social.alone", "social.company", "social.crowd", "social.aloneAgain" }
+local anyWanted = false
+
+local function refreshWanted()
+  local active = false
+  if ns.Store and ns.Store.ready() then
+    for i = 1, #PRESENCE_TYPES do
+      if Moments.wanted(PRESENCE_TYPES[i]) then active = true break end
+    end
+  end
+  if not active and anyWanted then wipe(heard) end
+  anyWanted = active
+end
+
 local function poll(fn)
   pollers[#pollers + 1] = ns.Guard.wrap(fn, "Presence.poll")
   if not ticker then
     ticker = Client.every(POLL_SECONDS, function()
+      if not anyWanted then return end
       local count = presentCount()
       for i = 1, #pollers do pollers[i](count) end
     end)
@@ -66,6 +81,7 @@ local function startListening()
   if listening then return end
   listening = true
   local function hearSender(sender)
+    if not anyWanted then return end
     local name = ns.Comm.fullName(sender)
     if not name or name == ns.Comm.me() then return end
     heard[name] = GetTime()
@@ -79,7 +95,13 @@ local function startListening()
   Client.listen("PLAYER_ENTERING_WORLD", function()
     wipe(heard)
     rebuildGroup()
+    refreshWanted()
   end)
+  ns.Bus.on("store.loaded", refreshWanted)
+  ns.Bus.on("store.changed", function(what)
+    if what == "moment" or what == "scene" or what == "voice" or what == "active" then refreshWanted() end
+  end)
+  refreshWanted()
 end
 
 -- social.alone -----------------------------------------------------------------------------------

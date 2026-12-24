@@ -5,7 +5,8 @@ local _, ns = ...
 -- asks for it has its lines slurred or broken up by these (Dialect.affect). Lua 5.1 only.
 local Condition = {}
 
-local STAGES = { "tipsy", "drunk", "smashed" }   -- DRUNK_MESSAGE_SELF1..3; SELF4 is sobering up
+-- In WoW's GlobalStrings, DRUNK_MESSAGE_SELF1 is sobering up and SELF2..4 are tipsy, drunk, smashed.
+local STAGES = { [1] = false, [2] = "tipsy", [3] = "drunk", [4] = "smashed" }
 -- The game says nothing when a drink wears off at a logout, so a stage heard of no more in this long
 -- is taken to have passed: a line is never slurred for a drink long gone.
 local STAGE_SECONDS = 20 * 60
@@ -13,26 +14,37 @@ local STAGE_SECONDS = 20 * 60
 local HURT, BADLY = 100 / 3, 100 / 6
 
 local stage, stageAt
-local matchers   -- built at the first system message, once the client's strings are there
+local exact, matchers   -- built at the first system message, once the client's strings are there
 
 local function buildMatchers()
-  if matchers then return matchers end
-  if not (ns.Moments and ns.Moments.matcherFor) then return nil end
-  matchers = {}
+  if exact then return true end
+  if not (ns.Moments and ns.Moments.matcherFor) then return false end
+  exact, matchers = {}, {}
   for i = 1, 4 do
-    local match = ns.Moments.matcherFor(rawget(_G, "DRUNK_MESSAGE_SELF" .. i))
-    if match then matchers[#matchers + 1] = { stage = STAGES[i] or false, match = match } end
+    local raw = rawget(_G, "DRUNK_MESSAGE_SELF" .. i)
+    if type(raw) == "string" and raw ~= "" then
+      if raw:find("%", 1, true) then
+        local match = ns.Moments.matcherFor(raw)
+        if match then matchers[#matchers + 1] = { stage = STAGES[i], match = match } end
+      else
+        exact[raw] = STAGES[i]
+      end
+    end
   end
-  return matchers
+  return true
 end
 
 -- A system message: a drunk stage reached, or sober again.
 function Condition.heard(text)
   local message = ns.Client.readString(text)
   if type(message) ~= "string" then return end
-  local list = buildMatchers()
-  if not list then return end
-  for _, entry in ipairs(list) do
+  if not buildMatchers() then return end
+  local hit = exact[message]
+  if hit ~= nil then
+    if hit then stage, stageAt = hit, GetTime() else stage, stageAt = nil, nil end
+    return
+  end
+  for _, entry in ipairs(matchers) do
     if entry.match(message) then
       if entry.stage then stage, stageAt = entry.stage, GetTime() else stage, stageAt = nil, nil end
       return
@@ -64,7 +76,7 @@ function Condition.wound()
       return nil
     end
   end
-  if Client.lowHealthWarning() then return "hurt" end
+  if Client.lowHealthWarning() and not Client.fullscreenPanel() then return "hurt" end
   return nil
 end
 

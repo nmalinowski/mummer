@@ -1599,3 +1599,33 @@ test("a group join's meeting line says when we last met, not today", function()
   for i = 1, 4 do WORLD["party" .. i] = nil end
   WORLD.group = false
 end)
+
+test("social.buffed skips a look with a fully hidden aura without truncating baseline and matches a later filtered buff", function()
+  local ns, scene, calls = setup()
+  add(ns, scene, "social.buffed", { name = "Fortitude" })
+  WORLD.auras = {
+    { name = "Existing Buff", spellId = 100, sourceUnit = "party1", isFromPlayerOrPlayerPet = true },
+    { name = "Second Existing", spellId = 200, sourceUnit = "party1", isFromPlayerOrPlayerPet = true },
+  }
+  enter()
+  -- A fully hidden aura at index 1 must skip the look rather than truncate the baseline.
+  WORLD.auras = {
+    { name = MOCK.secret(), spellId = MOCK.secret(), sourceUnit = MOCK.secret(), isFromPlayerOrPlayerPet = MOCK.secret() },
+    { name = "Second Existing", spellId = 200, sourceUnit = "party1", isFromPlayerOrPlayerPet = true },
+  }
+  fire("UNIT_AURA", "player")
+  -- Restoring the original auras must not fire spurious gains (first readable look re-seeds).
+  WORLD.auras = {
+    { name = "Existing Buff", spellId = 100, sourceUnit = "party1", isFromPlayerOrPlayerPet = true },
+    { name = "Second Existing", spellId = 200, sourceUnit = "party1", isFromPlayerOrPlayerPet = true },
+  }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 0, "hidden aura did not poison baseline")
+  -- Two new buffs arrive together: the first misses the name filter, the second matches.
+  WORLD.auras[3] = { name = "Mark of the Wild", spellId = 300, isFromPlayerOrPlayerPet = true }
+  WORLD.auras[4] = { name = "Power Word: Fortitude", spellId = 400, isFromPlayerOrPlayerPet = true }
+  fire("UNIT_AURA", "player")
+  eq(#calls, 2)
+  eq(calls[1].match({ name = "Fortitude" }), false)
+  eq(calls[2].match({ name = "Fortitude" }), true)
+end)
