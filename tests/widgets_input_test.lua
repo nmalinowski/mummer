@@ -347,8 +347,8 @@ test("a slider shows its value in its format, with the thumb on the track where 
   local function thumbMiddle() local l, _, w2 = rect(slider.thumb); return l + w2 / 2 end
   local _, _, thumbW = rect(slider.thumb)
   eq(thumbMiddle(), tl + thumbW / 2 + 0.5 * (tw - thumbW))
-  slider:set(0); eq(select(1, rect(slider.thumb)), tl, "at the track's left end"); eq(textOf(slider.frame), "0%")
-  slider:set(100); eq(select(1, rect(slider.thumb)) + thumbW, tl + tw, "at its right end")
+  slider:set(0); advance(0.3); eq(select(1, rect(slider.thumb)), tl, "at the track's left end"); eq(textOf(slider.frame), "0%")
+  slider:set(100); advance(0.3); eq(select(1, rect(slider.thumb)) + thumbW, tl + tw, "at its right end")
   local wide = place(UI.Slider(parent, { min = 0, max = 10, value = 10, width = 300 }), parent, 10, -50)
   eq(select(3, rect(wide.frame)), 300)
   local wl, _, ww = rect(wide.track)
