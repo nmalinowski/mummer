@@ -666,6 +666,33 @@ test("the prompter asks to join an offer, and joins as the role chosen", functio
   truthy(ns.Prompter.isShown(), "/mumplay shows it again")
 end)
 
+test("the prompter's status ticker runs only while the card is up", function()
+  local ns = loaded()
+  local made, cancelled = 0, 0
+  local realTicker = C_Timer.NewTicker
+  C_Timer.NewTicker = function(delay, fn, iterations)
+    local t = realTicker(delay, fn, iterations)
+    if delay == 1 then
+      made = made + 1
+      local cancel = t.Cancel
+      t.Cancel = function(self) cancelled = cancelled + 1; return cancel(self) end
+    end
+    return t
+  end
+  directing(ns)
+  truthy(ns.Prompter.isShown())
+  local showed = made
+  truthy(showed >= 1, "a ticker started with the card up")
+  click(ns.Prompter.parts().close.frame)
+  eq(ns.Prompter.isShown(), false)
+  advance(2)
+  eq(cancelled, 1, "a tick that finds the card hidden stops the ticker")
+  Mummer_Prompter()
+  truthy(ns.Prompter.isShown())
+  eq(made, showed + 1, "the next show starts a fresh ticker")
+  C_Timer.NewTicker = realTicker
+end)
+
 test("a director is told when the play cannot take that step", function()
   local ns = loaded()
   local s = directing(ns)
