@@ -99,7 +99,7 @@ local function countDialects()
     local list = ns.Dialect.list()
     local n = 0
     for _, item in ipairs(list) do
-      if item.id ~= "none" then n = n + 1 end
+      if item.name ~= "none" then n = n + 1 end
     end
     return n
   end

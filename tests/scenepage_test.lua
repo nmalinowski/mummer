@@ -100,8 +100,8 @@ end)
 
 test("a new scene opens with its name being edited", function()
   local ns = loaded()
-  ns.Window.open()
-  click(ns.Sidebar.newButton.frame)
+  ns.Window.open("scenes")
+  click(ns.ScenesView.newBtn.frame)
   local H = ns.ScenePage.header
   truthy(visible(H.nameEdit.frame)); eq(focused(), H.nameEdit.edit)
   eq(H.nameEdit:get(), ns.L.NEW_SCENE_NAME)

@@ -109,6 +109,8 @@ UI/Gallery.lua
 UI/Window.lua
 UI/Sidebar.lua
 UI/OverviewView.lua
+UI/ScenesView.lua
+UI/VoiceView.lua
 UI/ScenePage.lua
 UI/Lines.lua
 UI/When.lua

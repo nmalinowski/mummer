@@ -67,8 +67,8 @@ local function dialectLabel(voice)
     return inert(voice.dialectCustomName)
   end
   if ns.Dialect and ns.Dialect.list then
-    for _, item in ipairs(ns.Dialect.list()) do
-      if item.id == id then return item.label end
+    for _, item in ipairs(ns.Dialect.list(voice.dialectCustomName)) do
+      if item.name == id then return item.label end
     end
   end
   return L.DIALECT_NONE
