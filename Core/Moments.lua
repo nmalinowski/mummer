@@ -19,10 +19,13 @@ local bucketAt                  -- GetTime() the budget was last topped up
 -- Top the budget up for the time since the last look, at the rate in force now. The bucket is
 -- lazy: nothing accrues while nobody evaluates a moment, which is exactly the quiet that refills it.
 local function accrue(now)
-  if tokens == nil then tokens, bucketAt = ns.Pacing.BUCKET_CAP, now return end
+  local cap = ns.Pacing.bucketCap()
+  if tokens == nil then tokens, bucketAt = cap, now return end
   local elapsed = now - (bucketAt or now)
   if elapsed > 0 then
-    tokens = math.min(ns.Pacing.BUCKET_CAP, tokens + elapsed * ns.Pacing.earnRate())
+    tokens = math.min(cap, tokens + elapsed * ns.Pacing.earnRate())
+  elseif tokens > cap then
+    tokens = cap
   end
   bucketAt = now
 end
@@ -50,7 +53,7 @@ end
 -- Give back to the chatter budget what spendBudget took, when the line it paid for went unsaid.
 function Moments.refundBudget(cost)
   if type(cost) ~= "number" or cost <= 0 or tokens == nil then return end
-  tokens = math.min(ns.Pacing.BUCKET_CAP, tokens + cost)
+  tokens = math.min(ns.Pacing.bucketCap(), tokens + cost)
 end
 
 function Moments.setPaused(value)
@@ -118,7 +121,7 @@ end
 
 -- Why the moment may not speak now, before its chance is rolled: a result to return, or nil when
 -- nothing holds it back. Each is logged (the settling window only traced).
-local function heldBack(moment, scene, cooldown, now)
+local function heldBack(moment, scene, cooldown, priority, now)
   if ns.Store.settings().muted then
     log(moment, "muted")
     return { outcome = "muted" }
@@ -149,8 +152,9 @@ local function heldBack(moment, scene, cooldown, now)
     log(moment, "cooldown", { wait = wait })
     return { outcome = "cooldown", wait = wait }
   end
-  if lastSpoke and now - lastSpoke < FLOOR_SECONDS then
-    local wait = FLOOR_SECONDS - (now - lastSpoke)
+  local gap = ns.Pacing.minGap(priority, moment.pinned)
+  if lastSpoke and now - lastSpoke < gap then
+    local wait = gap - (now - lastSpoke)
     log(moment, "global", { wait = wait })
     return { outcome = "global", wait = wait }
   end
@@ -174,12 +178,12 @@ function Moments.evaluate(moment, ctx, opts)
   if opts.dryRun then return dryRun(moment, scene, ctx, chance) end
 
   local now = GetTime()
-  local held = heldBack(moment, scene, cooldown, now)
+  local priority = ns.Pacing.priorityOf(moment, def)
+  local held = heldBack(moment, scene, cooldown, priority, now)
   if held then return held end
   -- The chatter budget, checked before the moment's own roll: an empty bucket holds this moment
   -- back without spending its roll, and the next moment (an urgent one, say) still gets its turn.
   -- Failing it starts no cooldown and spends nothing.
-  local priority = ns.Pacing.priorityOf(moment, def)
   local cost = ns.Pacing.cost(priority, ctx)
   if cost > 0 then
     accrue(now)

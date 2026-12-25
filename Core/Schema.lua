@@ -821,6 +821,27 @@ local function repairSettings(ctx, db)
   -- The player's overall chance under Custom pacing; the presets carry their own (Core/Pacing.lua).
   field(ctx, s, "globalChance", isNumber, 100)
   clamp(ctx, s, "globalChance", 0, 100)
+  -- Optional per-family overrides under Custom pacing: { [family] = { chance = 0..100, cooldown = 0..3600 } }.
+  if s.customFamilies ~= nil then
+    if not isTable(s.customFamilies) then
+      s.customFamilies = nil
+      note(ctx, "type")
+    else
+      local validFamilies = { spell = true, combat = true, gather = true, place = true,
+        target = true, social = true, alarm = true, routine = true, milestone = true }
+      for fam, entry in pairs(s.customFamilies) do
+        if not (validFamilies[fam] and isTable(entry) and isNumber(entry.chance) and isNumber(entry.cooldown)) then
+          s.customFamilies[fam] = nil
+          note(ctx, "type")
+        else
+          clamp(ctx, entry, "chance", 0, 100)
+          clamp(ctx, entry, "cooldown", 0, 3600)
+          entry.chance = math.floor(entry.chance + 0.5)
+          entry.cooldown = math.floor(entry.cooldown + 0.5)
+        end
+      end
+    end
+  end
   s.manualOOC = nil   -- the IC/OOC override is run-time only (Persona); an old saved one is dropped
   field(ctx, s, "primeExpiry", isNumber, PRIME_EXPIRY)
   clamp(ctx, s, "primeExpiry", 1, PRIME_EXPIRY_MAX)

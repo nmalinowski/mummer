@@ -289,3 +289,70 @@ test("v3.4.1 patch fixes: Prime Expiry saves, Manners labels localize, Overview 
   ns2.StageCalendar.prune()
   eq(#printed(), 0)
 end)
+
+test("Custom pacing supports per-family fine-tuning, seeding from presets, and clearing overrides", function()
+  local ns = loaded()
+  ns.Window.open("pacing")
+  local P = ns.PacingView
+  click(P.presetSeg.segments[4].frame)   -- Custom
+  eq(ns.Pacing.current(), "custom")
+  truthy(P.customBar:IsShown(), "custom seed/reset toolbar visible")
+  truthy(P.cells[1].editBox:IsShown(), "per-family editor visible under Custom")
+
+  -- Seed from Quiet, then tune gather independently
+  click(P.seedBtns[1].frame)   -- Copy Quiet
+  local gather = ns.Pacing.customFamily("gather")
+  truthy(gather and gather.chance == 25 and gather.cooldown == 180)
+  ns.Pacing.setCustomFamily("gather", 60, 45)
+  local ch, cd = ns.Pacing.timing({ chance = 10, cooldown = 10, pinned = false }, { family = "gather" })
+  eq(ch, 60); eq(cd, 45)
+
+  -- Clearing gather falls back to the moment's own settings
+  ns.Pacing.clearCustomFamily("gather")
+  eq(ns.Pacing.customFamily("gather"), nil)
+  ch, cd = ns.Pacing.timing({ chance = 10, cooldown = 10, pinned = false }, { family = "gather" })
+  eq(ch, 10); eq(cd, 10)
+  eq(#printed(), 0)
+end)
+
+test("Favors view toggles a draggable Buff Back preview placeholder and resets its position", function()
+  local ns, db = loaded()
+  ns.Window.open("favours")
+  local F = ns.FavoursView
+  eq(ns.BuffBack.previewing(), false)
+  click(F.positionBtn.frame)
+  eq(ns.BuffBack.previewing(), true)
+  truthy(ns.BuffBack.isShown(), "preview placeholder is visible on screen")
+  local card = ns.BuffBack.parts()
+  eq(card.frame:GetAttribute("macrotext"), nil, "preview never arms a spell cast")
+
+  -- Saving a position enables Reset position; clicking it clears buffBackAt
+  ns.Store.setBuffBackAt(400, 300)
+  F.refresh()
+  eq(F.resetPosBtn.enabled, true)
+  click(F.resetPosBtn.frame)
+  eq(db.settings.buffBackAt, nil)
+
+  -- Clicking Position card again hides the preview
+  click(F.positionBtn.frame)
+  eq(ns.BuffBack.previewing(), false)
+  eq(ns.BuffBack.isShown(), false)
+  eq(#printed(), 0)
+end)
+
+test("Smart pacing limits deep voices on Quiet via burst cap, 30s breather, and voice-depth scaling", function()
+  local ns = loaded()
+  speakAtOnce(ns)
+  ns.Pacing.set("quiet")
+  local sc = assert(ns.Store.addScene("Deep"))
+  ns.Store.addLine(sc.id, "Line one.")
+  for i = 1, 100 do
+    ns.Store.addMoment("combat.enter", sc.id)
+  end
+  eq(ns.Pacing.bucketCap(), 2, "Deep voice on Quiet caps burst at 2 tokens")
+  eq(ns.Pacing.minGap("normal"), 45, "Deep voice on Quiet enforces 45s breather between non-urgent lines")
+  eq(ns.Pacing.minGap("urgent"), 2, "Urgent moments keep 2s floor")
+  truthy(ns.Pacing.voiceScale() < 0.5, "100-moment voice dilutes non-urgent chance")
+  truthy(ns.Pacing.earnRate() <= 0.0025, "100-moment voice earns tokens much slower on Quiet")
+  eq(#printed(), 0)
+end)
