@@ -193,6 +193,7 @@ end
 
 -- This character's showings still to come, the soonest first.
 function Cal.upcoming()
+  if not ns.Store.ready() then return {} end
   local out, me = {}, ns.Comm.me()
   for _, showing in ipairs(ns.Store.showings()) do
     if showing.owner == me and Cal.ahead(showing.at) then out[#out + 1] = showing end
@@ -203,6 +204,7 @@ end
 
 -- Forget the showings that are over, this character's and everyone's.
 function Cal.prune()
+  if not ns.Store.ready() then return end
   -- Gathered first: forgetting one while going through the list would skip the next.
   local over = {}
   for _, showing in ipairs(ns.Store.showings()) do

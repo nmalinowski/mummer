@@ -64,7 +64,7 @@ for _, portal in ipairs(PORTALS) do portal.padded = padList(portal.words) end
 local asks = {}   -- newest first: { name, target, kind, spellId, spell, at }
 
 function Services.enabled()
-  return ns.Store.settings().services ~= false and not (ns.Manners and ns.Manners.handlesServices())
+  return ns.Store.ready() and ns.Store.settings().services ~= false and not (ns.Manners and ns.Manners.handlesServices())
 end
 
 local function punct(c) return c == "?" and " ? " or " " end
@@ -165,6 +165,10 @@ end
 
 for _, event in ipairs(CHANNELS) do
   ns.Client.listen(event, function(message, sender, _, _, _, _, _, id)
+    if not Services.enabled() then return end
+    local _, class = UnitClass("player")
+    class = Client.readString(class)
+    if class ~= "MAGE" and class ~= "WARLOCK" then return end
     if event == "CHAT_MSG_CHANNEL" and ns.Tongue.channelData(Client.readString(message), Client.readNumber(id)) then return end
     Services.heard(message, sender)
   end)

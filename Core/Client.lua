@@ -430,12 +430,13 @@ function Client.onAddonLink(name, fn)
   if not linkHandlers then
     linkHandlers = {}
     hooksecurefunc("SetItemRef", ns.Guard.wrap(function(link, _, button)
-      if type(link) ~= "string" or Client.isSecret(link) then return end
+      link = Client.readString(link)
+      if not link then return end
       if link:sub(1, #LINK_PREFIX) ~= LINK_PREFIX then return end
       local payload = link:sub(#LINK_PREFIX + 1)
       local head, rest = payload:match("^([^:]*):(.*)$")
       local handler = linkHandlers[head or payload]
-      if handler then handler(rest, type(button) == "string" and button or nil) end
+      if handler then handler(rest, Client.readString(button)) end
     end, "Client.link"))
   end
   linkHandlers[tostring(name)] = ns.Guard.wrap(fn, "Client.link:" .. tostring(name))
