@@ -496,6 +496,7 @@ end
 function Dropdown:paint()
   local frame, label, arrow = self.frame, self.label, self.arrow
   local gap = Theme.metric("gap")
+  self.border:paint()
   frame:SetSize(self.width, Theme.metric("row"))
   UI.font(label, "body"); UI.font(arrow, "body")
   label:SetTextColor(Theme.color("ink"))
@@ -567,7 +568,7 @@ function UI.Dropdown(parent, opts)
   self.enabled, self.hover = true, false
   local frame = CreateFrame("Button", nil, parent)
   self.frame = frame
-  self.border = UI.border(frame, "line", "page", nil, 1)
+  self.border = UI.rounded(frame, { radius = 6, pill = true, fill = "page", edge = "line", restyle = false })
   self.label = frame:CreateFontString(nil, "OVERLAY")
   self.label:SetWordWrap(false)
   self.label:SetJustifyH("LEFT")

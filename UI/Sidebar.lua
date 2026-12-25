@@ -10,14 +10,15 @@ local Guard = ns.Guard
 local L = ns.L
 
 local DOT = 7
+local DISC = "Interface\\AddOns\\Mummer\\Media\\disc"
 local FALLBACK_WIDTH = 220
-local INSET = 10
+local INSET = 8
 local AVATAR_SIZE = 28
 local NAME_ARROW_GAP = 4
 local DOT_TEXT_GAP = 5
 local GROUP_HEAD_H = 14
-local GROUP_GAP = 8
-local NAV_ROW_MAX = 26
+local GROUP_GAP = 6
+local NAV_ROW_MAX = 28
 local NAV_ROW_MIN = 18
 
 local GROUPS = {
@@ -115,6 +116,36 @@ local function activeNavKey()
   return NAV_ALIAS[navCurrent] or navCurrent
 end
 
+local function paintNavButton(button, on)
+  UI.font(button.label, "body")
+  button.label:SetText(L[button.labelKey])
+  if on then
+    button.bg:setFillRGBA(Theme.color("sel"))
+    local ar, ag, ab = Theme.color("accent")
+    button.bg:setEdgeRGBA(ar, ag, ab, 0.45)
+    button.bg:setShown(true)
+    UI.fillColor(button.bar, "accent")
+    button.bar:Show()
+    button.label:SetTextColor(Theme.color("selInk"))
+  elseif button.hovered then
+    local ir, ig, ib = Theme.color("ink")
+    button.bg:setFillRGBA(ir, ig, ib, 0.06)
+    local lr, lg, lb, la = Theme.color("line")
+    button.bg:setEdgeRGBA(lr, lg, lb, (la or 1) * 0.7)
+    button.bg:setShown(true)
+    button.bar:Hide()
+    button.label:SetTextColor(Theme.color("ink"))
+  else
+    button.bg:setShown(false)
+    button.bar:Hide()
+    local ir, ig, ib = Theme.color("ink")
+    button.label:SetTextColor(ir, ig, ib, 0.80)
+  end
+  if button.badge then
+    button.badge:setTone(on and "accent" or "muted")
+  end
+end
+
 local function navPaint()
   local active = activeNavKey()
   for _, group in ipairs(GROUPS) do
@@ -127,22 +158,7 @@ local function navPaint()
     for _, item in ipairs(group.items) do
       local button = Sidebar.nav[item.name]
       if button then
-        local on = item.name == active
-        UI.font(button.label, "body")
-        button.label:SetText(L[item.label])
-        button.label:SetTextColor(Theme.color(on and "selInk" or "ink"))
-        if on then
-          button.selBorder:setColors("accent", "sel")
-          button.selFrame:Show()
-          UI.fillColor(button.bar, "accent")
-          button.bar:Show()
-        else
-          button.selFrame:Hide()
-          button.bar:Hide()
-        end
-        if button.badge then
-          button.badge:setTone(on and "accent" or "muted")
-        end
+        paintNavButton(button, item.name == active)
       end
     end
   end
@@ -163,6 +179,7 @@ local function layout()
   UI.font(Sidebar.voiceArrow, "small")
   Sidebar.voiceArrow:SetTextColor(Theme.color("muted"))
   Sidebar.voiceArrow:SetText(L.GLYPH_DROPDOWN)
+  if Sidebar.voiceBg then Sidebar.voiceBg:paint() end
   UI.font(Sidebar.statusText, "small")
   Sidebar.statusText:SetTextColor(Theme.color("muted"))
   UI.fillColor(Sidebar.rule, "line")
@@ -171,7 +188,7 @@ local function layout()
   -- Top profile card
   local card = Sidebar.profileCard.frame
   local mrpShown = Sidebar.mrp.frame:IsShown()
-  local cardH = mrpShown and 68 or 54
+  local cardH = mrpShown and 64 or 54
   card:ClearAllPoints()
   card:SetPoint("TOPLEFT", frame, "TOPLEFT", INSET, -INSET)
   card:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -INSET, -INSET)
@@ -185,7 +202,7 @@ local function layout()
   Sidebar.voiceButton:ClearAllPoints()
   Sidebar.voiceButton:SetPoint("TOPLEFT", Sidebar.avatar, "TOPRIGHT", gap, 0)
   Sidebar.voiceButton:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
-  Sidebar.voiceButton:SetHeight(16)
+  Sidebar.voiceButton:SetHeight(18)
 
   Sidebar.status:ClearAllPoints()
   Sidebar.status:SetPoint("TOPLEFT", Sidebar.voiceButton, "BOTTOMLEFT", 0, -2)
@@ -205,15 +222,16 @@ local function layout()
   local frameH = frame:GetHeight()
   local navRow = NAV_ROW_MAX
   if frameH and frameH > 0 then
-    local overhead = y + INSET + (#GROUPS * GROUP_HEAD_H) + ((#GROUPS - 1) * GROUP_GAP) + (totalItems * 2)
+    local overhead = y + INSET + (#GROUPS * GROUP_HEAD_H) + (#GROUPS * 2) + ((#GROUPS - 1) * GROUP_GAP) + (totalItems * 2)
     local avail = frameH - overhead
     navRow = math.max(NAV_ROW_MIN, math.min(NAV_ROW_MAX, math.floor(avail / totalItems)))
   end
 
+  local navRadius = math.min(8, math.floor(navRow / 2))
   for gi, group in ipairs(GROUPS) do
     local header = Sidebar.groupHeaders[group.key]
     header:ClearAllPoints()
-    header:SetPoint("TOPLEFT", frame, "TOPLEFT", INSET + 4, -y)
+    header:SetPoint("TOPLEFT", frame, "TOPLEFT", INSET + 6, -y)
     header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -INSET, -y)
     header:SetHeight(GROUP_HEAD_H)
     y = y + GROUP_HEAD_H + 2
@@ -223,6 +241,14 @@ local function layout()
       button:SetPoint("TOPLEFT", frame, "TOPLEFT", INSET, -y)
       button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -INSET, -y)
       button:SetHeight(navRow)
+      button.bg:setRadius(navRadius)
+      if button.badge then
+        local targetH = math.min(16, navRow - 2)
+        if button.badge.height ~= targetH then
+          button.badge.height = targetH
+          button.badge:paint()
+        end
+      end
       y = y + navRow + 2
     end
     if gi < #GROUPS then y = y + GROUP_GAP end
@@ -284,7 +310,8 @@ function Sidebar.refresh()
   local what, why = state()
   Sidebar.statusText:SetText(what == "in" and L.STATUS_IC or what == "ooc" and L.STATUS_OOC
     or why == "muted" and L.STATUS_MUTED or L.STATUS_PAUSED)
-  UI.fillColor(Sidebar.dot, what == "in" and "ok" or what == "ooc" and "muted" or "danger")
+  Sidebar.dot:SetTexture(DISC)
+  Sidebar.dot:SetVertexColor(Theme.color(what == "in" and "ok" or what == "ooc" and "muted" or "danger"))
   Sidebar.statusWhy = why
   local linked = #(voice.rpProfiles or {}) > 0
   if linked ~= Sidebar.mrp.frame:IsShown() then
@@ -305,34 +332,49 @@ end
 
 local function buildNavButton(frame, item)
   local button = CreateFrame("Button", nil, frame)
-  local selFrame = CreateFrame("Frame", nil, button)
-  selFrame:SetAllPoints(button)
-  button.selFrame = selFrame
-  button.selBorder = UI.border(selFrame, "accent", "sel", nil, 1)
-  selFrame:Hide()
+  button.navName = item.name
+  button.labelKey = item.label
+  button.hovered = false
+
+  -- Drawn directly on button's BACKGROUND and BORDER layers so button.label (OVERLAY) always
+  -- renders clearly above the active/hover pill.
+  button.bg = UI.rounded(button, { radius = 7, pill = true, fill = "sel", edge = "accent", restyle = false })
+  button.bg:setShown(false)
 
   local bar = button:CreateTexture(nil, "ARTWORK")
-  bar:SetPoint("TOPLEFT", button, "TOPLEFT", 0, -2)
-  bar:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 2)
-  bar:SetWidth(2)
+  bar:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -4)
+  bar:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 3, 4)
+  bar:SetWidth(3)
   bar:Hide()
   button.bar = bar
 
   if item.badge then
-    button.badge = UI.Badge(button, { text = "0", tone = "muted", height = 16, minWidth = 20 })
+    button.badge = UI.Badge(button, { text = "0", tone = "muted", height = 16, minWidth = 22 })
     button.badge.frame:SetPoint("RIGHT", button, "RIGHT", -6, 0)
   end
 
   button.label = button:CreateFontString(nil, "OVERLAY")
   button.label:SetWordWrap(false)
   button.label:SetJustifyH("LEFT")
-  button.label:SetPoint("LEFT", button, "LEFT", 10, 0)
+  button.label:SetPoint("LEFT", button, "LEFT", 12, 0)
   if button.badge then
     button.label:SetPoint("RIGHT", button.badge.frame, "LEFT", -6, 0)
   else
     button.label:SetPoint("RIGHT", button, "RIGHT", -8, 0)
   end
 
+  script(button, "OnEnter", function()
+    button.hovered = true
+    paintNavButton(button, item.name == activeNavKey())
+  end, "Sidebar.hover")
+  script(button, "OnLeave", function()
+    button.hovered = false
+    paintNavButton(button, item.name == activeNavKey())
+  end, "Sidebar.hover")
+  script(button, "OnHide", function()
+    button.hovered = false
+    paintNavButton(button, item.name == activeNavKey())
+  end, "Sidebar.hover")
   script(button, "OnClick", function() ns.Window.open(item.name) end, "Sidebar.nav")
   return button
 end
@@ -348,32 +390,36 @@ function Sidebar.build(parent)
   Sidebar.rule:SetWidth(1)
 
   -- Profile header card
-  Sidebar.profileCard = UI.Surface(frame, { pad = 8 })
+  Sidebar.profileCard = UI.Surface(frame, { pad = 8, radius = 10 })
   local body = Sidebar.profileCard.body
 
   local avatar = CreateFrame("Frame", nil, body)
   Sidebar.avatar = avatar
-  Sidebar.avatarBorder = UI.border(avatar, "accent", "btn", nil, 1)
+  Sidebar.avatarBorder = UI.rounded(avatar, { radius = 8, fill = "btn", edge = "accent" })
   Sidebar.avatarText = avatar:CreateFontString(nil, "OVERLAY")
   Sidebar.avatarText:SetPoint("CENTER", avatar, "CENTER", 0, 0)
 
   local voiceButton = CreateFrame("Button", nil, body)
   Sidebar.voiceButton = voiceButton
+  Sidebar.voiceBg = UI.rounded(voiceButton, { radius = 6, fill = "page", edge = "line", fillAlpha = 0.7 })
   Sidebar.voiceArrow = voiceButton:CreateFontString(nil, "OVERLAY")
-  Sidebar.voiceArrow:SetPoint("RIGHT", voiceButton, "RIGHT", 0, 0)
+  Sidebar.voiceArrow:SetPoint("RIGHT", voiceButton, "RIGHT", -5, 0)
   Sidebar.voiceName = voiceButton:CreateFontString(nil, "OVERLAY")
   Sidebar.voiceName:SetWordWrap(false)
   Sidebar.voiceName:SetJustifyH("LEFT")
-  Sidebar.voiceName:SetPoint("LEFT", voiceButton, "LEFT", 0, 0)
+  Sidebar.voiceName:SetPoint("LEFT", voiceButton, "LEFT", 6, 0)
   Sidebar.voiceName:SetPoint("RIGHT", Sidebar.voiceArrow, "LEFT", -NAME_ARROW_GAP, 0)
   UI.Tooltip.attach(voiceButton, L.VOICE_MENU_TIP)
+  script(voiceButton, "OnEnter", function() Sidebar.voiceBg:tint("accent") end, "Sidebar.voiceHover")
+  script(voiceButton, "OnLeave", function() Sidebar.voiceBg:tint("line") end, "Sidebar.voiceHover")
   script(voiceButton, "OnClick", voiceMenu, "Sidebar.voices")
 
   local status = CreateFrame("Button", nil, body)
   Sidebar.status = status
   Sidebar.dot = status:CreateTexture(nil, "ARTWORK")
+  Sidebar.dot:SetTexture(DISC)
   Sidebar.dot:SetSize(DOT, DOT)
-  Sidebar.dot:SetPoint("LEFT", status, "LEFT", 0, 0)
+  Sidebar.dot:SetPoint("LEFT", status, "LEFT", 2, 0)
   Sidebar.statusText = status:CreateFontString(nil, "OVERLAY")
   Sidebar.statusText:SetWordWrap(false)
   Sidebar.statusText:SetJustifyH("LEFT")

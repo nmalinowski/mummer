@@ -202,3 +202,50 @@ test("all new views reflow cleanly at narrow (720x460) and wide (1400x1000) size
     eq(#printed(), 0)
   end
 end)
+
+test("sidebar active highlight draws on button layers behind label with hover state, and title bar is 48px", function()
+  local ns = loaded()
+  local W, S = ns.Window, ns.Sidebar
+  W.open("overview")
+  eq(select(4, rect(W.title)), 48, "spacious 48px title bar")
+  truthy(W.logoBadge and W.logoBadgeBg and W.logoBadgeBg.fillParts, "rounded brand icon badge")
+
+  local activeBtn = S.nav.overview
+  eq(activeBtn.selFrame, nil, "no child frame covering the nav label")
+  truthy(activeBtn.bg and activeBtn.bg:IsShown(), "rounded highlight is drawn on button layers")
+  eq(activeBtn.bg.fillParts[1]:GetDrawLayer(), "BACKGROUND")
+  eq(activeBtn.bg.edgeParts[1]:GetDrawLayer(), "BORDER")
+  eq(activeBtn.label:GetDrawLayer(), "OVERLAY")
+  truthy(visible(activeBtn.label), "active nav label stays clearly visible")
+
+  local idleBtn = S.nav.scenes
+  eq(idleBtn.bg:IsShown(), false, "inactive nav starts unhighlighted")
+  idleBtn:GetScript("OnEnter")(idleBtn)
+  eq(idleBtn.bg:IsShown(), true, "hover shows rounded wash")
+  idleBtn:GetScript("OnLeave")(idleBtn)
+  eq(idleBtn.bg:IsShown(), false, "leave clears hover wash")
+  eq(#printed(), 0)
+end)
+
+test("Places & Keys shows only Places, Keys & Share, and About tabs while keeping legacy group routing", function()
+  local ns = loaded()
+  ns.Window.open("settings")
+  local S = ns.SettingsView
+  eq(#S.TABS, 3)
+  eq(S.TABS[1].name, "places")
+  eq(S.TABS[2].name, "keys")
+  eq(S.TABS[3].name, "about")
+  eq(#S.tabs.segments, 3)
+  eq(S.tab, "places")
+
+  -- Legacy direct group routing still works for link-pause flow
+  ns.Window.open("settings", "incharacter")
+  eq(S.tab, "voice")
+  truthy(visible(S.groups.incharacter.heading.frame))
+
+  -- Reopening Places & Keys without a legacy arg returns to a real visible tab
+  ns.Window.open("settings")
+  eq(S.tab, "places")
+  eq(S.tabs:get(), "places")
+  eq(#printed(), 0)
+end)

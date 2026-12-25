@@ -289,12 +289,57 @@ end
 
 local ROUND_FILL = "Interface\\AddOns\\Mummer\\Media\\round"
 local ROUND_EDGE = "Interface\\AddOns\\Mummer\\Media\\round_edge"
-local SLICE = 20 / 64   -- corner fraction of the 64x64 texture
+local SLICE = 22 / 64   -- corner fraction of the 64x64 texture (sits cleanly on the straight edge)
 
 local Rounded = {}
 Rounded.__index = Rounded
 
-local function makeNine(frame, texPath, layer, r)
+local function anchorPill(parts, frame, r)
+  local lft, rgt, mid = parts[1], parts[2], parts[3]
+  lft:ClearAllPoints()
+  lft:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+  lft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+  lft:SetWidth(r)
+  rgt:ClearAllPoints()
+  rgt:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  rgt:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+  rgt:SetWidth(r)
+  mid:ClearAllPoints()
+  mid:SetPoint("TOPLEFT", frame, "TOPLEFT", r, 0)
+  mid:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -r, 0)
+end
+
+local function makePill(frame, texPath, layer, r)
+  local s, e = SLICE, 1 - SLICE
+  local function piece(u0, u1)
+    local t = frame:CreateTexture(nil, layer)
+    t:SetTexture(texPath)
+    t:SetTexCoord(u0, u1, 0, 1)
+    return t
+  end
+  local parts = { piece(0, s), piece(e, 1), piece(s, e) }
+  anchorPill(parts, frame, r)
+  return parts
+end
+
+local function anchorNine(parts, frame, r)
+  local tl, tr, bl, br = parts[1], parts[2], parts[3], parts[4]
+  local top, bot, lft, rgt, mid = parts[5], parts[6], parts[7], parts[8], parts[9]
+  tl:ClearAllPoints(); tl:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0); tl:SetSize(r, r)
+  tr:ClearAllPoints(); tr:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0); tr:SetSize(r, r)
+  bl:ClearAllPoints(); bl:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0); bl:SetSize(r, r)
+  br:ClearAllPoints(); br:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0); br:SetSize(r, r)
+
+  top:ClearAllPoints(); top:SetPoint("TOPLEFT", frame, "TOPLEFT", r, 0); top:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -r, 0); top:SetHeight(r)
+  bot:ClearAllPoints(); bot:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", r, 0); bot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -r, 0); bot:SetHeight(r)
+  lft:ClearAllPoints(); lft:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -r); lft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, r); lft:SetWidth(r)
+  rgt:ClearAllPoints(); rgt:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -r); rgt:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, r); rgt:SetWidth(r)
+  if mid then
+    mid:ClearAllPoints(); mid:SetPoint("TOPLEFT", frame, "TOPLEFT", r, -r); mid:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -r, r)
+  end
+end
+
+local function makeNine(frame, texPath, layer, r, skipCenter)
   local parts = {}
   local function piece(u0, u1, v0, v1)
     local t = frame:CreateTexture(nil, layer)
@@ -304,26 +349,18 @@ local function makeNine(frame, texPath, layer, r)
     return t
   end
   local s, e = SLICE, 1 - SLICE
-  local tl = piece(0, s, 0, s)
-  local tr = piece(e, 1, 0, s)
-  local bl = piece(0, s, e, 1)
-  local br = piece(e, 1, e, 1)
-  local top = piece(s, e, 0, s)
-  local bot = piece(s, e, e, 1)
-  local lft = piece(0, s, s, e)
-  local rgt = piece(e, 1, s, e)
-  local mid = piece(s, e, s, e)
-
-  tl:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0); tl:SetSize(r, r)
-  tr:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0); tr:SetSize(r, r)
-  bl:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0); bl:SetSize(r, r)
-  br:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0); br:SetSize(r, r)
-
-  top:SetPoint("TOPLEFT", tl, "TOPRIGHT", 0, 0); top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT", 0, 0)
-  bot:SetPoint("TOPLEFT", bl, "TOPRIGHT", 0, 0); bot:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT", 0, 0)
-  lft:SetPoint("TOPLEFT", tl, "BOTTOMLEFT", 0, 0); lft:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT", 0, 0)
-  rgt:SetPoint("TOPLEFT", tr, "BOTTOMLEFT", 0, 0); rgt:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT", 0, 0)
-  mid:SetPoint("TOPLEFT", tl, "BOTTOMRIGHT", 0, 0); mid:SetPoint("BOTTOMRIGHT", br, "TOPLEFT", 0, 0)
+  piece(0, s, 0, s)   -- 1: tl
+  piece(e, 1, 0, s)   -- 2: tr
+  piece(0, s, e, 1)   -- 3: bl
+  piece(e, 1, e, 1)   -- 4: br
+  piece(s, e, 0, s)   -- 5: top
+  piece(s, e, e, 1)   -- 6: bot
+  piece(0, s, s, e)   -- 7: lft
+  piece(e, 1, s, e)   -- 8: rgt
+  if not skipCenter then
+    piece(s, e, s, e) -- 9: mid
+  end
+  anchorNine(parts, frame, r)
   return parts
 end
 
@@ -340,12 +377,28 @@ function Rounded:setEdgeRGBA(r, g, b, a)
   tintParts(self.edgeParts, r, g, b, a)
 end
 
+function Rounded:setRadius(r)
+  if type(r) ~= "number" or r <= 0 or r == self.radius then return end
+  self.radius = r
+  if self.pill then
+    if self.fillParts then anchorPill(self.fillParts, self.frame, r) end
+    if self.edgeParts then anchorPill(self.edgeParts, self.frame, r) end
+  else
+    if self.fillParts then anchorNine(self.fillParts, self.frame, r) end
+    if self.edgeParts then anchorNine(self.edgeParts, self.frame, r) end
+  end
+end
+
 function Rounded:paint()
   if self.fillParts and self.fillKey then
-    self:setFillRGBA(Theme.color(self.fillKey))
+    local r, g, b, a = Theme.color(self.fillKey)
+    if self.fillAlpha then a = (a or 1) * self.fillAlpha end
+    self:setFillRGBA(r, g, b, a)
   end
   if self.edgeParts and self.edgeKey then
-    self:setEdgeRGBA(Theme.color(self.edgeKey))
+    local r, g, b, a = Theme.color(self.edgeKey)
+    if self.edgeAlpha then a = (a or 1) * self.edgeAlpha end
+    self:setEdgeRGBA(r, g, b, a)
   end
 end
 
@@ -358,32 +411,63 @@ end
 function Rounded:tint(edgeKey)
   if not self.edgeParts or edgeKey == self.edgeKey then return end
   self.edgeKey = edgeKey
-  self:setEdgeRGBA(Theme.color(edgeKey))
+  local r, g, b, a = Theme.color(edgeKey)
+  if self.edgeAlpha then a = (a or 1) * self.edgeAlpha end
+  self:setEdgeRGBA(r, g, b, a)
 end
 
 function Rounded:setShown(on)
   on = on and true or false
+  self.shown = on
   if self.fillParts then for i = 1, #self.fillParts do self.fillParts[i]:SetShown(on) end end
   if self.edgeParts then for i = 1, #self.edgeParts do self.edgeParts[i]:SetShown(on) end end
 end
 
--- Draw a 9-slice rounded background and/or hairline outline directly on frame's draw layers
--- (never a child frame above text). opts: radius (8), fill (color key or nil), edge (color key
--- or nil), layer ("BACKGROUND"), edgeLayer ("BORDER"), restyle (true).
+function Rounded:Show() self:setShown(true) end
+function Rounded:Hide() self:setShown(false) end
+function Rounded:IsShown() return self.shown and true or false end
+
+-- Draw a 9-slice (or 3-slice when opts.pill is true) rounded background and/or hairline outline
+-- directly on frame's draw layers (never a child frame above text). opts: radius (8), pill (false),
+-- fill (color key or nil), edge (color key or nil), fillAlpha, edgeAlpha, layer ("BACKGROUND"),
+-- edgeLayer ("BORDER"), restyle (true).
 function UI.rounded(frame, opts)
   opts = opts or {}
   local r = opts.radius or 8
+  local pill = opts.pill and true or false
   local self = setmetatable({
     frame = frame,
     radius = r,
+    pill = pill,
     fillKey = opts.fill,
     edgeKey = opts.edge,
+    fillAlpha = opts.fillAlpha,
+    edgeAlpha = opts.edgeAlpha,
+    shown = true,
   }, Rounded)
   if opts.fill then
-    self.fillParts = makeNine(frame, ROUND_FILL, opts.layer or "BACKGROUND", r)
+    if pill then
+      self.fillParts = makePill(frame, ROUND_FILL, opts.layer or "BACKGROUND", r)
+      self.bg = self.fillParts[3]
+    else
+      self.fillParts = makeNine(frame, ROUND_FILL, opts.layer or "BACKGROUND", r, false)
+      self.bg = self.fillParts[9]
+    end
   end
   if opts.edge then
-    self.edgeParts = makeNine(frame, ROUND_EDGE, opts.edgeLayer or "BORDER", r)
+    if pill then
+      self.edgeParts = makePill(frame, ROUND_EDGE, opts.edgeLayer or "BORDER", r)
+      self.top = self.edgeParts[3]
+      self.bottom = self.edgeParts[3]
+      self.left = self.edgeParts[1]
+      self.right = self.edgeParts[2]
+    else
+      self.edgeParts = makeNine(frame, ROUND_EDGE, opts.edgeLayer or "BORDER", r, true)
+      self.top = self.edgeParts[5]
+      self.bottom = self.edgeParts[6]
+      self.left = self.edgeParts[7]
+      self.right = self.edgeParts[8]
+    end
   end
   if opts.restyle ~= false then
     UI.restyle(function() self:paint() end)
@@ -391,6 +475,15 @@ function UI.rounded(frame, opts)
     self:paint()
   end
   return self
+end
+
+-- A single anti-aliased rounded texture for translucent hover/press washes on buttons and cards.
+function UI.roundOverlay(frame)
+  local overlay = frame:CreateTexture(nil, "ARTWORK")
+  overlay:SetTexture(ROUND_FILL)
+  overlay:SetAllPoints(frame)
+  overlay:Hide()
+  return overlay
 end
 
 ns.UI = UI

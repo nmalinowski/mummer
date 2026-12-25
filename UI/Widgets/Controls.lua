@@ -15,7 +15,9 @@ local FIT_MAX_WIDTH = 240      -- a toggle fitted to its label stops growing her
 local KNOB_PAD = 2             -- between a toggle's knob and its track, each side
 local ANIM = 0.18              -- seconds: the one short run every control here animates over
 local DISC = "Interface\\AddOns\\Mummer\\Media\\disc"
+local GLOW = "Interface\\AddOns\\Mummer\\Media\\glow"
 local SEG_PAD = 16             -- between a segment's text and its sides
+local SEG_INSET = 3            -- between the outer segmented capsule and its gliding pill
 
 local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
@@ -60,10 +62,7 @@ local function setEnabled(widget, on)
 end
 
 local function newOverlay(frame)
-  local overlay = frame:CreateTexture(nil, "ARTWORK")
-  overlay:SetAllPoints(frame)
-  overlay:Hide()
-  return overlay
+  return UI.roundOverlay(frame)
 end
 
 -- The wash over a hovered or pressed widget, as the buttons in Basic.lua wear it.
@@ -75,10 +74,10 @@ local function paintOverlay(widget)
   end
   if widget.down then
     local r, g, b = Theme.color("shadow")
-    UI.fill(overlay, r, g, b, PRESSED_ALPHA)
+    overlay:SetVertexColor(r, g, b, PRESSED_ALPHA)
   else
     local r, g, b = Theme.color("ink")
-    UI.fill(overlay, r, g, b, HOVER_ALPHA)
+    overlay:SetVertexColor(r, g, b, HOVER_ALPHA)
   end
   overlay:Show()
 end
@@ -98,23 +97,52 @@ end
 local Toggle = {}
 Toggle.__index = Toggle
 
--- Paint the track and knob for shown (0: off, 1: on, between while the knob slides): the track
--- blends from the theme's toggleOff to its accent, the knob stays white and brightens as it goes.
+-- Paint the rounded pill track, subtle sheen/glow, and circular white knob for shown (0: off, 1: on,
+-- between while the knob slides): the pill blends smoothly from toggleOff to accent.
 function Toggle:paintShown()
   local shown = self.shown
   local orr, og, ob, oa = Theme.color("toggleOff")
   local ar, ag, ab = Theme.color("accent")
-  UI.fill(self.trackTexture, orr + (ar - orr) * shown, og + (ag - og) * shown,
-          ob + (ab - ob) * shown, oa + (0.75 - oa) * shown)
-  local knobSize = Theme.metric("toggleH") - 2 * KNOB_PAD
+  local lr, lg, lb, la = Theme.color("line")
+  self.trackBorder:setFillRGBA(
+    orr + (ar - orr) * shown,
+    og + (ag - og) * shown,
+    ob + (ab - ob) * shown,
+    oa + (0.95 - oa) * shown
+  )
+  if self.enabled and self.hover then
+    self.trackBorder:setEdgeRGBA(ar, ag, ab, 0.95)
+  else
+    self.trackBorder:setEdgeRGBA(
+      lr + (ar - lr) * shown,
+      lg + (ag - lg) * shown,
+      lb + (ab - lb) * shown,
+      la + (0.85 - la) * shown
+    )
+  end
+  if self.glow then
+    if shown > 0.01 then
+      self.glow:SetVertexColor(ar, ag, ab, 0.28 * shown)
+      self.glow:Show()
+    else
+      self.glow:Hide()
+    end
+  end
+  local trackH = Theme.metric("toggleH")
+  local knobSize = trackH - 2 * KNOB_PAD
   local travel = Theme.metric("toggleW") - knobSize - 2 * KNOB_PAD
+  local cx = KNOB_PAD + knobSize / 2 + travel * shown
   self.knob:ClearAllPoints()
-  self.knob:SetPoint("CENTER", self.track, "LEFT", KNOB_PAD + knobSize / 2 + travel * shown, 0)
-  self.knob:SetVertexColor(1, 1, 1, 0.5 + 0.5 * shown)
+  self.knob:SetPoint("CENTER", self.track, "LEFT", cx, 0)
+  self.knob:SetVertexColor(1, 1, 1, 0.85 + 0.15 * shown)
+  if self.knobShadow then
+    self.knobShadow:ClearAllPoints()
+    self.knobShadow:SetPoint("CENTER", self.track, "LEFT", cx, -1)
+  end
 end
 
 function Toggle:paintState()
-  self.trackBorder:tint(self.enabled and self.hover and "accent" or "line")
+  self:paintShown()
 end
 
 function Toggle:paint()
@@ -122,8 +150,10 @@ function Toggle:paint()
   local gap = Theme.metric("gap")
   local trackW, trackH = Theme.metric("toggleW"), Theme.metric("toggleH")
   self.track:SetSize(trackW, trackH)
+  self.trackBorder:setRadius(math.floor(trackH / 2))
   local knobSize = trackH - 2 * KNOB_PAD
   self.knob:SetSize(knobSize, knobSize)
+  if self.knobShadow then self.knobShadow:SetSize(knobSize + 2, knobSize + 2) end
   UI.font(label, "body")
   label:SetTextColor(Theme.color("ink"))
   label:SetText(self.text)
@@ -137,7 +167,6 @@ function Toggle:paint()
   end
   frame:SetSize(width, Theme.metric("row"))
   self:paintShown()
-  self:paintState()
 end
 
 -- Slide the knob to where the value stands. Already there, or already sliding there,
@@ -183,9 +212,10 @@ end
 
 function Toggle:setEnabled(on) setEnabled(self, on) end
 
--- A switch and a label in one button, the redesign's answer to Check: a 40 by 20 track whose
--- knob slides as it switches. opts: label, value (false), onChange(value, widget) (called for
--- a click, not for set), tooltip, width (nil: fitted to the label, up to FIT_MAX_WIDTH).
+-- A switch and a label in one button, the redesign's answer to Check: a 40 by 20 rounded pill
+-- track whose circular white knob slides as it switches. opts: label, value (false),
+-- onChange(value, widget) (called for a click, not for set), tooltip, width (nil: fitted to the
+-- label, up to FIT_MAX_WIDTH).
 -- Returns { frame, track, knob, label, get(), set(b), setLabel(s), setEnabled(b) }.
 function UI.Toggle(parent, opts)
   opts = opts or {}
@@ -198,10 +228,15 @@ function UI.Toggle(parent, opts)
   self.frame = frame
   self.track = CreateFrame("Frame", nil, frame)   -- takes no mouse: the click lands on the button
   self.track:SetPoint("LEFT", frame, "LEFT", 0, 0)
-  self.trackTexture = self.track:CreateTexture(nil, "BACKGROUND")
-  self.trackTexture:SetAllPoints(self.track)
-  self.trackBorder = UI.border(self.track, "line", nil, nil, 1)
-  self.knob = self.track:CreateTexture(nil, "ARTWORK")
+  self.trackBorder = UI.rounded(self.track, { radius = 10, pill = true, fill = "toggleOff", edge = "line", restyle = false })
+  self.glow = self.track:CreateTexture(nil, "ARTWORK")
+  self.glow:SetTexture(GLOW)
+  self.glow:SetAllPoints(self.track)
+  self.glow:Hide()
+  self.knobShadow = self.track:CreateTexture(nil, "ARTWORK")
+  self.knobShadow:SetTexture(GLOW)
+  self.knobShadow:SetVertexColor(0, 0, 0, 0.35)
+  self.knob = self.track:CreateTexture(nil, "OVERLAY")
   self.knob:SetTexture(DISC)
   self.label = newCaption(frame)
   self.label:SetJustifyH("LEFT")
@@ -229,16 +264,18 @@ function Segmented:paintState()
   self.border:tint(self.enabled and self.hover and "accent" or "line")
 end
 
--- Put the pill behind the checked segment: at x (from the left) and as wide as that segment.
+-- Put the rounded pill behind the checked segment: at x (from the left) and as wide as that segment.
 -- Where it was put is kept (pillX, pillW): that is where the next glide starts from, and a
 -- pill whose start was thrown away could only snap to its next segment instead of gliding.
 function Segmented:placePill()
+  local pillH = math.max(10, Theme.metric("segH") - 2 * SEG_INSET)
+  self.pillBg:setRadius(math.min(8, math.floor(pillH / 2)))
   for _, segment in ipairs(self.segments) do
     if segment.value == self.value then
-      self.pillX, self.pillW = segment.x + 1, segment.width - 2
+      self.pillX, self.pillW = segment.x + SEG_INSET, math.max(12, segment.width - 2 * SEG_INSET)
       self.pill:ClearAllPoints()
-      self.pill:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.pillX, -1)
-      self.pill:SetSize(self.pillW, Theme.metric("segH") - 2)
+      self.pill:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.pillX, -SEG_INSET)
+      self.pill:SetSize(self.pillW, pillH)
       self.pill:Show()
       return
     end
@@ -252,7 +289,8 @@ function Segmented:glide()
   local target
   for _, segment in ipairs(self.segments) do if segment.value == self.value then target = segment end end
   if not target then self.pill:Hide() return end
-  local toX, toW = target.x + 1, target.width - 2
+  local toX, toW = target.x + SEG_INSET, math.max(12, target.width - 2 * SEG_INSET)
+  local pillH = math.max(10, Theme.metric("segH") - 2 * SEG_INSET)
   if self.stopAnim then
     if self.animToX == toX and self.animToW == toW then return end   -- already gliding there
     self.stopAnim(); self.stopAnim = nil
@@ -270,13 +308,15 @@ function Segmented:glide()
     self.pillX = fromX + (toX - fromX) * eased
     self.pillW = fromW + (toW - fromW) * eased
     self.pill:ClearAllPoints()
-    self.pill:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.pillX, -1)
-    self.pill:SetSize(self.pillW, Theme.metric("segH") - 2)
+    self.pill:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.pillX, -SEG_INSET)
+    self.pill:SetSize(self.pillW, pillH)
   end, function() self.pillX, self.pillW = toX, toW; self.animToX, self.animToW, self.stopAnim = nil, nil, nil end)
 end
 
 function Segmented:paint()
   local height = Theme.metric("segH")
+  self.border:setRadius(math.min(9, math.floor(height / 2)))
+  self.border:paint()
   local x = 0
   for _, segment in ipairs(self.segments) do
     UI.font(segment.label, "body")
@@ -290,11 +330,13 @@ function Segmented:paint()
     segment.frame:ClearAllPoints()
     segment.frame:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x, 0)
     segment.frame:SetSize(segment.width, height)
+    segment.frame:SetFrameLevel(self.frame:GetFrameLevel() + 2)
     segment.label:SetPoint("LEFT", segment.frame, "LEFT", 0, 0)
     segment.label:SetPoint("RIGHT", segment.frame, "RIGHT", 0, 0)
     x = x + segment.width
   end
   self.frame:SetSize(self.width or x, height)
+  self.pill:SetFrameLevel(self.frame:GetFrameLevel() + 1)
   self:placePill()   -- sizes may have changed with the theme: settle where they stand now
   self:paintState()
 end
@@ -316,6 +358,7 @@ end
 local function newSegment(widget)
   local segment = {}
   local button = CreateFrame("Button", nil, widget.frame)
+  button:SetFrameLevel(widget.frame:GetFrameLevel() + 2)
   segment.frame = button
   segment.label = newCaption(button)
   script(button, "OnClick", function()
@@ -376,10 +419,12 @@ function UI.Segmented(parent, opts)
   self.segments, self.pool = {}, {}
   local frame = CreateFrame("Frame", nil, parent)
   self.frame = frame
-  self.border = UI.border(frame, "line", "segBg", nil, 1)
-  self.pill = frame:CreateTexture(nil, "ARTWORK")
+  self.border = UI.rounded(frame, { radius = 9, pill = true, fill = "segBg", edge = "line", restyle = false })
+  self.pill = CreateFrame("Frame", nil, frame)
+  self.pill:SetFrameLevel(frame:GetFrameLevel() + 1)
+  self.pillBg = UI.rounded(self.pill, { radius = 7, pill = true, fill = "btn", layer = "ARTWORK", restyle = false })
   UI.restyle(function()
-    UI.fillColor(self.pill, "accent")
+    self.pillBg:paint()
     self:paint()
   end)
   if opts.tooltip ~= nil then UI.Tooltip.attach(frame, opts.tooltip) end
@@ -398,7 +443,7 @@ Card.__index = Card
 function Card:paintState()
   paintOverlay(self)
   self.border:setColors(self.selected and "accent" or (self.enabled and self.hover and "accent" or "line"),
-                        self.selected and "sel" or "page")
+                        self.selected and "sel" or "cardBg")
   self.titleText:SetTextColor(Theme.color(self.selected and "selInk" or "ink"))
   self.captionText:SetTextColor(Theme.color(self.selected and "selInk" or "muted"))
   self.bar:SetAlpha(self.selected and 1 or 0)
@@ -411,13 +456,15 @@ function Card:paint()
   local height = self.height or Theme.metric("cardH")
   local stageH = self.stageHeight or Theme.metric("cardStage")
   frame:SetSize(width, height)
+  self.stageBorder:paint()
+  UI.fillColor(self.bar, "accent")
   self.stage:ClearAllPoints()
   self.stage:SetPoint("TOPLEFT", frame, "TOPLEFT", gap, -gap)
   self.stage:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -gap, -gap)
   self.stage:SetHeight(stageH)
   self.bar:ClearAllPoints()
-  self.bar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-  self.bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  self.bar:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -1)
+  self.bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -1)
   self.bar:SetHeight(UI.px(2, frame))
   self.titleText:ClearAllPoints()
   self.titleText:SetPoint("TOPLEFT", self.stage, "BOTTOMLEFT", 0, -gap)
@@ -449,7 +496,7 @@ function Card:setSelected(on)
   if self.stopAnim then self.stopAnim() end
   local from = self.bar:GetAlpha()
   local to = on and 1 or 0
-  self.border:setColors(on and "accent" or "line", on and "sel" or "page")
+  self.border:setColors(on and "accent" or "line", on and "sel" or "cardBg")
   -- Settle every other color first and put the bar back at from: the run then takes the bar
   -- to its end, and when the run is instant (reduced motion, a hidden card) its last step is
   -- the last word, so the bar cannot be left at the old strength behind it.
@@ -491,11 +538,10 @@ function UI.Card(parent, opts)
   self.width, self.height, self.stageHeight = opts.width, opts.height, opts.stageHeight
   local frame = CreateFrame("Button", nil, parent)
   self.frame = frame
-  self.border = UI.border(frame, "line", "page", nil, 1)
+  self.border = UI.rounded(frame, { radius = 10, fill = "cardBg", edge = "line", restyle = false })
   self.stage = CreateFrame("Frame", nil, frame)   -- takes no mouse: the click lands on the card
-  self.stageBorder = UI.border(self.stage, "line", "stripe", nil, 1)
-  self.bar = frame:CreateTexture(nil, "ARTWORK")
-  UI.restyle(function() UI.fillColor(self.bar, "accent") end)
+  self.stageBorder = UI.rounded(self.stage, { radius = 6, fill = "stripe", edge = "line", restyle = false })
+  self.bar = frame:CreateTexture(nil, "OVERLAY")
   self.overlay = newOverlay(frame)
   self.titleText = frame:CreateFontString(nil, "OVERLAY")
   self.titleText:SetWordWrap(false)
@@ -516,7 +562,7 @@ end
 local Badge = {}
 Badge.__index = Badge
 
-local BADGE_PAD_X = 6
+local BADGE_PAD_X = 8
 local BADGE_H = 18
 local BADGE_DOT = 6
 
@@ -526,6 +572,8 @@ local TONE_EDGE = { muted = "line", accent = "accent", ok = "ok", danger = "dang
 
 function Badge:paint()
   local tone = TONE_BG[self.tone] and self.tone or "muted"
+  local h = self.height or BADGE_H
+  self.border:setRadius(math.floor(h / 2))
   self.border:setColors(TONE_EDGE[tone], TONE_BG[tone])
   UI.font(self.label, "small")
   self.label:SetText(self.text)
@@ -534,7 +582,8 @@ function Badge:paint()
   if self.dot then
     self.dot:SetShown(self.showDot)
     if self.showDot then
-      UI.fillColor(self.dot, TONE_FG[tone])
+      self.dot:SetTexture(DISC)
+      self.dot:SetVertexColor(Theme.color(TONE_FG[tone]))
       self.dot:ClearAllPoints()
       self.dot:SetPoint("LEFT", self.frame, "LEFT", BADGE_PAD_X, 0)
       left = BADGE_PAD_X + BADGE_DOT + 4
@@ -543,7 +592,7 @@ function Badge:paint()
   self.label:ClearAllPoints()
   self.label:SetPoint("LEFT", self.frame, "LEFT", left, 0)
   local w = left + textWidth(self.label) + BADGE_PAD_X
-  self.frame:SetSize(math.max(self.minWidth or 20, w), self.height or BADGE_H)
+  self.frame:SetSize(math.max(self.minWidth or 22, w), h)
 end
 
 function Badge:setText(text)
@@ -556,7 +605,7 @@ function Badge:setTone(tone)
   self:paint()
 end
 
--- A compact pill badge with optional leading status dot.
+-- A compact pill badge with optional leading circular status dot.
 -- opts: text, tone ("muted"|"accent"|"ok"|"danger"), dot (bool), height, minWidth.
 function UI.Badge(parent, opts)
   opts = opts or {}
@@ -565,9 +614,10 @@ function UI.Badge(parent, opts)
   self.tone = opts.tone or "muted"
   self.showDot = opts.dot and true or false
   self.height, self.minWidth = opts.height, opts.minWidth
+  local h = self.height or BADGE_H
   local frame = CreateFrame("Frame", nil, parent)
   self.frame = frame
-  self.border = UI.border(frame, "line", "badgeBg", nil, 1)
+  self.border = UI.rounded(frame, { radius = math.floor(h / 2), pill = true, fill = "badgeBg", edge = "line", restyle = false })
   if self.showDot then
     self.dot = frame:CreateTexture(nil, "ARTWORK")
     self.dot:SetTexture(DISC)
@@ -631,8 +681,8 @@ function Surface:setHeight(h)
   self.frame:SetHeight(h)
 end
 
--- A styled surface card with hairline border, cardBg fill, optional title/subtitle, and an inset
--- body frame. opts: title, subtitle, titleFont ("body"), pad, accentEdge (bool).
+-- A styled rounded surface card with hairline border, cardBg fill, optional title/subtitle, and
+-- an inset body frame. opts: title, subtitle, titleFont ("body"), pad, radius (10), accentEdge (bool).
 function UI.Surface(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, Surface)
@@ -643,7 +693,7 @@ function UI.Surface(parent, opts)
   self.accentEdge = opts.accentEdge and true or false
   local frame = CreateFrame("Frame", nil, parent)
   self.frame = frame
-  self.border = UI.border(frame, "line", "cardBg", nil, 1)
+  self.border = UI.rounded(frame, { radius = opts.radius or 10, fill = "cardBg", edge = "line", restyle = false })
   if opts.title ~= nil then
     self.titleText = frame:CreateFontString(nil, "OVERLAY")
     self.titleText:SetWordWrap(false)

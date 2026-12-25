@@ -22,7 +22,7 @@ local function script(frame, name, ...)
   fn(frame, ...)
 end
 
-local function colorOf(t) return string.format("%g,%g,%g,%g", unpack(t.color)) end
+local function colorOf(t) return string.format("%g,%g,%g,%g", unpack(t.color or t.vertex)) end
 local function token(Theme, key) return string.format("%g,%g,%g,%g", Theme.color(key)) end
 local function inkOf(fs) return string.format("%g,%g,%g,%g", fs:GetTextColor()) end
 
@@ -180,7 +180,7 @@ test("a button is a row high, fits its text and takes its colors from its kind",
   local _, _, w, h = rect(primary.frame)
   eq(h, 22); eq(w, 10 * 6 + 2 * 12, "text plus the theme's padding either side")
   eq(colorOf(primary.border.bg), token(Theme, "btn")); eq(inkOf(primary.label), token(Theme, "btnInk"))
-  eq(select(4, rect(primary.border.top)), 1, "a hairline edge whatever the theme's frame edge")
+  eq(primary.border.radius, 7, "a rounded button edge")
   local plain = place(UI.Button(parent, { text = "Cancel", kind = "plain" }), parent, 10, -40)
   eq(colorOf(plain.border.bg), token(Theme, "btnPlain")); eq(inkOf(plain.label), token(Theme, "btnPlainInk"))
   local danger = place(UI.Button(parent, { text = "Delete", kind = "danger" }), parent, 10, -70)
@@ -220,17 +220,19 @@ test("a button shows hover and pressed states from the theme and drops them on l
   script(button.frame, "OnEnter")
   eq(button.overlay:IsShown(), true); eq(colorOf(button.border.top), token(Theme, "accent"))
   local r, g, b = Theme.color("btnInk")
-  eq(button.overlay.color[1], r); eq(button.overlay.color[2], g); eq(button.overlay.color[3], b)
-  local hoverAlpha = button.overlay.color[4]
+  local ov = button.overlay.color or button.overlay.vertex
+  eq(ov[1], r); eq(ov[2], g); eq(ov[3], b)
+  local hoverAlpha = ov[4]
   truthy(hoverAlpha > 0 and hoverAlpha < 0.5, "a wash, not a cover")
   script(button.frame, "OnMouseDown", "LeftButton")
   r, g, b = Theme.color("shadow")
-  eq(button.overlay.color[1], r); eq(button.overlay.color[2], g); eq(button.overlay.color[3], b)
+  ov = button.overlay.color or button.overlay.vertex
+  eq(ov[1], r); eq(ov[2], g); eq(ov[3], b)
   truthy(within(button.label, button.frame), "the pressed text stays inside")
   script(button.frame, "OnMouseUp", "LeftButton")
-  eq(button.overlay.color[4], hoverAlpha, "back to hover")
+  eq((button.overlay.color or button.overlay.vertex)[4], hoverAlpha, "back to hover")
   Theme.use("modern")
-  eq(button.overlay.color[1], (Theme.color("btnInk")), "the hover follows a theme change")
+  eq((button.overlay.color or button.overlay.vertex)[1], (Theme.color("btnInk")), "the hover follows a theme change")
   script(button.frame, "OnLeave")
   eq(button.overlay:IsShown(), false); eq(colorOf(button.border.top), token(Theme, "line"))
   script(button.frame, "OnEnter"); script(button.frame, "OnMouseDown", "LeftButton")
@@ -553,9 +555,9 @@ test("a theme change paints a button's border once", function()
   local _, UI, Theme = loaded()
   local parent = host()
   local button = place(UI.Button(parent, { text = "Play" }), parent)
-  local heights = counted(button.border.top, "SetHeight")
+  local paints = counted(button.border.top, "SetVertexColor")
   Theme.use("modern")
-  eq(heights.n, 1)
+  eq(paints.n, 1)
   eq(colorOf(button.border.bg), token(Theme, "btn")); eq(colorOf(button.border.top), token(Theme, "line"))
 end)
 

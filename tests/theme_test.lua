@@ -261,7 +261,7 @@ test("UI.border draws a background and four edges inside the frame and recolors 
   eq(border.top.color[1], 0.72)
   eq(#descendants(f), 5)
   Theme.use("modern")
-  eq(border.bg:GetTexture(), nil, "no texture file in the flat theme"); eq(border.bg.color[1], 0.11)
+  eq(border.bg:GetTexture(), nil, "no texture file in the flat theme"); eq(border.bg.color[1], 0.06)
   eq(border.top.color[1], 0.20); eq(rectOf(border.top), "50,149,200,1"); eq(rectOf(border.left), "50,51,1,98")
   Theme.use("blizzard")
   local bg = UI.border(f, nil, "bg", "bg").bg

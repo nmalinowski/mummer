@@ -234,7 +234,7 @@ end)
 
 test("choosing Chatty sets the pacing and the table shows Chatty's numbers", function()
   local ns = loaded()
-  local S = settings(ns)
+  local S = settings(ns, "pacing")
   local asked = {}
   local real = ns.Pacing.set
   ns.Pacing.set = function(name) asked[#asked + 1] = name; return real(name) end
@@ -257,7 +257,7 @@ end)
 
 test("the chatter rate shows under a preset and custom has a slider for its own", function()
   local ns = loaded()
-  local S = settings(ns)
+  local S = settings(ns, "pacing")
   ns.Pacing.set("quiet")
   eq(S.pacing.cells.global.value:GetText(), "1.2 lines/min")
   truthy(findText(S.groups.pacing.frame, ns.L.FAMILY_global))
@@ -284,7 +284,7 @@ end)
 
 test("the chatter budget is explained under every preset; the slider's sentence only under Custom", function()
   local ns = loaded()
-  local S = settings(ns)
+  local S = settings(ns, "pacing")
   local P = S.pacing
   for _, name in ipairs({ "quiet", "moderate", "chatty" }) do
     ns.Pacing.set(name)
@@ -310,7 +310,8 @@ end)
 
 test("Mute all switches the saved muted setting", function()
   local ns = loaded()
-  local S = settings(ns)
+  local S = settings(ns, "pacing")
+  reveal(S, S.pacing.mute.frame)
   click(S.pacing.mute.frame)
   eq(ns.Store.settings().muted, true)
   click(S.pacing.mute.frame)
@@ -394,7 +395,7 @@ test("opened from a paused sidebar the page shows In character, and Carry on let
   click(ns.Sidebar.status)
   eq(ns.Window.current(), "settings")
   local S = ns.SettingsView
-  eq(S.tabs:get(), "voice", "the Voice tab is in front")
+  eq(S.tab, "voice", "the Voice group is brought to the front")
   eq(S.scroll:GetVerticalScroll(), 0, "no scrolling: the tab brought it to the top")
   truthy(visible(S.groups.incharacter.heading.frame), "the In character heading is in view")
   truthy(visible(S.ic.carryOn.frame))
@@ -886,12 +887,12 @@ end)
 test("picking a Settings tab glides its pill there instead of the layout settling it at once", function()
   local ns = loaded(SMALL)
   local S = settings(ns)
-  local look
-  for _, segment in ipairs(S.tabs.segments) do if segment.value == "look" then look = segment end end
-  truthy(look)
+  local about
+  for _, segment in ipairs(S.tabs.segments) do if segment.value == "about" then about = segment end end
+  truthy(about)
   local before = rect(S.tabs.pill)
-  click(look.frame)
-  eq(S.tabs:get(), "look")
+  click(about.frame)
+  eq(S.tabs:get(), "about")
   eq(rect(S.tabs.pill), before, "the pill is still leaving the first tab; only its run of motion moves it")
   advance(0.3)
   truthy(rect(S.tabs.pill) > before, "and the glide arrives on the tab picked")
@@ -959,7 +960,7 @@ test("at the smallest window in each theme every tab's groups fit the page, noth
         last = g
       end
     end
-    S.selectTab("pacing")
+    S.selectTab("places")
     eq(visible(S.groups.about.heading.frame), false, theme.name .. ": About waits on its own tab")
     S.selectTab("keys")
     for _ = 1, 100 do wheel(S.scroll, -1) end
