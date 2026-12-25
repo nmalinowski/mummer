@@ -88,10 +88,10 @@ end
 local function countDetectedIntegrations()
   local n = 0
   if rawget(_G, "TRP3_API") ~= nil then n = n + 1 end
-  if rawget(_G, "mrp") ~= nil or rawget(_G, "msp") ~= nil then n = n + 1 end
+  if rawget(_G, "mrp") ~= nil or (ns.MyRolePlay and ns.MyRolePlay.present()) then n = n + 1 end
   if rawget(_G, "KinshipRP") ~= nil or rawget(_G, "Kinship") ~= nil then n = n + 1 end
   if rawget(_G, "xrp") ~= nil then n = n + 1 end
-  if rawget(_G, "Manners") ~= nil then n = n + 1 end
+  if (ns.Manners and ns.Manners.present()) or rawget(_G, "MannersAPI") ~= nil or rawget(_G, "Manners") ~= nil then n = n + 1 end
   return n
 end
 

@@ -22,7 +22,7 @@ local ADDONS = {
   },
   {
     key = "mrp", tag = "MRP", name = "INTEGRATION_MRP", desc = "INTEGRATION_MRP_DESC",
-    detect = function() return rawget(_G, "mrp") ~= nil or rawget(_G, "msp") ~= nil end,
+    detect = function() return rawget(_G, "mrp") ~= nil or (ns.MyRolePlay and ns.MyRolePlay.present()) end,
   },
   {
     key = "kinship", tag = "KIN", name = "INTEGRATION_KINSHIP", desc = "INTEGRATION_KINSHIP_DESC",
@@ -34,7 +34,7 @@ local ADDONS = {
   },
   {
     key = "manners", tag = "MAN", name = "INTEGRATION_MANNERS", desc = "INTEGRATION_MANNERS_DESC",
-    detect = function() return rawget(_G, "Manners") ~= nil end,
+    detect = function() return (ns.Manners and ns.Manners.present()) or rawget(_G, "MannersAPI") ~= nil or rawget(_G, "Manners") ~= nil end,
   },
 }
 

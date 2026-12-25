@@ -151,11 +151,14 @@ test("Integrations view reports live detected vs not-loaded state and syncs shar
   eq(I.cards[1].status.label:GetText(), ns.L.INTEGRATION_NOT_LOADED)
 
   rawset(_G, "TRP3_API", {})
+  rawset(_G, "msp", { my = {}, char = {} })   -- LibMSP bundled by TRP3/Kinship/XRP must not flag MyRolePlay
   I.refresh()
   ns.Sidebar.refresh()
   eq(I.cards[1].status.label:GetText(), ns.L.INTEGRATION_DETECTED)
-  truthy(tonumber(ns.Sidebar.nav.integrations.badge.label:GetText()) >= 1)
+  eq(I.cards[2].status.label:GetText(), ns.L.INTEGRATION_NOT_LOADED, "bare msp global does not falsely detect MyRolePlay")
+  eq(ns.Sidebar.nav.integrations.badge.label:GetText(), "1", "sidebar badge counts only TRP3, not MRP")
   rawset(_G, "TRP3_API", nil)
+  rawset(_G, "msp", nil)
 
   click(I.motionToggle.frame)
   eq(db.settings.reduceMotion, true)
