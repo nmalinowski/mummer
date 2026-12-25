@@ -15,6 +15,7 @@ ns.Theme.register("blizzard", {
     btn = { 0.54, 0.08, 0.08, 1 }, btnInk = gold, btnPlain = { 0.23, 0.16, 0.09, 1 }, btnPlainInk = gold,
     danger = { 1, 0.25, 0.25, 1 }, ok = { 0.25, 0.85, 0.25, 1 }, shadow = { 0, 0, 0, 0.7 },
     toggleOff = { 0.27, 0.27, 0.27, 0.65 }, segBg = { 0.13, 0.11, 0.09, 0.95 },
+    cardBg = { 0.11, 0.09, 0.07, 1 }, badgeBg = { 0.17, 0.13, 0.08, 1 },
   },
   fonts = {
     head = { FONT, 16, "" },

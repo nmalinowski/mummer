@@ -18,6 +18,7 @@ ns.Theme.register("modern", {
     btn = accent, btnInk = { 0.05, 0.10, 0.09, 1 }, btnPlain = { 0.17, 0.18, 0.22, 1 }, btnPlainInk = ink,
     danger = { 0.90, 0.36, 0.36, 1 }, ok = { 0.35, 0.76, 0.42, 1 }, shadow = { 0, 0, 0, 0.7 },
     toggleOff = { 0.27, 0.27, 0.27, 0.65 }, segBg = { 0.125, 0.125, 0.137, 0.95 },
+    cardBg = { 0.13, 0.14, 0.17, 1 }, badgeBg = { 0.16, 0.17, 0.21, 1 },
   },
   fonts = {
     head = { FONT, 16, "" },

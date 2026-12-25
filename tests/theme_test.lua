@@ -1,7 +1,7 @@
 local TOKENS = {
   colors = { "bg", "page", "side", "title", "titleInk", "ink", "muted", "accent", "line", "stripe", "sel", "selInk",
              "chip", "chipInk", "btn", "btnInk", "btnPlain", "btnPlainInk", "danger", "ok", "shadow",
-             "toggleOff", "segBg" },
+             "toggleOff", "segBg", "cardBg", "badgeBg" },
   fonts = { "head", "body", "small" },
   textures = { "bg", "page", "side", "title", "button", "edge" },
   metrics = { "pad", "gap", "row", "edge", "titleBar",

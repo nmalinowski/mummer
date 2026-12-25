@@ -63,9 +63,13 @@ local function paintPanel(colors)
     -- A light panel: the page a shade lighter still, the side and title bar a shade darker.
     colors.page = lighten(panel, 0.3)
     colors.side = darken(panel, 0.9)
+    colors.cardBg = lighten(panel, 0.18)
+    colors.badgeBg = darken(panel, 0.88)
   else
     colors.page = lighten(panel, 0.04)
     colors.side = darken(panel, 0.75)
+    colors.cardBg = lighten(panel, 0.08)
+    colors.badgeBg = lighten(panel, 0.12)
   end
   colors.title = colors.side
   if light then

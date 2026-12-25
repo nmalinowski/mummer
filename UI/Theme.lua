@@ -9,7 +9,7 @@ local Theme = {}
 local AUTO, DEFAULT, PREFERRED = "auto", "storybook", "ellesmere"
 local COLORS = { "bg", "page", "side", "title", "titleInk", "ink", "muted", "accent", "line", "stripe", "sel", "selInk",
                  "chip", "chipInk", "btn", "btnInk", "btnPlain", "btnPlainInk", "danger", "ok", "shadow",
-                 "toggleOff", "segBg" }
+                 "toggleOff", "segBg", "cardBg", "badgeBg" }
 local FONTS = { "head", "body", "small" }
 local TEXTURES = { "bg", "page", "side", "title", "button", "edge" }
 local METRICS = { "pad", "gap", "row", "edge", "titleBar",

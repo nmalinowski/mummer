@@ -171,6 +171,18 @@ function UI.Edit(parent, opts)
   placeholder:SetJustifyV("MIDDLE")
   placeholder:SetPoint("LEFT", frame, "LEFT", INSET, 0)
   placeholder:SetPoint("RIGHT", frame, "RIGHT", -INSET, 0)
+  if opts.minLabel then
+    self.minCaption = frame:CreateFontString(nil, "OVERLAY")
+    self.minCaption:SetWordWrap(false)
+    self.minCaption:SetJustifyH("LEFT")
+    self.minCaption:SetText(tostring(opts.minLabel))
+  end
+  if opts.maxLabel then
+    self.maxCaption = frame:CreateFontString(nil, "OVERLAY")
+    self.maxCaption:SetWordWrap(false)
+    self.maxCaption:SetJustifyH("RIGHT")
+    self.maxCaption:SetText(tostring(opts.maxLabel))
+  end
   UI.restyle(function() self:paint() end)
   setText(self, opts.text)
 
@@ -320,6 +332,18 @@ function UI.TextArea(parent, opts)
   counter:SetJustifyH("RIGHT")
   counter:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -INSET, INSET - 1)
   counter:SetShown(self.maxBytes ~= nil)
+  if opts.minLabel then
+    self.minCaption = frame:CreateFontString(nil, "OVERLAY")
+    self.minCaption:SetWordWrap(false)
+    self.minCaption:SetJustifyH("LEFT")
+    self.minCaption:SetText(tostring(opts.minLabel))
+  end
+  if opts.maxLabel then
+    self.maxCaption = frame:CreateFontString(nil, "OVERLAY")
+    self.maxCaption:SetWordWrap(false)
+    self.maxCaption:SetJustifyH("RIGHT")
+    self.maxCaption:SetText(tostring(opts.maxLabel))
+  end
   UI.restyle(function() self:paint() end)
   setText(self, opts.text)
 
@@ -404,22 +428,43 @@ end
 function Slider:paint()
   local frame, track, text = self.frame, self.track, self.valueText
   local gap = Theme.metric("gap")
-  frame:SetSize(self.width, Theme.metric("row"))
+  local row = Theme.metric("row")
+  local extra = (self.minCaption or self.maxCaption) and 14 or 0
+  frame:SetSize(self.width, row + extra)
   UI.font(text, "body")
   text:SetTextColor(Theme.color("ink"))
   track:ClearAllPoints()
-  track:SetPoint("LEFT", frame, "LEFT", 0, 0)
-  track:SetPoint("RIGHT", frame, "RIGHT", -((self.valueBox and VALUE_BOX_W or VALUE_W) + gap), 0)
+  track:SetPoint("LEFT", frame, "LEFT", 0, extra / 2)
+  track:SetPoint("RIGHT", frame, "RIGHT", -((self.valueBox and VALUE_BOX_W or VALUE_W) + gap), extra / 2)
   UI.fillColor(self.trackTexture, "line")
   UI.fillColor(self.fill, "accent")
   UI.fillColor(self.thumbTexture, "accent")
   if self.valueBox then
     local boxFrame, box = self.valueBoxFrame, self.valueBox
     boxFrame:ClearAllPoints()
-    boxFrame:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
-    boxFrame:SetSize(VALUE_BOX_W, Theme.metric("row"))
-    UI.font(box, "body")
-    box:SetTextColor(Theme.color("ink"))
+    boxFrame:SetPoint("RIGHT", frame, "RIGHT", 0, extra / 2)
+    boxFrame:SetSize(VALUE_BOX_W, row)
+    if self.badge then
+      self.valueBoxBorder:setColors(self.boxFocused and "accent" or "accent", "sel")
+      UI.font(box, "small")
+      box:SetTextColor(Theme.color("selInk"))
+    else
+      self.valueBoxBorder:setColors(self.boxFocused and "accent" or "line", "page")
+      UI.font(box, "body")
+      box:SetTextColor(Theme.color("ink"))
+    end
+  end
+  if self.minCaption then
+    UI.font(self.minCaption, "small")
+    self.minCaption:SetTextColor(Theme.color("muted"))
+    self.minCaption:ClearAllPoints()
+    self.minCaption:SetPoint("TOPLEFT", track, "BOTTOMLEFT", 0, -4)
+  end
+  if self.maxCaption then
+    UI.font(self.maxCaption, "small")
+    self.maxCaption:SetTextColor(Theme.color("muted"))
+    self.maxCaption:ClearAllPoints()
+    self.maxCaption:SetPoint("TOPRIGHT", track, "BOTTOMRIGHT", 0, -4)
   end
   self:place()
 end
@@ -556,6 +601,7 @@ function UI.Slider(parent, opts)
   self.step = type(opts.step) == "number" and opts.step >= 0 and opts.step or 1
   self.format = type(opts.format) == "string" and opts.format or "%d"
   self.onChange, self.width = opts.onChange, opts.width or SLIDER_WIDTH
+  self.badge = opts.badge and true or false
   self.enabled, self.dragging = true, false
   self.value = snap(self, type(opts.value) == "number" and opts.value or lo)
   self.shownValue = self.value
@@ -605,6 +651,18 @@ function UI.Slider(parent, opts)
       self:place()
     end, "SliderBox.escape")
     script(box, "OnHide", function() box:ClearFocus() end, "SliderBox.hide")
+  end
+  if opts.minLabel then
+    self.minCaption = frame:CreateFontString(nil, "OVERLAY")
+    self.minCaption:SetWordWrap(false)
+    self.minCaption:SetJustifyH("LEFT")
+    self.minCaption:SetText(tostring(opts.minLabel))
+  end
+  if opts.maxLabel then
+    self.maxCaption = frame:CreateFontString(nil, "OVERLAY")
+    self.maxCaption:SetWordWrap(false)
+    self.maxCaption:SetJustifyH("RIGHT")
+    self.maxCaption:SetText(tostring(opts.maxLabel))
   end
   UI.restyle(function() self:paint() end)
 

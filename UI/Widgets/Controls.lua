@@ -508,3 +508,153 @@ function UI.Card(parent, opts)
   if type(opts.stage) == "function" then opts.stage(self.stage, self) end
   return self
 end
+
+----------------------------------------------------------------------------------------------------
+-- Badge
+----------------------------------------------------------------------------------------------------
+
+local Badge = {}
+Badge.__index = Badge
+
+local BADGE_PAD_X = 6
+local BADGE_H = 18
+local BADGE_DOT = 6
+
+local TONE_BG = { muted = "badgeBg", accent = "sel", ok = "sel", danger = "badgeBg" }
+local TONE_FG = { muted = "muted", accent = "selInk", ok = "ok", danger = "danger" }
+local TONE_EDGE = { muted = "line", accent = "accent", ok = "ok", danger = "danger" }
+
+function Badge:paint()
+  local tone = TONE_BG[self.tone] and self.tone or "muted"
+  self.border:setColors(TONE_EDGE[tone], TONE_BG[tone])
+  UI.font(self.label, "small")
+  self.label:SetText(self.text)
+  self.label:SetTextColor(Theme.color(TONE_FG[tone]))
+  local left = BADGE_PAD_X
+  if self.dot then
+    self.dot:SetShown(self.showDot)
+    if self.showDot then
+      UI.fillColor(self.dot, TONE_FG[tone])
+      self.dot:ClearAllPoints()
+      self.dot:SetPoint("LEFT", self.frame, "LEFT", BADGE_PAD_X, 0)
+      left = BADGE_PAD_X + BADGE_DOT + 4
+    end
+  end
+  self.label:ClearAllPoints()
+  self.label:SetPoint("LEFT", self.frame, "LEFT", left, 0)
+  local w = left + textWidth(self.label) + BADGE_PAD_X
+  self.frame:SetSize(math.max(self.minWidth or 20, w), self.height or BADGE_H)
+end
+
+function Badge:setText(text)
+  self.text = asText(text)
+  self:paint()
+end
+
+function Badge:setTone(tone)
+  self.tone = tone or "muted"
+  self:paint()
+end
+
+-- A compact pill badge with optional leading status dot.
+-- opts: text, tone ("muted"|"accent"|"ok"|"danger"), dot (bool), height, minWidth.
+function UI.Badge(parent, opts)
+  opts = opts or {}
+  local self = setmetatable({}, Badge)
+  self.text = asText(opts.text)
+  self.tone = opts.tone or "muted"
+  self.showDot = opts.dot and true or false
+  self.height, self.minWidth = opts.height, opts.minWidth
+  local frame = CreateFrame("Frame", nil, parent)
+  self.frame = frame
+  self.border = UI.border(frame, "line", "badgeBg", nil, 1)
+  if self.showDot then
+    self.dot = frame:CreateTexture(nil, "ARTWORK")
+    self.dot:SetTexture(DISC)
+    self.dot:SetSize(BADGE_DOT, BADGE_DOT)
+  end
+  self.label = frame:CreateFontString(nil, "OVERLAY")
+  self.label:SetWordWrap(false)
+  self.label:SetJustifyH("LEFT")
+  UI.restyle(function() self:paint() end)
+  return self
+end
+
+----------------------------------------------------------------------------------------------------
+-- Panel
+----------------------------------------------------------------------------------------------------
+
+local Panel = {}
+Panel.__index = Panel
+
+function Panel:paint()
+  local pad = self.pad or Theme.metric("pad")
+  self.border:setColors(self.accentEdge and "accent" or "line", "cardBg")
+  local top = pad
+  if self.titleText then
+    UI.font(self.titleText, self.titleFont or "body")
+    self.titleText:SetTextColor(Theme.color("ink"))
+    self.titleText:SetText(self.title)
+    self.titleText:ClearAllPoints()
+    self.titleText:SetPoint("TOPLEFT", self.frame, "TOPLEFT", pad, -top)
+    self.titleText:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", -pad, -top)
+    self.titleText:SetShown(self.title ~= "")
+    if self.title ~= "" then top = top + (self.titleText:GetStringHeight() > 0 and self.titleText:GetStringHeight() or 14) + 2 end
+  end
+  if self.subtitleText then
+    UI.font(self.subtitleText, "small")
+    self.subtitleText:SetTextColor(Theme.color("muted"))
+    self.subtitleText:SetText(self.subtitle)
+    self.subtitleText:ClearAllPoints()
+    self.subtitleText:SetPoint("TOPLEFT", self.frame, "TOPLEFT", pad, -top)
+    self.subtitleText:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", -pad, -top)
+    self.subtitleText:SetShown(self.subtitle ~= "")
+    if self.subtitle ~= "" then top = top + (self.subtitleText:GetStringHeight() > 0 and self.subtitleText:GetStringHeight() or 12) + Theme.metric("gap") end
+  end
+  self.body:ClearAllPoints()
+  self.body:SetPoint("TOPLEFT", self.frame, "TOPLEFT", pad, -top)
+  self.body:SetPoint("BOTTOMRIGHT", self.frame, "BOTTOMRIGHT", -pad, pad)
+  self.headerHeight = top
+end
+
+function Panel:setTitle(text)
+  self.title = asText(text)
+  self:paint()
+end
+
+function Panel:setSubtitle(text)
+  self.subtitle = asText(text)
+  self:paint()
+end
+
+function Panel:setHeight(h)
+  self.frame:SetHeight(h)
+end
+
+-- A styled surface card with hairline border, cardBg fill, optional title/subtitle, and an inset
+-- body frame. opts: title, subtitle, titleFont ("body"), pad, accentEdge (bool).
+function UI.Panel(parent, opts)
+  opts = opts or {}
+  local self = setmetatable({}, Panel)
+  self.title = asText(opts.title)
+  self.subtitle = asText(opts.subtitle)
+  self.titleFont = opts.titleFont
+  self.pad = opts.pad
+  self.accentEdge = opts.accentEdge and true or false
+  local frame = CreateFrame("Frame", nil, parent)
+  self.frame = frame
+  self.border = UI.border(frame, "line", "cardBg", nil, 1)
+  if opts.title ~= nil then
+    self.titleText = frame:CreateFontString(nil, "OVERLAY")
+    self.titleText:SetWordWrap(false)
+    self.titleText:SetJustifyH("LEFT")
+  end
+  if opts.subtitle ~= nil then
+    self.subtitleText = frame:CreateFontString(nil, "OVERLAY")
+    self.subtitleText:SetWordWrap(true)
+    self.subtitleText:SetJustifyH("LEFT")
+  end
+  self.body = CreateFrame("Frame", nil, frame)
+  UI.restyle(function() self:paint() end)
+  return self
+end
