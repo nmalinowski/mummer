@@ -145,7 +145,8 @@ local function layout()
   y = y + rows * CARD_H + (rows - 1) * gap + pad
 
   -- Shared toggles panel
-  local sharedH = 114
+  local sharedPad = I.sharedPanel.pad or pad
+  local sharedH = math.max(114, (I.sharedPanel.headerHeight or 30) + 3 * Theme.metric("row") + 12 + sharedPad)
   I.sharedPanel.frame:ClearAllPoints()
   I.sharedPanel.frame:SetPoint("TOPLEFT", I.body, "TOPLEFT", pad, -y)
   I.sharedPanel.frame:SetSize(innerW, sharedH)

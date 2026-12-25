@@ -404,6 +404,7 @@ local function openEditor(what, text)
   editor.area:set(text or "")
   editor.frame:Show()
   counterPaint()
+  if Page.segment and Page.segment() ~= "lines" then Page.showSegment("lines") end
   Page.layout()
   editor.area:focus()
   if editor.frame.top then Page.reveal(Lines.part, editor.frame.top, editor.frame:GetHeight()) end
@@ -803,7 +804,10 @@ local function build(parent)
     end
   end, "Lines.tick")
   ns.Client.listen("PLAYER_TARGET_CHANGED", function() Lines.updatePreview() end)
-  script(frame, "OnHide", function() Lines.closePaste() Lines.closeScript() end, "Lines.hide")
+  script(frame, "OnHide", function()
+    if hoverRow then unhover() end
+    Lines.closePaste(); Lines.closeScript()
+  end, "Lines.hide")
   Lines.part = { frame = frame, refresh = refresh, layout = layout }
   return Lines.part
 end

@@ -241,6 +241,7 @@ local function buildTitleBar(frame)
   Window.versionBadge = UI.Badge(title, { text = VERSION_TEXT, tone = "muted", height = 22 })
   Window.masterToggle = UI.Toggle(title, {
     label = L.WINDOW_MASTER_TOGGLE,
+    labelColor = "titleInk",
     value = true,
     tooltip = L.WINDOW_MASTER_TIP,
     onChange = function(on) ns.Store.setMuted(not on) end,

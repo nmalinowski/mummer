@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.4.1
+
+- **Overview & Pacing controls:** The Overview quick toggle for "Hide window in combat" and the Pacing "Prime expiry" slider now save their changes instead of silently reverting. Overview session counters and "Last spoke" also refresh live while the window is open.
+- **Voice & Accent, Profiles, and Storybook theme polish:** Manners options on the Voice & Accent tab now display localized labels instead of raw keys. Selected dialect and voice card titles use the theme accent color so they stay legible in Storybook, and the titlebar master toggle uses the titlebar text color.
+- **UI layout & tooltips:** Fixed conflicting vertical text anchors on Sidebar, Overview, Scenes, Voice & Accent, and Profiles cards, plus dynamic heights for the Overview status panels, Manners panel, and Integrations shared toggles panel so controls are not clipped. Restored the voice switcher hover tooltip on the sidebar, wired control-level tooltips and hover borders on segmented controls, and fixed two-column Favorites keybinding row heights when captions wrap.
+- **Scene page:** Editing a line from another segment now switches back to the Lines tab automatically, hiding the Lines tab clears any stuck row hover bar, and the pinned "Just now" strip updates immediately on new lines even when the When tab is not active.
+- **Early-event & Retail 12 safety:** Services, Favors, and Stage Calendar now guard against chat or calendar events arriving before `ADDON_LOADED`. Addon link clicks and stage line matching handle Retail 12 secret values safely without falsely advancing punctuation-only lines, and `social.friendOnline` ignores stale settle timers across quick zone transitions.
+- **Performance:** Total RP 3 and Kinship RP no longer leave 1-second polling tickers running when those addons are not installed. Services skips tongue-channel parsing on chat channels for classes other than Mage and Warlock. Aura gained/ended moments share one `UNIT_AURA` scan and skip Retail 12 combat aura storms, and "Someone buffs me" reuses its aura key table without per-aura allocations on unchanged refreshes.
+
 ## 3.4.0
 
 - **EllesmereUI-inspired menu overhaul:** One product-grade window with a titlebar master enable toggle, version pill, character/voice header card, and a 3-group left rail (`MENU`: Overview, Scenes, Voice & Accent, Pacing, Context Wheel; `WORLD`: Stage, Favors, Activity, Journal; `CONNECT`: Integrations, Profiles & Themes, Places & Keys) with live count badges.

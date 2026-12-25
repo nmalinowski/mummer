@@ -211,8 +211,8 @@ local function layout()
 
   if mrpShown then
     Sidebar.mrp.frame:ClearAllPoints()
-    Sidebar.mrp.frame:SetPoint("TOPLEFT", Sidebar.avatar, "BOTTOMLEFT", 0, -4)
-    Sidebar.mrp.frame:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
+    Sidebar.mrp.frame:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -36)
+    Sidebar.mrp.frame:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, -36)
   end
 
   -- Compute nav row height so all 3 groups and 12 items always fit cleanly
@@ -409,9 +409,9 @@ function Sidebar.build(parent)
   Sidebar.voiceName:SetJustifyH("LEFT")
   Sidebar.voiceName:SetPoint("LEFT", voiceButton, "LEFT", 6, 0)
   Sidebar.voiceName:SetPoint("RIGHT", Sidebar.voiceArrow, "LEFT", -NAME_ARROW_GAP, 0)
-  UI.Tooltip.attach(voiceButton, L.VOICE_MENU_TIP)
   script(voiceButton, "OnEnter", function() Sidebar.voiceBg:tint("accent") end, "Sidebar.voiceHover")
   script(voiceButton, "OnLeave", function() Sidebar.voiceBg:tint("line") end, "Sidebar.voiceHover")
+  UI.Tooltip.attach(voiceButton, L.VOICE_MENU_TIP)
   script(voiceButton, "OnClick", voiceMenu, "Sidebar.voices")
 
   local status = CreateFrame("Button", nil, body)

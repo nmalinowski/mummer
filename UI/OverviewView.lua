@@ -96,13 +96,13 @@ local function makeMetricCard(parent, heading)
   panel.value:SetWordWrap(false)
   panel.value:SetJustifyH("LEFT")
   panel.value:SetPoint("TOPLEFT", panel.head, "BOTTOMLEFT", 0, -4)
-  panel.value:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, -4)
+  panel.value:SetPoint("TOPRIGHT", panel.head, "BOTTOMRIGHT", 0, -4)
 
   panel.sub = body:CreateFontString(nil, "OVERLAY")
   panel.sub:SetWordWrap(false)
   panel.sub:SetJustifyH("LEFT")
   panel.sub:SetPoint("TOPLEFT", panel.value, "BOTTOMLEFT", 0, -3)
-  panel.sub:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, -3)
+  panel.sub:SetPoint("TOPRIGHT", panel.value, "BOTTOMRIGHT", 0, -3)
 
   UI.restyle(function()
     UI.font(panel.head, "small"); panel.head:SetTextColor(Theme.color("muted"))
@@ -204,24 +204,27 @@ local function layout()
   y = y + mRows * METRIC_H + (mRows - 1) * gap + pad
 
   -- 2 Status panels (side by side when >= 480, else stacked)
+  local statusPad = O.armedPanel.pad or pad
+  local statusHead = math.max(O.armedPanel.headerHeight or 44, O.sessionPanel.headerHeight or 44)
+  local statusH = math.max(STATUS_H, statusHead + #O.armedRows * 22 + statusPad)
   if innerW >= 480 then
     local halfW = (innerW - gap) / 2
     O.armedPanel.frame:ClearAllPoints()
     O.armedPanel.frame:SetPoint("TOPLEFT", O.body, "TOPLEFT", pad, -y)
-    O.armedPanel.frame:SetSize(halfW, STATUS_H)
+    O.armedPanel.frame:SetSize(halfW, statusH)
     O.sessionPanel.frame:ClearAllPoints()
     O.sessionPanel.frame:SetPoint("TOPLEFT", O.body, "TOPLEFT", pad + halfW + gap, -y)
-    O.sessionPanel.frame:SetSize(halfW, STATUS_H)
-    y = y + STATUS_H + pad
+    O.sessionPanel.frame:SetSize(halfW, statusH)
+    y = y + statusH + pad
   else
     O.armedPanel.frame:ClearAllPoints()
     O.armedPanel.frame:SetPoint("TOPLEFT", O.body, "TOPLEFT", pad, -y)
-    O.armedPanel.frame:SetSize(innerW, STATUS_H)
-    y = y + STATUS_H + gap
+    O.armedPanel.frame:SetSize(innerW, statusH)
+    y = y + statusH + gap
     O.sessionPanel.frame:ClearAllPoints()
     O.sessionPanel.frame:SetPoint("TOPLEFT", O.body, "TOPLEFT", pad, -y)
-    O.sessionPanel.frame:SetSize(innerW, STATUS_H)
-    y = y + STATUS_H + pad
+    O.sessionPanel.frame:SetSize(innerW, statusH)
+    y = y + statusH + pad
   end
 
   local function stackKV(panel, rows)
@@ -378,7 +381,7 @@ function Overview.build(parent)
     makeToggleRow(O.togglesPanel.body, L.OVERVIEW_TOGGLE_IC, L.OVERVIEW_TOGGLE_IC_DESC,
       function(on) ns.Persona.setManual(not on) end),
     makeToggleRow(O.togglesPanel.body, L.OVERVIEW_TOGGLE_COMBAT, L.OVERVIEW_TOGGLE_COMBAT_DESC,
-      function(on) ns.Store.setSetting("hideInCombat", on) end),
+      function(on) ns.Store.setHideInCombat(on) end),
     makeToggleRow(O.togglesPanel.body, L.OVERVIEW_TOGGLE_INSTANCES, L.OVERVIEW_TOGGLE_INSTANCES_DESC,
       function(on) ns.Store.setQuietInstances(on and "all" or "off") end),
   }
@@ -393,6 +396,10 @@ function Overview.build(parent)
   end)
   return frame
 end
+
+ns.Bus.on("log.added", function()
+  if O.frame and O.frame:IsShown() then Overview.refresh() end
+end)
 
 ns.Window.view("overview", {
   build = Overview.build,

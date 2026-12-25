@@ -232,7 +232,7 @@ function PacingView.build(parent)
     min = 5, max = 120, step = 5, format = "%d s", badge = true,
     minLabel = L.PACING_PRIME_MIN, maxLabel = L.PACING_PRIME_MAX,
     width = 300,
-    onChange = function(val) ns.Store.setSetting("primeExpiry", val) end,
+    onChange = function(val) ns.Store.setPrimeExpiry(val) end,
   })
 
   P.quietPanel = UI.Surface(body, { pad = 12 })
