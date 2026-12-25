@@ -82,7 +82,7 @@ local function quietLabel(val)
 end
 
 local function makeMetricCard(parent, heading)
-  local panel = UI.Panel(parent, { pad = 10 })
+  local panel = UI.Surface(parent, { pad = 10 })
   local body = panel.body
   panel.head = body:CreateFontString(nil, "OVERLAY")
   panel.head:SetWordWrap(false)
@@ -355,7 +355,7 @@ function Overview.build(parent)
     makeMetricCard(body, L.OVERVIEW_METRIC_LAST),
   }
 
-  O.armedPanel = UI.Panel(body, { title = L.OVERVIEW_ARMED_TITLE, subtitle = L.OVERVIEW_ARMED_SUB, pad = 12 })
+  O.armedPanel = UI.Surface(body, { title = L.OVERVIEW_ARMED_TITLE, subtitle = L.OVERVIEW_ARMED_SUB, pad = 12 })
   O.armedRows = {
     makeKVRow(O.armedPanel.body, L.OVERVIEW_KV_VOICE),
     makeKVRow(O.armedPanel.body, L.OVERVIEW_KV_PACING),
@@ -363,7 +363,7 @@ function Overview.build(parent)
     makeKVRow(O.armedPanel.body, L.OVERVIEW_KV_QUIET),
   }
 
-  O.sessionPanel = UI.Panel(body, { title = L.OVERVIEW_SESSION_TITLE, subtitle = L.OVERVIEW_SESSION_SUB, pad = 12 })
+  O.sessionPanel = UI.Surface(body, { title = L.OVERVIEW_SESSION_TITLE, subtitle = L.OVERVIEW_SESSION_SUB, pad = 12 })
   O.sessionRows = {
     makeKVRow(O.sessionPanel.body, L.OVERVIEW_KV_SPOKEN),
     makeKVRow(O.sessionPanel.body, L.OVERVIEW_KV_PRIMED),
@@ -371,7 +371,7 @@ function Overview.build(parent)
     makeKVRow(O.sessionPanel.body, L.OVERVIEW_KV_SCENES),
   }
 
-  O.togglesPanel = UI.Panel(body, { pad = 12 })
+  O.togglesPanel = UI.Surface(body, { pad = 12 })
   O.toggles = {
     makeToggleRow(O.togglesPanel.body, L.OVERVIEW_TOGGLE_AUTO, L.OVERVIEW_TOGGLE_AUTO_DESC,
       function(on) ns.Store.setMuted(not on) end),

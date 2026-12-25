@@ -348,7 +348,7 @@ function Sidebar.build(parent)
   Sidebar.rule:SetWidth(1)
 
   -- Profile header card
-  Sidebar.profileCard = UI.Panel(frame, { pad = 8 })
+  Sidebar.profileCard = UI.Surface(frame, { pad = 8 })
   local body = Sidebar.profileCard.body
 
   local avatar = CreateFrame("Frame", nil, body)

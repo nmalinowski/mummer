@@ -131,7 +131,7 @@ local function paintCard(card)
 end
 
 local function makeCard(parent)
-  local panel = UI.Panel(parent, { pad = 10 })
+  local panel = UI.Surface(parent, { pad = 10 })
   local body = panel.body
   local card = { panel = panel, frame = panel.frame, sceneEnabled = true }
 

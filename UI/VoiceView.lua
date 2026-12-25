@@ -75,7 +75,7 @@ end
 
 local function makeDialectCard(parent)
   local btn = CreateFrame("Button", nil, parent)
-  local panel = UI.Panel(btn, { pad = 8 })
+  local panel = UI.Surface(btn, { pad = 8 })
   panel.frame:SetAllPoints(btn)
   local body = panel.body
   local card = { frame = btn, panel = panel, selected = false }
@@ -341,7 +341,7 @@ function VoiceView.build(parent)
 
   -- Dialect pane
   V.dialectPane = CreateFrame("Frame", nil, body)
-  V.intensityPanel = UI.Panel(V.dialectPane, {
+  V.intensityPanel = UI.Surface(V.dialectPane, {
     title = L.VOICE_INTENSITY_TITLE,
     subtitle = L.VOICE_INTENSITY_SUB,
     pad = 12,
@@ -361,7 +361,7 @@ function VoiceView.build(parent)
     end,
   })
 
-  V.previewPanel = UI.Panel(V.dialectPane, {
+  V.previewPanel = UI.Surface(V.dialectPane, {
     title = L.VOICE_PREVIEW_TITLE,
     subtitle = L.VOICE_PREVIEW_SUB,
     pad = 12,
@@ -370,7 +370,7 @@ function VoiceView.build(parent)
 
   -- Tongue pane
   V.tonguePane = CreateFrame("Frame", nil, body)
-  V.tonguePanel = UI.Panel(V.tonguePane, {
+  V.tonguePanel = UI.Surface(V.tonguePane, {
     title = L.NAV_TONGUE,
     subtitle = L.VOICE_TONGUE_SUB,
     pad = 12,
@@ -390,7 +390,7 @@ function VoiceView.build(parent)
 
   -- Manners pane
   V.mannersPane = CreateFrame("Frame", nil, body)
-  V.mannersPanel = UI.Panel(V.mannersPane, {
+  V.mannersPanel = UI.Surface(V.mannersPane, {
     title = L.VOICE_TAB_MANNERS,
     subtitle = L.VOICE_MANNERS_SUB,
     pad = 12,

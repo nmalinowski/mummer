@@ -71,7 +71,7 @@ local function scrollTo(offset)
 end
 
 local function makeAddonCard(parent, def)
-  local panel = UI.Panel(parent, { pad = 10 })
+  local panel = UI.Surface(parent, { pad = 10 })
   local body = panel.body
   local card = { def = def, panel = panel, frame = panel.frame }
 
@@ -208,7 +208,7 @@ function IntegrationsView.build(parent)
     I.cards[idx] = makeAddonCard(body, def)
   end
 
-  I.sharedPanel = UI.Panel(body, { title = L.INTEGRATIONS_SHARED_TITLE, pad = 12 })
+  I.sharedPanel = UI.Surface(body, { title = L.INTEGRATIONS_SHARED_TITLE, pad = 12 })
   I.icToggle = UI.Toggle(I.sharedPanel.body, {
     label = L.OVERVIEW_TOGGLE_IC,
     onChange = function(on) ns.Persona.setManual(not on) end,

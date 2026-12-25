@@ -211,7 +211,7 @@ function PacingView.build(parent)
     onChange = function(val) ns.Pacing.set(val) end,
   })
 
-  P.chancePanel = UI.Panel(body, {
+  P.chancePanel = UI.Surface(body, {
     title = L.SETTINGS_GLOBAL_CHANCE,
     subtitle = L.PACING_GLOBAL_WHY,
     pad = 12,
@@ -223,7 +223,7 @@ function PacingView.build(parent)
     onChange = function(val) ns.Pacing.setGlobalChance(val) end,
   })
 
-  P.primePanel = UI.Panel(body, {
+  P.primePanel = UI.Surface(body, {
     title = L.PACING_PRIME_TITLE,
     subtitle = L.PACING_PRIME_SUB,
     pad = 12,
@@ -235,7 +235,7 @@ function PacingView.build(parent)
     onChange = function(val) ns.Store.setSetting("primeExpiry", val) end,
   })
 
-  P.quietPanel = UI.Panel(body, { pad = 12 })
+  P.quietPanel = UI.Surface(body, { pad = 12 })
   P.muteToggle = UI.Toggle(P.quietPanel.body, {
     label = L.SETTINGS_MUTE,
     tooltip = L.SETTINGS_MUTE_TIP,
@@ -253,7 +253,7 @@ function PacingView.build(parent)
     onChange = function(val) ns.Store.setQuietInstances(val) end,
   })
 
-  P.tablePanel = UI.Panel(body, { title = L.PACING_BREAKDOWN_TITLE, subtitle = "", pad = 12 })
+  P.tablePanel = UI.Surface(body, { title = L.PACING_BREAKDOWN_TITLE, subtitle = "", pad = 12 })
   P.cells = {}
   for i = 1, #FAMILIES + 1 do
     local rowFrame = CreateFrame("Frame", nil, P.tablePanel.body)

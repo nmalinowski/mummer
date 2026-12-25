@@ -581,13 +581,13 @@ function UI.Badge(parent, opts)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Panel
+-- Surface
 ----------------------------------------------------------------------------------------------------
 
-local Panel = {}
-Panel.__index = Panel
+local Surface = {}
+Surface.__index = Surface
 
-function Panel:paint()
+function Surface:paint()
   local pad = self.pad or Theme.metric("pad")
   self.border:setColors(self.accentEdge and "accent" or "line", "cardBg")
   local top = pad
@@ -617,25 +617,25 @@ function Panel:paint()
   self.headerHeight = top
 end
 
-function Panel:setTitle(text)
+function Surface:setTitle(text)
   self.title = asText(text)
   self:paint()
 end
 
-function Panel:setSubtitle(text)
+function Surface:setSubtitle(text)
   self.subtitle = asText(text)
   self:paint()
 end
 
-function Panel:setHeight(h)
+function Surface:setHeight(h)
   self.frame:SetHeight(h)
 end
 
 -- A styled surface card with hairline border, cardBg fill, optional title/subtitle, and an inset
 -- body frame. opts: title, subtitle, titleFont ("body"), pad, accentEdge (bool).
-function UI.Panel(parent, opts)
+function UI.Surface(parent, opts)
   opts = opts or {}
-  local self = setmetatable({}, Panel)
+  local self = setmetatable({}, Surface)
   self.title = asText(opts.title)
   self.subtitle = asText(opts.subtitle)
   self.titleFont = opts.titleFont

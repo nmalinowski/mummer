@@ -182,11 +182,11 @@ test("UI.Badge renders text, dot and tone and repaints across themes", function(
   eq(#printed(), 0)
 end)
 
-test("UI.Panel renders surface card with title, subtitle and body without restyle leaks", function()
+test("UI.Surface renders surface card with title, subtitle and body without restyle leaks", function()
   local _, UI, Theme = loaded()
   local parent = host()
   local before = UI.restyleCount()
-  local panel = place(UI.Panel(parent, { title = "Armed", subtitle = "Ready to speak" }), parent)
+  local panel = place(UI.Surface(parent, { title = "Armed", subtitle = "Ready to speak" }), parent)
   panel.frame:SetSize(240, 120)
   eq(panel.titleText:GetText(), "Armed")
   eq(panel.subtitleText:GetText(), "Ready to speak")

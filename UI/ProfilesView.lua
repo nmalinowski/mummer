@@ -98,7 +98,7 @@ end
 
 local function makeVoiceCard(parent)
   local btn = CreateFrame("Button", nil, parent)
-  local panel = UI.Panel(btn, { pad = 10 })
+  local panel = UI.Surface(btn, { pad = 10 })
   panel.frame:SetAllPoints(btn)
   local body = panel.body
   local card = { frame = btn, panel = panel, selected = false }
@@ -304,13 +304,13 @@ function ProfilesView.build(parent)
     onClick = function() ns.Window.open("settings", "share") end,
   })
 
-  P.themePanel = UI.Panel(body, {
+  P.themePanel = UI.Surface(body, {
     title = L.PROFILES_THEME_TITLE,
     subtitle = L.PROFILES_THEME_SUB,
     pad = 12,
   })
 
-  P.voicesPanel = UI.Panel(body, {
+  P.voicesPanel = UI.Surface(body, {
     title = L.PROFILES_VOICES_TITLE,
     subtitle = L.PROFILES_VOICES_SUB,
     pad = 12,
@@ -325,7 +325,7 @@ function ProfilesView.build(parent)
     end,
   })
 
-  P.scalePanel = UI.Panel(body, {
+  P.scalePanel = UI.Surface(body, {
     title = L.PROFILES_SCALE_TITLE,
     subtitle = L.PROFILES_SCALE_SUB,
     pad = 12,
