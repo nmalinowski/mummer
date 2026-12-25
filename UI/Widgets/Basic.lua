@@ -265,21 +265,20 @@ local function paintOverlay(widget, inkKey)
     overlay:Hide()
     return
   end
+  local r, g, b, alpha
   if widget.down then
-    local r, g, b = Theme.color("shadow")
-    UI.fill(overlay, r, g, b, PRESSED_ALPHA)
+    r, g, b = Theme.color("shadow")
+    alpha = PRESSED_ALPHA
   else
-    local r, g, b = Theme.color(inkKey)
-    UI.fill(overlay, r, g, b, HOVER_ALPHA)
+    r, g, b = Theme.color(inkKey)
+    alpha = HOVER_ALPHA
   end
+  overlay:SetVertexColor(r, g, b, alpha)
   overlay:Show()
 end
 
 local function newOverlay(frame)
-  local overlay = frame:CreateTexture(nil, "ARTWORK")
-  overlay:SetAllPoints(frame)
-  overlay:Hide()
-  return overlay
+  return UI.roundOverlay(frame)
 end
 
 -- A one-line font string kept between the frame's left and right, so its text is cut, never spilt.
@@ -320,6 +319,7 @@ end
 function Button:paint()
   local frame, label, look = self.frame, self.label, BUTTONS[self.kind]
   local row = Theme.metric("row")
+  self.border:paint()
   UI.font(label, "body")
   label:SetTextColor(Theme.color(look.ink))
   label:SetText(self.text)
@@ -356,7 +356,7 @@ function UI.Button(parent, opts)
   self.onClick, self.width = opts.onClick, opts.width
   local frame = CreateFrame("Button", nil, parent)
   self.frame = frame
-  self.border = UI.border(frame, "line", BUTTONS[self.kind].bg, "button", 1)
+  self.border = UI.rounded(frame, { radius = 7, pill = true, fill = BUTTONS[self.kind].bg, edge = "line", restyle = false })
   self.overlay = newOverlay(frame)
   self.label = newCaption(frame)
   pressable(self, opts, "Button")

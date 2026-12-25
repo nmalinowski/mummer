@@ -16,7 +16,8 @@ local EDIT_WIDTH, AREA_WIDTH, SLIDER_WIDTH = 160, 300, 180
 local LINE_GAP = 2                 -- between a text area's lines
 local WHEEL_LINES = 2              -- lines a text area scrolls for one turn of the wheel
 local ENGAGED_FOR = 2              -- seconds after a press that the wheel still moves a slider
-local THUMB_W, THUMB_H, TRACK_H = 10, 16, 4
+local THUMB_W, THUMB_H, TRACK_H = 16, 16, 6
+local DISC = "Interface\\AddOns\\Mummer\\Media\\disc"
 local VALUE_W = 44                 -- room for a slider's value
 local VALUE_BOX_W = 52             -- room for a slider's editable value box
 local SNAP_PRECISION = 1000000     -- a snapped value is rounded to this fraction, so 0.6 + 8 * 0.1 reads 1.4
@@ -111,6 +112,7 @@ end
 
 function Edit:paint()
   local edit, placeholder = self.edit, self.placeholder
+  self.border:paint()
   self.frame:SetSize(self.width, Theme.metric("row"))
   UI.font(edit, "body")
   edit:SetTextColor(Theme.color("ink"))
@@ -155,7 +157,7 @@ function UI.Edit(parent, opts)
 
   local frame = CreateFrame("Frame", nil, parent)
   self.frame = frame
-  self.border = UI.border(frame, "line", "page", nil, 1)
+  self.border = UI.rounded(frame, { radius = 6, pill = true, fill = "page", edge = "line", restyle = false })
   local edit = CreateFrame("EditBox", nil, frame)
   self.edit = edit
   edit:SetAutoFocus(false)
@@ -247,6 +249,7 @@ function TextArea:lineHeight() return fontSize(self.edit) + LINE_GAP end
 
 function TextArea:paint()
   local edit, counter, scroll, frame = self.edit, self.counterText, self.scroll, self.frame
+  self.border:paint()
   UI.font(edit, "body")
   if edit.SetSpacing then edit:SetSpacing(LINE_GAP) end
   edit:SetTextColor(Theme.color("ink"))
@@ -305,7 +308,7 @@ function UI.TextArea(parent, opts)
 
   local frame = CreateFrame("Frame", nil, parent)
   self.frame = frame
-  self.border = UI.border(frame, "line", "page", nil, 1)
+  self.border = UI.rounded(frame, { radius = 6, fill = "page", edge = "line", restyle = false })
   local scroll = CreateFrame("ScrollFrame", nil, frame)
   self.scroll = scroll
   local edit = CreateFrame("EditBox", nil, scroll)
@@ -404,22 +407,48 @@ end
 function Slider:paint()
   local frame, track, text = self.frame, self.track, self.valueText
   local gap = Theme.metric("gap")
-  frame:SetSize(self.width, Theme.metric("row"))
+  local row = Theme.metric("row")
+  local extra = (self.minCaption or self.maxCaption) and 14 or 0
+  frame:SetSize(self.width, row + extra)
   UI.font(text, "body")
   text:SetTextColor(Theme.color("ink"))
   track:ClearAllPoints()
-  track:SetPoint("LEFT", frame, "LEFT", 0, 0)
-  track:SetPoint("RIGHT", frame, "RIGHT", -((self.valueBox and VALUE_BOX_W or VALUE_W) + gap), 0)
-  UI.fillColor(self.trackTexture, "line")
-  UI.fillColor(self.fill, "accent")
-  UI.fillColor(self.thumbTexture, "accent")
+  track:SetPoint("LEFT", frame, "LEFT", 0, extra / 2)
+  track:SetPoint("RIGHT", frame, "RIGHT", -((self.valueBox and VALUE_BOX_W or VALUE_W) + gap), extra / 2)
+  self.trackBg:paint()
+  local ar, ag, ab, aa = Theme.color("accent")
+  self.fillLeft:SetVertexColor(ar, ag, ab, aa)
+  self.fill:SetVertexColor(ar, ag, ab, aa)
+  self.thumbRing:SetVertexColor(ar, ag, ab, aa)
+  self.thumbTexture:SetVertexColor(1, 1, 1, 1)
   if self.valueBox then
     local boxFrame, box = self.valueBoxFrame, self.valueBox
     boxFrame:ClearAllPoints()
-    boxFrame:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
-    boxFrame:SetSize(VALUE_BOX_W, Theme.metric("row"))
-    UI.font(box, "body")
-    box:SetTextColor(Theme.color("ink"))
+    boxFrame:SetPoint("RIGHT", frame, "RIGHT", 0, extra / 2)
+    boxFrame:SetSize(VALUE_BOX_W, row)
+    if self.badge then
+      self.valueBoxBorder:setRadius(math.min(10, math.floor(row / 2)))
+      self.valueBoxBorder:setColors("accent", "sel")
+      UI.font(box, "small")
+      box:SetTextColor(Theme.color("selInk"))
+      if box.SetJustifyH then box:SetJustifyH("CENTER") end
+    else
+      self.valueBoxBorder:setColors(self.boxFocused and "accent" or "line", "page")
+      UI.font(box, "body")
+      box:SetTextColor(Theme.color("ink"))
+    end
+  end
+  if self.minCaption then
+    UI.font(self.minCaption, "small")
+    self.minCaption:SetTextColor(Theme.color("muted"))
+    self.minCaption:ClearAllPoints()
+    self.minCaption:SetPoint("TOPLEFT", track, "BOTTOMLEFT", 0, -4)
+  end
+  if self.maxCaption then
+    UI.font(self.maxCaption, "small")
+    self.maxCaption:SetTextColor(Theme.color("muted"))
+    self.maxCaption:ClearAllPoints()
+    self.maxCaption:SetPoint("TOPRIGHT", track, "BOTTOMRIGHT", 0, -4)
   end
   self:place()
 end
@@ -444,7 +473,7 @@ function Slider:commitBox()
   if not self.valueBox then return end
   local value = boxNumber(self.valueBox:GetText())
   self.boxFocused = false
-  self.valueBoxBorder:tint("line")
+  self.valueBoxBorder:tint(self.badge and "accent" or "line")
   if value then self:take(value) end
   self:place()
 end
@@ -556,6 +585,7 @@ function UI.Slider(parent, opts)
   self.step = type(opts.step) == "number" and opts.step >= 0 and opts.step or 1
   self.format = type(opts.format) == "string" and opts.format or "%d"
   self.onChange, self.width = opts.onChange, opts.width or SLIDER_WIDTH
+  self.badge = opts.badge and true or false
   self.enabled, self.dragging = true, false
   self.value = snap(self, type(opts.value) == "number" and opts.value or lo)
   self.shownValue = self.value
@@ -565,16 +595,32 @@ function UI.Slider(parent, opts)
   local track = CreateFrame("Frame", nil, frame)
   self.track = track
   track:SetHeight(TRACK_H)
-  self.trackTexture = track:CreateTexture(nil, "BACKGROUND")
-  self.trackTexture:SetAllPoints(track)
+  local r = TRACK_H / 2
+  self.trackBg = UI.rounded(track, { radius = r, pill = true, fill = "toggleOff", layer = "BACKGROUND", restyle = false })
+  self.trackTexture = self.trackBg.bg
+  local ROUND_FILL = "Interface\\AddOns\\Mummer\\Media\\round"
+  local SLICE = 22 / 64
+  self.fillLeft = track:CreateTexture(nil, "BORDER")
+  self.fillLeft:SetTexture(ROUND_FILL)
+  self.fillLeft:SetTexCoord(0, SLICE, 0, 1)
+  self.fillLeft:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0)
+  self.fillLeft:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT", 0, 0)
+  self.fillLeft:SetWidth(r)
   self.fill = track:CreateTexture(nil, "BORDER")
-  self.fill:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0)
-  self.fill:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT", 0, 0)
+  self.fill:SetTexture(ROUND_FILL)
+  self.fill:SetTexCoord(SLICE, 1 - SLICE, 0, 1)
+  self.fill:SetPoint("TOPLEFT", track, "TOPLEFT", r, 0)
+  self.fill:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT", r, 0)
   local thumb = CreateFrame("Frame", nil, track)   -- takes no mouse: the press lands on the slider
   self.thumb = thumb
   thumb:SetSize(THUMB_W, THUMB_H)
-  self.thumbTexture = thumb:CreateTexture(nil, "ARTWORK")
-  self.thumbTexture:SetAllPoints(thumb)
+  self.thumbRing = thumb:CreateTexture(nil, "BORDER")
+  self.thumbRing:SetTexture(DISC)
+  self.thumbRing:SetAllPoints(thumb)
+  self.thumbTexture = thumb:CreateTexture(nil, "OVERLAY")
+  self.thumbTexture:SetTexture(DISC)
+  self.thumbTexture:SetSize(THUMB_W - 4, THUMB_H - 4)
+  self.thumbTexture:SetPoint("CENTER", thumb, "CENTER", 0, 0)
   local text = frame:CreateFontString(nil, "OVERLAY")
   self.valueText = text
   text:SetWordWrap(false)
@@ -584,7 +630,13 @@ function UI.Slider(parent, opts)
   if opts.valueBox ~= false then
     local boxFrame = CreateFrame("Frame", nil, frame)
     self.valueBoxFrame = boxFrame
-    self.valueBoxBorder = UI.border(boxFrame, "line", "page", nil, 1)
+    self.valueBoxBorder = UI.rounded(boxFrame, {
+      radius = self.badge and 9 or 6,
+      pill = self.badge,
+      fill = self.badge and "sel" or "page",
+      edge = self.badge and "accent" or "line",
+      restyle = false,
+    })
     local box = CreateFrame("EditBox", nil, boxFrame)
     self.valueBox = box
     box:SetAutoFocus(false)
@@ -600,11 +652,25 @@ function UI.Slider(parent, opts)
     script(box, "OnEnterPressed", function() box:ClearFocus() end, "SliderBox.enter")
     script(box, "OnEscapePressed", function()
       self.boxFocused = false
-      self.valueBoxBorder:tint("line")
+      self.valueBoxBorder:tint(self.badge and "accent" or "line")
       box:ClearFocus()
       self:place()
     end, "SliderBox.escape")
     script(box, "OnHide", function() box:ClearFocus() end, "SliderBox.hide")
+  end
+  if opts.minLabel then
+    self.minCaption = frame:CreateFontString(nil, "OVERLAY")
+    self.minCaption:SetWordWrap(false)
+    self.minCaption:SetJustifyH("LEFT")
+    UI.font(self.minCaption, "small")
+    self.minCaption:SetText(tostring(opts.minLabel))
+  end
+  if opts.maxLabel then
+    self.maxCaption = frame:CreateFontString(nil, "OVERLAY")
+    self.maxCaption:SetWordWrap(false)
+    self.maxCaption:SetJustifyH("RIGHT")
+    UI.font(self.maxCaption, "small")
+    self.maxCaption:SetText(tostring(opts.maxLabel))
   end
   UI.restyle(function() self:paint() end)
 

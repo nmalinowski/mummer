@@ -4,21 +4,21 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3, Kinship or XRP loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-New in 3.4.0: the menu is rebuilt. Settings is a set of tabbed panels with toggles, sliders and selector cards, the dialect and tongue builders sit in the sidebar, and the whole window animates as elegantly as the context wheel, in every theme.
+New in 3.4.0: a full EllesmereUI-inspired menu overhaul. One window with a titlebar master switch, a 3-group left rail with live count badges, an Overview dashboard, a Scenes card grid, a Voice & Accent hub, Pacing slider panels, live Integrations status cards, and visual Profiles & Themes cards — in every theme.
 
 ## What's new in 3.4.0
 
-### A rebuilt menu
+### A rebuilt EllesmereUI-inspired menu
 
-Settings is no longer one long scrolling page. It is a set of tabbed panels (Pacing, Voice, Places, Look and Wheel, Keys and Share, About) laid out two settings to a row, so the setting you want is a click away instead of a scroll away. The dialect and tongue builders are in the sidebar too, next to Scenes, the Wheel, Stage and Favours. The buttons in the Voices group stay.
+The window now opens to an **Overview** dashboard with live metric cards, session activity, and four quick-reach switches, beside a grouped left rail (`MENU`, `WORLD`, `CONNECT`) with live count badges and a character/voice switcher card. **Scenes** displays your scenes as a filterable 2-column card grid with sample line previews and inline enable switches. **Voice & Accent**, **Pacing**, **Context Wheel**, **Integrations**, and **Profiles & Themes** each have dedicated rich-panel views, while **Stage**, **Favors**, **Activity**, **Journal**, and **Places & Keys** stay one click away.
 
-### Toggles, sliders and cards
+### Toggles, filled sliders, segmented tabs and selector cards
 
-Checkboxes are now proper toggles that slide as they switch. Numbers that were typed into boxes, such as a scene's cooldown, are sliders with a value you can also type. Choices that were dropdowns of a few steps, such as a voice's manner level, are segmented controls you pick with one click. The big choices are selector cards with a live preview of what you are picking: the four pacing presets (Quiet, Moderate, Chatty, Custom), your voices, and your theme.
+Settings use animated pill toggles, filled-track sliders with editable value badges and min/max labels, gliding segmented controls, and styled selector cards for dialects, themes, and voices.
 
 ### Polish, in every theme
 
-The new panels animate: pages fade in, the segmented pill glides, a toggle's knob slides as it switches, and a slider set from code eases to the new value. Every existing theme stays yours to pick (Automatic, Storybook, Modern, Blizzard, and Ellesmere when EllesmereUI is installed), and the new controls draw in all of them. Turn on **Reduce motion** and every animation stops at once; a setting always applies the moment you click, whether it animates or not.
+Every existing theme stays pickable from visual mini-window cards in **Profiles & Themes** (Automatic, Storybook, Modern Dark, Blizzard, and EllesmereUI when installed), and all panels, badges, toggles, sliders and cards re-skin live. Turn on **Reduce motion** and every animation stops at once; a setting always applies the moment you click.
 
 Older releases are listed in [CHANGELOG.md](CHANGELOG.md).
 

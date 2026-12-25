@@ -27,25 +27,32 @@ local FAMILIES = { "spell", "combat", "gather", "place", "target", "social", "al
 local DIALECT_CHANNELS = { "say", "emote", "group", "guild", "whisper" }   -- the order their checks show in
 
 S.groups, S.order = {}, {}
--- The tabs of the page, in the order the segmented bar shows them, and the groups each one holds.
--- A later phase plugs its groups into a tab by naming the tab here; the shell lays out, shows and
--- scrolls only the groups of the tab in front, and remembers the tab last used (S.tab, in memory
--- only: no saved field is added for it).
+-- The visible tabs of Places & Keys, in the order the segmented bar shows them. Settings that
+-- now have dedicated top-level rail views (Pacing, Voice & Accent, Profiles & Themes, Wheel)
+-- live in LEGACY_TABS so direct routing (e.g. link-pause -> "incharacter", wheel preferences ->
+-- "wheel") still works without duplicating rail items in the tab bar.
 local TABS = {
-  { name = "pacing", text = L.SETTINGS_TAB_PACING, groups = { "pacing" } },
-  { name = "voice", text = L.SETTINGS_TAB_VOICE, groups = { "incharacter", "voices" } },
   { name = "places", text = L.SETTINGS_TAB_PLACES, groups = { "places" } },
-  { name = "look", text = L.SETTINGS_TAB_LOOK, groups = { "look", "wheel" } },
   { name = "keys", text = L.SETTINGS_TAB_KEYS, groups = { "outdoors", "favourites", "share", "troubleshooting" } },
   { name = "about", text = L.SETTINGS_ABOUT, groups = { "about" } },
 }
-local TAB_OF, TAB_NAMES = {}, {}
+local LEGACY_TABS = {
+  pacing = { "pacing" },
+  voice = { "incharacter", "voices" },
+  look = { "look", "wheel" },
+}
+local TAB_OF, TAB_NAMES, ALL_TAB_NAMES = {}, {}, {}
 for _, tab in ipairs(TABS) do
   TAB_NAMES[tab.name] = true
+  ALL_TAB_NAMES[tab.name] = true
   for _, name in ipairs(tab.groups) do TAB_OF[name] = tab.name end
 end
+for tabName, groups in pairs(LEGACY_TABS) do
+  ALL_TAB_NAMES[tabName] = true
+  for _, name in ipairs(groups) do TAB_OF[name] = tabName end
+end
 S.TABS, S.TAB_OF = TABS, TAB_OF
-S.tab = "pacing"      -- the tab in front; the one last used, kept while the addon runs
+S.tab = "places"      -- the tab in front; the one last used, kept while the addon runs
 local wanted          -- the group to bring to the top once the page is laid out
 local renaming        -- the key of the voice being renamed
 local pendingScale    -- a window size dragged to, put in force when the drag ends
@@ -1390,7 +1397,7 @@ end
 -- Bring a tab to the front: the page shows its groups from the top. The tab is remembered while
 -- the addon runs, so leaving Settings and coming back finds it where it was left.
 function Settings.selectTab(name)
-  if not TAB_NAMES[name] then return end
+  if not ALL_TAB_NAMES[name] then return end
   S.tab = name
   if S.scroll then S.scroll:SetVerticalScroll(0) end
   S.refresh()
@@ -1408,7 +1415,7 @@ function Settings.layout()
   S.body:SetWidth(width)
   if S.tabs then
     local title = S.frameTitle
-    local room = width - (title and title.frame:GetWidth() or 0) - 3 * pad
+    local room = math.min(320, width - (title and title.frame:GetWidth() or 0) - 3 * pad)
     if room > 0 and S.tabs.width ~= room then S.tabs.width = room; S.tabs:paint() end
     S.tabs:set(S.tab)
   end
@@ -1416,17 +1423,20 @@ function Settings.layout()
   for _, name in ipairs(S.order) do
     local group = S.groups[name]
     local active = TAB_OF[name] == S.tab
-    -- Anchor before laying out, as the one-page page did: a group with no point gives its
-    -- widgets no geometry to paint against (a slider would place its thumb blind).
-    group.frame:ClearAllPoints()
-    group.frame:SetPoint("TOPLEFT", S.body, "TOPLEFT", pad, active and -y or -pad)
-    group.frame:SetWidth(inner)
-    local height = math.max(1, tonumber(group.safeLayout(inner)) or 1)
-    group.frame:SetHeight(height)
+    if active or group.laidWidth ~= inner then
+      -- Anchor before laying out, as the one-page page did: a group with no point gives its
+      -- widgets no geometry to paint against (a slider would place its thumb blind).
+      group.frame:ClearAllPoints()
+      group.frame:SetPoint("TOPLEFT", S.body, "TOPLEFT", pad, active and -y or -pad)
+      group.frame:SetWidth(inner)
+      local height = math.max(1, tonumber(group.safeLayout(inner)) or 1)
+      group.frame:SetHeight(height)
+      group.laidWidth = inner
+    end
     if active then
       group.frame:Show()
       group.top = y
-      y = y + height + pad
+      y = y + (group.frame:GetHeight() or 1) + pad
     else
       group.frame:Hide()
       group.top = nil
@@ -1461,7 +1471,7 @@ function Settings.build(parent)
   bar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
   UI.border(bar, nil, "side")
-  local title = UI.Label(bar, { text = L.NAV_SETTINGS, font = "head" })
+  local title = UI.Label(bar, { text = L.NAV_PLACES_KEYS, font = "head" })
   S.frameTitle = title
   title.frame:SetPoint("LEFT", bar, "LEFT", Theme.metric("pad"), 0)
   scroll:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
@@ -1523,8 +1533,9 @@ function Settings.build(parent)
     end
   end, "Settings.bindings")
   UI.restyle(function()
-    bar:SetHeight(Theme.metric("row") + 2 * Theme.metric("gap"))
+    bar:SetHeight(Theme.metric("segH") + 2 * Theme.metric("gap"))
     UI.fillColor(S.thumb, "accent")
+    for _, name in ipairs(S.order) do S.groups[name].laidWidth = nil end
   end)
   return frame
 end
@@ -1536,12 +1547,13 @@ local fadeIn = Guard.wrap(function(body, elapsed)
 end, "Settings.transition")
 
 -- Bring the page up; arg, a group's name ("incharacter"), brings that group's tab to the front
--- and scrolls to the group. With no arg the tab last used stands, at its top.
+-- and scrolls to the group. With no arg the last visible tab stands, at its top.
 function Settings.show(arg)
   if arg ~= nil and S.groups[arg] then
     S.tab = TAB_OF[arg] or S.tab
     wanted = arg
   else
+    if not TAB_NAMES[S.tab] then S.tab = "places" end
     wanted = nil
     if S.scroll then S.scroll:SetVerticalScroll(0) end
   end

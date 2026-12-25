@@ -115,6 +115,35 @@ function white() {
   writeTga("white.tga", 8, () => [1, 1, 1, 1]);
 }
 
+// Signed distance to a centered rounded box of half-size (hx, hy) and corner radius r.
+function sdRoundedBox(px, py, hx, hy, r) {
+  const qx = Math.abs(px) - hx + r;
+  const qy = Math.abs(py) - hy + r;
+  const out = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+  const inside = Math.min(Math.max(qx, qy), 0);
+  return out + inside - r;
+}
+
+// 9-slice rounded fill (64x64, corner radius 20 -> slice UV at 20/64 = 0.3125).
+function round() {
+  const size = 64, c = (size - 1) / 2, half = 30.5, r = 20;
+  writeTga("round.tga", size, (x, y) => {
+    const d = sdRoundedBox(x - c, y - c, half, half, r);
+    const a = 1 - smoothstep(-0.75, 0.75, d);
+    return [1, 1, 1, a];
+  });
+}
+
+// 9-slice rounded hairline outline (64x64, corner radius 20, stroke ~2.2px for clean downscale).
+function roundEdge() {
+  const size = 64, c = (size - 1) / 2, half = 29.5, r = 19, stroke = 1.4;
+  writeTga("round_edge.tga", size, (x, y) => {
+    const d = Math.abs(sdRoundedBox(x - c, y - c, half, half, r));
+    const a = 1 - smoothstep(stroke - 0.75, stroke + 0.75, d);
+    return [1, 1, 1, a];
+  });
+}
+
 // Area-averaged downscale of the logo, alpha-weighted so transparent pixels do not darken edges.
 function logo() {
   let PNG;
@@ -180,4 +209,6 @@ ring();
 glow();
 disc();
 white();
-logo();
+round();
+roundEdge();
+if (process.argv.indexOf("--procedural") === -1) logo();

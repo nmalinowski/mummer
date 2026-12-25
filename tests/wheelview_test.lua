@@ -440,7 +440,7 @@ test("wheel editor and settings link both ways and show the active page", functi
   click(V.preferences.frame)
   local S = ns.SettingsView
   eq(ns.Window.current(), "settings")
-  eq(S.tabs:get(), "look", "the wheel's group is on the Look tab")
+  eq(S.tab, "look", "the wheel's group is on the Look tab")
   S.reveal(S.wheel.edit.frame)
   truthy(visible(S.wheel.edit.frame))
   truthy(S.wheel.preview.nodes[1].filled)
@@ -456,12 +456,9 @@ end)
 
 test("settings navigation reaches the wheel and the motion switch persists", function()
   local ns = loaded(SMALL)
-  ns.Window.open("settings")
+  ns.Window.open("settings", "wheel")
   local S = ns.SettingsView
-  for _, segment in ipairs(S.tabs.segments) do
-    if segment.value == "look" then click(segment.frame) end
-  end
-  eq(S.tabs:get(), "look")
+  eq(S.tab, "look")
   S.reveal(S.groups.wheel.heading.frame)
   truthy(visible(S.groups.wheel.heading.frame))
   S.reveal(S.wheel.reduceMotion.frame)

@@ -17,6 +17,7 @@ ns.Theme.register("storybook", {
     btn = accent, btnInk = selInk, btnPlain = { 0.83, 0.76, 0.61, 1 }, btnPlainInk = ink,
     danger = { 0.60, 0.10, 0.10, 1 }, ok = { 0.25, 0.45, 0.20, 1 }, shadow = { 0, 0, 0, 0.55 },
     toggleOff = { 0.45, 0.38, 0.27, 0.65 }, segBg = { 0.83, 0.76, 0.61, 0.95 },
+    cardBg = { 0.92, 0.88, 0.78, 1 }, badgeBg = { 0.84, 0.78, 0.64, 1 },
   },
   fonts = {
     head = { "Fonts\\MORPHEUS.TTF", 18, "" },

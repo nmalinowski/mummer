@@ -252,12 +252,15 @@ local function layoutHeader(width)
   UI.font(header.nameText, "head")
   header.nameText:SetTextColor(Theme.color("ink"))
   local nameH = math.max(row, fontSize(header.nameText) + 6)
+  header.back.frame:ClearAllPoints()
+  header.back.frame:SetPoint("TOPLEFT", header.frame, "TOPLEFT", 0, -(nameH - row) / 2)
+  local backW = header.back.frame:GetWidth() + gap
   header.name:ClearAllPoints()
-  header.name:SetPoint("TOPLEFT", header.frame, "TOPLEFT", 0, 0)
-  header.name:SetSize(width, nameH)
-  header.nameEdit.width = width
+  header.name:SetPoint("TOPLEFT", header.frame, "TOPLEFT", backW, 0)
+  header.name:SetSize(math.max(80, width - backW), nameH)
+  header.nameEdit.width = math.max(80, width - backW)
   header.nameEdit.frame:ClearAllPoints()
-  header.nameEdit.frame:SetPoint("TOPLEFT", header.frame, "TOPLEFT", 0, -(nameH - row) / 2)
+  header.nameEdit.frame:SetPoint("TOPLEFT", header.frame, "TOPLEFT", backW, -(nameH - row) / 2)
   header.nameEdit.frame:SetPoint("TOPRIGHT", header.frame, "TOPRIGHT", 0, -(nameH - row) / 2)
   local y = nameH + gap
   if header.error.frame:IsShown() then
@@ -501,6 +504,11 @@ local function buildHeader(parent)
   header.enabled = UI.Toggle(header.frame, { label = L.SCENE_ENABLED, tooltip = L.SCENE_ENABLED_TIP, onChange = function(value)
     if current then ns.Store.updateScene(current, { enabled = value }) end
   end })
+  header.back = UI.Button(header.frame, {
+    text = L.SCENES_BACK,
+    kind = "plain",
+    onClick = function() ns.Window.open("scenes") end,
+  })
   header.test = UI.Button(header.frame, { text = L.SCENE_TEST, kind = "primary", tooltip = L.SCENE_TEST_TIP, onClick = test })
   header.more = UI.IconButton(header.frame, { glyph = L.GLYPH_MORE, tooltip = L.MORE_TIP, onClick = moreMenu })
   header.divider = UI.Divider(header.frame, { strong = true })

@@ -63,9 +63,20 @@ local function paintPanel(colors)
     -- A light panel: the page a shade lighter still, the side and title bar a shade darker.
     colors.page = lighten(panel, 0.3)
     colors.side = darken(panel, 0.9)
+    colors.cardBg = lighten(panel, 0.18)
+    colors.badgeBg = darken(panel, 0.88)
+    colors.segBg = darken(panel, 0.86)
+    colors.toggleOff = mix(panel, DARK_INK, 0.35)
   else
-    colors.page = lighten(panel, 0.04)
-    colors.side = darken(panel, 0.75)
+    colors.page = copy(panel)
+    colors.side = lighten(panel, 0.025)
+    colors.cardBg = lighten(panel, 0.05)
+    colors.badgeBg = lighten(panel, 0.09)
+    colors.segBg = darken(panel, 0.85)
+    colors.toggleOff = lighten(panel, 0.14)
+    colors.btnPlain = lighten(panel, 0.08)
+    local edge = lighten(panel, 0.22)
+    colors.line = { edge[1], edge[2], edge[3], 0.50 }
   end
   colors.title = colors.side
   if light then
@@ -80,10 +91,10 @@ local function paintPanel(colors)
     colors.line = mix(panel, DARK_INK, 0.25)
     colors.stripe = { 0, 0, 0, 0.04 }
   else
-    colors.ink = { 0.92, 0.92, 0.93, 1 }
-    colors.titleInk = { 0.95, 0.95, 0.96, 1 }
-    colors.btnPlainInk = { 0.92, 0.92, 0.93, 1 }
-    colors.muted = mix(colors.ink, panel, 0.4)
+    colors.ink = { 0.90, 0.93, 0.95, 1 }
+    colors.titleInk = { 0.95, 0.97, 0.99, 1 }
+    colors.btnPlainInk = { 0.90, 0.93, 0.95, 1 }
+    colors.muted = mix(colors.ink, panel, 0.36)
   end
   return light
 end

@@ -22,7 +22,7 @@ local function script(frame, name, ...)
   fn(frame, ...)
 end
 
-local function colorOf(t) return string.format("%g,%g,%g,%g", unpack(t.color)) end
+local function colorOf(t) return string.format("%g,%g,%g,%g", unpack(t.color or t.vertex)) end
 local function token(Theme, key) return string.format("%g,%g,%g,%g", Theme.color(key)) end
 
 local E_ACUTE = "\195\169"   -- two bytes
@@ -355,7 +355,8 @@ test("a slider shows its value in its format, with the thumb on the track where 
   eq(select(1, rect(wide.thumb)) + thumbW, wl + ww, "the thumb is placed for the width it has")
   Theme.use("modern")
   eq(string.format("%g,%g,%g,%g", slider.valueText:GetTextColor()), token(Theme, "ink"))
-  eq(colorOf(slider.thumbTexture), token(Theme, "accent"))
+  eq(slider.thumbTexture:GetTexture(), "Interface\\AddOns\\Mummer\\Media\\disc")
+  eq(colorOf(slider.thumbRing), token(Theme, "accent"))
   slider:setEnabled(false); eq(slider.frame:GetAlpha(), 0.4)
   script(slider.frame, "OnMouseWheel", 1); script(slider.frame, "OnMouseDown", "LeftButton")
   eq(slider:get(), 100); eq(slider.frame:GetScript("OnUpdate"), nil, "a disabled slider does not move")

@@ -12,17 +12,20 @@ local Guard = ns.Guard
 local L = ns.L
 
 local NAME = "MummerWindow"
-local SIDEBAR_W = 190
+local SIDEBAR_W = 220
 local MIN_W, MAX_W, MIN_H, MAX_H = 720, 1400, 460, 1000
 local MIN_SCALE, MAX_SCALE = 0.6, 1.5
+local TITLE_H = 48
+local LOGO_BADGE = 30
+local VERSION_TEXT = "v3.4.0"
 local GRIP = 16
 local GRIP_DOT, GRIP_DOT_STEP, GRIP_DOT_INSET = 2, 4, 3   -- the resize grip's dots: size, spacing, corner gap
 local GRIP_LEVEL = 100          -- above whatever a view builds in the content area
 local LOGO = "Interface\\AddOns\\Mummer\\Media\\logo"
+local GLOW = "Interface\\AddOns\\Mummer\\Media\\glow"
 -- The logo is a wide picture centered in a square texture: these rows hold it (tools/make_textures.js
 -- prints them), so it is drawn at its own shape, not squeezed into a square.
 local LOGO_TOP, LOGO_BOTTOM = 0.1368, 0.8624
-local LOGO_MARGIN = 6           -- the title bar's height less the logo's
 
 local views = {}      -- name -> { build, show, refresh, frame }
 local current         -- the name of the view in front
@@ -114,10 +117,16 @@ local function bring(name, arg, opts)
   updateEmpty()
 end
 
+local function syncMasterToggle()
+  if not Window.masterToggle or not ready() then return end
+  Window.masterToggle:set(not ns.Store.settings().muted)
+end
+
 -- Draw everything again from the saved data: the sidebar, and the view in front. When the scene
 -- shown went away (deleted, another voice), the sidebar has chosen another and the page follows.
 local function render()
   if not (Window.frame and Window.frame:IsShown()) then return end
+  syncMasterToggle()
   local changed = ns.Sidebar.refresh()
   local view = views[current]
   if current == "scene" and changed then
@@ -132,20 +141,48 @@ local function layout()
   local frame = Window.frame
   local edge = UI.px(Theme.metric("edge"), frame)
   local gap = Theme.metric("gap")
-  local bar = Theme.metric("titleBar")
+  local bar = math.max(Theme.metric("titleBar"), TITLE_H)
   local title = Window.title
   title:ClearAllPoints()
   title:SetPoint("TOPLEFT", frame, "TOPLEFT", edge, -edge)
   title:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -edge, -edge)
   title:SetHeight(bar)
-  local logoHeight = bar - LOGO_MARGIN
-  Window.logo:SetSize(logoHeight / (LOGO_BOTTOM - LOGO_TOP), logoHeight)
+
+  Window.logoBadge:ClearAllPoints()
+  Window.logoBadge:SetPoint("LEFT", title, "LEFT", 14, 0)
+  Window.logoBadge:SetSize(LOGO_BADGE, LOGO_BADGE)
+  local logoW = LOGO_BADGE - 8
+  local logoH = logoW * (LOGO_BOTTOM - LOGO_TOP)
+  Window.logo:SetSize(logoW, logoH)
   Window.logo:ClearAllPoints()
-  Window.logo:SetPoint("LEFT", title, "LEFT", gap, 0)
+  Window.logo:SetPoint("CENTER", Window.logoBadge, "CENTER", 0, 0)
+
+  if Window.logoAura then
+    local ar, ag, ab = Theme.color("accent")
+    Window.logoAura:SetVertexColor(ar, ag, ab, 0.22)
+    Window.logoAura:ClearAllPoints()
+    Window.logoAura:SetPoint("CENTER", Window.logoBadge, "CENTER", 0, 0)
+    local auraSize = math.min(bar - 2, LOGO_BADGE + 14)
+    Window.logoAura:SetSize(auraSize, auraSize)
+  end
+
+  local titleH = Window.titleLabel.frame:GetHeight() or 16
+  local subH = Window.subtitleLabel.frame:GetHeight() or 10
+  local stackTop = math.floor((bar - (titleH + subH + 2)) / 2)
   Window.titleLabel.frame:ClearAllPoints()
-  Window.titleLabel.frame:SetPoint("LEFT", Window.logo, "RIGHT", gap, 0)
+  Window.titleLabel.frame:SetPoint("TOPLEFT", Window.logoBadge, "TOPRIGHT", 10, -(stackTop - (bar - LOGO_BADGE) / 2))
+  Window.subtitleLabel.frame:ClearAllPoints()
+  Window.subtitleLabel.frame:SetPoint("TOPLEFT", Window.titleLabel.frame, "BOTTOMLEFT", 0, -2)
+
   Window.closeButton.frame:ClearAllPoints()
-  Window.closeButton.frame:SetPoint("RIGHT", title, "RIGHT", -gap / 2, 0)
+  Window.closeButton.frame:SetPoint("RIGHT", title, "RIGHT", -12, 0)
+  Window.masterToggle.frame:ClearAllPoints()
+  Window.masterToggle.frame:SetPoint("RIGHT", Window.closeButton.frame, "LEFT", -12, 0)
+  Window.versionBadge.frame:ClearAllPoints()
+  Window.versionBadge.frame:SetPoint("RIGHT", Window.masterToggle.frame, "LEFT", -14, 0)
+
+  UI.fillColor(Window.titleRule, "line")
+  Window.titleRule:SetHeight(UI.px(1, frame))
   local side = Window.sidebar
   side:ClearAllPoints()
   side:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, 0)
@@ -188,12 +225,31 @@ local function buildTitleBar(frame)
     frame:StopMovingOrSizing()
     remember()
   end, "Window.moved")
-  Window.logo = title:CreateTexture(nil, "ARTWORK")
+
+  Window.logoAura = title:CreateTexture(nil, "BORDER")
+  Window.logoAura:SetTexture(GLOW)
+
+  local logoBadge = CreateFrame("Frame", nil, title)
+  Window.logoBadge = logoBadge
+  Window.logoBadgeBg = UI.rounded(logoBadge, { radius = 8, fill = "btn", edge = "accent" })
+  Window.logo = logoBadge:CreateTexture(nil, "OVERLAY")
   Window.logo:SetTexture(LOGO)
   Window.logo:SetTexCoord(0, 1, LOGO_TOP, LOGO_BOTTOM)
+
   Window.titleLabel = UI.Label(title, { text = L.WINDOW_TITLE, font = "head", color = "titleInk" })
+  Window.subtitleLabel = UI.Label(title, { text = L.WINDOW_SUBTITLE, font = "small", color = "muted" })
+  Window.versionBadge = UI.Badge(title, { text = VERSION_TEXT, tone = "muted", height = 22 })
+  Window.masterToggle = UI.Toggle(title, {
+    label = L.WINDOW_MASTER_TOGGLE,
+    value = true,
+    tooltip = L.WINDOW_MASTER_TIP,
+    onChange = function(on) ns.Store.setMuted(not on) end,
+  })
   Window.closeButton = UI.IconButton(title, { glyph = L.GLYPH_CLOSE, color = "titleInk", tooltip = L.CLOSE,
                                               onClick = function() Window.close() end })
+  Window.titleRule = title:CreateTexture(nil, "OVERLAY")
+  Window.titleRule:SetPoint("BOTTOMLEFT", title, "BOTTOMLEFT", 0, 0)
+  Window.titleRule:SetPoint("BOTTOMRIGHT", title, "BOTTOMRIGHT", 0, 0)
 end
 
 -- Three dots on the diagonal of the grip's corner: one in the first row, two in the second, ...
@@ -307,8 +363,10 @@ function Window.open(view, arg, opts)
   Window.welcome = not ns.Store.settings().seenWelcome
   Window.frame:Show()
   Window.frame:Raise()
+  syncMasterToggle()
   ns.Sidebar.refresh()
-  view = view or current or "scene"
+  local fallback = views["overview"] and "overview" or "scene"
+  view = view or current or fallback
   if view == "scene" then
     if arg ~= nil then ns.Sidebar.select(arg) end
     arg = ns.Sidebar.selected()

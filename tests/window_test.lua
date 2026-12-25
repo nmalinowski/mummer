@@ -124,16 +124,13 @@ test("the window opens and closes in combat without an error", function()
   eq(#printed(), 0)
 end)
 
-test("Escape closes the window, but an edit with the focus or an open menu takes it first", function()
+test("Escape closes the window, but an open menu takes it first", function()
   local ns = loaded()
   local W, S = ns.Window, ns.Sidebar
   W.open()
   key("ESCAPE")
   eq(W.isOpen(), false, "Escape closed it")
   W.open()
-  S.filter:focus()
-  key("ESCAPE")
-  eq(W.isOpen(), true, "the edit took the first Escape"); eq(focused(), nil)
   click(S.voiceButton)
   eq(ns.UI.Menu.isOpen(), true)
   key("ESCAPE")
@@ -144,16 +141,38 @@ test("Escape closes the window, but an edit with the focus or an open menu takes
   eq(#printed(), 0)
 end)
 
-test("the sidebar offers the dialect and tongue builders beside the other views", function()
+test("titlebar master toggle syncs with muted setting", function()
+  local ns, db = loaded()
+  local W = ns.Window
+  W.open()
+  truthy(W.masterToggle, "master toggle in titlebar")
+  eq(W.masterToggle:get(), true)
+  click(W.masterToggle.frame)
+  eq(db.settings.muted, true)
+  eq(W.masterToggle:get(), false)
+  ns.Store.setMuted(false)
+  eq(W.masterToggle:get(), true)
+  eq(#printed(), 0)
+end)
+
+test("the sidebar groups navigation into MENU, WORLD and CONNECT with live count badges", function()
   local ns = loaded()
+  scenes(ns, { "Greeting", "Farewell" })
   local W, S = ns.Window, ns.Sidebar
   W.open()
-  truthy(S.nav.dialect, "the dialect button"); truthy(S.nav.tongue, "the tongue button")
-  truthy(findText(S.frame, ns.L.NAV_TONGUE), "the tongue button is labelled")
-  click(S.nav.tongue)
-  eq(W.current(), "tongue")
-  click(S.nav.dialect)
-  eq(W.current(), "dialect")
+  for _, key in ipairs({ "overview", "scenes", "voice", "pacing", "wheel",
+                         "stage", "favours", "activity", "journal",
+                         "integrations", "profiles", "settings" }) do
+    truthy(S.nav[key], "nav button " .. key)
+  end
+  truthy(findText(S.frame, ns.L.RAIL_GROUP_MENU))
+  truthy(findText(S.frame, ns.L.RAIL_GROUP_WORLD))
+  truthy(findText(S.frame, ns.L.RAIL_GROUP_CONNECT))
+  eq(S.nav.scenes.badge.label:GetText(), "2")
+  click(S.nav.activity)
+  eq(W.current(), "activity")
+  click(S.nav.settings)
+  eq(W.current(), "settings")
   eq(#printed(), 0)
 end)
 
@@ -250,7 +269,7 @@ test("at the smallest and largest size, in every theme, the parts do not overlap
       eq(overlap(W.title, W.sidebar), false, where .. ": title and sidebar")
       eq(overlap(W.title, W.content), false, where .. ": title and content")
       eq(overlap(W.sidebar, W.content), false, where .. ": sidebar and content")
-      eq(select(3, rect(W.sidebar)), 190, where .. ": sidebar width")
+      eq(select(3, rect(W.sidebar)), 220, where .. ": sidebar width")
       for _, d in ipairs(descendants(W.frame, function(o) return visible(o) and rect(o) ~= nil end)) do
         -- What is drawn: a page part half scrolled out of view is clipped by its ScrollFrame.
         truthy(drawnWithin(d, W.frame), where .. ": something sticks out of the window")
@@ -259,173 +278,37 @@ test("at the smallest and largest size, in every theme, the parts do not overlap
         truthy(within(d, W.sidebar), where .. ": something sticks out of the sidebar")
       end
       -- The sidebar's own parts are stacked, none on another.
-      local parts = { S.voiceButton, S.status, S.mrp.frame, S.filter.frame, S.list.frame, S.newButton.frame,
-                      S.nav.wheel, S.nav.activity, S.nav.settings }
+      local parts = { S.profileCard.frame, S.nav.overview, S.nav.scenes, S.nav.voice, S.nav.pacing,
+                      S.nav.wheel, S.nav.stage, S.nav.favours, S.nav.activity, S.nav.journal,
+                      S.nav.integrations, S.nav.profiles, S.nav.settings }
       for i = 1, #parts do
         truthy(visible(parts[i]), where .. ": part " .. i .. " shown")
         for j = i + 1, #parts do
           eq(overlap(parts[i], parts[j]), false, where .. ": parts " .. i .. " and " .. j)
         end
       end
-      truthy(shownRows(S.list) >= 5, where .. ": the list shows rows")
     end
     eq(#printed(), 0)
   end
 end)
 
 ----------------------------------------------------------------------------------------------------
--- The scene list
+-- Scene selection and empty state
 ----------------------------------------------------------------------------------------------------
 
-test("200 scenes make at most a screenful of row frames and the list scrolls", function()
-  local ns = loaded()
-  local made = {}
-  for i = 1, 200 do made[i] = string.format("Scene %03d", i) end
-  scenes(ns, made, nil)
-  ns.Window.open()
-  local list = ns.Sidebar.list
-  eq(#list.items, 200)
-  local _, _, _, h = rect(list.frame)
-  truthy(#list.rows <= math.ceil(h / 22) + 2, "rows made: " .. #list.rows)
-  local first = list:visibleRange()
-  eq(first, 1)
-  wheel(list.frame, -1)
-  first = list:visibleRange()
-  eq(first, 4, "three rows per notch")
-  local row = rowFor(list, list.items[200].id)
-  truthy(row, "the last scene can be scrolled to")
-  truthy(findText(ns.Sidebar.frame, "Scene 200"))
-end)
-
-test("a row shows the name, the enabled line count, a warning without lines, dimmed when off", function()
-  local ns = loaded()
-  local made = scenes(ns, { "Greeting", "Silent", "Resting" }, { 3, 0, 1 })
-  local line = ns.Store.scene("Greeting").lines[1]
-  ns.Store.updateLine(made[1].id, line.id, { enabled = false })
-  ns.Store.updateScene(made[3].id, { enabled = false })
-  ns.Window.open()
-  local list = ns.Sidebar.list
-  local greet = rowFor(list, made[1].id)
-  eq(greet.name:GetText(), "Greeting"); eq(greet.count:GetText(), "2")
-  eq(visible(greet.warn), false)
-  local silent = rowFor(list, made[2].id)
-  eq(silent.count:GetText(), "0"); truthy(visible(silent.warn), "no enabled lines: a warning")
-  eq(overlap(silent.warn, silent.count), false); eq(overlap(silent.name, silent.warn), false)
-  local resting = rowFor(list, made[3].id)
-  local Theme = ns.Theme
-  eq(string.format("%g,%g,%g", resting.name:GetTextColor()), string.format("%g,%g,%g", Theme.color("muted")), "dimmed")
-  eq(string.format("%g,%g,%g", silent.name:GetTextColor()), string.format("%g,%g,%g", Theme.color("ink")), "on: not dimmed")
-end)
-
-test("a 64-character scene name is cut to fit its row", function()
-  local ns = loaded()
-  local long = string.rep("Abcdefgh", 8)
-  eq(#long, 64)
-  local made = scenes(ns, { long }, { 12 })
-  ns.Window.open()
-  local row = rowFor(ns.Sidebar.list, made[1].id)
-  truthy(row)
-  truthy(within(row.name, row), "the name stays in its row")
-  truthy(row.name:IsTruncated(), "and is cut")
-  eq(overlap(row.name, row.count), false, "it does not run over the count")
-  truthy(within(row, ns.Sidebar.frame))
-end)
-
-test("clicking a row selects it in the selection color and shows the scene", function()
-  local ns = loaded()
-  local page = fakeView(ns, "scene")
-  local made = scenes(ns, { "Greeting", "Farewell" })
-  ns.Window.open()
-  local S = ns.Sidebar
-  eq(S.selected(), made[1].id, "the first scene is selected on opening")
-  eq(page.shown[#page.shown].arg, made[1].id)
-  click(rowFor(S.list, made[2].id))
-  eq(S.selected(), made[2].id)
-  eq(page.shown[#page.shown].arg, made[2].id); eq(ns.Window.current(), "scene")
-  local row = rowFor(S.list, made[2].id)
-  truthy(visible(row.sel), "the selected row is filled")
-  eq(string.format("%g,%g,%g", row.name:GetTextColor()), string.format("%g,%g,%g", ns.Theme.color("selInk")))
-  eq(visible(rowFor(S.list, made[1].id).sel), false)
-  ns.Window.showScene(made[1].id)
-  eq(S.selected(), made[1].id); eq(page.shown[#page.shown].arg, made[1].id)
-end)
-
-test("the filter narrows the list ignoring case and keeps the selection", function()
-  local ns = loaded()
-  local made = scenes(ns, { "Greeting", "Farewell", "Green Tea", "Combat" })
-  ns.Window.open()
-  local S = ns.Sidebar
-  ns.Window.showScene(made[3].id)
-  typeInto(S.filter.edit, "GRE")
-  eq(names(S.list), "Greeting,Green Tea")
-  eq(S.selected(), made[3].id)
-  truthy(visible(rowFor(S.list, made[3].id).sel))
-  typeInto(S.filter.edit, "zzz")
-  eq(#S.list.items, 0); eq(S.selected(), made[3].id, "a filtered-out scene stays selected")
-  typeInto(S.filter.edit, "")
-  eq(names(S.list), "Greeting,Farewell,Green Tea,Combat")
-  eq(S.selected(), made[3].id)
-end)
-
-test("a scene filter that matches nothing says so; an empty filter on a voice with no scenes says nothing", function()
-  local ns = loaded()
-  scenes(ns, { "Greeting", "Farewell" })
-  ns.Window.open()
-  local S = ns.Sidebar
-  eq(visible(S.list.emptyLabel.frame), false)
-  typeInto(S.filter.edit, "zzz")
-  eq(#S.list.items, 0)
-  truthy(visible(S.list.emptyLabel.frame))
-  truthy(findText(S.list.frame, ns.L.FILTER_SCENES_NONE))
-  typeInto(S.filter.edit, "far")
-  eq(names(S.list), "Farewell")
-  eq(visible(S.list.emptyLabel.frame), false)
-  typeInto(S.filter.edit, "")
-  eq(names(S.list), "Greeting,Farewell")
-  local ids = {}
-  for i, scene in ipairs(ns.Store.voice().scenes) do ids[i] = scene.id end
-  for _, id in ipairs(ids) do ns.Store.deleteScene(id) end
-  ns.Sidebar.refresh()
-  eq(#S.list.items, 0)
-  eq(findText(S.list.frame, ns.L.FILTER_SCENES_NONE), nil, "no filter: nothing to say it matched")
-  eq(#printed(), 0)
-end)
-
-test("+ New scene twice gives New scene and New scene 2, each selected and ready to rename", function()
-  local ns = loaded()
-  local page = fakeView(ns, "scene")
-  ns.Window.open()
-  local S = ns.Sidebar
-  typeInto(S.filter.edit, "nothing like it")
-  click(S.newButton.frame)
-  local one = ns.Store.scene("New scene")
-  truthy(one)
-  eq(S.selected(), one.id)
-  eq(S.filter:get(), "", "the filter is cleared so the new scene shows")
-  eq(page.shown[#page.shown].arg, one.id); eq(page.shown[#page.shown].opts.rename, true)
-  click(S.newButton.frame)
-  local two = ns.Store.scene("New scene 2")
-  truthy(two); eq(S.selected(), two.id)
-  truthy(rowFor(S.list, two.id))
-  eq(#printed(), 0)
-end)
-
-test("deleting the selected scene selects another, and with none left shows the empty state", function()
+test("Window.showScene selects the scene and deleting all scenes shows the empty state", function()
   local ns = loaded()
   local made = scenes(ns, { "Greeting", "Farewell" })
   local W = ns.Window
   W.open()
   W.showScene(made[2].id)
+  eq(ns.Sidebar.selected(), made[2].id)
   eq(findText(W.content, ns.L.NO_SCENES), nil)
   ns.Store.deleteScene(made[2].id)
   eq(ns.Sidebar.selected(), made[1].id)
-  eq(names(ns.Sidebar.list), "Greeting")
   ns.Store.deleteScene(made[1].id)
   eq(ns.Sidebar.selected(), nil)
   truthy(findText(W.content, ns.L.NO_SCENES), "the empty state")
-  eq(#ns.Sidebar.list.items, 0)
-  click(ns.Sidebar.newButton.frame)
-  eq(findText(W.content, ns.L.NO_SCENES), nil)
   eq(#printed(), 0)
 end)
 
@@ -433,11 +316,11 @@ end)
 -- The voice header
 ----------------------------------------------------------------------------------------------------
 
-test("the voice menu switches voice and the list follows; Manage voices opens Settings", function()
+test("the voice menu switches voice and updates badge; Manage voices opens Profiles", function()
   local ns = loaded()
-  local settings = fakeView(ns, "settings")
+  local profiles = fakeView(ns, "profiles")
   local Store = ns.Store
-  scenes(ns, { "Greeting" })
+  scenes(ns, { "Greeting", "Farewell" })
   local home = Store.voice()
   local bard = Store.newVoice("Bard")
   Store.useVoice(bard.key)
@@ -445,18 +328,18 @@ test("the voice menu switches voice and the list follows; Manage voices opens Se
   Store.useVoice(home.key)
   ns.Window.open()
   local S = ns.Sidebar
-  eq(names(S.list), "Greeting")
+  eq(S.nav.scenes.badge.label:GetText(), "2")
   truthy(findText(S.voiceButton, home.name))
   click(S.voiceButton)
   local popup = ns.UI.Menu.popup(1)
   truthy(findText(popup.frame, "Bard")); truthy(findText(popup.frame, ns.L.MANAGE_VOICES))
   click(findText(popup.frame, "Bard"))
   eq(Store.voice().key, bard.key)
-  eq(names(S.list), "Song"); eq(S.selected(), song.id)
+  eq(S.nav.scenes.badge.label:GetText(), "1"); eq(S.selected(), song.id)
   truthy(findText(S.voiceButton, "Bard"))
   click(S.voiceButton)
   click(findText(ns.UI.Menu.popup(1).frame, ns.L.MANAGE_VOICES))
-  eq(ns.Window.current(), "settings"); eq(settings.built, 1)
+  eq(ns.Window.current(), "profiles"); eq(profiles.built, 1)
   eq(#printed(), 0)
 end)
 
@@ -483,7 +366,7 @@ test("the status dot toggles in and out of character and shows Paused", function
   eq(#printed(), 0)
 end)
 
-test("a click on Paused does what its line says: unmute when muted, the In character settings when link-paused", function()
+test("a click on Paused does what its line says: unmute when muted, In character settings when link-paused", function()
   local ns, db = loaded()
   local settings = fakeView(ns, "settings")
   local S, P = ns.Sidebar, ns.Persona
@@ -745,17 +628,14 @@ test("in combat, Escape on a menu, picker or question opened before the fight le
   eq(#printed(), 0)
 end)
 
-test("scene and voice names with a \"|\" show as typed in the sidebar, the voice menu and the scene picker", function()
+test("voice names with a \"|\" show as typed in the sidebar, the voice menu and the scene picker", function()
   local ns = loaded()
   local Store = ns.Store
-  local made = scenes(ns, { "Red|cffff0000Alert" })
+  scenes(ns, { "Red|cffff0000Alert" })
   Store.renameVoice(Store.voice().key, "Bard|r")
   local other = Store.newVoice("Plain")
   ns.Window.open()
   local S = ns.Sidebar
-  local row = rowFor(S.list, made[1].id)
-  truthy(row, "the scene's row")
-  eq(row.name:GetText(), "Red||cffff0000Alert", "the row shows the pipe, not a color")
   truthy(findText(S.voiceButton, "Bard|r"), "the voice name is drawn as typed")
   click(S.voiceButton)
   truthy(findText(ns.UI.Menu.popup(1).frame, "Bard|r"), "so is the voice menu")
