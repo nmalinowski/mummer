@@ -1205,17 +1205,22 @@ local function buildFavourites()
     end
     -- Two columns of slots: in each cell the key's caption over its scene pick.
     local cellW = math.floor((width - gap) / 2)
+    local pairH = 0
     for i, row in ipairs(widgets.rows) do
       local col = (i - 1) % 2
-      if col == 0 and i > 1 then y = y + row.caption.frame:GetHeight() + gap + row.pick.frame:GetHeight() + gap end
+      if col == 0 and i > 1 then
+        y = y + pairH + gap
+        pairH = 0
+      end
       local x = col * (cellW + gap)
       row.caption:setWidth(cellW)
       put(group, row.caption.frame, x, y)
       row.pick.width = math.min(WIDGET_W, cellW); row.pick:paint()
       put(group, row.pick.frame, x, y + row.caption.frame:GetHeight() + gap)
+      local cellH = row.caption.frame:GetHeight() + gap + row.pick.frame:GetHeight()
+      if cellH > pairH then pairH = cellH end
     end
-    local last = widgets.rows[#widgets.rows]
-    if last then y = y + last.caption.frame:GetHeight() + gap + last.pick.frame:GetHeight() + gap end
+    if pairH > 0 then y = y + pairH + gap end
     return y
   end
 end

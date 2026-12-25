@@ -89,7 +89,7 @@ local function paintVoiceCard(card)
   card.panel.accentEdge = on
   card.panel:paint()
   UI.font(card.name, "body")
-  card.name:SetTextColor(Theme.color(on and "selInk" or "ink"))
+  card.name:SetTextColor(Theme.color(on and "accent" or "ink"))
   UI.font(card.meta, "small")
   card.meta:SetTextColor(Theme.color("muted"))
   card.badge:setTone(on and "accent" or "muted")
@@ -116,7 +116,7 @@ local function makeVoiceCard(parent)
   card.meta:SetWordWrap(false)
   card.meta:SetJustifyH("LEFT")
   card.meta:SetPoint("TOPLEFT", card.name, "BOTTOMLEFT", 0, -4)
-  card.meta:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, -4)
+  card.meta:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, -18)
 
   script(btn, "OnClick", function()
     if card.voiceKey and card.voiceKey ~= ns.Store.voice().key then

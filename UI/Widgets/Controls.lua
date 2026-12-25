@@ -155,7 +155,7 @@ function Toggle:paint()
   self.knob:SetSize(knobSize, knobSize)
   if self.knobShadow then self.knobShadow:SetSize(knobSize + 2, knobSize + 2) end
   UI.font(label, "body")
-  label:SetTextColor(Theme.color("ink"))
+  label:SetTextColor(Theme.color(self.labelColor or "ink"))
   label:SetText(self.text)
   label:ClearAllPoints()
   label:SetPoint("LEFT", self.track, "RIGHT", gap, 0)
@@ -221,6 +221,7 @@ function UI.Toggle(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, Toggle)
   self.text = asText(opts.label)
+  self.labelColor = opts.labelColor
   self.value = opts.value and true or false
   self.shown = self.value and 1 or 0
   self.onChange, self.width = opts.onChange, opts.width
@@ -370,6 +371,7 @@ local function newSegment(widget)
   end, "Segmented.pick")
   script(button, "OnEnter", function()
     widget.hover = true
+    widget.border:tint(widget.enabled and "accent" or "line")
     if not segment.disabled then segment.label:SetTextColor(Theme.color(segment.value == widget.value and "btnInk" or "ink")) end
   end, "Segmented.hover")
   script(button, "OnLeave", function() widget.hover = false; widget:paintState() end, "Segmented.hover")
@@ -389,7 +391,7 @@ function Segmented:setOptions(options)
     local segment = self.pool[i]
     segment.value, segment.text = value, asText(optionText(option))
     segment.disabled = option.disabled and true or false
-    UI.Tooltip.attach(segment.frame, option.tooltip)
+    UI.Tooltip.attach(segment.frame, option.tooltip ~= nil and option.tooltip or self.tooltip)
     segment.frame:Show()
     self.segments[i] = segment
   end
@@ -414,11 +416,14 @@ end
 function UI.Segmented(parent, opts)
   opts = opts or {}
   local self = setmetatable({}, Segmented)
-  self.onChange, self.width = opts.onChange, opts.width
+  self.onChange, self.width, self.tooltip = opts.onChange, opts.width, opts.tooltip
   self.enabled, self.hover = true, false
   self.segments, self.pool = {}, {}
   local frame = CreateFrame("Frame", nil, parent)
   self.frame = frame
+  script(frame, "OnHide", function()
+    if self.hover then self.hover = false; self:paintState() end
+  end, "Segmented.hide")
   self.border = UI.rounded(frame, { radius = 9, pill = true, fill = "segBg", edge = "line", restyle = false })
   self.pill = CreateFrame("Frame", nil, frame)
   self.pill:SetFrameLevel(frame:GetFrameLevel() + 1)

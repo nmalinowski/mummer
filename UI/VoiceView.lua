@@ -67,7 +67,7 @@ local function paintDialectCard(card)
   card.panel.accentEdge = on
   card.panel:paint()
   UI.font(card.title, "body")
-  card.title:SetTextColor(Theme.color(on and "selInk" or "ink"))
+  card.title:SetTextColor(Theme.color(on and "accent" or "ink"))
   UI.font(card.quote, "small")
   card.quote:SetTextColor(Theme.color("muted"))
   card.badge:setTone(on and "accent" or "muted")
@@ -93,7 +93,7 @@ local function makeDialectCard(parent)
   card.quote:SetWordWrap(false)
   card.quote:SetJustifyH("LEFT")
   card.quote:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -4)
-  card.quote:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, -4)
+  card.quote:SetPoint("TOPRIGHT", card.title, "BOTTOMRIGHT", 0, -4)
 
   script(btn, "OnClick", function()
     if card.dialectName then
@@ -219,12 +219,15 @@ local function layout()
     y = y + 130 + pad
 
   elseif activeTab == "manners" then
+    local rowH = Theme.metric("row")
+    local mPad = V.mannersPanel.pad or pad
+    local mH = math.max(180, (V.mannersPanel.headerHeight or 44) + 64 + 3 * rowH + mPad)
     V.mannersPane:ClearAllPoints()
     V.mannersPane:SetPoint("TOPLEFT", V.body, "TOPLEFT", pad, -y)
     V.mannersPane:SetWidth(innerW)
     V.mannersPanel.frame:ClearAllPoints()
     V.mannersPanel.frame:SetPoint("TOPLEFT", V.mannersPane, "TOPLEFT", 0, 0)
-    V.mannersPanel.frame:SetSize(innerW, 180)
+    V.mannersPanel.frame:SetSize(innerW, mH)
     V.mannerKindLabel.frame:ClearAllPoints()
     V.mannerKindLabel.frame:SetPoint("TOPLEFT", V.mannersPanel.body, "TOPLEFT", 0, 0)
     V.mannerKindSeg.frame:ClearAllPoints()
@@ -237,8 +240,8 @@ local function layout()
     V.drunkToggle.frame:SetPoint("TOPLEFT", V.mannerLevelSeg.frame, "BOTTOMLEFT", 0, -12)
     V.woundToggle.frame:ClearAllPoints()
     V.woundToggle.frame:SetPoint("LEFT", V.drunkToggle.frame, "RIGHT", 16, 0)
-    V.mannersPane:SetHeight(180)
-    y = y + 180 + pad
+    V.mannersPane:SetHeight(mH)
+    y = y + mH + pad
   end
 
   V.body:SetHeight(y)
@@ -398,7 +401,7 @@ function VoiceView.build(parent)
   V.mannerKindLabel = UI.Label(V.mannersPanel.body, { text = L.VOICE_MANNER_KIND, font = "small", color = "muted" })
   local kindOpts = {}
   for _, k in ipairs(MANNER_KINDS) do
-    kindOpts[#kindOpts + 1] = { value = k, text = L["MANNER_" .. k] or k }
+    kindOpts[#kindOpts + 1] = { value = k, text = L["SETTINGS_MANNER_" .. string.upper(k)] }
   end
   V.mannerKindSeg = UI.Segmented(V.mannersPanel.body, {
     options = kindOpts,

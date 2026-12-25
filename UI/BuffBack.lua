@@ -20,9 +20,11 @@ local WIDTH = 240
 local ICON = 32
 local DEFAULT_TOP = 220    -- below the screen's top, until the player drags the card elsewhere
 local TICK_SECONDS = 30    -- how often an owed favor's age is looked at again
+local PREVIEW_ICON = 135932
 
 local card        -- { frame, icon, title, text, hint, close }
 local shown       -- { favor, gift } on the card now
+local preview     -- true while showing the draggable positioning placeholder
 local behind      -- something changed in a fight: look again when it ends
 local ticker      -- the one timer that looks at an owed favor's age again
 local clicksBehind -- the game's key-down setting changed in a fight: apply it when it ends
@@ -165,7 +167,8 @@ local function build()
   card.hint = UI.Label(frame, { font = "small", color = "muted", wrap = true })
   card.close = UI.IconButton(frame, { glyph = L.GLYPH_CLOSE, tooltip = L.BUFF_BACK_LET_GO_TIP,
     onClick = function()
-      if shown and shown.ask then ns.Services.letGo(shown.ask)
+      if preview then BuffBack.setPreview(false)
+      elseif shown and shown.ask then ns.Services.letGo(shown.ask)
       elseif shown then ns.Favours.letGo(shown.favour.id) end
     end })
   UI.Tooltip.attach(frame, L.BUFF_BACK_TIP)
@@ -213,8 +216,45 @@ local function fill(entry)
   card.frame:Show()
 end
 
+-- Show a draggable placeholder of the buff back card so the player can position it on screen.
+function BuffBack.setPreview(on)
+  on = on and true or false
+  if on == (preview and true or false) then return true end
+  if on and locked() then return false, L.BUFF_BACK_PREVIEW_COMBAT end
+  preview = on
+  if preview then
+    if not card then build() end
+    shown = nil
+    card.frame:SetAttribute("macrotext", nil)
+    card.frame:RegisterForDrag("LeftButton", "RightButton")
+    card.icon:SetTexture(PREVIEW_ICON)
+    card.title:setText(L.BUFF_BACK_PREVIEW_TITLE)
+    card.text:setText(L.BUFF_BACK_PREVIEW_TEXT)
+    card.hint:setText(L.BUFF_BACK_PREVIEW_HINT)
+    layout()
+    place()
+    card.frame:Show()
+  else
+    if card and not locked() then card.frame:RegisterForDrag("RightButton") end
+    BuffBack.refresh()
+  end
+  ns.Bus.emit("buffback.preview", preview)
+  return true
+end
+
+function BuffBack.previewing() return preview and true or false end
+
+function BuffBack.resetPosition()
+  ns.Store.setBuffBackAt(nil)
+  if card and card.frame:IsShown() then
+    if locked() then behind = true else place() end
+  end
+  ns.Bus.emit("buffback.preview", preview and true or false)
+end
+
 -- Show the favor to return now, or hide the card. In a fight nothing changes until it ends.
 function BuffBack.refresh()
+  if preview then return end
   if locked() then behind = true return end
   behind = false
   local entry = BuffBack.offer()
@@ -245,9 +285,15 @@ ns.Client.listen("CVAR_UPDATE", function(name)
 end)
 ns.Client.listen("PLAYER_REGEN_DISABLED", function()
   if card and card.endDrag then card.endDrag(true) end
+  if preview then
+    preview = false
+    behind = true
+    ns.Bus.emit("buffback.preview", false)
+  end
 end)
 ns.Client.listen("PLAYER_REGEN_ENABLED", function()
   if clicksBehind then applyClicks() end
+  if card and not preview then card.frame:RegisterForDrag("RightButton") end
   if behind then BuffBack.refresh() end
 end)
 ns.Client.listen("PLAYER_ENTERING_WORLD", function()

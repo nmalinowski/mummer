@@ -127,22 +127,72 @@ local function layout()
   P.quietSeg.frame:SetPoint("TOPLEFT", P.quietLabel.frame, "BOTTOMLEFT", 0, -4)
   y = y + quietH + gap
 
-  -- Preset breakdown table panel
-  local cols = innerW >= 480 and 2 or 1
-  local rows = math.ceil((#FAMILIES + 1) / cols)
-  local tableH = rows * 22 + 48
+  -- Preset breakdown / Custom per-family tuning table panel
+  local custom = ns.Pacing.current() == "custom"
+  local bodyW = math.max(140, innerW - 24)
+  local ty = 0
+  if custom then
+    P.customBar:Show()
+    P.customBar:ClearAllPoints()
+    P.customBar:SetPoint("TOPLEFT", P.tablePanel.body, "TOPLEFT", 0, 0)
+    P.customBar:SetPoint("TOPRIGHT", P.tablePanel.body, "TOPRIGHT", 0, 0)
+    local bx = 0
+    local by = 0
+    local btnRowH = Theme.metric("row")
+    for _, btn in ipairs(P.seedBtns) do
+      local bw = btn.frame:GetWidth()
+      if bx > 0 and bx + bw > bodyW then bx = 0; by = by + btnRowH + 4 end
+      btn.frame:ClearAllPoints()
+      btn.frame:SetPoint("TOPLEFT", P.customBar, "TOPLEFT", bx, -by)
+      bx = bx + bw + 6
+    end
+    local barH = by + btnRowH + 6
+    P.customBar:SetHeight(barH)
+    ty = barH
+    local editRowH = math.max(26, Theme.metric("row") + 2)
+    for i, row in ipairs(P.cells) do
+      local isFamily = i <= #FAMILIES
+      row.frame:ClearAllPoints()
+      row.frame:SetPoint("TOPLEFT", P.tablePanel.body, "TOPLEFT", 0, -ty)
+      row.frame:SetSize(bodyW, isFamily and editRowH or 22)
+      if i % 2 == 0 then UI.fillColor(row.stripe, "stripe"); row.stripe:Show() else row.stripe:Hide() end
+      if isFamily then
+        row.val:Hide()
+        row.editBox:Show()
+        row.name:ClearAllPoints()
+        row.name:SetPoint("LEFT", row.frame, "LEFT", 4, 0)
+        row.name:SetPoint("RIGHT", row.editBox, "LEFT", -6, 0)
+      else
+        row.val:Show()
+        row.name:ClearAllPoints()
+        row.name:SetPoint("LEFT", row.frame, "LEFT", 4, 0)
+      end
+      ty = ty + (isFamily and editRowH or 22) + 2
+    end
+  else
+    P.customBar:Hide()
+    local cols = innerW >= 480 and 2 or 1
+    local rows = math.ceil((#FAMILIES + 1) / cols)
+    local colW = (bodyW - (cols - 1) * gap) / cols
+    for i, row in ipairs(P.cells) do
+      local col = (i - 1) % cols
+      local r = math.floor((i - 1) / cols)
+      row.frame:ClearAllPoints()
+      row.frame:SetPoint("TOPLEFT", P.tablePanel.body, "TOPLEFT", col * (colW + gap), -(r * 22))
+      row.frame:SetSize(colW, 20)
+      if r % 2 == 1 then UI.fillColor(row.stripe, "stripe"); row.stripe:Show() else row.stripe:Hide() end
+      row.val:Show()
+      if row.editBox then row.editBox:Hide() end
+      row.name:ClearAllPoints()
+      row.name:SetPoint("LEFT", row.frame, "LEFT", 4, 0)
+    end
+    ty = rows * 22
+  end
+  local tablePad = P.tablePanel.pad or pad
+  local tableH = (P.tablePanel.headerHeight or 44) + ty + tablePad
   P.tablePanel.frame:ClearAllPoints()
   P.tablePanel.frame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
   P.tablePanel.frame:SetSize(innerW, tableH)
-  local colW = (math.max(140, innerW - 24) - (cols - 1) * gap) / cols
-  for i, row in ipairs(P.cells) do
-    local col = (i - 1) % cols
-    local r = math.floor((i - 1) / cols)
-    row.frame:ClearAllPoints()
-    row.frame:SetPoint("TOPLEFT", P.tablePanel.body, "TOPLEFT", col * (colW + gap), -(r * 22))
-    row.frame:SetSize(colW, 20)
-    if r % 2 == 1 then UI.fillColor(row.stripe, "stripe"); row.stripe:Show() else row.stripe:Hide() end
-  end
   y = y + tableH + pad
 
   P.body:SetHeight(y)
@@ -167,11 +217,23 @@ function PacingView.refresh()
   P.quietSeg:set(settings.quietInstances or "off")
 
   local preset = ns.Pacing.presets[current]
-  P.tablePanel:setSubtitle(preset and L("PACING_TABLE", L["PACING_NAME_" .. current]) or L.PACING_TABLE_CUSTOM)
+  P.tablePanel:setSubtitle(preset and L("PACING_TABLE", L["PACING_NAME_" .. current]) or L.PACING_CUSTOM_EDIT_SUB)
   for i, family in ipairs(FAMILIES) do
     local cell = P.cells[i]
     cell.name:SetText(L["FAMILY_" .. family])
-    cell.val:SetText(preset and preset[family] and cellText(preset[family]) or L.PACING_CUSTOM_CELL)
+    if preset and preset[family] then
+      cell.val:SetText(cellText(preset[family]))
+    else
+      local ov = ns.Pacing.customFamily(family)
+      cell.val:SetText(ov and cellText(ov) or L.PACING_CUSTOM_CELL)
+      if cell.chanceIn and not cell.chanceIn.edit:HasFocus() then
+        cell.chanceIn:set(ov and tostring(ov.chance) or "")
+      end
+      if cell.cdIn and not cell.cdIn.edit:HasFocus() then
+        cell.cdIn:set(ov and tostring(ov.cooldown) or "")
+      end
+      if cell.clearBtn then cell.clearBtn.frame:SetShown(ov ~= nil) end
+    end
   end
   local globalCell = P.cells[#FAMILIES + 1]
   globalCell.name:SetText(L.FAMILY_global)
@@ -232,7 +294,7 @@ function PacingView.build(parent)
     min = 5, max = 120, step = 5, format = "%d s", badge = true,
     minLabel = L.PACING_PRIME_MIN, maxLabel = L.PACING_PRIME_MAX,
     width = 300,
-    onChange = function(val) ns.Store.setSetting("primeExpiry", val) end,
+    onChange = function(val) ns.Store.setPrimeExpiry(val) end,
   })
 
   P.quietPanel = UI.Surface(body, { pad = 12 })
@@ -254,7 +316,26 @@ function PacingView.build(parent)
   })
 
   P.tablePanel = UI.Surface(body, { title = L.PACING_BREAKDOWN_TITLE, subtitle = "", pad = 12 })
+  P.customBar = CreateFrame("Frame", nil, P.tablePanel.body)
+  P.seedBtns = {
+    UI.Button(P.customBar, { text = L.PACING_CUSTOM_COPY_QUIET, kind = "plain", onClick = function() ns.Pacing.seedCustomFrom("quiet") end }),
+    UI.Button(P.customBar, { text = L.PACING_CUSTOM_COPY_MODERATE, kind = "plain", onClick = function() ns.Pacing.seedCustomFrom("moderate") end }),
+    UI.Button(P.customBar, { text = L.PACING_CUSTOM_COPY_CHATTY, kind = "plain", onClick = function() ns.Pacing.seedCustomFrom("chatty") end }),
+    UI.Button(P.customBar, { text = L.PACING_CUSTOM_RESET, kind = "plain", onClick = function() ns.Pacing.resetCustomFamilies() end }),
+  }
   P.cells = {}
+  local function commitFamily(family, cell)
+    local cText = (cell.chanceIn:get() or ""):match("^%s*(.-)%s*$")
+    local dText = (cell.cdIn:get() or ""):match("^%s*(.-)%s*$")
+    if cText == "" and dText == "" then
+      ns.Pacing.clearCustomFamily(family)
+      return
+    end
+    local existing = ns.Pacing.customFamily(family) or ns.Pacing.presets.moderate[family]
+    local cVal = tonumber(cText) or (existing and existing.chance) or 50
+    local dVal = tonumber(dText) or (existing and existing.cooldown) or 60
+    ns.Pacing.setCustomFamily(family, cVal, dVal)
+  end
   for i = 1, #FAMILIES + 1 do
     local rowFrame = CreateFrame("Frame", nil, P.tablePanel.body)
     local stripe = rowFrame:CreateTexture(nil, "BACKGROUND")
@@ -266,7 +347,43 @@ function PacingView.build(parent)
     valFs:SetWordWrap(false); valFs:SetJustifyH("RIGHT")
     valFs:SetPoint("RIGHT", rowFrame, "RIGHT", -4, 0)
     valFs:SetPoint("LEFT", nameFs, "RIGHT", 6, 0)
-    P.cells[i] = { frame = rowFrame, stripe = stripe, name = nameFs, val = valFs }
+    local cell = { frame = rowFrame, stripe = stripe, name = nameFs, val = valFs }
+    local family = FAMILIES[i]
+    if family then
+      local editBox = CreateFrame("Frame", nil, rowFrame)
+      editBox:SetSize(164, 24)
+      editBox:SetPoint("RIGHT", rowFrame, "RIGHT", -2, 0)
+      local clearBtn = UI.IconButton(editBox, {
+        glyph = L.GLYPH_CLOSE,
+        tooltip = L.PACING_CUSTOM_CLEAR_TIP,
+        onClick = function() ns.Pacing.clearCustomFamily(family) end,
+      })
+      clearBtn.frame:SetPoint("RIGHT", editBox, "RIGHT", 0, 0)
+      local secLbl = editBox:CreateFontString(nil, "OVERLAY")
+      UI.font(secLbl, "small")
+      secLbl:SetText("s")
+      secLbl:SetPoint("RIGHT", clearBtn.frame, "LEFT", -4, 0)
+      local cdIn = UI.Edit(editBox, {
+        width = 46, placeholder = "s", tooltip = L.PACING_CUSTOM_COOLDOWN_TIP,
+        onEnter = function() commitFamily(family, cell) end,
+      })
+      cdIn.frame:SetPoint("RIGHT", secLbl, "LEFT", -2, 0)
+      cdIn.edit:HookScript("OnEditFocusLost", Guard.wrap(function() commitFamily(family, cell) end, "PacingView.cd"))
+      local pctLbl = editBox:CreateFontString(nil, "OVERLAY")
+      UI.font(pctLbl, "small")
+      pctLbl:SetText("%")
+      pctLbl:SetPoint("RIGHT", cdIn.frame, "LEFT", -6, 0)
+      local chanceIn = UI.Edit(editBox, {
+        width = 40, placeholder = "%", tooltip = L.PACING_CUSTOM_CHANCE_TIP,
+        onEnter = function() commitFamily(family, cell) end,
+      })
+      chanceIn.frame:SetPoint("RIGHT", pctLbl, "LEFT", -2, 0)
+      chanceIn.edit:HookScript("OnEditFocusLost", Guard.wrap(function() commitFamily(family, cell) end, "PacingView.chance"))
+      cell.editBox, cell.chanceIn, cell.cdIn, cell.clearBtn = editBox, chanceIn, cdIn, clearBtn
+      cell.pctLbl, cell.secLbl = pctLbl, secLbl
+      editBox:Hide()
+    end
+    P.cells[i] = cell
   end
 
   script(scroll, "OnMouseWheel", function(_, delta)
@@ -278,6 +395,8 @@ function PacingView.build(parent)
     for _, cell in ipairs(P.cells) do
       UI.font(cell.name, "small"); cell.name:SetTextColor(Theme.color("muted"))
       UI.font(cell.val, "small"); cell.val:SetTextColor(Theme.color("ink"))
+      if cell.pctLbl then UI.font(cell.pctLbl, "small"); cell.pctLbl:SetTextColor(Theme.color("muted")) end
+      if cell.secLbl then UI.font(cell.secLbl, "small"); cell.secLbl:SetTextColor(Theme.color("muted")) end
     end
     layout()
   end)

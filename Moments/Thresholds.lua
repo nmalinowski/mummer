@@ -124,6 +124,88 @@ local function matches(name, filters)
   return name:lower():find(wanted:lower(), 1, true) ~= nil
 end
 
+-- Shared aura watcher for gained and ended: one UNIT_AURA scan feeds both when both are active,
+-- while each moment keeps its own baseline so switching one on mid-session only seeds it.
+local auraWatchers = {}
+local auraListening = false
+
+local function startAuraListener()
+  if auraListening then return end
+  auraListening = true
+  local function seed(keepPrevious)
+    local any = false
+    for _, w in ipairs(auraWatchers) do
+      if Moments.wanted(w.type) then any = true else w.previous = nil end
+    end
+    if not any then return end
+    local now = auraSet()
+    for _, w in ipairs(auraWatchers) do
+      if Moments.wanted(w.type) and (now or not keepPrevious) then w.previous = now end
+    end
+  end
+  Client.listen("PLAYER_ENTERING_WORLD", function() seed(false) end)
+  -- Retail hides aura names in combat, which leaves no state: the auras at its end are the
+  -- baseline, so the first change after the fight is heard rather than only seeding it.
+  Client.listen("PLAYER_REGEN_ENABLED", function() seed(true) end)
+  Client.listenUnit("UNIT_AURA", "player", function(unit, info)
+    if unit ~= "player" then return end
+    local any, allSeeded = false, true
+    for _, w in ipairs(auraWatchers) do
+      if Moments.wanted(w.type) then
+        any = true
+        if not w.previous then allSeeded = false end
+      else
+        w.previous = nil
+      end
+    end
+    if not any then return end
+    if Client.secretValues() and Client.readable(UnitAffectingCombat("player")) then
+      for _, w in ipairs(auraWatchers) do w.previous = nil end
+      return
+    end
+    if allSeeded and not Client.auraListChanged(info) then return end   -- only a refresh: no name came or went
+    local now = auraSet()
+    for _, w in ipairs(auraWatchers) do
+      if Moments.wanted(w.type) then
+        local before = w.previous
+        w.previous = now
+        if now and before then
+          -- Gained: names in now that were not before. Ended: names before that are not now.
+          local older, newer = before, now
+          if not w.gained then older, newer = now, before end
+          local changed
+          for name in pairs(newer) do
+            if not older[name] then
+              changed = changed or {}
+              changed[#changed + 1] = name
+            end
+          end
+          if changed then
+            -- One look is one chance to speak, however many auras changed at once (dying, a loading
+            -- screen, a raid buff ending): a roll per aura would make a line nearly certain. Each moment
+            -- takes the first changed aura its name filter accepts; {buff} names it.
+            table.sort(changed)
+            local function firstAccepted(filters)
+              for _, name in ipairs(changed) do
+                if matches(name, filters) then return name end
+              end
+            end
+            local ctx = { buffName = changed[1] }
+            w.fire(ctx, function(filters)
+              local name = firstAccepted(filters)
+              if not name then return false end
+              -- fireNow runs this match again for the candidate it is about to evaluate, so the aura
+              -- recorded here is the one of the moment that speaks, not of the last one gathered.
+              ctx.buffName = name
+              return true
+            end)
+          end
+        end
+      end
+    end
+  end)
+end
+
 -- One aura watcher per moment: gained fires for a name that appears, ended for one that goes.
 local function auraMoment(momentType, gained)
   Moments.define({
@@ -138,56 +220,8 @@ local function auraMoment(momentType, gained)
         and (Client.has("C_UnitAuras.GetAuraDataByIndex") or Client.has("UnitAura"))
     end,
     start = function(fire)
-      local previous
-      -- No scan runs while the moment is off, and the state is forgotten then, so the first look
-      -- after it is switched on only seeds it.
-      local function wanted()
-        if Moments.wanted(momentType) then return true end
-        previous = nil
-        return false
-      end
-      Client.listen("PLAYER_ENTERING_WORLD", function() if wanted() then previous = auraSet() end end)
-      -- Retail hides aura names in combat, which leaves no state: the auras at its end are the
-      -- baseline, so the first change after the fight is heard rather than only seeding it.
-      Client.listen("PLAYER_REGEN_ENABLED", function()
-        if not wanted() then return end
-        local now = auraSet()
-        if now then previous = now end
-      end)
-      Client.listenUnit("UNIT_AURA", "player", function(unit, info)
-        if unit ~= "player" or not wanted() then return end
-        if previous and not Client.auraListChanged(info) then return end   -- only a refresh: no name came or went
-        local now = auraSet()
-        local before = previous
-        previous = now
-        if not now or not before then return end
-        -- Gained: names in now that were not before. Ended: names before that are not now.
-        local older, newer = before, now
-        if not gained then older, newer = now, before end
-        local changed = {}
-        for name in pairs(newer) do
-          if not older[name] then changed[#changed + 1] = name end
-        end
-        if #changed == 0 then return end
-        -- One look is one chance to speak, however many auras changed at once (dying, a loading
-        -- screen, a raid buff ending): a roll per aura would make a line nearly certain. Each moment
-        -- takes the first changed aura its name filter accepts; {buff} names it.
-        table.sort(changed)
-        local function firstAccepted(filters)
-          for _, name in ipairs(changed) do
-            if matches(name, filters) then return name end
-          end
-        end
-        local ctx = { buffName = changed[1] }
-        fire(ctx, function(filters)
-          local name = firstAccepted(filters)
-          if not name then return false end
-          -- fireNow runs this match again for the candidate it is about to evaluate, so the aura
-          -- recorded here is the one of the moment that speaks, not of the last one gathered.
-          ctx.buffName = name
-          return true
-        end)
-      end)
+      auraWatchers[#auraWatchers + 1] = { type = momentType, gained = gained, fire = fire }
+      startAuraListener()
     end,
   })
 end

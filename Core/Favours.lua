@@ -19,7 +19,7 @@ local CAST_SECONDS = 5            -- a cast this soon after a press of the card 
 local function settings() return ns.Store.settings() end
 -- The card and the ledger are on, unless switched off or Manners does the buffing back.
 function Favours.enabled()
-  return settings().buffBack ~= false and not (ns.Manners and ns.Manners.handlesBuffBack())
+  return ns.Store.ready() and settings().buffBack ~= false and not (ns.Manners and ns.Manners.handlesBuffBack())
 end
 
 ----------------------------------------------------------------------------------------------------

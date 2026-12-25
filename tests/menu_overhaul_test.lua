@@ -38,6 +38,9 @@ test("Overview renders empty voice cleanly and updates metrics, session stats an
   eq(db.settings.muted, false)
   eq(W.masterToggle:get(), true)
 
+  eq(db.settings.hideInCombat, true)
+  click(O.toggles[3].toggle.frame)
+  eq(db.settings.hideInCombat, false)
   click(O.toggles[3].toggle.frame)
   eq(db.settings.hideInCombat, true)
   click(O.toggles[4].toggle.frame)
@@ -148,11 +151,14 @@ test("Integrations view reports live detected vs not-loaded state and syncs shar
   eq(I.cards[1].status.label:GetText(), ns.L.INTEGRATION_NOT_LOADED)
 
   rawset(_G, "TRP3_API", {})
+  rawset(_G, "msp", { my = {}, char = {} })   -- LibMSP bundled by TRP3/Kinship/XRP must not flag MyRolePlay
   I.refresh()
   ns.Sidebar.refresh()
   eq(I.cards[1].status.label:GetText(), ns.L.INTEGRATION_DETECTED)
-  truthy(tonumber(ns.Sidebar.nav.integrations.badge.label:GetText()) >= 1)
+  eq(I.cards[2].status.label:GetText(), ns.L.INTEGRATION_NOT_LOADED, "bare msp global does not falsely detect MyRolePlay")
+  eq(ns.Sidebar.nav.integrations.badge.label:GetText(), "1", "sidebar badge counts only TRP3, not MRP")
   rawset(_G, "TRP3_API", nil)
+  rawset(_G, "msp", nil)
 
   click(I.motionToggle.frame)
   eq(db.settings.reduceMotion, true)
@@ -247,5 +253,109 @@ test("Places & Keys shows only Places, Keys & Share, and About tabs while keepin
   ns.Window.open("settings")
   eq(S.tab, "places")
   eq(S.tabs:get(), "places")
+  eq(#printed(), 0)
+end)
+
+test("v3.4.1 patch fixes: Prime Expiry saves, Manners labels localize, Overview live-updates, and Lines.edit switches tab", function()
+  local ns, db = loaded()
+  local W = ns.Window
+
+  -- Overview updates live on log.added without manual refresh
+  W.open("overview")
+  local sc = assert(ns.Store.addScene("Tavern"))
+  local ln = assert(ns.Store.addLine(sc.id, "Well met!"))
+  ns.Log.add({ outcome = "said", sceneId = sc.id, text = "Well met!" })
+  eq(ns.OverviewView.sessionRows[1].val:GetText(), "1")
+
+  -- Prime Expiry slider persists via Store.setPrimeExpiry
+  W.open("pacing")
+  ns.PacingView.primeSlider.onChange(45)
+  eq(db.settings.primeExpiry, 45)
+
+  -- Manners segmented options use localized strings, not raw MANNER_* keys
+  W.open("voice")
+  eq(ns.VoiceView.mannerKindSeg.segments[1].text, ns.L.SETTINGS_MANNER_NONE)
+  eq(ns.VoiceView.mannerKindSeg.segments[2].text, ns.L.SETTINGS_MANNER_STUTTER)
+
+  -- Opening a line for editing from another ScenePage segment switches back to lines
+  W.showScene(sc.id)
+  ns.ScenePage.showSegment("when")
+  eq(ns.ScenePage.segment(), "when")
+  ns.Lines.edit(ln.id)
+  eq(ns.ScenePage.segment(), "lines")
+
+  -- Pre-load safety for Services, Favours, and StageCalendar
+  local ns2 = fresh()
+  eq(ns2.Services.enabled(), false)
+  eq(ns2.Favours.enabled(), false)
+  eq(#ns2.StageCalendar.upcoming(), 0)
+  ns2.StageCalendar.prune()
+  eq(#printed(), 0)
+end)
+
+test("Custom pacing supports per-family fine-tuning, seeding from presets, and clearing overrides", function()
+  local ns = loaded()
+  ns.Window.open("pacing")
+  local P = ns.PacingView
+  click(P.presetSeg.segments[4].frame)   -- Custom
+  eq(ns.Pacing.current(), "custom")
+  truthy(P.customBar:IsShown(), "custom seed/reset toolbar visible")
+  truthy(P.cells[1].editBox:IsShown(), "per-family editor visible under Custom")
+
+  -- Seed from Quiet, then tune gather independently
+  click(P.seedBtns[1].frame)   -- Copy Quiet
+  local gather = ns.Pacing.customFamily("gather")
+  truthy(gather and gather.chance == 25 and gather.cooldown == 180)
+  ns.Pacing.setCustomFamily("gather", 60, 45)
+  local ch, cd = ns.Pacing.timing({ chance = 10, cooldown = 10, pinned = false }, { family = "gather" })
+  eq(ch, 60); eq(cd, 45)
+
+  -- Clearing gather falls back to the moment's own settings
+  ns.Pacing.clearCustomFamily("gather")
+  eq(ns.Pacing.customFamily("gather"), nil)
+  ch, cd = ns.Pacing.timing({ chance = 10, cooldown = 10, pinned = false }, { family = "gather" })
+  eq(ch, 10); eq(cd, 10)
+  eq(#printed(), 0)
+end)
+
+test("Favors view toggles a draggable Buff Back preview placeholder and resets its position", function()
+  local ns, db = loaded()
+  ns.Window.open("favours")
+  local F = ns.FavoursView
+  eq(ns.BuffBack.previewing(), false)
+  click(F.positionBtn.frame)
+  eq(ns.BuffBack.previewing(), true)
+  truthy(ns.BuffBack.isShown(), "preview placeholder is visible on screen")
+  local card = ns.BuffBack.parts()
+  eq(card.frame:GetAttribute("macrotext"), nil, "preview never arms a spell cast")
+
+  -- Saving a position enables Reset position; clicking it clears buffBackAt
+  ns.Store.setBuffBackAt(400, 300)
+  F.refresh()
+  eq(F.resetPosBtn.enabled, true)
+  click(F.resetPosBtn.frame)
+  eq(db.settings.buffBackAt, nil)
+
+  -- Clicking Position card again hides the preview
+  click(F.positionBtn.frame)
+  eq(ns.BuffBack.previewing(), false)
+  eq(ns.BuffBack.isShown(), false)
+  eq(#printed(), 0)
+end)
+
+test("Smart pacing limits deep voices on Quiet via burst cap, 30s breather, and voice-depth scaling", function()
+  local ns = loaded()
+  speakAtOnce(ns)
+  ns.Pacing.set("quiet")
+  local sc = assert(ns.Store.addScene("Deep"))
+  ns.Store.addLine(sc.id, "Line one.")
+  for i = 1, 100 do
+    ns.Store.addMoment("combat.enter", sc.id)
+  end
+  eq(ns.Pacing.bucketCap(), 2, "Deep voice on Quiet caps burst at 2 tokens")
+  eq(ns.Pacing.minGap("normal"), 45, "Deep voice on Quiet enforces 45s breather between non-urgent lines")
+  eq(ns.Pacing.minGap("urgent"), 2, "Urgent moments keep 2s floor")
+  truthy(ns.Pacing.voiceScale() < 0.5, "100-moment voice dilutes non-urgent chance")
+  truthy(ns.Pacing.earnRate() <= 0.0025, "100-moment voice earns tokens much slower on Quiet")
   eq(#printed(), 0)
 end)

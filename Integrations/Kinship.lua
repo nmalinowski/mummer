@@ -286,8 +286,18 @@ local function poll()
   end
 end
 
+local function addonLoaded()
+  if api() ~= nil then return true end
+  local isLoaded = (rawget(_G, "C_AddOns") and C_AddOns.IsAddOnLoaded) or rawget(_G, "IsAddOnLoaded")
+  if type(isLoaded) ~= "function" then return true end
+  local ok, yes = pcall(isLoaded, ADDON)
+  return ok and ns.Client.readable(yes) and true or false
+end
+
 local function ensureTicker()
-  if not ticker then ticker = ns.Client.every(POLL_SECONDS, poll) end
+  if not ticker and addonLoaded() and not (ns.TotalRP3 and ns.TotalRP3.present()) then
+    ticker = ns.Client.every(POLL_SECONDS, poll)
+  end
 end
 
 ns.Bus.on("addon.loaded", function()
@@ -295,7 +305,7 @@ ns.Bus.on("addon.loaded", function()
   trySetup()
   ensureTicker()
 end)
-ns.Client.listen("PLAYER_LOGIN", trySetup)
-ns.Client.listen("ADDON_LOADED", function(addon) if addon == ADDON then trySetup() end end)
+ns.Client.listen("PLAYER_LOGIN", function() trySetup(); ensureTicker() end)
+ns.Client.listen("ADDON_LOADED", function(addon) if addon == ADDON then trySetup(); ensureTicker() end end)
 
 ns.Kinship = Kinship

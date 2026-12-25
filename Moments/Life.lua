@@ -121,9 +121,14 @@ Moments.define({
   start = function(fire)
     local matcher = Moments.matcherFor(_G.ERR_FRIEND_ONLINE_SS)
     local ready = false
+    local gen = 0
     Client.listen("PLAYER_ENTERING_WORLD", function()
       ready = false
-      Client.after(FRIENDS_SETTLE_SECONDS, function() ready = true end)
+      gen = gen + 1
+      local mine = gen
+      Client.after(FRIENDS_SETTLE_SECONDS, function()
+        if gen == mine then ready = true end
+      end)
     end)
     Client.listen("CHAT_MSG_SYSTEM", function(text)
       if not ready or not Moments.wanted("social.friendOnline") then return end

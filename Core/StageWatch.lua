@@ -43,7 +43,8 @@ local function heard(event, text, sender)
   if not full or full == Core.me() then return end
   local i = session.at
   if Core.ownerOf(i) ~= full or session.ready[full] then return end
-  if not isTheLine(session.play.rows[i], event, ns.Client.readString(text)) then return end
+  local line = ns.Client.readString(text)
+  if not line or not isTheLine(session.play.rows[i], event, line) then return end
   Core.setAt(i + 1, session.isDirector)
 end
 

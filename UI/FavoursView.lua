@@ -201,9 +201,11 @@ local function layout()
   also(V.summary, "RIGHT", f, "RIGHT", -pad, 0)
   put(V.enable, "TOPLEFT", V.summary.frame, "BOTTOMLEFT", 0, -gap)
   put(V.services, "LEFT", V.enable.frame, "RIGHT", gap * 2, 0)
-  put(V.mannersLedger, "TOP", V.enable.frame, "BOTTOM", 0, -gap / 2)
+  put(V.positionBtn, "TOPLEFT", V.enable.frame, "BOTTOMLEFT", 0, -gap / 2)
+  put(V.resetPosBtn, "LEFT", V.positionBtn.frame, "RIGHT", gap, 0)
+  put(V.mannersLedger, "TOP", V.positionBtn.frame, "BOTTOM", 0, -gap / 2)
   also(V.mannersLedger, "RIGHT", f, "RIGHT", -pad, 0)
-  put(V.manners, "TOPLEFT", V.enable.frame, "BOTTOMLEFT", 0, -gap / 2)
+  put(V.manners, "TOPLEFT", V.positionBtn.frame, "BOTTOMLEFT", 0, -gap / 2)
   also(V.manners, "TOPRIGHT", V.mannersLedger.frame, "TOPLEFT", -gap, 0)
   V.manners:fit()
   put(V.clear, "BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad)
@@ -211,7 +213,7 @@ local function layout()
   also(V.status, "RIGHT", V.clear.frame, "LEFT", -gap, 0)
   local mannersH = V.manners.frame:IsShown()
     and (math.max(V.manners.frame:GetHeight(), V.mannersLedger.frame:GetHeight()) + gap / 2) or 0
-  put(V.list, "TOPLEFT", V.enable.frame, "BOTTOMLEFT", 0, -(mannersH + gap))
+  put(V.list, "TOPLEFT", V.positionBtn.frame, "BOTTOMLEFT", 0, -(mannersH + gap))
   also(V.list, "BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, pad + row + gap)
 end
 
@@ -222,6 +224,10 @@ function FavoursView.refresh()
   V.enable:setEnabled(not manners)
   V.services:set(ns.Services.enabled())
   V.services:setEnabled(not (ns.Manners and ns.Manners.handlesServices()))
+  local previewing = ns.BuffBack and ns.BuffBack.previewing()
+  V.positionBtn:setText(previewing and L.FAVOUR_POSITION_DONE or L.FAVOUR_POSITION)
+  V.positionBtn:setEnabled(not manners)
+  V.resetPosBtn:setEnabled(not manners and ns.Store.settings().buffBackAt ~= nil)
   V.manners.frame:SetShown(manners and true or false)
   V.mannersLedger.frame:SetShown(manners and true or false)
   layout()
@@ -258,6 +264,13 @@ function FavoursView.build(parent)
     onChange = function(on) ns.Store.setSetting("buffBack", on) end })
   V.services = UI.Check(f, { label = L.FAVOUR_SERVICES, tooltip = L.FAVOUR_SERVICES_TIP,
     onChange = function(on) ns.Store.setSetting("services", on) end })
+  V.positionBtn = UI.Button(f, { kind = "plain", text = L.FAVOUR_POSITION, tooltip = L.FAVOUR_POSITION_TIP,
+    onClick = function()
+      local ok, err = ns.BuffBack.setPreview(not ns.BuffBack.previewing())
+      if not ok and err then V.status:setText(err); V.status:setColor("danger") end
+    end })
+  V.resetPosBtn = UI.Button(f, { kind = "plain", text = L.FAVOUR_RESET_POS, tooltip = L.FAVOUR_RESET_POS_TIP,
+    onClick = function() ns.BuffBack.resetPosition() end })
   V.askButton = UI.Button(f, { kind = "plain", text = L.FAVOUR_ASK, tooltip = L.FAVOUR_ASK_TIP, onClick = ask })
   V.blessings = UI.Button(f, { kind = "plain", text = L.FAVOUR_BLESSINGS, tooltip = L.FAVOUR_BLESSINGS_TIP,
     onClick = function() UI.Menu.open(V.blessings.frame, FavoursView.blessingMenu()) end })
@@ -280,6 +293,9 @@ function FavoursView.show()
 end
 
 ns.Bus.on("goals.changed", function()
+  if V.frame and V.frame:IsVisible() then FavoursView.refresh() end
+end)
+ns.Bus.on("buffback.preview", function()
   if V.frame and V.frame:IsVisible() then FavoursView.refresh() end
 end)
 

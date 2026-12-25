@@ -284,18 +284,26 @@ local function readAuraAt(modern, i)
   return false, readString(auraName), Client.readNumber(auraId), readString(caster), Client.readable(castByPlayer) == false
 end
 
-local function readAuras()
+-- Scans helpful auras into outKeys (reused across looks) and allocates an entry only for auras
+-- absent from before, so routine UNIT_AURA refreshes allocate nothing.
+local function scanAuras(outKeys, before)
   local modern = Client.has("C_UnitAuras.GetAuraDataByIndex")
-  if not modern and type(UnitAura) ~= "function" then return nil end
-  local list = {}
+  if not modern and type(UnitAura) ~= "function" then return false end
+  wipe(outKeys)
+  local added
   for i = 1, MAX_AURAS do
     local ok, done, name, spellId, source, unowned = pcall(readAuraAt, modern, i)
-    if not ok then return nil end
+    if not ok then return false end
     if done then break end                                               -- past the last aura
-    if name == nil then return nil end                                    -- a hidden aura: skip this look
-    list[#list + 1] = { key = spellId and ("id" .. spellId) or name, name = name, source = source, unowned = unowned }
+    if name == nil then return false end                                 -- a hidden aura: skip this look
+    local key = spellId and ("id" .. spellId) or name
+    outKeys[key] = true
+    if before and not before[key] then
+      added = added or {}
+      added[#added + 1] = { key = key, name = name, source = source, unowned = unowned }
+    end
   end
-  return list
+  return true, added
 end
 
 -- Who gave a buff: { short, name (with realm when not yours), target (as /target spells it),
@@ -313,12 +321,6 @@ local function giftOf(aura)
   return { short = bare(name), name = target, target = target, unit = aura.source, buff = aura.name }
 end
 
-local function auraKeys(auras)
-  local keys = {}
-  for _, aura in ipairs(auras) do keys[aura.key] = true end
-  return keys
-end
-
 Moments.define({
   type = "social.buffed", group = "social", family = "social", label = "MOMENT_social.buffed",
   sentence = function(filters)
@@ -331,7 +333,8 @@ Moments.define({
       and (Client.has("C_UnitAuras.GetAuraDataByIndex") or Client.has("UnitAura"))
   end,
   start = function(fire)
-    local previous   -- [key] = true at the last good look; nil until one is read
+    local keysA, keysB = {}, {}
+    local previous   -- points to keysA or keysB at the last good look; nil until one is read
     local selfCasts = {}   -- [key] = GetTime() of a spell the player just cast successfully
     -- Every aura scan is skipped while no buffed moment is switched on, and the state is forgotten
     -- then: the first look after one is switched on only seeds it, so no old buff fires.
@@ -341,18 +344,20 @@ Moments.define({
       previous = nil
       return false
     end
+    local function nextSlot() return previous == keysA and keysB or keysA end
     local function baseline()
       wipe(selfCasts)
       if not wanted() then return end
-      previous = auraKeys(readAuras() or {})
+      local slot = nextSlot()
+      if not scanAuras(slot) then wipe(slot) end
+      previous = slot
     end
     Client.listen("PLAYER_ENTERING_WORLD", baseline)
     -- The fight's buffs become the baseline the moment combat ends, so the first buff after it is heard.
     Client.listen("PLAYER_REGEN_ENABLED", function()
       if not wanted() then return end
-      local now = readAuras()
-      if not now then return end
-      previous = auraKeys(now)
+      local slot = nextSlot()
+      if scanAuras(slot) then previous = slot end
     end)
     -- Modern clients send (unit, castGUID, spellID); older ones (unit, spell, rank, lineID, spellID).
     Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spellId, _, olderSpellId)
@@ -369,34 +374,33 @@ Moments.define({
       -- up mid-fight simply becomes part of the next baseline instead of firing late.
       if Client.readable(UnitAffectingCombat("player")) then previous = nil return end
       if previous and not Client.auraListChanged(info) then return end   -- only a refresh: nothing new
-      local now = readAuras()
-      if not now then previous = nil return end
       local before = previous
-      previous = auraKeys(now)
-      if not before then return end   -- this look only seeds the state
+      local slot = nextSlot()
+      local ok, added = scanAuras(slot, before)
+      if not ok then previous = nil return end
+      previous = slot
+      if not before or not added then return end   -- seeding, or nothing new
       local at = GetTime()
       local said = false
-      for _, aura in ipairs(now) do
-        if not before[aura.key] then
-          local selfCast = aura.unowned or aura.source == "player" or aura.source == "pet"
-            or (aura.source and isMine(aura.source))
-            or (selfCasts[aura.key] and at - selfCasts[aura.key] < SELF_CAST_SECONDS)
-          if not selfCast then
-            local gift = giftOf(aura)
-            ns.Bus.emit("favour.gift", gift)
-            -- One line for one look, however many buffs it found.
-            if not said and Moments.wanted("social.buffed") then
-              local outcome = fire({ buffName = aura.name, targetName = gift.short, targetUnit = gift.unit,
-                     targetUnknown = gift.short == nil or nil }, function(filters)
-                local wantedName = filters and filters.name
-                if type(wantedName) == "string" and wantedName ~= ""
-                  and not aura.name:lower():find(wantedName:lower(), 1, true) then
-                  return false
-                end
-                return true
-              end)
-              if outcome then said = true end
-            end
+      for _, aura in ipairs(added) do
+        local selfCast = aura.unowned or aura.source == "player" or aura.source == "pet"
+          or (aura.source and isMine(aura.source))
+          or (selfCasts[aura.key] and at - selfCasts[aura.key] < SELF_CAST_SECONDS)
+        if not selfCast then
+          local gift = giftOf(aura)
+          ns.Bus.emit("favour.gift", gift)
+          -- One line for one look, however many buffs it found.
+          if not said and Moments.wanted("social.buffed") then
+            local outcome = fire({ buffName = aura.name, targetName = gift.short, targetUnit = gift.unit,
+                   targetUnknown = gift.short == nil or nil }, function(filters)
+              local wantedName = filters and filters.name
+              if type(wantedName) == "string" and wantedName ~= ""
+                and not aura.name:lower():find(wantedName:lower(), 1, true) then
+                return false
+              end
+              return true
+            end)
+            if outcome then said = true end
           end
         end
       end

@@ -22,7 +22,7 @@ local ADDONS = {
   },
   {
     key = "mrp", tag = "MRP", name = "INTEGRATION_MRP", desc = "INTEGRATION_MRP_DESC",
-    detect = function() return rawget(_G, "mrp") ~= nil or rawget(_G, "msp") ~= nil end,
+    detect = function() return rawget(_G, "mrp") ~= nil or (ns.MyRolePlay and ns.MyRolePlay.present()) end,
   },
   {
     key = "kinship", tag = "KIN", name = "INTEGRATION_KINSHIP", desc = "INTEGRATION_KINSHIP_DESC",
@@ -34,7 +34,7 @@ local ADDONS = {
   },
   {
     key = "manners", tag = "MAN", name = "INTEGRATION_MANNERS", desc = "INTEGRATION_MANNERS_DESC",
-    detect = function() return rawget(_G, "Manners") ~= nil end,
+    detect = function() return (ns.Manners and ns.Manners.present()) or rawget(_G, "MannersAPI") ~= nil or rawget(_G, "Manners") ~= nil end,
   },
 }
 
@@ -145,7 +145,8 @@ local function layout()
   y = y + rows * CARD_H + (rows - 1) * gap + pad
 
   -- Shared toggles panel
-  local sharedH = 114
+  local sharedPad = I.sharedPanel.pad or pad
+  local sharedH = math.max(114, (I.sharedPanel.headerHeight or 30) + 3 * Theme.metric("row") + 12 + sharedPad)
   I.sharedPanel.frame:ClearAllPoints()
   I.sharedPanel.frame:SetPoint("TOPLEFT", I.body, "TOPLEFT", pad, -y)
   I.sharedPanel.frame:SetSize(innerW, sharedH)

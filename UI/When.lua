@@ -509,10 +509,9 @@ local function stripBuild(parent)
 end
 
 ns.Bus.on("log.added", function(entry)
-  if not (frame and frame:IsVisible() and sceneId) then return end
-  if type(entry) ~= "table" or entry.sceneId ~= sceneId then return end
-  When.updateDots()
-  When.updateStrip()
+  if not sceneId or type(entry) ~= "table" or entry.sceneId ~= sceneId then return end
+  if frame and frame:IsVisible() then When.updateDots() end
+  if Strip.frame and Strip.frame:IsVisible() then When.updateStrip() end
 end)
 
 Page.section("when", build)
