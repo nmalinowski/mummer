@@ -283,4 +283,114 @@ function UI.border(frame, edgeColorKey, bgColorKey, textureKey, thickness)
   return self
 end
 
+----------------------------------------------------------------------------------------------------
+-- 9-slice rounded surfaces and pills
+----------------------------------------------------------------------------------------------------
+
+local ROUND_FILL = "Interface\\AddOns\\Mummer\\Media\\round"
+local ROUND_EDGE = "Interface\\AddOns\\Mummer\\Media\\round_edge"
+local SLICE = 20 / 64   -- corner fraction of the 64x64 texture
+
+local Rounded = {}
+Rounded.__index = Rounded
+
+local function makeNine(frame, texPath, layer, r)
+  local parts = {}
+  local function piece(u0, u1, v0, v1)
+    local t = frame:CreateTexture(nil, layer)
+    t:SetTexture(texPath)
+    t:SetTexCoord(u0, u1, v0, v1)
+    parts[#parts + 1] = t
+    return t
+  end
+  local s, e = SLICE, 1 - SLICE
+  local tl = piece(0, s, 0, s)
+  local tr = piece(e, 1, 0, s)
+  local bl = piece(0, s, e, 1)
+  local br = piece(e, 1, e, 1)
+  local top = piece(s, e, 0, s)
+  local bot = piece(s, e, e, 1)
+  local lft = piece(0, s, s, e)
+  local rgt = piece(e, 1, s, e)
+  local mid = piece(s, e, s, e)
+
+  tl:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0); tl:SetSize(r, r)
+  tr:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0); tr:SetSize(r, r)
+  bl:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0); bl:SetSize(r, r)
+  br:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0); br:SetSize(r, r)
+
+  top:SetPoint("TOPLEFT", tl, "TOPRIGHT", 0, 0); top:SetPoint("BOTTOMRIGHT", tr, "BOTTOMLEFT", 0, 0)
+  bot:SetPoint("TOPLEFT", bl, "TOPRIGHT", 0, 0); bot:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT", 0, 0)
+  lft:SetPoint("TOPLEFT", tl, "BOTTOMLEFT", 0, 0); lft:SetPoint("BOTTOMRIGHT", bl, "TOPRIGHT", 0, 0)
+  rgt:SetPoint("TOPLEFT", tr, "BOTTOMLEFT", 0, 0); rgt:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT", 0, 0)
+  mid:SetPoint("TOPLEFT", tl, "BOTTOMRIGHT", 0, 0); mid:SetPoint("BOTTOMRIGHT", br, "TOPLEFT", 0, 0)
+  return parts
+end
+
+local function tintParts(parts, r, g, b, a)
+  if not parts then return end
+  for i = 1, #parts do parts[i]:SetVertexColor(r, g, b, a or 1) end
+end
+
+function Rounded:setFillRGBA(r, g, b, a)
+  tintParts(self.fillParts, r, g, b, a)
+end
+
+function Rounded:setEdgeRGBA(r, g, b, a)
+  tintParts(self.edgeParts, r, g, b, a)
+end
+
+function Rounded:paint()
+  if self.fillParts and self.fillKey then
+    self:setFillRGBA(Theme.color(self.fillKey))
+  end
+  if self.edgeParts and self.edgeKey then
+    self:setEdgeRGBA(Theme.color(self.edgeKey))
+  end
+end
+
+function Rounded:setColors(edgeKey, fillKey)
+  if edgeKey ~= nil then self.edgeKey = edgeKey end
+  if fillKey ~= nil then self.fillKey = fillKey end
+  self:paint()
+end
+
+function Rounded:tint(edgeKey)
+  if not self.edgeParts or edgeKey == self.edgeKey then return end
+  self.edgeKey = edgeKey
+  self:setEdgeRGBA(Theme.color(edgeKey))
+end
+
+function Rounded:setShown(on)
+  on = on and true or false
+  if self.fillParts then for i = 1, #self.fillParts do self.fillParts[i]:SetShown(on) end end
+  if self.edgeParts then for i = 1, #self.edgeParts do self.edgeParts[i]:SetShown(on) end end
+end
+
+-- Draw a 9-slice rounded background and/or hairline outline directly on frame's draw layers
+-- (never a child frame above text). opts: radius (8), fill (color key or nil), edge (color key
+-- or nil), layer ("BACKGROUND"), edgeLayer ("BORDER"), restyle (true).
+function UI.rounded(frame, opts)
+  opts = opts or {}
+  local r = opts.radius or 8
+  local self = setmetatable({
+    frame = frame,
+    radius = r,
+    fillKey = opts.fill,
+    edgeKey = opts.edge,
+  }, Rounded)
+  if opts.fill then
+    self.fillParts = makeNine(frame, ROUND_FILL, opts.layer or "BACKGROUND", r)
+  end
+  if opts.edge then
+    self.edgeParts = makeNine(frame, ROUND_EDGE, opts.edgeLayer or "BORDER", r)
+  end
+  if opts.restyle ~= false then
+    UI.restyle(function() self:paint() end)
+  else
+    self:paint()
+  end
+  return self
+end
+
 ns.UI = UI
