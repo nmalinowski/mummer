@@ -111,6 +111,9 @@ UI/Sidebar.lua
 UI/OverviewView.lua
 UI/ScenesView.lua
 UI/VoiceView.lua
+UI/PacingView.lua
+UI/IntegrationsView.lua
+UI/ProfilesView.lua
 UI/ScenePage.lua
 UI/Lines.lua
 UI/When.lua

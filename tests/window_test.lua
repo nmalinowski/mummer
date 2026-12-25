@@ -366,9 +366,9 @@ test("the status dot toggles in and out of character and shows Paused", function
   eq(#printed(), 0)
 end)
 
-test("a click on Paused does what its line says: unmute when muted, Voice when link-paused", function()
+test("a click on Paused does what its line says: unmute when muted, In character settings when link-paused", function()
   local ns, db = loaded()
-  local voiceView = fakeView(ns, "voice")
+  local settings = fakeView(ns, "settings")
   local S, P = ns.Sidebar, ns.Persona
   ns.Window.open()
   local function tipText()
@@ -389,7 +389,7 @@ test("a click on Paused does what its line says: unmute when muted, Voice when l
   truthy(findText(S.status, ns.L.STATUS_PAUSED))
   eq(tipText(), ns.L.STATUS_TIP_PAUSED)
   click(S.status)
-  eq(ns.Window.current(), "voice"); truthy(voiceView.built == 1)
+  eq(ns.Window.current(), "settings"); eq(settings.shown[#settings.shown].arg, "incharacter")
   eq(P.isIC(), true); eq(P.manual() and true or false, false, "the click did not flip in or out of character")
   eq(ns.Moments.paused(), true, "nor did it unpause")
   truthy(ns.L.STATUS_TIP_MUTED:find("Click", 1, true) and ns.L.STATUS_TIP_PAUSED:find("Click", 1, true), "the tips say what a click does")

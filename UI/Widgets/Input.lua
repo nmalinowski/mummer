@@ -171,18 +171,6 @@ function UI.Edit(parent, opts)
   placeholder:SetJustifyV("MIDDLE")
   placeholder:SetPoint("LEFT", frame, "LEFT", INSET, 0)
   placeholder:SetPoint("RIGHT", frame, "RIGHT", -INSET, 0)
-  if opts.minLabel then
-    self.minCaption = frame:CreateFontString(nil, "OVERLAY")
-    self.minCaption:SetWordWrap(false)
-    self.minCaption:SetJustifyH("LEFT")
-    self.minCaption:SetText(tostring(opts.minLabel))
-  end
-  if opts.maxLabel then
-    self.maxCaption = frame:CreateFontString(nil, "OVERLAY")
-    self.maxCaption:SetWordWrap(false)
-    self.maxCaption:SetJustifyH("RIGHT")
-    self.maxCaption:SetText(tostring(opts.maxLabel))
-  end
   UI.restyle(function() self:paint() end)
   setText(self, opts.text)
 
@@ -332,18 +320,6 @@ function UI.TextArea(parent, opts)
   counter:SetJustifyH("RIGHT")
   counter:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -INSET, INSET - 1)
   counter:SetShown(self.maxBytes ~= nil)
-  if opts.minLabel then
-    self.minCaption = frame:CreateFontString(nil, "OVERLAY")
-    self.minCaption:SetWordWrap(false)
-    self.minCaption:SetJustifyH("LEFT")
-    self.minCaption:SetText(tostring(opts.minLabel))
-  end
-  if opts.maxLabel then
-    self.maxCaption = frame:CreateFontString(nil, "OVERLAY")
-    self.maxCaption:SetWordWrap(false)
-    self.maxCaption:SetJustifyH("RIGHT")
-    self.maxCaption:SetText(tostring(opts.maxLabel))
-  end
   UI.restyle(function() self:paint() end)
   setText(self, opts.text)
 
@@ -656,12 +632,14 @@ function UI.Slider(parent, opts)
     self.minCaption = frame:CreateFontString(nil, "OVERLAY")
     self.minCaption:SetWordWrap(false)
     self.minCaption:SetJustifyH("LEFT")
+    UI.font(self.minCaption, "small")
     self.minCaption:SetText(tostring(opts.minLabel))
   end
   if opts.maxLabel then
     self.maxCaption = frame:CreateFontString(nil, "OVERLAY")
     self.maxCaption:SetWordWrap(false)
     self.maxCaption:SetJustifyH("RIGHT")
+    UI.font(self.maxCaption, "small")
     self.maxCaption:SetText(tostring(opts.maxLabel))
   end
   UI.restyle(function() self:paint() end)

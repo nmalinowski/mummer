@@ -389,7 +389,7 @@ function Sidebar.build(parent)
     if why == "muted" then
       ns.Store.setMuted(false)
     elseif why == "link" then
-      ns.Window.open("voice")
+      ns.Window.open("settings", "incharacter")
     else
       ns.Persona.setManual(ns.Persona.isIC())
     end

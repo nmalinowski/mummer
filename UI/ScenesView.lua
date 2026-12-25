@@ -197,6 +197,16 @@ local function makeCard(parent)
   card.count:SetPoint("BOTTOM", body, "BOTTOM", 0, 4)
   card.count:SetPoint("RIGHT", card.editBtn.frame, "LEFT", -6, 0)
 
+  UI.Tooltip.attach(panel.frame, function()
+    if not card.sceneId then return nil end
+    local sc = ns.Store.scene(card.sceneId)
+    if not sc then return nil end
+    local count = firstEnabledLine(sc)
+    local text = count == 0 and L.SCENE_NO_LINES_TIP or L("SCENE_LINES_TIP", count)
+    if sc.enabled == false then text = L("SCENE_OFF_TIP", text) end
+    return text
+  end)
+
   UI.restyle(function() paintCard(card) end)
   return card
 end
@@ -308,7 +318,7 @@ function ScenesView.refresh()
     card.badge:setTone(card.sceneEnabled and "accent" or "muted")
     local count, preview = firstEnabledLine(scene)
     card.quote:SetText(preview and ('"' .. inert(preview) .. '"') or L.SCENES_NO_LINES)
-    card.count:SetText(L("SCENES_LINE_COUNT", count))
+    card.count:SetText(count == 0 and (L.GLYPH_WARNING .. " " .. L("SCENES_LINE_COUNT", count)) or L("SCENES_LINE_COUNT", count))
     card.toggle:set(card.sceneEnabled)
     card.panel.accentEdge = false
     paintCard(card)

@@ -274,7 +274,7 @@ function VoiceView.refresh()
   if not V.intensitySlider.dragging then
     V.intensitySlider:set(voice.dialectStrength or 100)
   end
-  V.typedToggle:set(voice.dialectTyped and true or false)
+  V.typedToggle:set(voice.dialectLive and true or false)
 
   local preview = ns.Dialect.apply(L.VOICE_PREVIEW_LINE, current, voice.dialectCustom,
     voice.dialectStrength or 100, voice.dialectWords, voice.dialectSounds, nil, voice.keepWords)
@@ -285,14 +285,14 @@ function VoiceView.refresh()
   local tName = voice.tongueName and voice.tongueName ~= "" and inert(voice.tongueName) or L.VOICE_TONGUE_UNNAMED
   local tWords = #(voice.tongueWords or {})
   local tRules = #(voice.tongueRules or {})
-  V.tongueToggle:set(voice.tongueEnabled and true or false)
+  V.tongueToggle:set(voice.tongueOn and true or false)
   V.tongueSummary:setText(L("VOICE_TONGUE_SUMMARY", tName, tWords, tRules))
 
   -- Manners
   V.mannerKindSeg:set(voice.manner or "none")
   V.mannerLevelSeg:set(voice.mannerLevel or 0)
-  V.drunkToggle:set(voice.drunk and true or false)
-  V.woundToggle:set(voice.wound and true or false)
+  V.drunkToggle:set(voice.speechDrunk and true or false)
+  V.woundToggle:set(voice.speechHurt and true or false)
 
   layout()
 end
@@ -357,7 +357,7 @@ function VoiceView.build(parent)
   V.typedToggle = UI.Toggle(V.intensityPanel.body, {
     label = L.VOICE_TYPED_TOGGLE,
     onChange = function(on)
-      ns.Store.updateVoice(ns.Store.voice().key, { dialectTyped = on })
+      ns.Store.updateVoice(ns.Store.voice().key, { dialectLive = on })
     end,
   })
 
@@ -378,7 +378,7 @@ function VoiceView.build(parent)
   V.tongueToggle = UI.Toggle(V.tonguePanel.body, {
     label = L.VOICE_TONGUE_ENABLE,
     onChange = function(on)
-      ns.Store.updateVoice(ns.Store.voice().key, { tongueEnabled = on })
+      ns.Store.updateVoice(ns.Store.voice().key, { tongueOn = on })
     end,
   })
   V.tongueSummary = UI.Label(V.tonguePanel.body, { text = "", font = "small", color = "muted", wrap = true })
@@ -420,11 +420,11 @@ function VoiceView.build(parent)
   })
   V.drunkToggle = UI.Toggle(V.mannersPanel.body, {
     label = L.VOICE_DRUNK_TOGGLE,
-    onChange = function(on) ns.Store.updateVoice(ns.Store.voice().key, { drunk = on }) end,
+    onChange = function(on) ns.Store.updateVoice(ns.Store.voice().key, { speechDrunk = on }) end,
   })
   V.woundToggle = UI.Toggle(V.mannersPanel.body, {
     label = L.VOICE_WOUND_TOGGLE,
-    onChange = function(on) ns.Store.updateVoice(ns.Store.voice().key, { wound = on }) end,
+    onChange = function(on) ns.Store.updateVoice(ns.Store.voice().key, { speechHurt = on }) end,
   })
 
   script(scroll, "OnMouseWheel", function(_, delta)
