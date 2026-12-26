@@ -113,6 +113,7 @@ end
 -- means raid instances, "raidpvp" raids and battlegrounds too, "all" any instance at all.
 local QUIET_PLACES = { raid = { raid = true }, raidpvp = { raid = true, pvp = true } }
 local function quietHere()
+  if not ns.Store.ready() then return false end
   local quiet = ns.Store.settings().quietInstances
   if quiet == "all" then return Moments.whereNow() ~= "world" end
   local places = QUIET_PLACES[quiet]
@@ -370,6 +371,7 @@ end
 -- A fire that comes late for its action (a zone moment's delay) gives the action's time as
 -- ctx.arrivedAt, so a rival that took the action before the delay ran out still has it.
 Moments.fire = ns.Guard.wrap(function(momentType, ctx, match)
+  if not Moments.wanted(momentType) then return nil end
   local mine = RIVALS[momentType]
   if not mine then return fireNow(momentType, ctx, match) end
   local since = (ctx and type(ctx.arrivedAt) == "number") and ctx.arrivedAt or GetTime()

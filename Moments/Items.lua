@@ -41,11 +41,32 @@ Moments.define({
     return Client.supports("CHAT_MSG_LOOT") or Client.supports("CHAT_MSG_SYSTEM")
   end,
   start = function(fire)
+    local SYSTEM_RECEIPT_STRINGS = {
+      { "ERR_QUEST_REWARD_ITEM_MULT_IS", 2 },
+      { "ERR_QUEST_REWARD_ITEM_S", 1 },
+      { "LOOT_ITEM_CREATED_SELF_MULTIPLE", 1 },
+      { "LOOT_ITEM_CREATED_SELF", 1 },
+    }
+    local systemMatchers
+    local function systemReceiptLink(message)
+      if not systemMatchers then
+        systemMatchers = {}
+        for _, entry in ipairs(SYSTEM_RECEIPT_STRINGS) do
+          local match = Moments.matcherFor(_G[entry[1]])
+          if match then systemMatchers[#systemMatchers + 1] = { match = match, pos = entry[2] } end
+        end
+      end
+      for _, entry in ipairs(systemMatchers) do
+        local found = entry.match(message)
+        if found and type(found[entry.pos]) == "string" then return found[entry.pos] end
+      end
+    end
+
     local function heard(message, loot)
       if not Moments.wanted("self.itemReceived") then return end
       local text = readString(message)
       if not text then return end
-      if loot then text = Moments.ownLootLink(text) end
+      text = loot and Moments.ownLootLink(text) or systemReceiptLink(text)
       local itemLink = text and (text:match("|c%x%x%x%x%x%x%x%x|Hitem:.-|h%[.-%]|h|r")
         or text:match("|cnIQ%d+:|Hitem:.-|h%[.-%]|h|r") or text:match("|Hitem:.-|h%[.-%]|h"))
       local name = itemLink and itemLink:match("|Hitem:.-|h%[(.-)%]|h")

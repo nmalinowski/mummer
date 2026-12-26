@@ -6,7 +6,7 @@ local _, ns = ...
 local Client = {}
 
 -- Client flavors by WOW_PROJECT_ID.
-local FLAVORS = { [1] = "retail", [2] = "era", [5] = "tbc", [11] = "wrath", [19] = "mop" }
+local FLAVORS = { [1] = "retail", [2] = "era", [5] = "tbc", [11] = "wrath", [14] = "cata", [19] = "mop" }
 -- The Forever client's project id, for a build that lacks the WOW_PROJECT_CAMELOT constant.
 local FOREVER_PROJECT_ID = 18
 
@@ -345,7 +345,7 @@ end
 -- The uiMapID numbering each client uses: the Classic clients on the 1.13 engine number the old
 -- world from 1411 (Durotar), Retail and Mists Classic from 1. The Forever client redrew its maps,
 -- and their numbers are not known here, so it reads none.
-local MAP_NUMBERING = { retail = "modern", mop = "modern", era = "classic", tbc = "classic", wrath = "classic" }
+local MAP_NUMBERING = { retail = "modern", cata = "modern", mop = "modern", era = "classic", tbc = "classic", wrath = "classic" }
 
 -- The client's own (localized) name for a map given as { modern = uiMapID, classic = uiMapID }, or
 -- nil where this client has no such map or cannot say.

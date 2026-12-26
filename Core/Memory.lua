@@ -23,7 +23,12 @@ local function isNumber(v) return type(v) == "number" and v == v end
 local function normalRealm(realm) return (realm:gsub("[%s%.%-]", "")) end
 
 local function myRealm()
-  return GetNormalizedRealmName and ns.Client.readString(GetNormalizedRealmName()) or nil
+  local realm = GetNormalizedRealmName and ns.Client.readString(GetNormalizedRealmName()) or nil
+  if not realm or realm == "" then
+    realm = GetRealmName and ns.Client.readString(GetRealmName()) or nil
+    realm = realm and normalRealm(realm) or nil
+  end
+  return realm
 end
 
 -- Adds the unit tokens prefix1..prefixN to units.

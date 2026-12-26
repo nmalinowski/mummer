@@ -65,11 +65,11 @@ local function readWeather()
   local get = type(weather) == "table" and rawget(weather, "GetCurrentWeather")
   if type(get) ~= "function" then return nil end
   local ok, info = pcall(get)
-  if not ok or type(info) ~= "table" then return nil end
-  local raw = rawget(info, "type")
+  if not ok or Client.isSecret(info) or type(info) ~= "table" then return nil end
+  local raw = Client.readable(rawget(info, "type"))
   local kind
   if type(raw) == "number" then
-    kind = WEATHER_KINDS[Client.readNumber(raw)]
+    kind = WEATHER_KINDS[raw]
   elseif type(raw) == "string" then
     kind = WEATHER_KINDS_BY_NAME[raw:lower()]
   end

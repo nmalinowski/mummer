@@ -799,3 +799,31 @@ test("item receipt ignores another player's loot and reads modern quality links"
   eq(calls[1].ctx.itemQuality, "epic")
   eq(#sent(), 1)
 end)
+
+test("item receipt filters CHAT_MSG_SYSTEM to item-receipt strings", function()
+  local ns, scene, calls = setup("self.itemReceived")
+  add(ns, scene, "self.itemReceived")
+  enter()
+  fire("CHAT_MSG_SYSTEM", "Your auction of " .. link("a335ee") .. " has expired.")
+  fire("CHAT_MSG_SYSTEM", "You have destroyed " .. link("a335ee") .. ".")
+  eq(#calls, 0)
+  fire("CHAT_MSG_SYSTEM", "Received item: " .. link("a335ee") .. ".")
+  eq(#calls, 1)
+  eq(calls[1].ctx.itemName, "Thunderfury")
+  fire("CHAT_MSG_SYSTEM", "Received 3 of item: " .. link("0070dd") .. ".")
+  eq(#calls, 2)
+  eq(calls[2].ctx.itemQuality, "rare")
+end)
+
+test("disabling all presence moments resets stale presence state before re-enabling", function()
+  local ns, scene, calls = setup("social.alone")
+  local m = add(ns, scene, "social.alone")
+  enter()
+  advance(20)  -- 25s alone since enter's first tick, not yet 30s
+  eq(#calls, 0)
+  ns.Store.updateMoment(m.id, { enabled = false })
+  advance(10)  -- 35s elapsed total, while disabled
+  ns.Store.updateMoment(m.id, { enabled = true })
+  advance(1)   -- must re-seed, not fire immediately from stale aloneSince
+  eq(#calls, 0)
+end)

@@ -7,7 +7,7 @@ local _, ns = ...
 local Client, Moments = ns.Client, ns.Moments
 
 local POLL_SECONDS = 1
-local pollers, ticker = {}, nil
+local pollers, resetters, ticker = {}, {}, nil
 local PRESENT_SECONDS = 60
 local ALONE_SECONDS = 30
 local CROWD_THRESHOLD = 5
@@ -60,12 +60,16 @@ local function refreshWanted()
       if Moments.wanted(PRESENCE_TYPES[i]) then active = true break end
     end
   end
-  if not active and anyWanted then wipe(heard) end
+  if not active and anyWanted then
+    wipe(heard)
+    for i = 1, #resetters do resetters[i]() end
+  end
   anyWanted = active
 end
 
-local function poll(fn)
+local function poll(fn, reset)
   pollers[#pollers + 1] = ns.Guard.wrap(fn, "Presence.poll")
+  if reset then resetters[#resetters + 1] = ns.Guard.wrap(reset, "Presence.reset") end
   if not ticker then
     ticker = Client.every(POLL_SECONDS, function()
       if not anyWanted then return end
@@ -115,7 +119,8 @@ Moments.define({
   start = function(fire)
     startListening()
     local aloneSince
-    Client.listen("PLAYER_ENTERING_WORLD", function() aloneSince = nil end)
+    local function reset() aloneSince = nil end
+    Client.listen("PLAYER_ENTERING_WORLD", reset)
     poll(function(count)
       if not Moments.wanted("social.alone") then aloneSince = nil return end
       if count > 0 then aloneSince = nil return end
@@ -124,7 +129,7 @@ Moments.define({
       if now - aloneSince < ALONE_SECONDS then return end
       aloneSince = now
       fire({ presence = "alone", presentCount = 0 })
-    end)
+    end, reset)
   end,
 })
 
@@ -139,7 +144,8 @@ Moments.define({
   start = function(fire)
     startListening()
     local wasAlone
-    Client.listen("PLAYER_ENTERING_WORLD", function() wasAlone = nil end)
+    local function reset() wasAlone = nil end
+    Client.listen("PLAYER_ENTERING_WORLD", reset)
     poll(function(count)
       if not Moments.wanted("social.company") then wasAlone = nil return end
       local alone = count == 0
@@ -147,7 +153,7 @@ Moments.define({
         fire({ presence = "company", presentCount = count })
       end
       wasAlone = alone
-    end)
+    end, reset)
   end,
 })
 
@@ -171,7 +177,8 @@ Moments.define({
   start = function(fire)
     startListening()
     local above = {}
-    Client.listen("PLAYER_ENTERING_WORLD", function() wipe(above) end)
+    local function reset() wipe(above) end
+    Client.listen("PLAYER_ENTERING_WORLD", reset)
     poll(function(count)
       if not Moments.wanted("social.crowd") then wipe(above) return end
       for _, moment in ipairs(ns.Store.voice().moments) do
@@ -186,7 +193,7 @@ Moments.define({
           above[moment.id] = isAbove
         end
       end
-    end)
+    end, reset)
   end,
 })
 
@@ -201,7 +208,8 @@ Moments.define({
   start = function(fire)
     startListening()
     local wasCompany
-    Client.listen("PLAYER_ENTERING_WORLD", function() wasCompany = nil end)
+    local function reset() wasCompany = nil end
+    Client.listen("PLAYER_ENTERING_WORLD", reset)
     poll(function(count)
       if not Moments.wanted("social.aloneAgain") then wasCompany = nil return end
       local company = count > 0
@@ -209,6 +217,6 @@ Moments.define({
         fire({ presence = "alone", presentCount = 0 })
       end
       wasCompany = company
-    end)
+    end, reset)
   end,
 })

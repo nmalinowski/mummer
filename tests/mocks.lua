@@ -541,6 +541,8 @@ function MOCK.install()
   set("LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d.")
   set("LOOT_ITEM_PUSHED_SELF", "You receive item: %s.")
   set("LOOT_ITEM_PUSHED_SELF_MULTIPLE", "You receive item: %sx%d.")
+  set("ERR_QUEST_REWARD_ITEM_S", "Received item: %s.")
+  set("ERR_QUEST_REWARD_ITEM_MULT_IS", "Received %d of item: %s.")
   -- Client global strings the system-message detectors read.
   set("DUEL_WINNER_KNOCKOUT", "%1$s has defeated %2$s in a duel.")
   set("ERR_FRIEND_ONLINE_SS", "|Hplayer:%s|h[%s]|h has come online.")
