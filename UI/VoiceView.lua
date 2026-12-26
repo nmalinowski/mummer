@@ -142,14 +142,25 @@ local function layout()
 
     local py = 0
     -- Bottom controls first: Intensity + Live Preview side by side when >= 480
-    local ctrlH = 128
+    local intensityPad = V.intensityPanel.pad or 12
+    local previewPad = V.previewPanel.pad or 12
+    local sliderH = V.intensitySlider.frame:GetHeight() or 36
+    local toggleH = V.typedToggle.frame:GetHeight() or Theme.metric("row")
     if innerW >= 480 then
       local halfW = (innerW - gap) / 2
+      V.intensityPanel.frame:SetWidth(halfW)
+      V.previewPanel.frame:SetWidth(halfW)
+      V.intensitySlider.width = math.max(120, halfW - 24)
+      V.intensitySlider:paint()
+      sliderH = V.intensitySlider.frame:GetHeight() or 36
+      V.previewText:setWidth(math.max(100, halfW - 24))
+      local intH = (V.intensityPanel.headerHeight or 44) + sliderH + 10 + toggleH + intensityPad
+      local prevH = (V.previewPanel.headerHeight or 44) + (V.previewText.frame:GetHeight() or 28) + previewPad
+      local ctrlH = math.max(128, intH, prevH)
+
       V.intensityPanel.frame:ClearAllPoints()
       V.intensityPanel.frame:SetPoint("TOPLEFT", V.dialectPane, "TOPLEFT", 0, -py)
       V.intensityPanel.frame:SetSize(halfW, ctrlH)
-      V.intensitySlider.width = math.max(120, halfW - 24)
-      V.intensitySlider:paint()
       V.intensitySlider.frame:ClearAllPoints()
       V.intensitySlider.frame:SetPoint("TOPLEFT", V.intensityPanel.body, "TOPLEFT", 0, 0)
       V.typedToggle.frame:ClearAllPoints()
@@ -158,29 +169,34 @@ local function layout()
       V.previewPanel.frame:ClearAllPoints()
       V.previewPanel.frame:SetPoint("TOPLEFT", V.dialectPane, "TOPLEFT", halfW + gap, -py)
       V.previewPanel.frame:SetSize(halfW, ctrlH)
-      V.previewText:setWidth(math.max(100, halfW - 24))
       V.previewText.frame:ClearAllPoints()
       V.previewText.frame:SetPoint("TOPLEFT", V.previewPanel.body, "TOPLEFT", 0, 0)
       py = py + ctrlH + pad
     else
-      V.intensityPanel.frame:ClearAllPoints()
-      V.intensityPanel.frame:SetPoint("TOPLEFT", V.dialectPane, "TOPLEFT", 0, -py)
-      V.intensityPanel.frame:SetSize(innerW, ctrlH)
+      V.intensityPanel.frame:SetWidth(innerW)
       V.intensitySlider.width = math.max(120, innerW - 24)
       V.intensitySlider:paint()
+      sliderH = V.intensitySlider.frame:GetHeight() or 36
+      local intH = math.max(128, (V.intensityPanel.headerHeight or 44) + sliderH + 10 + toggleH + intensityPad)
+
+      V.intensityPanel.frame:ClearAllPoints()
+      V.intensityPanel.frame:SetPoint("TOPLEFT", V.dialectPane, "TOPLEFT", 0, -py)
+      V.intensityPanel.frame:SetSize(innerW, intH)
       V.intensitySlider.frame:ClearAllPoints()
       V.intensitySlider.frame:SetPoint("TOPLEFT", V.intensityPanel.body, "TOPLEFT", 0, 0)
       V.typedToggle.frame:ClearAllPoints()
       V.typedToggle.frame:SetPoint("TOPLEFT", V.intensitySlider.frame, "BOTTOMLEFT", 0, -10)
-      py = py + ctrlH + gap
+      py = py + intH + gap
 
+      V.previewPanel.frame:SetWidth(innerW)
+      V.previewText:setWidth(math.max(100, innerW - 24))
+      local prevH = math.max(96, (V.previewPanel.headerHeight or 44) + (V.previewText.frame:GetHeight() or 28) + previewPad)
       V.previewPanel.frame:ClearAllPoints()
       V.previewPanel.frame:SetPoint("TOPLEFT", V.dialectPane, "TOPLEFT", 0, -py)
-      V.previewPanel.frame:SetSize(innerW, 96)
-      V.previewText:setWidth(math.max(100, innerW - 24))
+      V.previewPanel.frame:SetSize(innerW, prevH)
       V.previewText.frame:ClearAllPoints()
       V.previewText.frame:SetPoint("TOPLEFT", V.previewPanel.body, "TOPLEFT", 0, 0)
-      py = py + 96 + pad
+      py = py + prevH + pad
     end
 
     -- Dialect selector card grid
@@ -205,18 +221,24 @@ local function layout()
     V.tonguePane:ClearAllPoints()
     V.tonguePane:SetPoint("TOPLEFT", V.body, "TOPLEFT", pad, -y)
     V.tonguePane:SetWidth(innerW)
+    V.tonguePanel.frame:SetWidth(innerW)
+    V.tongueSummary:setWidth(math.max(120, innerW - 24))
+    local tPad = V.tonguePanel.pad or 12
+    local tContentH = (V.tongueToggle.frame:GetHeight() or Theme.metric("row")) + 8
+      + (V.tongueSummary.frame:GetHeight() or 16) + 10
+      + (V.openTongueBtn.frame:GetHeight() or Theme.metric("row"))
+    local tongueH = math.max(130, (V.tonguePanel.headerHeight or 44) + tContentH + tPad)
     V.tonguePanel.frame:ClearAllPoints()
     V.tonguePanel.frame:SetPoint("TOPLEFT", V.tonguePane, "TOPLEFT", 0, 0)
-    V.tonguePanel.frame:SetSize(innerW, 130)
+    V.tonguePanel.frame:SetSize(innerW, tongueH)
     V.tongueToggle.frame:ClearAllPoints()
     V.tongueToggle.frame:SetPoint("TOPLEFT", V.tonguePanel.body, "TOPLEFT", 0, 0)
-    V.tongueSummary:setWidth(math.max(120, innerW - 24))
     V.tongueSummary.frame:ClearAllPoints()
     V.tongueSummary.frame:SetPoint("TOPLEFT", V.tongueToggle.frame, "BOTTOMLEFT", 0, -8)
     V.openTongueBtn.frame:ClearAllPoints()
     V.openTongueBtn.frame:SetPoint("TOPLEFT", V.tongueSummary.frame, "BOTTOMLEFT", 0, -10)
-    V.tonguePane:SetHeight(130)
-    y = y + 130 + pad
+    V.tonguePane:SetHeight(tongueH)
+    y = y + tongueH + pad
 
   elseif activeTab == "manners" then
     local rowH = Theme.metric("row")

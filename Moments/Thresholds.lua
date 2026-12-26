@@ -76,13 +76,15 @@ Moments.define({
       end
     end)
     Client.listenUnit("UNIT_POWER_UPDATE", "player", function(unit, token)
-      local index = unit == "player" and POWERS[token]
+      token = Client.readString(token)
+      local index = unit == "player" and token and POWERS[token]
       if not index then return end
+      if not Moments.wanted("self.powerFull") then full[token] = nil return end
       local now, most = powerAmount(index)
       if not now then return end
       local was = full[token]
       full[token] = now >= most
-      if was == false and now >= most and Moments.wanted("self.powerFull") then fire({}) end
+      if was == false and now >= most then fire({}) end
     end)
   end,
 })

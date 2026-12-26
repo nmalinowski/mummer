@@ -507,6 +507,8 @@ end)
 
 test("opening the wheel puts away an open menu, emote picker or question, and sits above them", function()
   local ns = loaded()
+  ns.Store.setSetting("setupDone", true)
+  ns.Store.setSetting("newsSeen", ns.News.VERSION)
   local s = scene(ns, "Greeting")
   truthy(ns.Window.showScene(s.id))
   for _, case in ipairs({ "menu", "picker", "confirm" }) do

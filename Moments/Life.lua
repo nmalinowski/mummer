@@ -61,11 +61,16 @@ Moments.define({
     local last
     Client.listen("PLAYER_ENTERING_WORLD", function() last = manaShare() end)
     Client.listenUnit("UNIT_POWER_UPDATE", "player", function(unit, kind)
-      if unit ~= "player" or (kind ~= nil and kind ~= "MANA") then return end
+      if unit ~= "player" then return end
+      if kind ~= nil then
+        kind = Client.readString(kind)
+        if kind ~= "MANA" then return end
+      end
+      if not Moments.wanted("combat.lowMana") then last = nil return end
       local now = manaShare()
       local before = last
       last = now
-      if not now or not before or now >= before or not Moments.wanted("combat.lowMana") then return end
+      if not now or not before or now >= before then return end
       fire({}, function(filters)
         local below = (Moments.filterNumber(filters, "below") or LOW_MANA_DEFAULT) / 100
         return crossesBelow(below, before, now)
@@ -302,10 +307,11 @@ Moments.define({
   start = function(fire)
     local last
     local function look()
+      if not Moments.wanted("self.petLowHealth") then last = nil return end
       local now = petHealthShare()
       local before = last
       last = now
-      if not now or not before or now >= before or not Moments.wanted("self.petLowHealth") then return end
+      if not now or not before or now >= before then return end
       fire({}, function(filters)
         local below = (Moments.filterNumber(filters, "below") or PET_LOW_HEALTH_DEFAULT) / 100
         return crossesBelow(below, before, now)

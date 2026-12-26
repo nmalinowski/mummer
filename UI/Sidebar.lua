@@ -206,7 +206,7 @@ local function layout()
 
   Sidebar.status:ClearAllPoints()
   Sidebar.status:SetPoint("TOPLEFT", Sidebar.voiceButton, "BOTTOMLEFT", 0, -2)
-  Sidebar.status:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, 0)
+  Sidebar.status:SetPoint("TOPRIGHT", Sidebar.voiceButton, "BOTTOMRIGHT", 0, -2)
   Sidebar.status:SetHeight(14)
 
   if mrpShown then

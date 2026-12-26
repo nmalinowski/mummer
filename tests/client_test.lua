@@ -308,3 +308,15 @@ test("spellName and lowHealthWarning guard against secret values", function()
   eq(ns.Client.spellName(12345), nil)
   eq(ns.Client.lowHealthWarning(), false)
 end)
+
+test("Cataclysm Classic (project 14) is detected as cata with modern map numbering", function()
+  local mapSeen
+  MOCK.globals = {
+    WOW_PROJECT_ID = 14,
+    C_Map = { GetMapInfo = function(id) mapSeen = id; return { name = "Stormwind City" } end },
+  }
+  local ns = fresh()
+  eq(ns.Client.flavor, "cata")
+  eq(ns.Client.mapName({ modern = 84, classic = 1453 }), "Stormwind City")
+  eq(mapSeen, 84)
+end)

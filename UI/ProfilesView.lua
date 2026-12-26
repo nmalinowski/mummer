@@ -115,7 +115,7 @@ local function makeVoiceCard(parent)
   card.meta = body:CreateFontString(nil, "OVERLAY")
   card.meta:SetWordWrap(false)
   card.meta:SetJustifyH("LEFT")
-  card.meta:SetPoint("TOPLEFT", card.name, "BOTTOMLEFT", 0, -4)
+  card.meta:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -18)
   card.meta:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, -18)
 
   script(btn, "OnClick", function()
@@ -203,12 +203,13 @@ local function layout()
   y = y + vPanelH + pad
 
   -- Window scale panel
-  local scaleH = 92
+  P.scaleSlider.width = math.max(140, innerW - 24)
+  P.scaleSlider:paint()
+  local scalePad = P.scalePanel.pad or 12
+  local scaleH = math.max(92, (P.scalePanel.headerHeight or 44) + (P.scaleSlider.frame:GetHeight() or 36) + scalePad)
   P.scalePanel.frame:ClearAllPoints()
   P.scalePanel.frame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
   P.scalePanel.frame:SetSize(innerW, scaleH)
-  P.scaleSlider.width = math.max(140, innerW - 24)
-  P.scaleSlider:paint()
   P.scaleSlider.frame:ClearAllPoints()
   P.scaleSlider.frame:SetPoint("TOPLEFT", P.scalePanel.body, "TOPLEFT", 0, 0)
   y = y + scaleH + pad
