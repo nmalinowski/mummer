@@ -212,6 +212,7 @@ function UI.Edit(parent, opts)
   frame:EnableMouse(true)
   script(frame, "OnMouseDown", function() if self.enabled then edit:SetFocus() end end, "Edit.click")
   UI.Tooltip.forward(edit, frame)
+  if opts.tooltip ~= nil then UI.Tooltip.attach(frame, opts.tooltip) end
   return self
 end
 
@@ -357,6 +358,7 @@ function UI.TextArea(parent, opts)
   script(scroll, "OnMouseDown", function() if self.enabled then edit:SetFocus() end end, "TextArea.click")
   UI.Tooltip.forward(scroll, frame)
   UI.Tooltip.forward(edit, frame)
+  if opts.tooltip ~= nil then UI.Tooltip.attach(frame, opts.tooltip) end
   return self
 end
 
@@ -657,6 +659,7 @@ function UI.Slider(parent, opts)
       self:place()
     end, "SliderBox.escape")
     script(box, "OnHide", function() box:ClearFocus() end, "SliderBox.hide")
+    UI.Tooltip.forward(box, frame)
   end
   if opts.minLabel then
     self.minCaption = frame:CreateFontString(nil, "OVERLAY")
@@ -701,5 +704,6 @@ function UI.Slider(parent, opts)
     local step = self.step > 0 and self.step or (self.max - self.min) / WHEEL_STEPS
     self:take(self.value + delta * step)
   end, "Slider.wheel")
+  if opts.tooltip ~= nil then UI.Tooltip.attach(frame, opts.tooltip) end
   return self
 end

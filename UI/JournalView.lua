@@ -100,7 +100,7 @@ local function renderRow(row, item, index)
   row.text:SetWordWrap(item.kind == "tale")
   row.text:ClearAllPoints()
   row.text:SetPoint("TOPLEFT", row, "TOPLEFT", left, -ROW_PAD / 2)
-  row.text:SetPoint("RIGHT", row, "RIGHT", -(gap + COUNT_W), 0)
+  row.text:SetPoint("TOPRIGHT", row, "TOPRIGHT", -(gap + COUNT_W), -ROW_PAD / 2)
   row.text:SetText(textOf(item))
   local color = "ink"
   if item.kind == "region" then color = "accent"

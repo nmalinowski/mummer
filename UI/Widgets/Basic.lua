@@ -319,7 +319,7 @@ end
 function Button:paint()
   local frame, label, look = self.frame, self.label, BUTTONS[self.kind]
   local row = Theme.metric("row")
-  self.border:paint()
+  self.border:setColors(nil, look.bg)
   UI.font(label, "body")
   label:SetTextColor(Theme.color(look.ink))
   label:SetText(self.text)

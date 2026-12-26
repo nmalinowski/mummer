@@ -238,6 +238,9 @@ test("a button shows hover and pressed states from the theme and drops them on l
   script(button.frame, "OnEnter"); script(button.frame, "OnMouseDown", "LeftButton")
   button.frame:Hide(); button.frame:Show()
   eq(button.overlay:IsShown(), false, "hiding a button clears its states")
+  button.kind = "plain"; button:paint()
+  eq(colorOf(button.border.bg), token(Theme, "btnPlain"), "changing button kind updates fill on paint")
+  eq(inkOf(button.label), token(Theme, "btnPlainInk"))
   eq(#printed(), 0)
 end)
 

@@ -78,7 +78,10 @@ local function layout()
   dialog.frame:SetSize(WIDTH, y)
 end
 
+local finishing = false
 local function finish(save)
+  if finishing then return end
+  finishing = true
   if save then
     local voice = ns.Store.voice()
     if dialog.dialect.value ~= voice.dialect then ns.Store.updateVoice(voice.key, { dialect = dialog.dialect.value }) end
@@ -90,6 +93,7 @@ local function finish(save)
   -- A new account has no release to catch up on: the What's new note is for updates.
   if ns.News and ns.Store.settings().newsSeen == "" then ns.Store.setSetting("newsSeen", ns.News.VERSION) end
   dialog.frame:Hide()
+  finishing = false
 end
 
 local function build()
@@ -120,6 +124,7 @@ local function build()
   dialog.skip = UI.Button(frame, { text = L.SETUP_SKIP, kind = "plain", tooltip = L.SETUP_SKIP_TIP,
                                    onClick = function() finish(false) end })
   UI.onEscape(frame, function() finish(false) end)
+  UI.escapePopup(frame, function() finish(false) end)
   UI.restyle(function() if dialog.frame:IsShown() then layout() end end)
 end
 

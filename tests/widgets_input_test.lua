@@ -269,6 +269,24 @@ test("Edit and TextArea forward hover on their inner EditBox and ScrollFrame to 
   truthy(GameTooltip:IsShown() and GameTooltip:IsOwned(area.frame))
   script(area.edit, "OnLeave")
   eq(GameTooltip:IsShown(), false)
+
+  local optEdit = place(UI.Edit(parent, { tooltip = "Opt edit tip" }), parent, 10, -160)
+  script(optEdit.edit, "OnEnter")
+  truthy(GameTooltip:IsShown() and GameTooltip:IsOwned(optEdit.frame))
+  script(optEdit.edit, "OnLeave")
+
+  local optArea = place(UI.TextArea(parent, { lines = 2, tooltip = "Opt area tip" }), parent, 10, -200)
+  script(optArea.edit, "OnEnter")
+  truthy(GameTooltip:IsShown() and GameTooltip:IsOwned(optArea.frame))
+  script(optArea.edit, "OnLeave")
+
+  local optSlider = place(UI.Slider(parent, { min = 0, max = 10, tooltip = "Opt slider tip" }), parent, 10, -280)
+  script(optSlider.frame, "OnEnter")
+  truthy(GameTooltip:IsShown() and GameTooltip:IsOwned(optSlider.frame))
+  script(optSlider.frame, "OnLeave")
+  script(optSlider.valueBox, "OnEnter")
+  truthy(GameTooltip:IsShown() and GameTooltip:IsOwned(optSlider.frame))
+  script(optSlider.valueBox, "OnLeave")
 end)
 
 ----------------------------------------------------------------------------------------------------

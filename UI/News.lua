@@ -58,6 +58,7 @@ local function build()
   dialog.foot = UI.Label(frame, { text = L.NEWS_FOOT, font = "small", color = "muted", wrap = true })
   dialog.done = UI.Button(frame, { text = L.NEWS_DONE, kind = "primary", onClick = close })
   UI.onEscape(frame, close)
+  UI.escapePopup(frame, function() ns.Store.setSetting("newsSeen", News.VERSION) end)
   UI.restyle(function() if dialog.frame:IsShown() then layout() end end)
 end
 

@@ -17,7 +17,11 @@ local MIN_W, MAX_W, MIN_H, MAX_H = 720, 1400, 460, 1000
 local MIN_SCALE, MAX_SCALE = 0.6, 1.5
 local TITLE_H = 48
 local LOGO_BADGE = 30
-local VERSION_TEXT = "v3.4.0"
+local function versionBadgeText()
+  local v = ns.Client and ns.Client.addonVersion and ns.Client.addonVersion()
+  if type(v) ~= "string" or v == "" then return "" end
+  return v:match("^%d") and ("v" .. v) or v
+end
 local GRIP = 16
 local GRIP_DOT, GRIP_DOT_STEP, GRIP_DOT_INSET = 2, 4, 3   -- the resize grip's dots: size, spacing, corner gap
 local GRIP_LEVEL = 100          -- above whatever a view builds in the content area
@@ -237,8 +241,9 @@ local function buildTitleBar(frame)
   Window.logo:SetTexCoord(0, 1, LOGO_TOP, LOGO_BOTTOM)
 
   Window.titleLabel = UI.Label(title, { text = L.WINDOW_TITLE, font = "head", color = "titleInk" })
-  Window.subtitleLabel = UI.Label(title, { text = L.WINDOW_SUBTITLE, font = "small", color = "muted" })
-  Window.versionBadge = UI.Badge(title, { text = VERSION_TEXT, tone = "muted", height = 22 })
+  Window.subtitleLabel = UI.Label(title, { text = L.WINDOW_SUBTITLE, font = "small", color = "titleInk" })
+  Window.subtitleLabel.frame:SetAlpha(0.78)
+  Window.versionBadge = UI.Badge(title, { text = versionBadgeText(), tone = "muted", height = 22 })
   Window.masterToggle = UI.Toggle(title, {
     label = L.WINDOW_MASTER_TOGGLE,
     labelColor = "titleInk",

@@ -93,29 +93,35 @@ local function layout()
   local sliderW = math.max(140, innerW - 24)
 
   -- Global chance slider card
-  local chanceH = 92
+  P.chanceSlider.width = sliderW
+  P.chanceSlider:paint()
+  local chancePad = P.chancePanel.pad or 12
+  local chanceH = math.max(92, (P.chancePanel.headerHeight or 44) + (P.chanceSlider.frame:GetHeight() or 36) + chancePad)
   P.chancePanel.frame:ClearAllPoints()
   P.chancePanel.frame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
   P.chancePanel.frame:SetSize(innerW, chanceH)
-  P.chanceSlider.width = sliderW
-  P.chanceSlider:paint()
   P.chanceSlider.frame:ClearAllPoints()
   P.chanceSlider.frame:SetPoint("TOPLEFT", P.chancePanel.body, "TOPLEFT", 0, 0)
   y = y + chanceH + gap
 
   -- Prime expiry slider card
-  local primeH = 92
+  P.primeSlider.width = sliderW
+  P.primeSlider:paint()
+  local primePad = P.primePanel.pad or 12
+  local primeH = math.max(92, (P.primePanel.headerHeight or 44) + (P.primeSlider.frame:GetHeight() or 36) + primePad)
   P.primePanel.frame:ClearAllPoints()
   P.primePanel.frame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
   P.primePanel.frame:SetSize(innerW, primeH)
-  P.primeSlider.width = sliderW
-  P.primeSlider:paint()
   P.primeSlider.frame:ClearAllPoints()
   P.primeSlider.frame:SetPoint("TOPLEFT", P.primePanel.body, "TOPLEFT", 0, 0)
   y = y + primeH + gap
 
   -- Quiet & Mute panel
-  local quietH = 98
+  local quietPad = P.quietPanel.pad or 12
+  local quietContentH = (P.muteToggle.frame:GetHeight() or Theme.metric("row")) + 8
+    + (P.quietLabel.frame:GetHeight() or 14) + 4
+    + (P.quietSeg.frame:GetHeight() or 28)
+  local quietH = math.max(98, (P.quietPanel.headerHeight or quietPad) + quietContentH + quietPad)
   P.quietPanel.frame:ClearAllPoints()
   P.quietPanel.frame:SetPoint("TOPLEFT", P.body, "TOPLEFT", pad, -y)
   P.quietPanel.frame:SetSize(innerW, quietH)
