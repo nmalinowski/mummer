@@ -380,18 +380,20 @@ Moments.define({
   start = function(fire)
     local idleSince   -- GetTime() when the player last did something; nil while doing something
     local firedAt = {}   -- [momentId] = GetTime() it last fired in this idle stretch
-    Client.listen("PLAYER_ENTERING_WORLD", function()
-      idleSince, firedAt = nil, {}
-    end)
+    local function resetIdle()
+      idleSince = nil
+      if next(firedAt) then wipe(firedAt) end
+    end
+    Client.listen("PLAYER_ENTERING_WORLD", resetIdle)
     Client.every(IDLE_POLL_SECONDS, function()
       if not ns.Store.ready() then return end
       if not Moments.wanted("self.idle") then
-        idleSince, firedAt = nil, {}
+        resetIdle()
         return
       end
       local now = GetTime()
       if doingSomething() then
-        idleSince, firedAt = nil, {}
+        resetIdle()
         return
       end
       if not idleSince then idleSince = now return end

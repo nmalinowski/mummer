@@ -158,8 +158,24 @@ Moments.define({
   available = function() return Client.supports("PLAYER_TARGET_CHANGED") and Client.has("UnitClassification") end,
   start = function(fire)
     local approach   -- { guid, fired = { [filters] = true }, silent }: one NPC, from targeting it to losing it
+    local known, near, far
+    local function yards()
+      if not known then known, near, far = true, rangeToTarget() end
+      return near, far
+    end
 
     local function look(changed)
+      if not changed and approach then
+        if approach.silent then return end
+        local pending = false
+        for _, moment in ipairs(savedMoments()) do
+          if moment.type == "target.npc" and moment.enabled and not approach.fired[moment.filters] then
+            pending = true
+            break
+          end
+        end
+        if not pending then return end
+      end
       local npc = npcTarget()
       if not npc then approach = nil return end
       if changed and not Moments.wanted("target.npc") then
@@ -168,16 +184,10 @@ Moments.define({
       end
       if changed or not approach or approach.guid ~= npc.guid then approach = { guid = npc.guid, fired = {} } end
       if approach.silent then return end
-      local known, near, far, yards
+      known, near, far = false, nil, nil
       local wanted
       for _, moment in ipairs(savedMoments()) do
         if moment.type == "target.npc" and moment.enabled and not approach.fired[moment.filters] then
-          if not yards then
-            yards = function()
-              if not known then known, near, far = true, rangeToTarget() end
-              return near, far
-            end
-          end
           if fits(moment.filters, npc, yards) then
             wanted = wanted or {}
             wanted[moment.filters] = true

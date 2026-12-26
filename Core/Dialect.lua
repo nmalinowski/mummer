@@ -1845,15 +1845,31 @@ local function protectStars(text, kept)
   return replaceRanges(text, kept, ranges)
 end
 
--- Whole words on the voice's keep list, longest first, never as part of a longer word.
-local function protectWords(text, kept, words)
-  if type(words) ~= "table" then return text end
+local function byLonger(a, b) return #a > #b end
+local keepCacheKey, keepCacheList
+
+local function sortedKeepWords(words)
+  if type(words) ~= "table" or #words == 0 then return nil end
+  local allStrings = true
+  for i = 1, #words do
+    if type(words[i]) ~= "string" then allStrings = false break end
+  end
+  local key = allStrings and table.concat(words, "\0") or nil
+  if key and key == keepCacheKey then return keepCacheList end
   local list = {}
   for _, word in ipairs(words) do
     if type(word) == "string" and word ~= "" then list[#list + 1] = word:lower() end
   end
-  if #list == 0 then return text end
-  table.sort(list, function(a, b) return #a > #b end)
+  if #list == 0 then return nil end
+  table.sort(list, byLonger)
+  if key then keepCacheKey, keepCacheList = key, list end
+  return list
+end
+
+-- Whole words on the voice's keep list, longest first, never as part of a longer word.
+local function protectWords(text, kept, words)
+  local list = sortedKeepWords(words)
+  if not list then return text end
   local lower, ranges, i = text:lower(), {}, 1
   while i <= #lower do
     local n

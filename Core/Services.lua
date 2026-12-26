@@ -139,10 +139,10 @@ function Services.heard(message, sender)
   if class ~= "MAGE" and class ~= "WARLOCK" then return end
   message, sender = Client.readString(message), Client.readString(sender)
   if not (message and sender and sender ~= "") then return end
-  local full = ns.Comm.fullName(sender)
-  if full == ns.Comm.me() then return end
   local kind, spellId, spell = Services.read(message)
   if not kind then return end
+  local full = ns.Comm.fullName(sender)
+  if full == ns.Comm.me() then return end
   -- A summon brings somebody to you: only for your own party or raid, never a stranger in chat.
   if kind == "summon" and not ns.Comm.inGroup(full) then return end
   local now = GetTime()
@@ -166,10 +166,12 @@ end
 for _, event in ipairs(CHANNELS) do
   ns.Client.listen(event, function(message, sender, _, _, _, _, _, id)
     if not Services.enabled() then return end
-    local _, class = UnitClass("player")
-    class = Client.readString(class)
-    if class ~= "MAGE" and class ~= "WARLOCK" then return end
-    if event == "CHAT_MSG_CHANNEL" and ns.Tongue.channelData(Client.readString(message), Client.readNumber(id)) then return end
+    if event == "CHAT_MSG_CHANNEL" then
+      local _, class = UnitClass("player")
+      class = Client.readString(class)
+      if class ~= "MAGE" and class ~= "WARLOCK" then return end
+      if ns.Tongue.channelData(Client.readString(message), Client.readNumber(id)) then return end
+    end
     Services.heard(message, sender)
   end)
 end
