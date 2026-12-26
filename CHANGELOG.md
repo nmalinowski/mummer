@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.4.2
+
+- **Presence & item moments:** Disabling all presence moments or switching to a voice without them now clears stale presence state so re-enabling does not fire immediately. "I receive an item" now matches system messages against item-receipt strings so auction expirations or destroyed-item notices no longer trigger it.
+- **Early login, Retail 12 & Cataclysm Classic safety:** Social memory falls back to `GetRealmName()` when `GetNormalizedRealmName()` is not yet populated on login, preventing duplicate bare-name entries. Quiet-instance checks guard against `PLAYER_ENTERING_WORLD` firing before saved data loads, Cataclysm Classic (`WOW_PROJECT_ID == 14`) is now recognized instead of falling back to Retail rules, and `self.powerFull`, `combat.lowMana`, and `world.weather` guard against Retail 12 secret values.
+- **Combat Escape handling:** The What's New and First-Run Setup dialogs now register as Escape popups so pressing Escape in combat closes only the dialog without closing the Mummer window underneath.
+- **Performance:** `Moments.fire` short-circuits disabled moment types before scheduling rival flush timers, `self.powerFull`, `combat.lowMana`, and `self.petLowHealth` skip power/health API reads when disabled, `self.idle` reuses its tracking table without per-tick allocations, `target.npc` skips redundant 0.5s polling and closure allocations once pending moments are settled, Services checks whether a chat line is a service request before normalizing sender names, and Dialect caches its sorted keep-words list.
+- **UI polish:** Changing a button's `kind` now updates its background fill (fixing `DialectView` Words/Sounds tab contrast). `UI.Edit`, `UI.TextArea`, and `UI.Slider` now wire `opts.tooltip` so Pacing custom inputs and the Settings dialect strength slider show hover tooltips. Fixed conflicting vertical text anchors on the Sidebar status line, Journal rows, Scenes card triggers, and Profiles voice cards, made Pacing, Voice & Accent, and Profiles slider/control panels size dynamically so captions do not clip, improved Storybook title bar subtitle contrast, and made the window version badge read the live addon version.
+
 ## 3.4.1
 
 - **Overview & Pacing controls:** The Overview quick toggle for "Hide window in combat" and the Pacing "Prime expiry" slider now save their changes instead of silently reverting. Overview session counters and "Last spoke" also refresh live while the window is open.
