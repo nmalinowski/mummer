@@ -294,3 +294,23 @@ test("the builder only offers a code a player can import", function()
   truthy(ns.ShareCode.readTongue(V.paste.area:get()))
   eq(textOf(V.hint.frame), ns.L.TONGUE_RULES_TIP)
 end)
+
+test("Tongue.join uses DEFAULT_CHAT_FRAME:RemoveChannel when global ChatFrame_RemoveChannel is absent", function()
+  local ns = loaded()
+  local removed, joined
+  JoinTemporaryChannel = function() joined = true end
+  GetChannelName = function(arg)
+    if arg == 1 then return 1, "General" end
+    return joined and 5 or 0
+  end
+  DEFAULT_CHAT_FRAME = { RemoveChannel = function(_, name) removed = name end }
+  ChatFrame_RemoveChannel = nil
+  ns.Tongue.join()
+  eq(removed, ns.Tongue.channelName(), "frame:RemoveChannel hides the tongue channel")
+end)
+
+test("Dialect.affect leaves control token markers untouched", function()
+  local ns = loaded()
+  local raw = "Hi \1\17\2 there"
+  eq(ns.Dialect.affect(raw, "smashed", "badly"), raw)
+end)

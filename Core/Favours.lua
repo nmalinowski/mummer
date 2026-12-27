@@ -47,10 +47,12 @@ local MAX_AURAS = 255
 local function auraNameAt(modern, unit, i)
   if modern then
     local data = C_UnitAuras.GetAuraDataByIndex(unit, i, "HELPFUL")
-    if not data then return nil end
+    if Client.isSecret(data) then return false end
+    if type(data) ~= "table" then return nil end
     return Client.readString(data.name) or false
   end
   local auraName = UnitAura(unit, i, "HELPFUL")
+  if Client.isSecret(auraName) then return false end
   if not auraName then return nil end
   return Client.readString(auraName) or false
 end

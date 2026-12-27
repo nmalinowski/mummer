@@ -131,12 +131,15 @@ function Services.letGo(ask)
   ns.Bus.emit("services.changed")
 end
 
--- Somebody's chat line: an ask you can answer becomes one, replacing their earlier one.
-function Services.heard(message, sender)
-  if not Services.enabled() then return end
+local function isServiceClass()
   local _, class = UnitClass("player")
   class = Client.readString(class)
-  if class ~= "MAGE" and class ~= "WARLOCK" then return end
+  return class == "MAGE" or class == "WARLOCK"
+end
+
+-- Somebody's chat line: an ask you can answer becomes one, replacing their earlier one.
+function Services.heard(message, sender, checked)
+  if not checked and (not Services.enabled() or not isServiceClass()) then return end
   message, sender = Client.readString(message), Client.readString(sender)
   if not (message and sender and sender ~= "") then return end
   local kind, spellId, spell = Services.read(message)
@@ -165,14 +168,9 @@ end
 
 for _, event in ipairs(CHANNELS) do
   ns.Client.listen(event, function(message, sender, _, _, _, _, _, id)
-    if not Services.enabled() then return end
-    if event == "CHAT_MSG_CHANNEL" then
-      local _, class = UnitClass("player")
-      class = Client.readString(class)
-      if class ~= "MAGE" and class ~= "WARLOCK" then return end
-      if ns.Tongue.channelData(Client.readString(message), Client.readNumber(id)) then return end
-    end
-    Services.heard(message, sender)
+    if not Services.enabled() or not isServiceClass() then return end
+    if event == "CHAT_MSG_CHANNEL" and ns.Tongue.channelData(Client.readString(message), Client.readNumber(id)) then return end
+    Services.heard(message, sender, true)
   end)
 end
 

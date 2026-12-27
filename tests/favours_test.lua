@@ -547,3 +547,17 @@ test("ask skips mana-only buffs for non-mana classes, services hear instance lea
   eq(overlap(V.mannersLedger.frame, V.summary.frame), false)
   eq(overlap(V.mannersLedger.frame, V.manners.frame), false)
 end)
+
+test("Favours.wears skips a secret aura and still finds later non-secret buffs", function()
+  local ns = loaded("MAGE", { [AI] = true })
+  WORLD.target = { name = "Bob", class = "PRIEST", classLocal = "Priest", guid = "Player-1-0002" }
+  local orig = C_UnitAuras.GetAuraDataByIndex
+  C_UnitAuras.GetAuraDataByIndex = function(unit, i, filter)
+    if i == 1 then return MOCK.secret() end
+    if i == 2 then return { name = "Arcane Intellect" } end
+    return nil
+  end
+  local wears = ns.Favours.wears("target", "Arcane Intellect")
+  C_UnitAuras.GetAuraDataByIndex = orig
+  eq(wears, true, "secret aura at slot 1 must not abort scan for slot 2")
+end)

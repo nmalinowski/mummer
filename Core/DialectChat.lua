@@ -186,9 +186,10 @@ local function deliverBox(box, kind, original, result, parts)
   end
   local chunks = parts or ns.Split.chunks(result, CHAT_MAX)
   if #chunks > 1 then
+    local sendKind = kind:gsub("_LEADER$", "")
     for _, chunk in ipairs(chunks) do
       if parts then ns.Tongue.publish(chunk, kind, target) end
-      ns.Client.chat(parts and chunk.tagged or chunk, kind, target, language)
+      ns.Client.chat(parts and chunk.tagged or chunk, sendKind, target, language)
     end
     if type(box.AddHistoryLine) == "function" then pcall(box.AddHistoryLine, box, original) end
     lastText[box] = ""
