@@ -372,9 +372,12 @@ function PacingView.build(parent)
       local cdIn = UI.Edit(editBox, {
         width = 46, placeholder = "s", tooltip = L.PACING_CUSTOM_COOLDOWN_TIP,
         onEnter = function() commitFamily(family, cell) end,
+        onEscape = function() PacingView.refresh() end,
       })
       cdIn.frame:SetPoint("RIGHT", secLbl, "LEFT", -2, 0)
-      cdIn.edit:HookScript("OnEditFocusLost", Guard.wrap(function() commitFamily(family, cell) end, "PacingView.cd"))
+      cdIn.edit:HookScript("OnEditFocusLost", Guard.wrap(function()
+        if not cdIn.leaving then commitFamily(family, cell) end
+      end, "PacingView.cd"))
       local pctLbl = editBox:CreateFontString(nil, "OVERLAY")
       UI.font(pctLbl, "small")
       pctLbl:SetText("%")
@@ -382,9 +385,12 @@ function PacingView.build(parent)
       local chanceIn = UI.Edit(editBox, {
         width = 40, placeholder = "%", tooltip = L.PACING_CUSTOM_CHANCE_TIP,
         onEnter = function() commitFamily(family, cell) end,
+        onEscape = function() PacingView.refresh() end,
       })
       chanceIn.frame:SetPoint("RIGHT", pctLbl, "LEFT", -2, 0)
-      chanceIn.edit:HookScript("OnEditFocusLost", Guard.wrap(function() commitFamily(family, cell) end, "PacingView.chance"))
+      chanceIn.edit:HookScript("OnEditFocusLost", Guard.wrap(function()
+        if not chanceIn.leaving then commitFamily(family, cell) end
+      end, "PacingView.chance"))
       cell.editBox, cell.chanceIn, cell.cdIn, cell.clearBtn = editBox, chanceIn, cdIn, clearBtn
       cell.pctLbl, cell.secLbl = pctLbl, secLbl
       editBox:Hide()

@@ -359,3 +359,24 @@ test("Smart pacing limits deep voices on Quiet via burst cap, 30s breather, and 
   truthy(ns.Pacing.earnRate() <= 0.0025, "100-moment voice earns tokens much slower on Quiet")
   eq(#printed(), 0)
 end)
+
+test("PacingView Escape cancels custom input edit without committing, and Integrations ok badge uses badgeBg", function()
+  local ns = loaded()
+  ns.Pacing.set("custom")
+  ns.Pacing.setCustomFamily("spell", 40, 15)
+  ns.Window.open("pacing")
+  local cell = ns.PacingView.cells[1]
+  typeInto(cell.chanceIn.edit, "99")
+  press("ESCAPE", cell.chanceIn.edit)
+  local ov = ns.Pacing.customFamily("spell")
+  eq(ov.chance, 40, "Escape must not commit unsubmitted value")
+  eq(cell.chanceIn:get(), "40", "Escape restores saved value in input")
+
+  -- UI.Badge ok tone uses badgeBg (not sel) for contrast in Storybook
+  ns.Theme.use("storybook")
+  ns.Window.open("integrations")
+  local badge = ns.IntegrationsView.cards[1].status
+  badge:setTone("ok")
+  eq(badge.border.fillKey, "badgeBg")
+  eq(#printed(), 0)
+end)

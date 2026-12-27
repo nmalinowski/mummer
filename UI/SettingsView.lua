@@ -1451,7 +1451,7 @@ function Settings.layout()
   if wanted and S.groups[wanted] then
     local section = wanted
     wanted = nil
-    S.scrollTo(S.groups[section].top - pad)
+    if S.groups[section].top then S.scrollTo(S.groups[section].top - pad) end
     if section == "wheel" then S.wheel.preview:focus(nil, true) end
   else
     S.scrollTo(S.scroll:GetVerticalScroll())

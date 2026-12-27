@@ -571,7 +571,7 @@ local BADGE_PAD_X = 8
 local BADGE_H = 18
 local BADGE_DOT = 6
 
-local TONE_BG = { muted = "badgeBg", accent = "sel", ok = "sel", danger = "badgeBg" }
+local TONE_BG = { muted = "badgeBg", accent = "sel", ok = "badgeBg", danger = "badgeBg" }
 local TONE_FG = { muted = "muted", accent = "selInk", ok = "ok", danger = "danger" }
 local TONE_EDGE = { muted = "line", accent = "accent", ok = "ok", danger = "danger" }
 
@@ -710,6 +710,14 @@ function UI.Surface(parent, opts)
     self.subtitleText:SetJustifyH("LEFT")
   end
   self.body = CreateFrame("Frame", nil, frame)
+  if self.subtitleText then
+    frame:HookScript("OnSizeChanged", Guard.wrap(function(_, w)
+      if w and w ~= self.lastWidth then
+        self.lastWidth = w
+        self:paint()
+      end
+    end, "Surface.size"))
+  end
   UI.restyle(function() self:paint() end)
   return self
 end
