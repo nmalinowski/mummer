@@ -81,7 +81,11 @@ Moments.define({
       if unit ~= "player" then return end
       -- No low-health moment switched on: no work at all, and the next look only seeds, so
       -- switching one on mid-fight cannot read an old percent as a drop.
-      if Client.healthHidden() or not Moments.wanted("combat.lowHealth") then previous = nil return end
+      if Client.healthHidden() or not Moments.wanted("combat.lowHealth") then
+        previous = nil
+        wipe(spent)
+        return
+      end
       local now = healthPercent()
       local before = previous
       previous = now
@@ -137,10 +141,8 @@ end
 
 local PARTY_KILL = "PARTY_KILL"
 
--- A kill's details, read only once the subevent says PARTY_KILL. Values the client hides are never touched.
-local function partyKill()
-  local ok, _, _, _, sourceGuid, _, _, _, destGuid, destName = pcall(CombatLogGetCurrentEventInfo)
-  if not ok then return nil end
+-- A kill's details, checked only once the subevent says PARTY_KILL. Values the client hides are never touched.
+local function partyKill(sourceGuid, destGuid, destName)
   sourceGuid, destGuid, destName = Client.readString(sourceGuid), Client.readString(destGuid), Client.readString(destName)
   if not (sourceGuid and destGuid and destName) then return nil end
   -- My killing blow, or my pet's (a hunter's or a warlock's kills are mostly theirs).
@@ -151,11 +153,10 @@ end
 -- A kill is counted on the character here, once, by whichever of combat.kill and combat.killCount
 -- hears it first, so both read the tally with this kill in it ({kills}, {killsTotal}).
 local lastCounted
-local function countKill(destGuid)
+local function countKill(stamp, destGuid)
   local char = ns.Store.char()
   if not char then return nil end
-  local ok, stamp = pcall(CombatLogGetCurrentEventInfo)
-  local key = tostring(ok and Client.readable(stamp) or "") .. "|" .. destGuid
+  local key = tostring(Client.readable(stamp) or "") .. "|" .. destGuid
   if key ~= lastCounted then
     lastCounted = key
     char.kills = (char.kills or 0) + 1
@@ -180,11 +181,11 @@ local function onKill(fn)
   killHearers[#killHearers + 1] = ns.Guard.wrap(fn, "Combat.kill")
   if #killHearers > 1 then return end
   Client.listen("COMBAT_LOG_EVENT_UNFILTERED", function()
-    local ok, _, subevent = pcall(CombatLogGetCurrentEventInfo)   -- a restricted log reads as nothing
+    local ok, stamp, subevent, _, sourceGuid, _, _, _, destGuid, destName = pcall(CombatLogGetCurrentEventInfo)   -- a restricted log reads as nothing
     if not ok or Client.readable(subevent) ~= PARTY_KILL then return end
-    local guid, name = partyKill()
+    local guid, name = partyKill(sourceGuid, destGuid, destName)
     if not guid then return end
-    local char = countKill(guid)
+    local char = countKill(stamp, guid)
     for i = 1, #killHearers do killHearers[i](guid, name, char) end
   end)
 end
@@ -203,6 +204,7 @@ Moments.define({
   available = combatLogReadable,
   start = function(fire)
     onKill(function(guid, name, char)
+      if not Moments.wanted("combat.kill") then return end
       local classification, unit = classificationOf(guid)
       local rare = classification == "rare" or classification == "rareelite"
       fire({ targetName = name, targetUnit = unit,

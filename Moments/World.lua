@@ -207,11 +207,18 @@ Moments.define({
         if not Moments.wanted("world.holiday") then return end
         local titles = holidayTitles()
         if #titles == 0 then return end
-        fire({ holiday = titles[1] }, function(filters)
+        local ctx = { holiday = titles[1] }
+        fire(ctx, function(filters)
           local wanted = filters and filters.name
-          if type(wanted) ~= "string" or wanted == "" then return true end
+          if type(wanted) ~= "string" or wanted == "" then
+            ctx.holiday = titles[1]
+            return true
+          end
           for _, title in ipairs(titles) do
-            if containsName(title, wanted) then return true end
+            if containsName(title, wanted) then
+              ctx.holiday = title
+              return true
+            end
           end
           return false
         end)

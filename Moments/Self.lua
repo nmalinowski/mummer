@@ -52,8 +52,8 @@ Moments.define({
     end
     Client.listen("PLAYER_ENTERING_WORLD", function() wasDead = (Client.readable(UnitIsDead("player")) or ghost()) and true or false end)
     Client.listen("PLAYER_DEAD", function() wasDead = true end)
-    -- PLAYER_ALIVE also fires when the spirit is released; only a living player counts.
-    Client.listen("PLAYER_ALIVE", function() if not ghost() then returned() end end)
+    -- PLAYER_ALIVE also fires when the spirit is released or on login while still a corpse; only a living player counts.
+    Client.listen("PLAYER_ALIVE", function() if not ghost() and not Client.readable(UnitIsDead("player")) then returned() end end)
     Client.listen("PLAYER_UNGHOST", returned)
   end,
 })

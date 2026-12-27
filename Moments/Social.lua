@@ -349,8 +349,7 @@ Moments.define({
       wipe(selfCasts)
       if not wanted() then return end
       local slot = nextSlot()
-      if not scanAuras(slot) then wipe(slot) end
-      previous = slot
+      if scanAuras(slot) then previous = slot else previous = nil end
     end
     Client.listen("PLAYER_ENTERING_WORLD", baseline)
     -- The fight's buffs become the baseline the moment combat ends, so the first buff after it is heard.
