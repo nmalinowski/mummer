@@ -150,7 +150,7 @@ local function makeCard(parent)
   card.title:SetWordWrap(false)
   card.title:SetJustifyH("LEFT")
   card.title:SetPoint("TOPLEFT", iconBox, "TOPRIGHT", 8, 1)
-  card.title:SetPoint("RIGHT", card.badge.frame, "LEFT", -6, 0)
+  card.title:SetPoint("TOPRIGHT", card.badge.frame, "TOPLEFT", -6, 1)
 
   card.trigger = body:CreateFontString(nil, "OVERLAY")
   card.trigger:SetWordWrap(false)

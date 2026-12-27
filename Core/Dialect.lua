@@ -1523,11 +1523,14 @@ local function strengthWins(strength)
   return ns.random(100) <= strength
 end
 
+local EMPTY_MATCHES = {}
+
 -- Every place an entry matches text, case-blind, where allowed says it may and the strength roll is
 -- won. All are found on the text as it was, so a replacement is never re-transformed by a later
 -- entry ("thank you" -> "thou hast my thanks" keeps its "my").
-local function collectMatches(text, entryList, allowed, isWord, strength)
-  local lower = text:lower()
+local function collectMatches(text, entryList, allowed, isWord, strength, lower)
+  if not entryList or #entryList == 0 then return EMPTY_MATCHES end
+  lower = lower or text:lower()
   local matches = {}
   for _, entry in ipairs(entryList) do
     local word, replacement, short = entry[1], entry[2], entry[3]
@@ -1547,14 +1550,16 @@ local function collectMatches(text, entryList, allowed, isWord, strength)
   return matches
 end
 
+local function byMatchSpan(one, other)
+  if one.a ~= other.a then return one.a < other.a end
+  return (one.b - one.a) > (other.b - other.a)
+end
+
 -- Put the matches' replacements into text. Where two start together the longer wins, and a match
 -- that overlaps one already placed is dropped.
 local function spliceMatches(text, matches)
   if #matches == 0 then return text end
-  table.sort(matches, function(one, other)
-    if one.a ~= other.a then return one.a < other.a end
-    return (one.b - one.a) > (other.b - other.a)
-  end)
+  table.sort(matches, byMatchSpan)
   local out, pos = {}, 1
   for _, match in ipairs(matches) do
     if match.a >= pos then
@@ -1581,18 +1586,20 @@ end
 -- Replace whole words and phrases, then letter sounds in the gaps they leave (never inside a word
 -- the dictionary already replaced), then patterns. Entry lists come longest first (see byLength).
 local function rewrite(text, words, patterns, strength, sounds, starts)
-  local wordMatches = collectMatches(text, words, wordBoundary, true, strength)
+  local lower = text:lower()
+  local wordMatches = collectMatches(text, words, wordBoundary, true, strength, lower)
   local all = {}
   append(all, wordMatches)
   -- Where sounds overlap, the one that starts first wins, so a word-start sound beats a sound inside
   -- the same letters ("mooth" with starts mo = mooo and sound oo = ooo: "mooo" + "oth").
   local soundMatches = {}
-  if starts then append(soundMatches, collectMatches(text, starts, startAllowed, false, strength)) end
-  if sounds then append(soundMatches, collectMatches(text, sounds, soundAllowed, false, strength)) end
+  if starts and #starts > 0 then append(soundMatches, collectMatches(text, starts, startAllowed, false, strength, lower)) end
+  if sounds and #sounds > 0 then append(soundMatches, collectMatches(text, sounds, soundAllowed, false, strength, lower)) end
   for _, match in ipairs(soundMatches) do
     if not overlapsAny(match, wordMatches) then all[#all + 1] = match end
   end
   local dialected = spliceMatches(text, all)
+  if not patterns or #patterns == 0 then return dialected end
   return spliceMatches(dialected, collectMatches(dialected, patterns, patternBoundary, true, strength))
 end
 
@@ -1894,14 +1901,18 @@ end
 
 local function shield(text, keep)
   local kept = {}
-  for _, pattern in ipairs(SHIELDS) do
-    text = text:gsub(pattern, function(span)
-      kept[#kept + 1] = span
-      return token(#kept)
-    end)
+  local function keepSpan(span)
+    kept[#kept + 1] = span
+    return token(#kept)
   end
-  text = protectParens(text, kept)
-  text = protectStars(text, kept)
+  if text:find("://", 1, true) then text = text:gsub(SHIELDS[1], keepSpan) end
+  if text:find("[Ww][Ww][Ww]%.") then text = text:gsub(SHIELDS[2], keepSpan) end
+  if text:find("{", 1, true) then text = text:gsub(SHIELDS[3], keepSpan) end
+  if text:find("|", 1, true) then
+    for i = 4, #SHIELDS do text = text:gsub(SHIELDS[i], keepSpan) end
+  end
+  if text:find("(", 1, true) then text = protectParens(text, kept) end
+  if text:find("*", 1, true) then text = protectStars(text, kept) end
   text = protectWords(text, kept, keep)
   return text, kept
 end
@@ -2330,7 +2341,7 @@ end
 function Dialect.affect(text, drunk, wound, keep, whole)
   if type(text) ~= "string" or text == "" then return text end
   if not SLUR[drunk] and not FALTER[wound] then return text end
-  if isCommand(text) then return text end
+  if isCommand(text) or text:find("[\1\2]") then return text end
   local shielded, kept = shield(text, keep)
   contextMid, contextTail = false, ""   -- no typed-before context: names are judged on this line alone
   local result = restore(faltered(slurred(shielded, drunk), wound), kept)

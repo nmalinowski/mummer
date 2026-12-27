@@ -277,26 +277,28 @@ end
 
 function Variables.resolve(text, ctx, whole)
   text = tostring(text or "")
-  local savedCache = aboutCache
-  aboutCache = {}
-  text = text:gsub("{([%w%.]+)}", function(key)
-    local def = BY_KEY[key]
-    -- {Target.they} at the start of a sentence: the same variable, its first letter a capital.
-    local capital = false
-    if not def and key:find("^%u") then
-      def = BY_KEY[key:sub(1, 1):lower() .. key:sub(2)]
-      capital = def ~= nil
-    end
-    if not def then return nil end   -- unknown: left as typed
-    local ok, value = pcall(def[3], ctx)
-    if not ok then return "" end
-    value = ns.Client.readable(value)   -- a hidden value says nothing
-    if value == nil then return "" end
-    value = tostring(value)
-    if capital then value = value:sub(1, 1):upper() .. value:sub(2) end
-    return value
-  end)
-  aboutCache = savedCache
+  if text:find("{", 1, true) then
+    local savedCache = aboutCache
+    aboutCache = {}
+    text = text:gsub("{([%w%.]+)}", function(key)
+      local def = BY_KEY[key]
+      -- {Target.they} at the start of a sentence: the same variable, its first letter a capital.
+      local capital = false
+      if not def and key:find("^%u") then
+        def = BY_KEY[key:sub(1, 1):lower() .. key:sub(2)]
+        capital = def ~= nil
+      end
+      if not def then return nil end   -- unknown: left as typed
+      local ok, value = pcall(def[3], ctx)
+      if not ok then return "" end
+      value = ns.Client.readable(value)   -- a hidden value says nothing
+      if value == nil then return "" end
+      value = tostring(value)
+      if capital then value = value:sub(1, 1):upper() .. value:sub(2) end
+      return value
+    end)
+    aboutCache = savedCache
+  end
   -- A stray "|" makes the chat send throw; escapes go and a lone pipe is sent as a literal one.
   text = ns.Schema.stripEscapes(text, "double")
   text = text:gsub("%c+", " "):gsub(" +", " "):gsub("^ ", ""):gsub(" $", "")

@@ -411,6 +411,7 @@ function Sidebar.build(parent)
   Sidebar.voiceName:SetPoint("RIGHT", Sidebar.voiceArrow, "LEFT", -NAME_ARROW_GAP, 0)
   script(voiceButton, "OnEnter", function() Sidebar.voiceBg:tint("accent") end, "Sidebar.voiceHover")
   script(voiceButton, "OnLeave", function() Sidebar.voiceBg:tint("line") end, "Sidebar.voiceHover")
+  script(voiceButton, "OnHide", function() Sidebar.voiceBg:tint("line") end, "Sidebar.voiceHover")
   UI.Tooltip.attach(voiceButton, L.VOICE_MENU_TIP)
   script(voiceButton, "OnClick", voiceMenu, "Sidebar.voices")
 

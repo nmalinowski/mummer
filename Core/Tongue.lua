@@ -395,7 +395,10 @@ function Tongue.join()
   joinTries = 0
   pcall(join, name)
   local frame = rawget(_G, "DEFAULT_CHAT_FRAME")
-  if frame and ChatFrame_RemoveChannel then pcall(ChatFrame_RemoveChannel, frame, name) end
+  if frame then
+    if type(frame.RemoveChannel) == "function" then pcall(frame.RemoveChannel, frame, name)
+    elseif ChatFrame_RemoveChannel then pcall(ChatFrame_RemoveChannel, frame, name) end
+  end
   id = channelId(name)
   if id == 1 then   -- slot 1 freed itself between the check and the join; do not stay there
     leaveChannel(name)
@@ -442,6 +445,7 @@ function Tongue.filter(_, event, msg, author, ...)
   msg = ns.Client.readString(msg)
   if not msg then return false end
   if event == "CHAT_MSG_CHANNEL" then
+    if not msg:find("^MUM1[:|]") then return false end
     return Tongue.channelData(msg, ns.Client.readNumber(select(6, ...))) ~= nil
   end
   if #cache == 0 then return false end

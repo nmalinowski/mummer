@@ -827,3 +827,23 @@ test("disabling all presence moments resets stale presence state before re-enabl
   advance(1)   -- must re-seed, not fire immediately from stale aloneSince
   eq(#calls, 0)
 end)
+
+test("world.holiday binds {holiday} to the matched holiday when multiple are active", function()
+  MOCK.globals = {
+    C_DateAndTime = { GetCurrentCalendarTime = function() return { monthDay = 15 } end },
+    C_Calendar = {
+      GetNumDayEvents = function() return 2 end,
+      GetDayEvent = function(_, _, i)
+        if i == 1 then return { calendarType = "HOLIDAY", title = "Darkmoon Faire" } end
+        return { calendarType = "HOLIDAY", title = "Brewfest" }
+      end,
+    },
+  }
+  local ns, scene, calls = setup("world.holiday")
+  add(ns, scene, "world.holiday", { name = "Brewfest" })
+  fire("PLAYER_ENTERING_WORLD", true, false)
+  advance(7)
+  eq(#calls, 1)
+  eq(calls[1].match({ name = "Brewfest" }), true)
+  eq(calls[1].ctx.holiday, "Brewfest", "{holiday} must name the matched holiday, not titles[1]")
+end)

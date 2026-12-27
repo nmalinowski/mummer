@@ -110,7 +110,7 @@ local function makeVoiceCard(parent)
   card.name:SetWordWrap(false)
   card.name:SetJustifyH("LEFT")
   card.name:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
-  card.name:SetPoint("RIGHT", card.badge.frame, "LEFT", -6, 0)
+  card.name:SetPoint("TOPRIGHT", card.badge.frame, "TOPLEFT", -6, 0)
 
   card.meta = body:CreateFontString(nil, "OVERLAY")
   card.meta:SetWordWrap(false)

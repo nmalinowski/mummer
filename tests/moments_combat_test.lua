@@ -850,3 +850,18 @@ test("spell.cast reads a hidden friend, enemy or helpful answer as unknown and r
   eq(calls[1].match({ kind = "helpful" }), false); eq(calls[1].match({ kind = "harmful" }), true)
   eq(#printed(), 0)
 end)
+
+test("combat.lowHealth clears spent thresholds when disabled so re-enabling after recovery fires again", function()
+  local ns, scene, calls = setup("combat.lowHealth")
+  local m = add(ns, scene, "combat.lowHealth", { below = 30 })
+  WORLD.player.health = 100
+  fire("PLAYER_ENTERING_WORLD", false, false)
+  health(20)
+  eq(#calls, 1)
+  ns.Store.updateMoment(m.id, { enabled = false })
+  health(100)
+  ns.Store.updateMoment(m.id, { enabled = true })
+  health(100)   -- seeds previous = 100
+  health(20)    -- must fire again, not be blocked by stale spent[30]
+  eq(#calls, 2)
+end)

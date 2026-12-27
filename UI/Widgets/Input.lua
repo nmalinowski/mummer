@@ -423,6 +423,10 @@ function Slider:paint()
   self.fill:SetVertexColor(ar, ag, ab, aa)
   self.thumbRing:SetVertexColor(ar, ag, ab, aa)
   self.thumbTexture:SetVertexColor(1, 1, 1, 1)
+  if self.valueText then
+    self.valueText:ClearAllPoints()
+    self.valueText:SetPoint("RIGHT", frame, "RIGHT", 0, extra / 2)
+  end
   if self.valueBox then
     local boxFrame, box = self.valueBoxFrame, self.valueBox
     boxFrame:ClearAllPoints()
