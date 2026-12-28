@@ -37,9 +37,17 @@ local function head(bag, scene)
   return bag.queue[bag.pos]
 end
 
-function Rotation.peek(scene)
+function Rotation.peek(scene, accept)
   if not scene then return nil end
-  return head(bagFor(scene.id), scene)
+  local bag = bagFor(scene.id)
+  local first = head(bag, scene)
+  if not accept then return first end
+  -- Sample the rest of this bag, then the earlier lines if playback would need a refill.
+  -- Rehearsal never consumes a refusal or reshuffles the player's remaining lines.
+  for offset = 0, #bag.queue - 1 do
+    local line = bag.queue[(bag.pos - 1 + offset) % #bag.queue + 1]
+    if accept(line) then return line end
+  end
 end
 
 -- accept(line) -> boolean lets the caller refuse a line; refused lines are consumed.

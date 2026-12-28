@@ -619,6 +619,10 @@ L.SLASH_TEST_USAGE = "Usage: /mum test <scene>"
 L.SLASH_TEST_LINE = "Test of %s (%s): %s"
 L.SLASH_TEST_EMOTE = " [/%s]"
 L.SLASH_TEST_NOLINES = "%s has no line to preview."
+L.TEST_STEP = "Sample at %.1fs · %s"
+L.TEST_COMMAND = "Command skipped · %s"
+L.TEST_CONDITION = "No eligible line. Check %s."
+L.TEST_SCRIPT_SHOWN = "The script timeline is in your chat. Key presses can delay public lines."
 
 -- Themes.
 L.THEME_STORYBOOK = "Storybook"

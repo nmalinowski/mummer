@@ -712,3 +712,51 @@ test("endless Prime holds start no countdown ticker, parseScript accepts undersc
   eq(#ns.Log.entries(), 2)
   eq(ns.Log.latestFor(other.id).wait, 20)
 end)
+
+guardedTest("preview skips unmet conditions and empty variables without consuming the bag", function()
+  local ns, scene = setup({ lines = {} })
+  ns.random = function(n) return n end
+  ns.Store.addLine(scene.id, "Charge!", nil, { combat = "in" })
+  ns.Store.addLine(scene.id, "{spell}")
+  ns.Slash.handle("test Greeting")
+  truthy(printed()[1]:find("!combat in", 1, true))
+  ns.Store.addLine(scene.id, "Rest here.")
+  eq(ns.Speaker.preview(scene, {}), "Rest here.")
+  eq(ns.Rotation.peek(scene).text, "Charge!")
+  eq(ns.Speaker.preview(scene, { spellName = "Spark" }), "Spark")
+  eq(#sent(), 0)
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  eq(sent()[1].text, "Rest here.")
+end)
+
+guardedTest("scene Test and slash rehearsal show the complete timeline without side effects", function()
+  local ns, scene = setup({ cooldown = 60 })
+  ns.Store.updateScene(scene.id, { script = {
+    { text = "Opening." }, { wait = 2, emote = "BOW" }, { text = "For {target.name}." },
+    { wait = 3, command = "/dice 20" }, { text = "Curtain." },
+  } })
+  local ran = false
+  ns.Speaker.runCommand = function() ran = true end
+  ns.Prime.hold(function() ran = true end, nil, { text = "Already waiting" })
+  ns.Window.showScene(scene.id)
+  printed()
+  local function check()
+    local out = printed()
+    eq(#out, 5)
+    truthy(out[1]:find("Opening.", 1, true))
+    truthy(out[2]:lower():find("bow", 1, true))
+    truthy(out[3]:find("2.3", 1, true))
+    truthy(out[4]:find("/dice 20", 1, true))
+    truthy(out[5]:find("Curtain.", 1, true))
+    eq(ran, false)
+    eq(ns.Speaker.scriptPlaying(), false)
+    eq(ns.Prime.waiting(), "Already waiting")
+    eq(ns.Speaker.cooldownLeft(scene), 0)
+    eq(#sent(), 0)
+    eq(#ns.Log.entries(), 0)
+  end
+  ns.Slash.handle("test Greeting")
+  check()
+  click(ns.ScenePage.header.test.frame)
+  check()
+end)
