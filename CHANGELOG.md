@@ -1,12 +1,5 @@
 # Changelog
 
-## 4.0.1
-
-- **Stage, slash & import safety:** Starting a places countdown during a running play now clears any held line on the Prime card instead of leaving it stale. Stage branching lookups guard against missing route tables, `Slash.testScene` guards against `ScenePage` being absent, and voice pack reply imports skip missing scene targets instead of storing nil ids.
-- **Moments accuracy:** Disabling one of multiple "A crowd gathers" moments now clears its threshold state so re-enabling it while already in a crowd does not fire immediately, and simultaneous crowd thresholds now batch into one fire so specificity ranking applies.
-- **Performance:** Addon message reception (`Comm.receive`), tongue chat filtering (`Tongue.filter`), and the tongue channel listener now short-circuit before running Retail 12 secret-value checks on unrelated messages. `Comm.inGroup` avoids roster table allocations when solo, `Replies.said` avoids empty-table allocation on scenes without reply rules, and `spell.cast`, `gather`, `combat.lowMana`, `self.petLowHealth`, `travel.mount`/`dismount`/`flight`/`swim`, `travel.steps`, and `progress.skill` skip work and allocations when disabled or when no threshold is crossed.
-- **UI polish:** The Import/Export dialog now indents its action bar and "Include replies" checkbox to match the dialog padding instead of sitting flush against the left border. Background store or persona updates no longer silently uncheck "Include replies" while the Import dialog is open, and pressing Enter in the When reply phrase input now submits the rule.
-
 ## 4.0.0
 
 - **Conversations.** Add and remove phrase replies under When. Timed replies listen to the player you addressed for two minutes. Voice packs carry the links, and you choose whether to import them.
@@ -15,6 +8,10 @@
 - **Gestures.** Turn off mirroring to keep a line or scene's own emote.
 - **Silent rehearsal.** Test skips ineligible lines and shows a full script timeline, including emotes, waits and skipped commands.
 - **Saved data.** Account schema 5 preserves existing rules as global replies. Conversation state lasts only for the session. Character data and the Stage message format are unchanged.
+- **Stage, slash & import safety:** Starting a places countdown during a running play now clears any held line on the Prime card instead of leaving it stale. Stage branching lookups guard against missing route tables, `Slash.testScene` guards against `ScenePage` being absent, and voice pack reply imports skip missing scene targets instead of storing nil ids.
+- **Moments accuracy:** Disabling one of multiple "A crowd gathers" moments now clears its threshold state so re-enabling it while already in a crowd does not fire immediately, and simultaneous crowd thresholds now batch into one fire so specificity ranking applies.
+- **Performance:** Addon message reception (`Comm.receive`), tongue chat filtering (`Tongue.filter`), and the tongue channel listener now short-circuit before running Retail 12 secret-value checks on unrelated messages. `Comm.inGroup` avoids roster table allocations when solo, `Replies.said` avoids empty-table allocation on scenes without reply rules, and `spell.cast`, `gather`, `combat.lowMana`, `self.petLowHealth`, `travel.mount`/`dismount`/`flight`/`swim`, `travel.steps`, and `progress.skill` skip work and allocations when disabled or when no threshold is crossed.
+- **UI polish:** The Import/Export dialog now indents its action bar and "Include replies" checkbox to match the dialog padding instead of sitting flush against the left border. Background store or persona updates no longer silently uncheck "Include replies" while the Import dialog is open, and pressing Enter in the When reply phrase input now submits the rule.
 
 ## 3.4.3
 
