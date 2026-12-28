@@ -400,8 +400,8 @@ end
 -- Conversational reply rules: { match, sceneId } pairs kept on a scene. The match is a word or
 -- phrase heard in chat; the scene is spoken in reply. Repaired at the voice level (repairVoice)
 -- where every scene id in the voice is known.
-local MAX_REPLIES = 20
-local MAX_REPLY_MATCH = 64
+Schema.MAX_REPLIES = 20
+Schema.MAX_REPLY_MATCH = 64
 
 local function repairReplies(ctx, scene, sceneIds)
   local replies = scene.replies
@@ -409,11 +409,11 @@ local function repairReplies(ctx, scene, sceneIds)
   if not isTable(replies) then scene.replies = nil; note(ctx, "type") return end
   local kept = {}
   for _, rule in ipairs(replies) do
-    if #kept >= MAX_REPLIES then note(ctx, "dropped") break end
+    if #kept >= Schema.MAX_REPLIES then note(ctx, "dropped") break end
     if isTable(rule) and isString(rule.match) and isId(rule.sceneId) and sceneIds[rule.sceneId] then
-      local match = Schema.trim(Schema.cut(rule.match, MAX_REPLY_MATCH))
+      local match = Schema.trim(Schema.cut(rule.match, Schema.MAX_REPLY_MATCH))
       if match ~= "" then
-        kept[#kept + 1] = { match = match, sceneId = rule.sceneId }
+        kept[#kept + 1] = { match = match, sceneId = rule.sceneId, afterScene = rule.afterScene == true or nil }
       else
         note(ctx, "dropped")
       end
@@ -1075,7 +1075,8 @@ end
 -- The saved data's version, which says which one-off migrations it has had. 2: builder rules apply
 -- only under the voice's own dialect. 3: a line waits 20 seconds by default, not 8.
 -- 4: scenes gained echoGesture (default true) and replies (conversational reply rules).
-local DATA_VERSION = 4
+-- 5: afterScene is optional. A rule from an older voice still listens to everyone.
+local DATA_VERSION = 5
 
 -- Once, from version 1: builder rules were then spoken whatever the dialect, so a voice with usable
 -- rules and no dialect chosen spoke them. It keeps speaking them as its own dialect. Only once, so

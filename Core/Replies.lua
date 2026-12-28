@@ -21,6 +21,8 @@ local SENDER_KEEP = 300
 
 local recentSender = {}   -- [fullName] = time of the last reply
 local recentPair = {}     -- [fullName] = time of the message that triggered it
+local turns = {}          -- [fullName] = last scene spoken to this player that expects an answer
+local WINDOW = 120
 local PRUNE_EVERY = 30
 local prunedAt = 0
 
@@ -74,13 +76,13 @@ end
 
 -- Every reply rule in the active voice whose match phrase appears in the message. Returns an
 -- array of { source, rule } pairs, longest match first (a specific phrase beats a generic word).
-local function matchingRules(message)
+local function matchingRules(message, turn)
   local rules = activeRules()
   if #rules == 0 then return nil end
   message = message:lower()
   local found
   for _, entry in ipairs(rules) do
-    if hasPhrase(message, entry.lower) then
+    if (not entry.rule.afterScene or turn and turn.scene == entry.source) and hasPhrase(message, entry.lower) then
       found = found or {}
       found[#found + 1] = entry
     end
@@ -99,13 +101,41 @@ end
 
 -- Prune senders not heard from in SENDER_KEEP seconds.
 local function prune(now)
-  if now - prunedAt < PRUNE_EVERY or (not next(recentSender) and not next(recentPair)) then return end
+  if now - prunedAt < PRUNE_EVERY then return end
   prunedAt = now
+  for name, turn in pairs(turns) do
+    if now >= turn.untilTime then turns[name] = nil end
+  end
   for name, at in pairs(recentSender) do
     if now - at > SENDER_KEEP then recentSender[name] = nil end
   end
   for name, at in pairs(recentPair) do
     if now - at > SENDER_KEEP then recentPair[name] = nil end
+  end
+end
+
+-- Capture the addressee before a held line or a delayed script can outlive its target.
+function Replies.partner(scene, ctx)
+  if not scene.replies and not next(turns) then return nil end
+  local name = ctx and ns.Client.readString(ctx.meetingKey or ctx.targetName)
+  if name and name:find("-", 1, true) then return ns.Comm.fullName(name) end
+  local unit = ns.Variables.targetUnit(ctx)
+  if unit and UnitExists(unit) and ns.Client.readBool(UnitIsPlayer(unit)) then
+    return ns.Comm.fullName(UnitName(unit))
+  end
+  return ns.Comm.fullName(name)
+end
+
+function Replies.said(scene, name)
+  if not name or name == ns.Comm.me() then return end
+  turns[name] = nil
+  for _, rule in ipairs(scene.replies or {}) do
+    if rule.afterScene then
+      local now = GetTime()
+      prune(now)
+      turns[name] = { scene = scene, untilTime = now + WINDOW }
+      return
+    end
   end
 end
 
@@ -119,7 +149,9 @@ function Replies.hear(message, sender)
   prune(now)
   if not senderOk(name, now) then return false end
 
-  local found = matchingRules(message)
+  local turn = turns[name]
+  if turn and now >= turn.untilTime then turns[name], turn = nil, nil end
+  local found = matchingRules(message, turn)
   if not found then return false end
 
   for _, entry in ipairs(found) do
@@ -128,6 +160,7 @@ function Replies.hear(message, sender)
                      pinned = true, chance = 100, cooldown = 0 }
     local result = ns.Moments.evaluate(moment, { targetName = name, replyTo = message }, {
       live = function()
+        if rule.afterScene and (turns[name] ~= turn or GetTime() >= turn.untilTime) then return false end
         if not source.enabled or not source.replies or ns.Store.scene(source.id) ~= source then return false end
         for _, current in ipairs(source.replies) do
           if current == rule then return true end
@@ -151,6 +184,7 @@ end
 
 -- Forget all sender state (on world entry, so a zone change starts fresh).
 function Replies.reset()
+  wipe(turns)
   wipe(recentSender)
   wipe(recentPair)
   prunedAt = 0
@@ -163,6 +197,7 @@ end
 
 ns.Bus.on("store.loaded", invalidate)
 ns.Bus.on("store.changed", function(what)
+  if what == "active" then wipe(turns) end
   if what == "scene" or what == "voice" or what == "active" or what == "import" then invalidate() end
 end)
 

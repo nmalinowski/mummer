@@ -326,9 +326,51 @@ end
 local function refresh(scene, changed)
   if changed or scene.id ~= sceneId then
     sceneId = scene.id
+    When.phrase:set("")
+    When.answer:set(scene.id)
+    When.afterScene:set(true)
     if ns.MomentEditor then ns.MomentEditor.close() end
   end
   if ns.MomentEditor then ns.MomentEditor.check() end
+end
+
+local function addReply()
+  local replies, err = ns.Store.addReply(sceneId, When.phrase:get(), When.answer:get(), When.afterScene:get())
+  if not replies then print(err) return end
+  When.phrase:set("")
+end
+
+local function layoutReplies(scene, width, y, gap)
+  local W = When
+  if not ns.Store.scene(W.answer:get()) then W.answer:set(scene.id) else W.answer:paint() end
+  y = y + gap
+  y = y + Page.flow(frame, { W.replyHeading }, width, y, gap) + gap
+  y = y + Page.flow(frame, { W.phrase, W.answer, W.afterScene, W.addReply }, width, y, gap) + gap
+  local count = 0
+  for i, rule in ipairs(scene.replies or {}) do
+    local target = ns.Store.scene(rule.sceneId)
+    if target then
+      count = count + 1
+      local row = W.replyRows[count]
+      if not row then
+        row = { label = UI.Label(frame, { wrap = true }) }
+        row.remove = UI.Button(frame, { text = L.DELETE, kind = "plain",
+          onClick = function() ns.Store.removeReply(sceneId, row.index) end })
+        W.replyRows[count] = row
+      end
+      row.index = i
+      row.label:setWidth(math.max(1, width - row.remove.frame:GetWidth() - gap))
+      row.label:setText(L(rule.afterScene and "REPLY_TIMED" or "REPLY_GLOBAL", inert(rule.match), inert(target.name)))
+      row.label.frame:Show()
+      row.remove.frame:Show()
+      y = y + Page.flow(frame, { row.label, row.remove }, width, y, gap) + gap
+    end
+  end
+  for i = count + 1, #W.replyRows do
+    W.replyRows[i].label.frame:Hide()
+    W.replyRows[i].remove.frame:Hide()
+  end
+  return y
 end
 
 local function layout(width)
@@ -367,6 +409,7 @@ local function layout(width)
     When.echo:set(scene.echoGesture)
     y = y + gap + Page.flow(frame, { When.echo }, width, y + gap, gap)
   end
+  y = layoutReplies(scene, width, y, gap)
   if ns.MomentEditor then ns.MomentEditor.place() end
   return y + gap
 end
@@ -381,6 +424,16 @@ local function build(parent)
   When.empty.frame:Hide()
   When.echo = UI.Check(frame, { label = L.GESTURE_ECHO, tooltip = L.GESTURE_ECHO_TIP,
     onChange = function(value) ns.Store.updateScene(sceneId, { echoGesture = value }) end })
+  When.replyRows = {}
+  When.replyHeading = UI.Label(frame, { text = L.REPLY_HEADING, font = "head", color = "accent" })
+  When.phrase = UI.Edit(frame, { width = 150, maxBytes = ns.Schema.MAX_REPLY_MATCH, placeholder = L.REPLY_PHRASE })
+  When.answer = UI.Dropdown(frame, { width = 160, options = function()
+    local options = {}
+    for i, scene in ipairs(ns.Store.voice().scenes) do options[i] = { value = scene.id, text = inert(scene.name) } end
+    return options
+  end })
+  When.afterScene = UI.Check(frame, { label = L.REPLY_AFTER, tooltip = L.REPLY_TIP })
+  When.addReply = UI.Button(frame, { text = L.REPLY_ADD, kind = "plain", onClick = addReply })
   every(frame, DOTS_EVERY, function() When.updateDots() end, "When.tick")
   -- The window closing (or another view taking its place) keeps what was edited, as scrolling the
   -- row away does; Escape in the editor is the way to give it up.

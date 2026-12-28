@@ -259,10 +259,10 @@ meetMoment("social.meetAgain", {
   { key = "days", kind = "number", min = 0, max = 9999, default = 0, label = "FILTER_daysApart" },
 })
 
-local function fireMeeting(entry, unit, isNew, before, group)
+local function fireMeeting(entry, key, unit, isNew, before, group)
   local fire = meetFires[isNew and "social.firstMeet" or "social.meetAgain"]
   if not fire then return end
-  local ctx = { targetName = entry.name, targetUnit = unit, memoryCount = entry.count,
+  local ctx = { targetName = entry.name, meetingKey = key, targetUnit = unit, memoryCount = entry.count,
                 metBefore = not isNew, lastSeen = before, group = group }
   if isNew then fire(ctx) return end
   -- record() has already counted today's visit. Test the previous encounter, even on a group join.
@@ -292,7 +292,7 @@ function Memory.meet(name, unit)
   for i = 1, #signalListeners do signalListeners[i](bareName, key, known) end
   local entry, isNew, same, before = record(bareName, key)
   if not entry or same then return false end
-  fireMeeting(entry, known, isNew, before)
+  fireMeeting(entry, key, known, isNew, before)
   return true
 end
 
@@ -347,7 +347,7 @@ local function rosterChanged(silent)
       local entry, isNew, same, before = record(member.bareName, member.key, true)
       added = added or isNew
       if entry and not same then
-        local met = { entry = entry, unit = member.unit, isNew = isNew, before = before }
+        local met = { entry = entry, key = member.key, unit = member.unit, isNew = isNew, before = before }
         if isNew and not first then first = met end
         if not again then again = met end
       end
@@ -357,7 +357,7 @@ local function rosterChanged(silent)
   if added then prune(entries()) end
   local pick = first or again
   if not pick or silent or not Memory.meetingsHere() then return end
-  fireMeeting(pick.entry, pick.unit, pick.isNew, pick.before, true)
+  fireMeeting(pick.entry, pick.key, pick.unit, pick.isNew, pick.before, true)
 end
 
 if ns.Client.supports("GROUP_ROSTER_UPDATE") then

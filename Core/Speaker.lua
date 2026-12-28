@@ -526,7 +526,8 @@ function Speaker.cooldownLeft(scene)
 end
 
 -- A scene with its own Currently text sets it in the RP profile once one of its lines is heard.
-local function noteSaid(scene)
+local function noteSaid(scene, partner)
+  ns.Replies.said(scene, partner)
   if scene.currently then ns.Persona.setCurrently(scene.currently) end
 end
 
@@ -541,7 +542,7 @@ end
 -- character, "locked"/"blocked" as in a single line). Once any step has been sent the script
 -- counts as said, however it ends: its opening must not be repeated as if it had never been heard.
 -- Every script counts as playing (Speaker.scriptPlaying) until it ends.
-local function playScript(scene, ctx, opts)
+local function playScript(scene, ctx, opts, partner)
   local steps = scene.script
   local channel = Speaker.channelFor(scene)
   local first = steps[1]
@@ -560,7 +561,7 @@ local function playScript(scene, ctx, opts)
     scripts[token] = nil
     if anySent then
       result, text = "said", firstText
-      noteSaid(scene)
+      noteSaid(scene, partner)
     elseif result ~= "said" and lastPlayed[scene.id] == startedAt then
       lastPlayed[scene.id] = previousPlayed   -- nothing was heard: no scene cooldown either
     end
@@ -663,8 +664,9 @@ function Speaker.play(scene, ctx, opts)
   if ns.Client.chatLocked() then return "locked" end
 
   -- A scripted scene plays its steps instead of a rotating line (below, after the shared checks).
+  local partner = ns.Replies.partner(scene, ctx)
   if type(scene.script) == "table" and #scene.script > 0 and not opts.noScript then
-    return playScript(scene, ctx, opts)
+    return playScript(scene, ctx, opts, partner)
   end
 
   local chosen, chosenText, chosenHeard, chosenParts
@@ -695,7 +697,7 @@ function Speaker.play(scene, ctx, opts)
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through
     hearSaid(chosenHeard)
     if chosen and chosen.id then lastSaid = { sceneId = scene.id, lineId = chosen.id } end
-    noteSaid(scene)
+    noteSaid(scene, partner)
     ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L((opts.hardware or how == "primed") and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
     return "said"
   end

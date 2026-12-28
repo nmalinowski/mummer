@@ -208,6 +208,9 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function showButtons(dialog, plan)
+  dialog.replies:set(false)
+  dialog.replies.frame:SetShown(plan ~= nil and plan.replies > 0)
+  if plan then dialog.replies:setLabel(L("IMPORT_REPLIES", plan.replies)) end
   local clashes = clashCount(plan and plan.scenes)
   dialog.newVoice.frame:SetShown(plan ~= nil and plan.kind == "voice")
   dialog.merge.frame:SetShown(plan ~= nil)
@@ -282,7 +285,7 @@ function Transfer.apply(mode)
   for _, voice in ipairs(ns.Store.voices()) do keys[voice.key] = true end
   for _, scene in ipairs(ns.Store.voice().scenes) do before[scene.id] = true end
   applying = true
-  local done, ok, msg = pcall(ns.Pack.apply, plan, mode)
+  local done, ok, msg = pcall(ns.Pack.apply, plan, mode, dialog.replies:get())
   applying = false
   if not done then error(ok, 0) end
   if not ok then
@@ -324,7 +327,8 @@ local function buildImport()
       local scenes = countText(dialog.clashes or 0, "COUNT_SCENE_ONE", "COUNT_SCENES")
       Transfer.lastConfirm = UI.Confirm(L("IMPORT_REPLACE_Q", scenes), L.IMPORT_REPLACE, function() Transfer.apply("replace") end)
     end })
-  dialog.order = { dialog.newVoice, dialog.merge, dialog.replace, dialog.close }
+  dialog.replies = UI.Check(dialog.panel.frame, { label = L("IMPORT_REPLIES", 0), tooltip = L.IMPORT_REPLIES_TIP })
+  dialog.order = { dialog.replies, dialog.newVoice, dialog.merge, dialog.replace, dialog.close }
   -- Each change only notes the time: the text is read and checked once it has stayed the same
   -- for DEBOUNCE seconds (a long paste arrives in many pieces).
   local waitCheck = Guard.wrap(function()

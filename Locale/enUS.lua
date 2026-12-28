@@ -1732,6 +1732,15 @@ L["VAR_gesture"] = "Gesture someone just made at me"
 
 L["REPLY_MATCH_EMPTY"] = "Mummer: a reply rule needs a word or phrase to listen for."
 L["REPLY_TOO_MANY"] = "Mummer: this scene already has the most reply rules it can hold."
+L.IMPORT_REPLIES = "Enable automatic replies (%d)"
+L.IMPORT_REPLIES_TIP = "Import the voice's chat triggers. Leave unchecked to skip them. Review trusted rules under When."
+L.REPLY_HEADING = "Conversation replies"
+L.REPLY_PHRASE = "Heard phrase"
+L.REPLY_ADD = "Add reply"
+L.REPLY_AFTER = "Only after this scene (120s)"
+L.REPLY_TIP = "Listen only to the player you addressed. Turn off to listen to everyone nearby. Each player can trigger one reply every 30 seconds."
+L.REPLY_TIMED = "After this scene, “%s” plays %s"
+L.REPLY_GLOBAL = "Anyone saying “%s” plays %s"
 
 -- Menu overhaul (v3.4.0)
 L.WINDOW_SUBTITLE = "Roleplay speech engine"
