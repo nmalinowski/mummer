@@ -47,10 +47,13 @@ local function api(name, ...)
 end
 
 -- Watch a yes/no reading on the poll. The first reading, and the one at every world entry, is silent.
-local function watch(read, onChange)
+local function watch(momentType, read, onChange)
   local previous
-  Client.listen("PLAYER_ENTERING_WORLD", function() previous = read() end)
+  Client.listen("PLAYER_ENTERING_WORLD", function()
+    previous = Moments.wanted(momentType) and read() or nil
+  end)
   poll(function()
+    if not Moments.wanted(momentType) then previous = nil return end
     local now = read()
     local before = previous
     previous = now
@@ -275,7 +278,7 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_travel.mount"),
   available = function() return Client.has("IsMounted") end,
   start = function(fire)
-    watch(mounted, function(now) if now then fire({}) end end)
+    watch("travel.mount", mounted, function(now) if now then fire({}) end end)
   end,
 })
 
@@ -285,7 +288,7 @@ Moments.define({
   available = function() return Client.has("IsMounted") end,
   start = function(fire)
     -- Leaving my mount for a flight path is the flight's to speak for, not a dismount.
-    watch(mounted, function(now) if not now and not api("UnitOnTaxi", "player") then fire({}) end end)
+    watch("travel.dismount", mounted, function(now) if not now and not api("UnitOnTaxi", "player") then fire({}) end end)
   end,
 })
 
@@ -294,7 +297,7 @@ Moments.define({
   sentence = Moments.plain("MOMENT_SENTENCE_travel.flight"),
   available = function() return Client.has("UnitOnTaxi") end,
   start = function(fire)
-    watch(function() return api("UnitOnTaxi", "player") and true or false end, function(now) if now then fire({}) end end)
+    watch("travel.flight", function() return api("UnitOnTaxi", "player") and true or false end, function(now) if now then fire({}) end end)
   end,
 })
 
@@ -306,7 +309,7 @@ Moments.define({
   available = function() return Client.has("IsSwimming") end,
   start = function(fire)
     local last
-    watch(function() return api("IsSwimming") and true or false end, function(now)
+    watch("travel.swim", function() return api("IsSwimming") and true or false end, function(now)
       if not now then return end
       local at = GetTime()
       if last and at - last < SWIM_SECONDS then return end
@@ -578,6 +581,7 @@ Moments.define({
         local speed = Client.readNumber(api("GetUnitSpeed", "player")) or 0   -- yards per second
         char.steps = char.steps + speed * POLL_SECONDS / STEP_YARDS
       end
+      if not next(baselines) then return end
       local passed   -- made only when a milestone is passed
       for _, moment in ipairs(savedMoments()) do
         local state = baselines[moment.id]

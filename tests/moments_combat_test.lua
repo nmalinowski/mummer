@@ -464,6 +464,7 @@ end)
 test("the on filters use who the cast was sent to, even if the target changes before it lands", function()
   local ns, scene, calls = setup("spell.cast")
   spells()
+  add(ns, scene, "spell.cast")
   WORLD.target = { name = "Brother" }
   fire("UNIT_SPELLCAST_SENT", "player", "Brother", "Cast-1", 2061)
   WORLD.target = nil   -- cleared
@@ -485,6 +486,7 @@ end)
 test("a helpful spell sent with no target counts as cast on self; a harmful one does not", function()
   local ns, scene, calls = setup("spell.cast")
   spells()
+  add(ns, scene, "spell.cast")
   cast("", 2061, "Cast-1")
   cast("", 133, "Cast-2")
   eq(calls[1].match({ on = "self" }), true)
@@ -495,6 +497,7 @@ end)
 test("spell.cast sets the unit token when the target is known", function()
   local ns, scene, calls = setup("spell.cast")
   spells()
+  add(ns, scene, "spell.cast")
   WORLD.target = { name = "Brother" }
   cast("Brother", 2061)
   eq(calls[1].ctx.targetUnit, "target")
@@ -522,6 +525,7 @@ test("a success with no send still counts for a spell I know, and for an auto at
   MOCK.globals = { IsPlayerSpell = function(id) return id == 133 end }
   local ns, scene, calls = setup("spell.cast")
   spells()
+  add(ns, scene, "spell.cast")
   WORLD.spells[75] = { name = "Auto Shot", harmful = true }
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-10", 133)
   eq(#calls, 1)
@@ -536,6 +540,7 @@ end)
 test("the spell filter ignores case and rank", function()
   local ns, scene, calls = setup("spell.cast")
   spells()
+  add(ns, scene, "spell.cast")
   WORLD.spells[134] = { name = "Fireball(Rank 3)" }
   cast("", 133)
   eq(calls[1].match({ spell = "fireball" }), true)
@@ -550,6 +555,7 @@ end)
 test("the on filter: self includes the player's own name with a realm suffix", function()
   local ns, scene, calls = setup("spell.cast")
   spells()
+  add(ns, scene, "spell.cast")
   cast("Tester", 2061, "Cast-1")
   cast("Tester-TestRealm", 2061, "Cast-2")
   cast("Brother", 2061, "Cast-3")
@@ -564,6 +570,7 @@ end)
 test("the on filter: friend and enemy come from the target's unit", function()
   local ns, scene, calls = setup("spell.cast")
   spells()
+  add(ns, scene, "spell.cast")
   WORLD.target = { name = "Brother" }
   cast("Brother", 2061, "Cast-1")
   WORLD.target = { name = "Thug", hostile = true }
@@ -582,6 +589,7 @@ test("the kind filter uses C_Spell on retail and the global functions elsewhere"
     MOCK.flavor = flavor
     local ns, scene, calls = setup("spell.cast")
     spells()
+    add(ns, scene, "spell.cast")
     cast("", 133, "Cast-1")
     cast("", 2061, "Cast-2")
     eq(calls[1].match({ kind = "harmful" }), true, flavor)
@@ -608,6 +616,7 @@ end)
 test("spell.cast works with the older send and success arguments", function()
   local ns, scene, calls = setup("spell.cast")
   spells()
+  add(ns, scene, "spell.cast")
   fire("UNIT_SPELLCAST_SENT", "player", "Fireball", "Rank 3", "Defias Thug")
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Fireball", "Rank 3", 17, 133)
   eq(#calls, 1)
@@ -639,6 +648,7 @@ end)
 test("an auto attack is known by its name where the client gives no spell id", function()
   local ns, scene, calls = setup("spell.cast")
   autoSpells()
+  add(ns, scene, "spell.cast")
   fire("UNIT_SPELLCAST_SENT", "player", "Auto Shot", "", "Defias Thug")
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Auto Shot", "", 17)
   eq(#calls, 1)
@@ -687,6 +697,7 @@ end)
 
 test("gather fires on the success when the send was missed", function()
   local ns, scene, calls = setup("gather")
+  add(ns, scene, "gather")
   WORLD.spells[2575] = { name = "Mining" }
   fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-5", 2575)
   eq(#calls, 1)
@@ -706,6 +717,7 @@ end)
 
 test("the skill filter separates herbalism, mining, skinning and fishing", function()
   local ns, scene, calls = setup("gather")
+  add(ns, scene, "gather")
   local ids = { herbalism = 2366, mining = 2575, skinning = 8613, fishing = 7620 }
   local n = 0
   for skill, id in pairs(ids) do
@@ -719,6 +731,7 @@ end)
 
 test("a gathering spell the id table lacks counts by its localized name", function()
   local ns, scene, calls = setup("gather")
+  add(ns, scene, "gather")
   WORLD.spells[2366] = { name = "Herb Gathering" }
   WORLD.spells[987654] = { name = "Herb Gathering" }
   WORLD.spells[555555] = { name = "Herb Gathering Extra" }
@@ -744,9 +757,11 @@ end)
 
 test("detector state is not carried over a reload of the addon", function()
   local ns, scene, calls = setup("gather")
+  add(ns, scene, "gather")
   WORLD.spells[2366] = { name = "Herb Gathering" }
   fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 2366)
-  local ns2, _, calls2 = setup()
+  local ns2, scene2, calls2 = setup()
+  add(ns2, scene2, "gather")
   WORLD.spells[2366] = { name = "Herb Gathering" }
   fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", 2366)
   eq(#calls2, 1)

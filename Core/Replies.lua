@@ -129,7 +129,8 @@ end
 function Replies.said(scene, name)
   if not name or name == ns.Comm.me() then return end
   turns[name] = nil
-  for _, rule in ipairs(scene.replies or {}) do
+  if not scene.replies then return end
+  for _, rule in ipairs(scene.replies) do
     if rule.afterScene then
       local now = GetTime()
       prune(now)

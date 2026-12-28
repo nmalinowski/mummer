@@ -71,6 +71,17 @@ Moments.define({
       local before = last
       last = now
       if not now or not before or now >= before then return end
+      local voice = ns.Store.ready() and ns.Store.voice()
+      local hit = false
+      if voice then
+        for _, moment in ipairs(voice.moments) do
+          if moment.type == "combat.lowMana" and moment.enabled then
+            local below = (Moments.filterNumber(moment.filters, "below") or LOW_MANA_DEFAULT) / 100
+            if crossesBelow(below, before, now) then hit = true break end
+          end
+        end
+      end
+      if not hit then return end
       fire({}, function(filters)
         local below = (Moments.filterNumber(filters, "below") or LOW_MANA_DEFAULT) / 100
         return crossesBelow(below, before, now)
@@ -312,6 +323,17 @@ Moments.define({
       local before = last
       last = now
       if not now or not before or now >= before then return end
+      local voice = ns.Store.ready() and ns.Store.voice()
+      local hit = false
+      if voice then
+        for _, moment in ipairs(voice.moments) do
+          if moment.type == "self.petLowHealth" and moment.enabled then
+            local below = (Moments.filterNumber(moment.filters, "below") or PET_LOW_HEALTH_DEFAULT) / 100
+            if crossesBelow(below, before, now) then hit = true break end
+          end
+        end
+      end
+      if not hit then return end
       fire({}, function(filters)
         local below = (Moments.filterNumber(filters, "below") or PET_LOW_HEALTH_DEFAULT) / 100
         return crossesBelow(below, before, now)

@@ -133,6 +133,7 @@ Moments.define({
   start = function(fire)
     local matchers = skillMatchers()
     Client.listen("CHAT_MSG_SKILL", function(text)
+      if not Moments.wanted("progress.skill") then return end
       local ok, name, rank = pcall(function()
         local message = readString(text)
         if not message or message == "" then return nil end

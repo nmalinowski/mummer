@@ -442,13 +442,13 @@ function Tongue.channelData(text, id)
 end
 
 function Tongue.filter(_, event, msg, author, ...)
+  if event ~= "CHAT_MSG_CHANNEL" and #cache == 0 then return false end
   msg = ns.Client.readString(msg)
   if not msg then return false end
   if event == "CHAT_MSG_CHANNEL" then
     if not msg:find("^MUM1[:|]") then return false end
     return Tongue.channelData(msg, ns.Client.readNumber(select(6, ...))) ~= nil
   end
-  if #cache == 0 then return false end
   local name, body = msg:match("^%[([^%]]+)%]%s+(.*)$")
   if not name then return false end
   local inform = event == "CHAT_MSG_WHISPER_INFORM"
@@ -473,7 +473,9 @@ ns.Bus.on("comm.message", function(kind, value, sender, channel)
   Tongue.remember(sender, value.n, value.h, value.o, route(channel))
 end)
 ns.Client.listen("CHAT_MSG_CHANNEL", function(text, sender, _, _, _, _, _, id)
-  local name, hash, original = Tongue.channelData(ns.Client.readString(text), ns.Client.readNumber(id))
+  text = ns.Client.readString(text)
+  if not text or not text:find("^MUM1[:|]") then return end
+  local name, hash, original = Tongue.channelData(text, ns.Client.readNumber(id))
   if name and ns.Comm.fullName(sender) ~= ns.Comm.me() then
     Tongue.remember(sender, name, hash, original, "LOCAL")
   end

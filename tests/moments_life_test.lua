@@ -68,15 +68,17 @@ test("my mana runs low: fires when mana crosses below the filter's share", funct
   enter()
   WORLD.player.mana = 500
   fire("UNIT_POWER_UPDATE", "player", "MANA")
+  eq(count(calls, "combat.lowMana"), 0, "no fire when no threshold is crossed")
   WORLD.player.mana = 150
   fire("UNIT_POWER_UPDATE", "player", "MANA")
+  eq(count(calls, "combat.lowMana"), 1)
   local call = last(calls, "combat.lowMana")
   truthy(call)
   eq(call.match({ below = 20 }), true)
   eq(call.match({ below = 10 }), false)
   WORLD.player.mana = 100
   fire("UNIT_POWER_UPDATE", "player", "MANA")
-  eq(last(calls, "combat.lowMana").match({ below = 20 }), false)
+  eq(count(calls, "combat.lowMana"), 1, "once on the way down")
   -- rage and the like are not mana
   fire("UNIT_POWER_UPDATE", "player", "RAGE")
   WORLD.player.mana, WORLD.player.manaMax = nil, nil
@@ -248,13 +250,15 @@ test("my pet is badly hurt: fires when its health crosses below the filter's sha
   enter()
   WORLD.pet.health = 50
   fire("UNIT_HEALTH", "pet")
+  eq(count(calls, "self.petLowHealth"), 0, "no fire when no threshold is crossed")
   WORLD.pet.health = 20
   fire("UNIT_HEALTH", "pet")
+  eq(count(calls, "self.petLowHealth"), 1)
   local call = last(calls, "self.petLowHealth")
   truthy(call); eq(call.match({ below = 30 }), true); eq(call.match({ below = 10 }), false)
   WORLD.pet.health = 10
   fire("UNIT_HEALTH", "pet")
-  eq(last(calls, "self.petLowHealth").match({ below = 30 }), false, "once on the way down")
+  eq(count(calls, "self.petLowHealth"), 1, "once on the way down")
   WORLD.pet = nil
 end)
 
