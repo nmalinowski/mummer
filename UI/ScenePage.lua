@@ -371,11 +371,7 @@ end
 local function test()
   local scene = shownScene()
   if not scene then return end
-  local text, emote, channel = ns.Speaker.preview(scene, {})
-  local name = inert(scene.name)
-  if not text and not emote then print(L("SLASH_TEST_NOLINES", name)) return end
-  print(L("SLASH_TEST_LINE", name, ScenePage.channelLabel(channel), text or "")
-    .. (emote and L("SCENE_TEST_EMOTE", ScenePage.emoteText(emote)) or ""))
+  ns.Slash.testScene(scene, ScenePage.channelLabel, ScenePage.emoteText)
 end
 
 local function duplicate()

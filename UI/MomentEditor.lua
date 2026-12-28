@@ -526,10 +526,17 @@ end
 -- Shows it in the editor and returns the text.
 function MomentEditor.runTest()
   if not editing then return nil end
-  local result = ns.Moments.evaluate(draftMoment(), {}, { dryRun = true })
+  local draft, ctx = draftMoment(), {}
+  if draft.type == "social.gesture" then ctx.gesture = ns.Moments.filterChoice(draft.filters, "kind") end
+  local result = ns.Moments.evaluate(draft, ctx, { dryRun = true })
   lastResult = result
   local text
-  if result.outcome == "said" then
+  local scene = ns.Store.scene(editing.draft.sceneId)
+  if result.outcome == "said" and scene.script and #scene.script > 0 then
+    ns.Slash.testScene(scene, Page.channelLabel, Page.emoteText, ctx)
+    text = L.TEST_SCRIPT_SHOWN
+  elseif result.reason then text = L("TEST_CONDITION", result.reason)
+  elseif result.outcome == "said" then
     -- The line comes as chat will send it, its pipes already doubled: shown as it will read.
     local said = result.text and result.text ~= "" and result.text or nil
     local emote = result.emote and ns.ScenePage.emoteText(tostring(result.emote)) or nil

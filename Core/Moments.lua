@@ -104,8 +104,8 @@ end
 local function dryRun(moment, scene, ctx, chance)
   if not scene then return { outcome = "noscene" } end
   if not scene.enabled then return { outcome = "disabled" } end
-  local text, emote, channel = ns.Speaker.preview(scene, ctx)
-  if not text and not emote then return { outcome = "nolines", channel = channel } end
+  local text, emote, channel, why = ns.Speaker.preview(scene, ctx)
+  if not text and not emote then return { outcome = "nolines", channel = channel, reason = why } end
   return { outcome = "said", text = text, emote = emote, channel = channel, chance = chance }
 end
 

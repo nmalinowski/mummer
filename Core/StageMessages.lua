@@ -76,6 +76,12 @@ function handlers.said(value, sender)
   if Core.ownerOf(value.i) ~= sender then return end
   -- Said before a move the director chose (a step back at the same moment): the move stands.
   if (tonumber(value.m) or 0) < session.move then return end
+  -- A later actor's message cannot choose a branch for the director.
+  if session.isDirector and value.i > session.at then
+    for i = session.at, value.i - 1 do
+      if session.routes[i] then return end
+    end
+  end
   if value.i >= session.at then Core.setAt(value.i + 1, false) end
 end
 
@@ -133,6 +139,7 @@ function handlers.play(value, sender)
   local play = ns.Play.clean(value.p)
   if not play or ns.Play.fingerprint(play) ~= session.fingerprint then return end
   session.play, session.roles, session.count = play, play.roles, #play.rows
+  session.routes = ns.Play.branches(play)
   Core.send("got", { s = session.id, f = session.fingerprint })
   Core.emit("play")
   Core.cue()

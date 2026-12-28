@@ -325,3 +325,26 @@ test("smallest window, each theme: the dialogs stay on the screen and inside the
   end
   eq(#printed(), 0)
 end)
+
+guardedTest("voice import offers automatic replies only with consent and remaps both scenes on merge", function()
+  local ns = loaded()
+  local greet, bye = voice(ns)
+  ns.Store.addReply(greet.id, "farewell", bye.id, true)
+  local text = assert(ns.Pack.exportVoice(ns.Store.voice().key))
+  local function import(accept)
+    ns.Transfer.showImport()
+    local dialog = ns.Transfer.import
+    dialog.area:set(text)
+    ns.Transfer.check()
+    truthy(shown(dialog.replies))
+    eq(dialog.replies:get(), false)
+    if accept then click(dialog.replies.frame) end
+    click(dialog.merge.frame)
+    local scenes = ns.Store.voice().scenes
+    return scenes[#scenes - 1], scenes[#scenes]
+  end
+  local a, b = import(true)
+  eq(a.replies[1].sceneId, b.id)
+  eq(a.replies[1].afterScene, true)
+  eq(import(false).replies, nil)
+end)

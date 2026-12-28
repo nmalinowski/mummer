@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0.0
+
+- **Conversations.** Add and remove phrase replies under When. Timed replies listen to the player you addressed for two minutes. Voice packs carry the links, and you choose whether to import them.
+- **Branching plays.** Directors can choose between later scenes, rejoin a shared ending or finish early. Rehearsal uses the same choices. Invalid destinations are flagged before curtain up.
+- **Reunions.** Set minimum previous meetings and days apart on “I meet someone again.”
+- **Gestures.** Turn off mirroring to keep a line or scene's own emote.
+- **Silent rehearsal.** Test skips ineligible lines and shows a full script timeline, including emotes, waits and skipped commands.
+- **Saved data.** Account schema 5 preserves existing rules as global replies. Conversation state lasts only for the session. Character data and the Stage message format are unchanged.
+
 ## 3.4.3
 
 - **Retail 12, tongues & chat safety:** `Favours.wears` now skips Retail 12 secret aura entries instead of aborting the buff scan early, so later readable buffs are still detected. Multi-part split or tongue messages sent from a party, raid, or instance leader now normalize `*_LEADER` chat types before calling `SendChatMessage`. `Tongue.join` now uses `DEFAULT_CHAT_FRAME:RemoveChannel` on modern clients where `ChatFrame_RemoveChannel` is absent, and `Dialect.affect` guards control token markers consistently with dialect and manner passes.

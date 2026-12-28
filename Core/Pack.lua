@@ -283,6 +283,16 @@ function Pack.exportVoice(voiceKey)
     names[scene.id] = scene.name
     scenes[i] = sceneRecord(scene)
   end
+  -- Like wheel slots, replies use names inside this voice, never another account's ids.
+  for i, scene in ipairs(voice.scenes) do
+    for _, rule in ipairs(scene.replies or {}) do
+      if names[rule.sceneId] then
+        local replies = scenes[i].replies or {}
+        replies[#replies + 1] = { match = rule.match, scene = names[rule.sceneId], afterScene = rule.afterScene }
+        scenes[i].replies = replies
+      end
+    end
+  end
   for i, moment in ipairs(voice.moments) do
     moments[i] = momentRecord(moment, moment.sceneId and names[moment.sceneId] or nil)
   end
@@ -559,7 +569,8 @@ function Pack.plan(text)
   local existing = {}
   for _, scene in ipairs(ns.Store.voice().scenes) do existing[scene.name:lower()] = true end
   local names, finalNames = { taken = {}, nextNumber = {} }, {}   -- finalNames: the pack's name -> the name it was given
-  local plan = { kind = raw.kind, scenes = {}, moments = 0, data = data }
+  local plan = { kind = raw.kind, scenes = {}, moments = 0, replies = 0, data = data }
+  local listeners = {}
   for _, item in ipairs(raw.scenes) do
     local scene = cleanScene(item)
     if scene then
@@ -567,10 +578,26 @@ function Pack.plan(text)
       scene.name = cleanName(item.name, names)
       if key ~= "" and not finalNames[key] then finalNames[key] = scene.name end
       data.scenes[#data.scenes + 1] = scene
+      if raw.kind == "voice" and type(item.replies) == "table" then listeners[scene] = item.replies end
       plan.scenes[#plan.scenes + 1] = { name = scene.name, clash = existing[scene.name:lower()] == true }
     end
   end
   if raw.kind == "scene" and #data.scenes == 0 then return nil, damaged end
+
+  for scene, rules in pairs(listeners) do
+    for i, rule in ipairs(rules) do
+      if i > ns.Schema.MAX_REPLIES then break end
+      if type(rule) == "table" then
+        local match = cleanWord(rule.match, ns.Schema.MAX_REPLY_MATCH)
+        local target = finalNames[nameKey(rule.scene)]
+        if match and target and (rule.afterScene == nil or type(rule.afterScene) == "boolean") then
+          scene.replies = scene.replies or {}
+          scene.replies[#scene.replies + 1] = { match = match, scene = target, afterScene = rule.afterScene or nil }
+          plan.replies = plan.replies + 1
+        end
+      end
+    end
+  end
 
   if type(raw.moments) == "table" then
     for _, item in ipairs(raw.moments) do
@@ -587,9 +614,9 @@ function Pack.plan(text)
 end
 
 -- mode: "newVoice", "merge" or "replace". Returns true, or false and a message.
-function Pack.apply(plan, mode)
+function Pack.apply(plan, mode, includeReplies)
   if type(plan) ~= "table" or type(plan.data) ~= "table" then return false, L("PACK_DAMAGED") end
-  if not ns.Store.importPack(plan.data, mode) then return false, L("PACK_DAMAGED") end
+  if not ns.Store.importPack(plan.data, mode, includeReplies) then return false, L("PACK_DAMAGED") end
   return true
 end
 

@@ -235,16 +235,43 @@ end
 -- encounter, then fires the matching moment. The line is chosen after the meeting is counted, so
 -- ctx.metBefore says whether they had met before it.
 local meetFires = {}
-local function meetMoment(momentType)
+local function reunionSentence(filters)
+  local text = ns.L("MOMENT_SENTENCE_social.meetAgain")
+  local prior = ns.Moments.filterNumber(filters, "prior") or 0
+  local days = ns.Moments.filterNumber(filters, "days") or 0
+  if prior > 0 then text = text .. ns.L("REUNION_PRIOR", prior) end
+  if days > 0 then text = text .. ns.L("REUNION_DAYS", days) end
+  return text
+end
+
+local function meetMoment(momentType, filters)
   ns.Moments.define({
     type = momentType, group = "social", family = "social", label = "MOMENT_" .. momentType,
-    sentence = ns.Moments.plain("MOMENT_SENTENCE_" .. momentType), tags = { "friendlyTarget" },
+    sentence = filters and reunionSentence or ns.Moments.plain("MOMENT_SENTENCE_" .. momentType),
+    filters = filters, tags = { "friendlyTarget" },
     available = function() return ns.Client.supports("CHAT_MSG_TEXT_EMOTE") and ns.Client.has("UnitIsPlayer") end,
     start = function(fire) meetFires[momentType] = fire end,
   })
 end
 meetMoment("social.firstMeet")
-meetMoment("social.meetAgain")
+meetMoment("social.meetAgain", {
+  { key = "prior", kind = "number", min = 0, max = 9999, default = 0, label = "FILTER_prior" },
+  { key = "days", kind = "number", min = 0, max = 9999, default = 0, label = "FILTER_daysApart" },
+})
+
+local function fireMeeting(entry, key, unit, isNew, before, group)
+  local fire = meetFires[isNew and "social.firstMeet" or "social.meetAgain"]
+  if not fire then return end
+  local ctx = { targetName = entry.name, meetingKey = key, targetUnit = unit, memoryCount = entry.count,
+                metBefore = not isNew, lastSeen = before, group = group }
+  if isNew then fire(ctx) return end
+  -- record() has already counted today's visit. Test the previous encounter, even on a group join.
+  local days = before and math.floor((entry.last - before) / 86400) or 0
+  fire(ctx, function(filters)
+    return ctx.memoryCount - 1 >= (ns.Moments.filterNumber(filters, "prior") or 0)
+       and math.max(0, days) >= (ns.Moments.filterNumber(filters, "days") or 0)
+  end)
+end
 
 -- Listeners told of every roleplay signal that would make a meeting (an emote or words between me
 -- and someone out in the world, outside my group), counted or not: fn(bareName, key, unit), unit
@@ -265,12 +292,7 @@ function Memory.meet(name, unit)
   for i = 1, #signalListeners do signalListeners[i](bareName, key, known) end
   local entry, isNew, same, before = record(bareName, key)
   if not entry or same then return false end
-  local fire = meetFires[isNew and "social.firstMeet" or "social.meetAgain"]
-  if fire then
-    -- lastSeen: the meeting before this one, so {memory.lastSeen} in a meeting line is not today.
-    fire({ targetName = entry.name, targetUnit = known, memoryCount = entry.count, metBefore = not isNew,
-           lastSeen = before })
-  end
+  fireMeeting(entry, key, known, isNew, before)
   return true
 end
 
@@ -325,7 +347,7 @@ local function rosterChanged(silent)
       local entry, isNew, same, before = record(member.bareName, member.key, true)
       added = added or isNew
       if entry and not same then
-        local met = { entry = entry, unit = member.unit, isNew = isNew, before = before }
+        local met = { entry = entry, key = member.key, unit = member.unit, isNew = isNew, before = before }
         if isNew and not first then first = met end
         if not again then again = met end
       end
@@ -335,11 +357,7 @@ local function rosterChanged(silent)
   if added then prune(entries()) end
   local pick = first or again
   if not pick or silent or not Memory.meetingsHere() then return end
-  local fire = meetFires[pick.isNew and "social.firstMeet" or "social.meetAgain"]
-  if fire then
-    fire({ targetName = pick.entry.name, targetUnit = pick.unit, memoryCount = pick.entry.count,
-           metBefore = not pick.isNew, lastSeen = pick.before, group = true })
-  end
+  fireMeeting(pick.entry, pick.key, pick.unit, pick.isNew, pick.before, true)
 end
 
 if ns.Client.supports("GROUP_ROSTER_UPDATE") then

@@ -843,12 +843,9 @@ end
 
 -- Conversational replies ----------------------------------------------------------------
 
-local MAX_REPLIES = 20
-local MAX_REPLY_MATCH = 64
-
 -- Add a reply rule to a scene: when `match` is heard in chat, the scene `replySceneId` is spoken.
 -- Returns the updated replies list, or nil and an error.
-function Store.addReply(sceneId, match, replySceneId)
+function Store.addReply(sceneId, match, replySceneId, afterScene)
   local voice = Store.voice()
   local scene = findScene(voice, sceneId)
   if not scene then return nil, L("SCENE_MISSING") end
@@ -856,10 +853,10 @@ function Store.addReply(sceneId, match, replySceneId)
   if not replyScene then return nil, L("SCENE_MISSING") end
   match = trim(type(match) == "string" and match or "")
   if match == "" then return nil, L("REPLY_MATCH_EMPTY") end
-  match = ns.Schema.cut(match, MAX_REPLY_MATCH)
+  match = ns.Schema.cut(match, ns.Schema.MAX_REPLY_MATCH)
   local replies = scene.replies or {}
-  if #replies >= MAX_REPLIES then return nil, L("REPLY_TOO_MANY") end
-  replies[#replies + 1] = { match = match, sceneId = replySceneId }
+  if #replies >= ns.Schema.MAX_REPLIES then return nil, L("REPLY_TOO_MANY") end
+  replies[#replies + 1] = { match = match, sceneId = replySceneId, afterScene = afterScene == true or nil }
   scene.replies = replies
   touched(scene)
   emit("scene", voice.key, sceneId)
@@ -1322,7 +1319,7 @@ end
 -- Adds a checked pack (see Pack.plan) to a voice with fresh ids throughout. mode is "newVoice"
 -- (a new voice, not switched to), "merge" (a clashing name becomes "Name 2") or "replace" (a clashing
 -- scene is overwritten and the wheel and moments that used it follow the replacement).
-function Store.importPack(data, mode)
+function Store.importPack(data, mode, includeReplies)
   local voice
   if mode == "newVoice" then
     voice = voiceFromPack(data)
@@ -1332,6 +1329,17 @@ function Store.importPack(data, mode)
     return nil
   end
   local byName, replaced = addPackScenes(voice, data, mode)
+  if includeReplies and data.kind == "voice" then
+    for _, packed in ipairs(data.scenes) do
+      if packed.replies then
+        local scene = findScene(voice, byName[packed.name:lower()])
+        scene.replies = {}
+        for i, rule in ipairs(packed.replies) do
+          scene.replies[i] = { match = rule.match, sceneId = byName[rule.scene:lower()], afterScene = rule.afterScene }
+        end
+      end
+    end
+  end
   followReplacements(voice, data, byName, replaced)
   addPackMoments(voice, data, byName)
   if mode == "newVoice" and data.wheel and #data.wheel.pages > 0 then

@@ -45,6 +45,8 @@ end
 local function summaryText(text)
   if ns.Schema.trim(text) == "" then return L.STAGE_SUMMARY_EMPTY end
   local play, notes = ns.Play.parse(text)
+  local _, badRow = ns.Play.branches(play)
+  if badRow then return L("STAGE_BAD_BRANCH", badRow) end
   local sum = ns.Play.summary(play)
   local out = L("STAGE_SUMMARY", sum.lines, sum.roles, sum.directions, sum.headings)
   if notes.split > 0 then out = out .. " " .. L("STAGE_SUMMARY_SPLIT", notes.split) end

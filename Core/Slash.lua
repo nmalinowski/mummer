@@ -103,14 +103,35 @@ function commands.log()
   for i = 1, math.min(LOG_LINES, #entries) do say(ns.Log.describe(entries[i])) end
 end
 
+function Slash.testScene(scene, channelLabel, emoteLabel, ctx)
+  local name = ns.ScenePage.inert(scene.name)
+  local channel = ns.Speaker.channelFor(scene)
+  channel = channelLabel and channelLabel(channel) or channel
+  local function show(text, emote)
+    local suffix = ""
+    if emote then
+      suffix = emoteLabel and ns.L("SCENE_TEST_EMOTE", emoteLabel(emote)) or ns.L("SLASH_TEST_EMOTE", emote)
+    end
+    say(ns.L("SLASH_TEST_LINE", name, channel, text or "") .. suffix)
+  end
+  if scene.script and #scene.script > 0 then
+    for _, step in ipairs(ns.Speaker.previewScript(scene, ctx)) do
+      local body = step.command and ns.L("TEST_COMMAND", ns.ScenePage.inert(step.command)) or step.text
+      show(ns.L("TEST_STEP", step.at, body), step.emote)
+    end
+    return
+  end
+  local text, emote, _, why = ns.Speaker.preview(scene, ctx)
+  if why then say(ns.L("TEST_CONDITION", why))
+  elseif not text and not emote then say(ns.L("SLASH_TEST_NOLINES", name))
+  else show(text, emote) end
+end
+
 function commands.test(name)
   if name == "" then say(ns.L("SLASH_TEST_USAGE")) return end
   local scene = ns.Store.scene(name)
   if not scene then say(ns.L("NO_SCENE", name)) return end
-  local text, emote, channel = ns.Speaker.preview(scene, {})
-  if not text and not emote then say(ns.L("SLASH_TEST_NOLINES", scene.name)) return end
-  say(ns.L("SLASH_TEST_LINE", scene.name, tostring(channel), text or "")
-    .. (emote and ns.L("SLASH_TEST_EMOTE", emote) or ""))
+  Slash.testScene(scene)
 end
 
 -- A chat line cannot carry a pack: the window opens with the pack in a box to copy from.
@@ -364,6 +385,7 @@ local playCommands = {
   end,
   leave = function() ns.Stage.leave() end,
   cue = function() if not ns.Stage.cueAgain() then say(ns.L("SLASH_PLAY_NO_CUE")) end end,
+  choose = function(arg) return ns.Stage.choose(tonumber(arg)) end,
   places = function(arg) return ns.Stage.places(tonumber(arg)) end,
   start = function() return ns.Stage.start() end,
   pause = function() return ns.Stage.pause() end,
@@ -371,7 +393,7 @@ local playCommands = {
   skip = function() return ns.Stage.skip() end,
   ["end"] = function() return ns.Stage.finish() end,
 }
-local DIRECTOR_ONLY = { places = true, start = true, pause = true, back = true, skip = true, ["end"] = true }
+local DIRECTOR_ONLY = { places = true, start = true, pause = true, back = true, skip = true, choose = true, ["end"] = true }
 
 function Slash.handlePlay(message)
   message = trim(message)

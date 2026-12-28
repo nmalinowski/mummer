@@ -330,20 +330,20 @@ local function conditionsFit(line, ctx)
   if conditions.minLevel ~= nil then
     -- A level-up carries the new level: UnitLevel can lag behind PLAYER_LEVEL_UP.
     local level = (ctx and ns.Client.readNumber(ctx.level)) or ns.Client.readNumber(UnitLevel("player"))
-    if not level or level < conditions.minLevel then return false end
+    if not level or level < conditions.minLevel then return false, "!level", conditions.minLevel end
   end
-  if conditions.combat ~= nil and not combatFits(conditions.combat) then return false end
+  if conditions.combat ~= nil and not combatFits(conditions.combat) then return false, "!combat", conditions.combat end
   -- The person the moment is about, as the line's variables read them: a token that no longer names
   -- them, someone the client could not name, or a name with no token behind it, is no unit; with no
   -- one named at all, the current target.
   local unit = "target"
   if ctx and (ctx.targetUnit or ctx.targetUnknown or ctx.targetName) then unit = ns.Variables.targetUnit(ctx) end
-  if conditions.target ~= nil and not targetFits(conditions.target, unit) then return false end
-  if conditions.metBefore ~= nil and metBefore(ctx, unit) ~= conditions.metBefore then return false end
+  if conditions.target ~= nil and not targetFits(conditions.target, unit) then return false, "!target", conditions.target end
+  if conditions.metBefore ~= nil and metBefore(ctx, unit) ~= conditions.metBefore then return false, "!met", conditions.metBefore end
   if conditions.moodMin ~= nil or conditions.moodMax ~= nil then
     local mood = ns.Mood and ns.Mood.value() or 0
-    if conditions.moodMin ~= nil and mood < conditions.moodMin then return false end
-    if conditions.moodMax ~= nil and mood > conditions.moodMax then return false end
+    if conditions.moodMin ~= nil and mood < conditions.moodMin then return false, "!moodmin", conditions.moodMin end
+    if conditions.moodMax ~= nil and mood > conditions.moodMax then return false, "!moodmax", conditions.moodMax end
   end
   return true
 end
@@ -498,10 +498,44 @@ function Speaker.preview(scene, ctx, line)
     local first = scene.script[1]
     return spoken(scene, ns.Variables.resolve(first.text or "", ctx, true), channel, true), first.emote, channel
   end
-  line = line or ns.Rotation.peek(scene)
-  if not line then return nil, nil, channel end
-  local text = line.fragments and Speaker.assemble(line) or line.text
-  return spoken(scene, ns.Variables.resolve(text, ctx, true), channel, true), emoteFor(scene, line), channel
+  local text, emote, why
+  local function sample(candidate)
+    local raw = candidate.fragments and Speaker.assemble(candidate) or candidate.text
+    text = spoken(scene, ns.Variables.resolve(raw, ctx, true), channel, true)
+    emote = emoteFor(scene, candidate)
+    return text ~= "" or emote
+  end
+  if line then
+    sample(line)   -- the editor always shows the exact draft or hovered line
+  else
+    line = ns.Rotation.peek(scene, function(candidate)
+      local fits, key, value = conditionsFit(candidate, ctx)
+      if not fits and key and not why then why = key .. " " .. tostring(value) end
+      return fits and sample(candidate)
+    end)
+    if not line then return nil, nil, channel, why end
+    emote = echoEmoteFor(scene, ctx) or emote
+  end
+  return text, emote, channel
+end
+
+local function stepWait(steps, index)
+  local wait = steps[index].wait or 0
+  if wait > 0 then return wait end
+  return index > 1 and steps[index - 1].emote and EMOTE_GAP or 0
+end
+
+-- The earliest time for each cue. A hardware wait can extend any public step.
+function Speaker.previewScript(scene, ctx)
+  local rows, elapsed = {}, 0
+  local channel = Speaker.channelFor(scene)
+  ctx = previewCtx(ctx)
+  for i, step in ipairs(scene.script) do
+    elapsed = elapsed + stepWait(scene.script, i)
+    local text = spoken(scene, ns.Variables.resolve(step.text or "", ctx, true), channel, true)
+    rows[i] = { at = elapsed, text = text, emote = step.emote, command = step.command }
+  end
+  return rows
 end
 
 -- Whether a scripted scene is still playing (a step still to come or held for a key press), from a
@@ -526,7 +560,8 @@ function Speaker.cooldownLeft(scene)
 end
 
 -- A scene with its own Currently text sets it in the RP profile once one of its lines is heard.
-local function noteSaid(scene)
+local function noteSaid(scene, partner)
+  ns.Replies.said(scene, partner)
   if scene.currently then ns.Persona.setCurrently(scene.currently) end
 end
 
@@ -541,7 +576,7 @@ end
 -- character, "locked"/"blocked" as in a single line). Once any step has been sent the script
 -- counts as said, however it ends: its opening must not be repeated as if it had never been heard.
 -- Every script counts as playing (Speaker.scriptPlaying) until it ends.
-local function playScript(scene, ctx, opts)
+local function playScript(scene, ctx, opts, partner)
   local steps = scene.script
   local channel = Speaker.channelFor(scene)
   local first = steps[1]
@@ -560,7 +595,7 @@ local function playScript(scene, ctx, opts)
     scripts[token] = nil
     if anySent then
       result, text = "said", firstText
-      noteSaid(scene)
+      noteSaid(scene, partner)
     elseif result ~= "said" and lastPlayed[scene.id] == startedAt then
       lastPlayed[scene.id] = previousPlayed   -- nothing was heard: no scene cooldown either
     end
@@ -625,11 +660,10 @@ local function playScript(scene, ctx, opts)
       resolved, heard = resolveToSay(step.text or "", ctx)
       text, parts = spoken(scene, resolved, channel)
     end
-    local waits = step.wait and step.wait > 0
-    local afterEmote = not waits and index > 1 and steps[index - 1].emote ~= nil
+    local wait = stepWait(steps, index)
     -- Only a first step sent at once is still inside the press that played the scene; after a
     -- wait (a timer) that press is over, so the step waits for the next one like any other.
-    local hardware = opts.hardware and index == 1 and not waits
+    local hardware = opts.hardware and index == 1 and wait == 0
     local function dispatch()
       if finished then return end
       -- An error in a step must still end the script, or it would count as playing (and hold
@@ -637,8 +671,7 @@ local function playScript(scene, ctx, opts)
       local ok, err = pcall(sendStep, step, text, parts, heard, function() run(index + 1) end, hardware)
       if not ok then finish("blocked", text) error(err, 0) end
     end
-    if waits then ns.Client.after(step.wait, dispatch)
-    elseif afterEmote then ns.Client.after(EMOTE_GAP, dispatch)
+    if wait > 0 then ns.Client.after(wait, dispatch)
     else dispatch() end
   end
   run(1)
@@ -663,8 +696,9 @@ function Speaker.play(scene, ctx, opts)
   if ns.Client.chatLocked() then return "locked" end
 
   -- A scripted scene plays its steps instead of a rotating line (below, after the shared checks).
+  local partner = ns.Replies.partner(scene, ctx)
   if type(scene.script) == "table" and #scene.script > 0 and not opts.noScript then
-    return playScript(scene, ctx, opts)
+    return playScript(scene, ctx, opts, partner)
   end
 
   local chosen, chosenText, chosenHeard, chosenParts
@@ -695,7 +729,7 @@ function Speaker.play(scene, ctx, opts)
     lastPlayed[scene.id] = GetTime()   -- the cooldown starts once the send has gone through
     hearSaid(chosenHeard)
     if chosen and chosen.id then lastSaid = { sceneId = scene.id, lineId = chosen.id } end
-    noteSaid(scene)
+    noteSaid(scene, partner)
     ns.Debug.trace(ns.L("DEBUG_SEND", channel, ns.L((opts.hardware or how == "primed") and "DEBUG_HARDWARE" or "DEBUG_NO_HARDWARE"), ns.L(HOW[how])))
     return "said"
   end

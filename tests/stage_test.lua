@@ -1301,3 +1301,71 @@ test("StageView keeps script focus across background store changes and clears er
   V.select(b)
   eq(V.error.text, "", "switching plays clears the stale error")
 end)
+
+local trial = table.concat({
+  "[@choose Pardon / Exile]",
+  "# Pardon", "JUDGE: Go free.", "[@go Epilogue]",
+  "# Exile", "JUDGE: Leave this land.", "[@end]",
+  "# Epilogue", "JUDGE: Court dismissed.",
+}, "\n")
+
+test("a branch waits for the director, rejoins at a heading and stays silent in rehearsal", function()
+  local ns = loaded()
+  truthy(ns.Stage.rehearse(savedPlay(ns, trial), 1))
+  ns.Stage.start()
+  advance(30)
+  eq(ns.Stage.current().at, 1)
+  eq(ns.Prime.pending(), false)
+  local parts = ns.Prompter.parts()
+  truthy(visible(parts.choices[1].frame))
+  ns.Stage.pause()
+  eq(ns.Stage.choose(1), false)
+  ns.Stage.start()
+  eq(ns.Stage.choose(3), false)
+  click(parts.choices[1].frame)
+  advance(2)
+  eq(ns.Prime.waiting(), "Go free.")
+  ns.Prime.flush()
+  advance(5)
+  eq(ns.Prime.waiting(), "Court dismissed.")
+  ns.Prime.flush()
+  eq(ns.Stage.current().state, "ended")
+  eq(#sent(), 0)
+end)
+
+test("a director's slash choice sends a normal move and ignores stale cues", function()
+  local ns = loaded()
+  party()
+  truthy(ns.Stage.direct(savedPlay(ns, trial)))
+  ns.Stage.cast(1, ROMEO)
+  ns.Stage.start()
+  local session = ns.Stage.current()
+  ns.Stage.receive("said", { s = session.id, i = 3, m = 0 }, ROMEO)
+  eq(session.at, 1)
+  advance(10)   -- let the script transfer and cast messages drain
+  addonSent(ns)
+  ns.Slash.handlePlay("choose 2")
+  eq(session.at, 5)
+  local at = findSent(addonSent(ns), "at")
+  eq(at.value.i, 5)
+  eq(at.value.m, 1)
+  advance(2)
+  ns.Stage.receive("said", { s = session.id, i = 6, m = 0 }, ROMEO)
+  eq(session.at, 6)
+  ns.Stage.receive("said", { s = session.id, i = 6, m = 1 }, ROMEO)
+  advance(4)
+  eq(session.state, "ended")
+  truthy(session.reachedEnd)
+end)
+
+test("bad destinations cannot start a play, ordinary directions keep their meaning", function()
+  local ns = loaded()
+  for _, text in ipairs({ "[@go Missing]", "# A\n[@go A]", "[@choose A / A]\n# A",
+      "[@go A]\n# A\n# A", "[@choose A / ]\n# A", "[@choose A]\n# A" }) do
+    local ok, why = ns.Stage.direct(savedPlay(ns, text .. "\nJUDGE: Order!"))
+    eq(ok, nil)
+    truthy(why)
+    eq(ns.Stage.current(), nil)
+  end
+  truthy(ns.Stage.direct(savedPlay(ns, "[Choose an ending]\nJUDGE: Order!")))
+end)
