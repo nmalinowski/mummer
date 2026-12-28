@@ -103,8 +103,10 @@ function commands.log()
   for i = 1, math.min(LOG_LINES, #entries) do say(ns.Log.describe(entries[i])) end
 end
 
+local function inert(text) return ns.ScenePage and ns.ScenePage.inert(text) or text end
+
 function Slash.testScene(scene, channelLabel, emoteLabel, ctx)
-  local name = ns.ScenePage.inert(scene.name)
+  local name = inert(scene.name)
   local channel = ns.Speaker.channelFor(scene)
   channel = channelLabel and channelLabel(channel) or channel
   local function show(text, emote)
@@ -116,7 +118,7 @@ function Slash.testScene(scene, channelLabel, emoteLabel, ctx)
   end
   if scene.script and #scene.script > 0 then
     for _, step in ipairs(ns.Speaker.previewScript(scene, ctx)) do
-      local body = step.command and ns.L("TEST_COMMAND", ns.ScenePage.inert(step.command)) or step.text
+      local body = step.command and ns.L("TEST_COMMAND", inert(step.command)) or step.text
       show(ns.L("TEST_STEP", step.at, body), step.emote)
     end
     return

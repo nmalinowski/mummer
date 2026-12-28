@@ -1333,9 +1333,15 @@ function Store.importPack(data, mode, includeReplies)
     for _, packed in ipairs(data.scenes) do
       if packed.replies then
         local scene = findScene(voice, byName[packed.name:lower()])
-        scene.replies = {}
-        for i, rule in ipairs(packed.replies) do
-          scene.replies[i] = { match = rule.match, sceneId = byName[rule.scene:lower()], afterScene = rule.afterScene }
+        if scene then
+          local replies = {}
+          for _, rule in ipairs(packed.replies) do
+            local targetId = rule.scene and byName[rule.scene:lower()]
+            if targetId then
+              replies[#replies + 1] = { match = rule.match, sceneId = targetId, afterScene = rule.afterScene }
+            end
+          end
+          scene.replies = #replies > 0 and replies or nil
         end
       end
     end
