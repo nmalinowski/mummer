@@ -364,6 +364,7 @@ local playCommands = {
   end,
   leave = function() ns.Stage.leave() end,
   cue = function() if not ns.Stage.cueAgain() then say(ns.L("SLASH_PLAY_NO_CUE")) end end,
+  choose = function(arg) return ns.Stage.choose(tonumber(arg)) end,
   places = function(arg) return ns.Stage.places(tonumber(arg)) end,
   start = function() return ns.Stage.start() end,
   pause = function() return ns.Stage.pause() end,
@@ -371,7 +372,7 @@ local playCommands = {
   skip = function() return ns.Stage.skip() end,
   ["end"] = function() return ns.Stage.finish() end,
 }
-local DIRECTOR_ONLY = { places = true, start = true, pause = true, back = true, skip = true, ["end"] = true }
+local DIRECTOR_ONLY = { places = true, start = true, pause = true, back = true, skip = true, choose = true, ["end"] = true }
 
 function Slash.handlePlay(message)
   message = trim(message)

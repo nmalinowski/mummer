@@ -178,11 +178,11 @@ local function finished()
 end
 
 -- After seconds, go on past row i, unless the play has moved or stopped since.
-local function moveOnAfter(seconds, i)
+local function moveOnAfter(seconds, i, destination)
   local current, seq = session, session.seq
   ns.Client.after(seconds, function()
     if session == current and session.seq == seq and session.state == "playing" and session.at == i then
-      setAt(i + 1, true)
+      setAt(destination or i + 1, destination and "move" or true)
     end
   end)
 end
@@ -253,7 +253,11 @@ cue = function()
     return
   end
   if row.k ~= "l" then
-    if session.isDirector and session.stay ~= i then moveOnAfter(row.k == "h" and HEADING_PAUSE or DIRECTION_PAUSE, i) end
+    if session.isDirector and session.stay ~= i then
+      local route = session.routes[i]
+      if route and #route > 1 then return end
+      moveOnAfter(row.k == "h" and HEADING_PAUSE or DIRECTION_PAUSE, i, route and route[1])
+    end
     return
   end
   local owner = ownerOf(i)
@@ -302,11 +306,15 @@ end
 function Stage.linesUntilMine()
   if not session or not session.play then return nil end
   local count = 0
-  for i = session.at, #rows() do
+  local i = session.at
+  while i <= #rows() do
+    local route = session.routes and session.routes[i]
+    if route and #route > 1 then return nil, true end
     if rows()[i].k == "l" then
       if ownerOf(i) == me() then return count end
       count = count + 1
     end
+    i = route and route[1] or i + 1
   end
   return nil
 end
@@ -343,10 +351,13 @@ local function openOwn(playId, fields)
   local saved = ns.Store.play(playId)
   if not saved then return nil, L("STAGE_PLAY_GONE") end
   local play = ns.Play.copy(saved)
+  local routes, badRow = ns.Play.branches(play)
+  if not routes then return nil, L("STAGE_BAD_BRANCH", badRow) end
   fields.id, fields.director, fields.isDirector = newId(), me(), true
   fields.tongue = ns.Store.settings().stageTongue
   fields.name, fields.play, fields.fingerprint = saved.name, play, ns.Play.fingerprint(play)
   session = newSession(fields)
+  session.routes = routes
   return session
 end
 
@@ -390,6 +401,7 @@ function Stage.join(offerId, wanted)
     count = offer.count, fingerprint = offer.fingerprint, private = offer.private })
   local kept = ns.Store.playByFingerprint(offer.fingerprint)
   session.play = kept and ns.Play.copy(kept) or offer.play
+  if session.play then session.routes = ns.Play.branches(session.play) end
   if ns.Comm.canSend() then
     send("join", { s = session.id, w = wanted, h = session.play and offer.fingerprint or nil })
   else
@@ -504,6 +516,13 @@ function Stage.jump(i)
   if not directing() then return false end
   setAt(i, "move")
   return true
+end
+
+function Stage.choose(index)
+  if not directing() or session.state ~= "playing" then return false end
+  local route = session.routes[session.at]
+  if not route or #route < 2 or not route[index] then return false end
+  return Stage.jump(route[index])
 end
 
 -- A step back onto a stage direction or heading stays on it until the next skip.

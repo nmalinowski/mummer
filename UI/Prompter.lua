@@ -62,7 +62,9 @@ local function statusText(session)
     return got and L("STAGE_STATUS_RECEIVING", got, total) or L.STAGE_STATUS_WAITING_PLAY
   end
   if session.dropped and session.dropped == session.at then return L.STAGE_STATUS_DROPPED end
-  local untilMine = ns.Stage.linesUntilMine()
+  local route = session.routes and session.routes[session.at]
+  if route and #route > 1 then return session.isDirector and L.STAGE_CHOOSE or L.STAGE_WAIT_CHOICE end
+  local untilMine, undecided = ns.Stage.linesUntilMine()
   if untilMine == 0 then
     -- A play's line goes only with a click on its card or the Speak key (Core/Prime.lua).
     if ns.Client.bindingText("MUMMER_SPEAK") then return L.STAGE_STATUS_YOUR_LINE_KEY end
@@ -74,7 +76,7 @@ local function statusText(session)
     local soon = L("STAGE_STATUS_YOURS_IN", untilMine)
     return waiting and (waiting .. "  " .. soon) or soon
   end
-  return waiting or L.STAGE_STATUS_NO_MORE_LINES
+  return waiting or (undecided and L.STAGE_PENDING_CHOICE or L.STAGE_STATUS_NO_MORE_LINES)
 end
 
 local function subText(session)
@@ -139,6 +141,8 @@ local function layout()
     end
     y = y + gap / 2
     y = placeAt(P.status, pad, y) + gap
+    local afterChoices = buttonRow(P.choices, pad, y, gap)
+    if afterChoices > y then y = afterChoices + gap end
     local afterControls = buttonRow({ P.places, P.startPause, P.back, P.skip, P.scenes, P.cueAgain }, pad, y, gap)
     y = afterControls > y and (afterControls + gap) or afterControls
     y = buttonRow({ P.company, P.leave }, pad, y, gap) + pad
@@ -175,18 +179,21 @@ local function paintOffer(offer)
   P.offerRole:set(offerRole or 0)
   P.offerText.frame:Show(); P.offerRole.frame:Show(); P.join.frame:Show(); P.notNow.frame:Show()
   for _, label in ipairs(P.rows) do label.frame:Hide() end
+  for _, choice in ipairs(P.choices) do choice.frame:Hide() end
   for _, b in ipairs({ P.places, P.startPause, P.back, P.skip, P.scenes, P.cueAgain, P.company, P.leave }) do b.frame:Hide() end
   P.status.frame:Hide()
 end
 
 local function paintRows(session)
   local first = session.at - BEFORE
+  local beyondBranch = false
   for n, label in ipairs(P.rows) do
     local i = first + n - 1
-    local has = session.play and session.play.rows[i] ~= nil
+    local has = not beyondBranch and session.play and session.play.rows[i] ~= nil
     label.frame:SetShown(has)
     if has then
       label:setText(rowText(session, i))
+      if i >= session.at and session.routes and session.routes[i] then beyondBranch = true end
       label:setColor(i == session.at and (ns.Stage.ownerOf(i) == ns.Comm.me() and "accent" or "ink") or "muted")
     end
   end
@@ -197,6 +204,12 @@ local START_TEXT = { playing = "STAGE_PAUSE", paused = "STAGE_GO_ON", ended = "S
 -- The director's buttons while the play can still change; From the top once it has ended.
 local function paintControls(session)
   local directing = session.isDirector and session.state ~= "ended"
+  local route = directing and session.state == "playing" and session.routes[session.at]
+  for index, choice in ipairs(P.choices) do
+    local at = route and #route > 1 and route[index]
+    choice.frame:SetShown(at and true or false)
+    if at then choice:setText(inert(session.play.rows[at].t)) end
+  end
   P.places.frame:SetShown(directing and session.state == "casting" and not session.rehearsal)
   P.startPause.frame:SetShown(session.isDirector)
   P.startPause:setText(L[START_TEXT[session.state] or "STAGE_START"])
@@ -319,6 +332,10 @@ local function button(frame, kind, text, tip, onClick)
 end
 
 local function buildSessionParts(frame)
+  P.choices = {}
+  for i = 1, 4 do
+    P.choices[i] = button(frame, "primary", "", nil, function() ns.Stage.choose(i) end)
+  end
   for n = 1, BEFORE + 1 + AFTER do P.rows[n] = UI.Label(frame, { wrap = true }) end
   P.status = UI.Label(frame, { font = "small", color = "accent", wrap = true })
   P.places = button(frame, "plain", L.STAGE_PLACES, L.STAGE_PLACES_TIP, function() ns.Stage.places() end)

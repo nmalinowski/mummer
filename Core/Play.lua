@@ -288,4 +288,35 @@ function Play.headings(play)
   return out
 end
 
+-- Branches stay ordinary direction rows in saved and shared scripts. One destination is
+-- automatic, two to four await the director. Forward destinations rule out automatic loops.
+function Play.branches(play)
+  local headings, routes = {}, {}
+  for _, heading in ipairs(Play.headings(play)) do
+    local key = heading.text:lower()
+    headings[key] = headings[key] and 0 or heading.index
+  end
+  for i, row in ipairs(play.rows) do
+    if row.k == "d" then
+      local verb, args = row.t:match("^@(%a+)%s*(.*)$")
+      if verb == "end" then
+        if args ~= "" then return nil, i end
+        routes[i] = { #play.rows + 1 }
+      elseif verb == "choose" or verb == "go" then
+        local targets, seen = {}, {}
+        for name in (args .. "/"):gmatch("([^/]*)/") do
+          local at = headings[trim(name):lower()]
+          if not at or at <= i or seen[at] then return nil, i end
+          targets[#targets + 1], seen[at] = at, true
+        end
+        if verb == "go" and #targets ~= 1 or verb == "choose" and (#targets < 2 or #targets > 4) then
+          return nil, i
+        end
+        routes[i] = targets
+      end
+    end
+  end
+  return routes
+end
+
 ns.Play = Play
