@@ -103,7 +103,7 @@ function commands.log()
   for i = 1, math.min(LOG_LINES, #entries) do say(ns.Log.describe(entries[i])) end
 end
 
-function Slash.testScene(scene, channelLabel, emoteLabel)
+function Slash.testScene(scene, channelLabel, emoteLabel, ctx)
   local name = ns.Schema.stripEscapes(scene.name, "double")
   local channel = ns.Speaker.channelFor(scene)
   channel = channelLabel and channelLabel(channel) or channel
@@ -115,13 +115,13 @@ function Slash.testScene(scene, channelLabel, emoteLabel)
     say(ns.L("SLASH_TEST_LINE", name, channel, text or "") .. suffix)
   end
   if scene.script and #scene.script > 0 then
-    for _, step in ipairs(ns.Speaker.previewScript(scene)) do
+    for _, step in ipairs(ns.Speaker.previewScript(scene, ctx)) do
       local body = step.command and ns.L("TEST_COMMAND", ns.Schema.stripEscapes(step.command, "double")) or step.text
       show(ns.L("TEST_STEP", step.at, body), step.emote)
     end
     return
   end
-  local text, emote, _, why = ns.Speaker.preview(scene, {})
+  local text, emote, _, why = ns.Speaker.preview(scene, ctx)
   if why then say(ns.L("TEST_CONDITION", why))
   elseif not text and not emote then say(ns.L("SLASH_TEST_NOLINES", name))
   else show(text, emote) end

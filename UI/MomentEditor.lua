@@ -526,12 +526,14 @@ end
 -- Shows it in the editor and returns the text.
 function MomentEditor.runTest()
   if not editing then return nil end
-  local result = ns.Moments.evaluate(draftMoment(), {}, { dryRun = true })
+  local draft, ctx = draftMoment(), {}
+  if draft.type == "social.gesture" then ctx.gesture = ns.Moments.filterChoice(draft.filters, "kind") end
+  local result = ns.Moments.evaluate(draft, ctx, { dryRun = true })
   lastResult = result
   local text
   local scene = ns.Store.scene(editing.draft.sceneId)
   if result.outcome == "said" and scene.script and #scene.script > 0 then
-    ns.Slash.testScene(scene, Page.channelLabel, Page.emoteText)
+    ns.Slash.testScene(scene, Page.channelLabel, Page.emoteText, ctx)
     text = L.TEST_SCRIPT_SHOWN
   elseif result.reason then text = L("TEST_CONDITION", result.reason)
   elseif result.outcome == "said" then
