@@ -52,6 +52,7 @@ Moments.define({
     Client.listen("PLAYER_ENTERING_WORLD", function() wipe(counted) end)
 
     local function gathered(castGUID, spellID)
+      if not Moments.wanted("gather") then return end
       local name = Client.spellName(spellID)
       local skill = skillOf(spellID, name)
       if not skill then return end

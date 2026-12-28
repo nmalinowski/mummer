@@ -254,7 +254,7 @@ cue = function()
   end
   if row.k ~= "l" then
     if session.isDirector and session.stay ~= i then
-      local route = session.routes[i]
+      local route = session.routes and session.routes[i]
       if route and #route > 1 then return end
       moveOnAfter(row.k == "h" and HEADING_PAUSE or DIRECTION_PAUSE, i, route and route[1])
     end
@@ -473,6 +473,7 @@ function Stage.places(seconds)
   session.state = "places"
   session.placesUntil = GetTime() + seconds
   bump()
+  dropHeld()
   local current, deadline = session, session.placesUntil
   broadcastState()
   say(L("STAGE_PLACES_CHAT", session.name, seconds))
@@ -520,7 +521,7 @@ end
 
 function Stage.choose(index)
   if not directing() or session.state ~= "playing" then return false end
-  local route = session.routes[session.at]
+  local route = session.routes and session.routes[session.at]
   if not route or #route < 2 or not route[index] then return false end
   return Stage.jump(route[index])
 end

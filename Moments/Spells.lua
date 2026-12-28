@@ -179,6 +179,10 @@ Moments.define({
     local readable = Client.readable
     Client.listenUnit("UNIT_SPELLCAST_SENT", "player", function(unit, targetOrSpell, castOrRank, spellOrTarget)
       if unit ~= "player" then return end
+      if not Moments.wanted("spell.cast") then
+        if next(sent) then wipe(sent) end
+        return
+      end
       targetOrSpell, castOrRank, spellOrTarget = readable(targetOrSpell), readable(castOrRank), readable(spellOrTarget)
       if type(spellOrTarget) == "number" then   -- modern
         local target, castGUID, spellID = targetOrSpell, castOrRank, spellOrTarget
@@ -192,6 +196,10 @@ Moments.define({
     -- Modern: (unit, castGUID, spellID). Older clients: (unit, spell, rank, lineID, spellID).
     Client.listenUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, castOrSpell, spellOrRank, _, olderSpellID)
       if unit ~= "player" then return end
+      if not Moments.wanted("spell.cast") then
+        if next(sent) then wipe(sent) end
+        return
+      end
       castOrSpell, spellOrRank, olderSpellID = readable(castOrSpell), readable(spellOrRank), readable(olderSpellID)
       if castOrSpell == nil then return end
       local modern = type(spellOrRank) == "number"

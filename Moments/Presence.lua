@@ -181,17 +181,26 @@ Moments.define({
     Client.listen("PLAYER_ENTERING_WORLD", reset)
     poll(function(count)
       if not Moments.wanted("social.crowd") then wipe(above) return end
+      local crossed
       for _, moment in ipairs(ns.Store.voice().moments) do
-        if moment.type == "social.crowd" and moment.enabled then
-          local threshold = Moments.filterNumber(moment.filters, "threshold") or CROWD_DEFAULT
-          local isAbove = count >= threshold
-          if isAbove and above[moment.id] == false then
-            fire({ presence = "crowd", presentCount = count }, function(filters)
-              return filters == moment.filters
-            end)
+        if moment.type == "social.crowd" then
+          if not moment.enabled then
+            above[moment.id] = nil
+          else
+            local threshold = Moments.filterNumber(moment.filters, "threshold") or CROWD_DEFAULT
+            local isAbove = count >= threshold
+            if isAbove and above[moment.id] == false then
+              crossed = crossed or {}
+              crossed[moment.filters] = true
+            end
+            above[moment.id] = isAbove
           end
-          above[moment.id] = isAbove
         end
+      end
+      if crossed then
+        fire({ presence = "crowd", presentCount = count }, function(filters)
+          return crossed[filters] == true
+        end)
       end
     end, reset)
   end,

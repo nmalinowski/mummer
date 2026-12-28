@@ -139,6 +139,10 @@ end
 -- Whether a full name is in my party or raid (me included).
 function Comm.inGroup(full)
   if not full then return false end
+  if full == Comm.me() then return true end
+  if not (IsInGroup and (ns.Client.readable(IsInGroup()) or ns.Client.readable(IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2)))) then
+    return false
+  end
   for _, member in ipairs(Comm.roster()) do
     if member.name == full then return true end
   end
@@ -371,8 +375,10 @@ end
 
 -- One addon message arrived (CHAT_MSG_ADDON). Exposed for tests.
 function Comm.receive(prefix, text, channel, sender)
-  prefix, text, channel = ns.Client.readString(prefix), ns.Client.readString(text), ns.Client.readString(channel)
-  if prefix ~= PREFIX or not text or not channel then return end
+  prefix = ns.Client.readString(prefix)
+  if prefix ~= PREFIX then return end
+  text, channel = ns.Client.readString(text), ns.Client.readString(channel)
+  if not text or not channel then return end
   sender = Comm.fullName(sender)
   if not sender or sender == Comm.me() then return end
   local piece = parsePiece(text)

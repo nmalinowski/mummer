@@ -426,7 +426,8 @@ local function build(parent)
     onChange = function(value) ns.Store.updateScene(sceneId, { echoGesture = value }) end })
   When.replyRows = {}
   When.replyHeading = UI.Label(frame, { text = L.REPLY_HEADING, font = "head", color = "accent" })
-  When.phrase = UI.Edit(frame, { width = 150, maxBytes = ns.Schema.MAX_REPLY_MATCH, placeholder = L.REPLY_PHRASE })
+  When.phrase = UI.Edit(frame, { width = 150, maxBytes = ns.Schema.MAX_REPLY_MATCH, placeholder = L.REPLY_PHRASE,
+    onEnter = addReply })
   When.answer = UI.Dropdown(frame, { width = 160, options = function()
     local options = {}
     for i, scene in ipairs(ns.Store.voice().scenes) do options[i] = { value = scene.id, text = inert(scene.name) } end

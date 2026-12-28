@@ -1369,3 +1369,14 @@ test("bad destinations cannot start a play, ordinary directions keep their meani
   end
   truthy(ns.Stage.direct(savedPlay(ns, "[Choose an ending]\nJUDGE: Order!")))
 end)
+
+test("Stage.places drops a held line when called during a running play, and nil routes stay safe", function()
+  local ns = loaded()
+  truthy(ns.Stage.direct(savedPlay(ns, "ROMEO: Hello.\nROMEO: World.")))
+  ns.Stage.start()
+  eq(ns.Prime.waiting(), "Hello.")
+  truthy(ns.Stage.places(5))
+  eq(ns.Prime.waiting(), nil, "places countdown clears held line")
+  ns.Stage.current().routes = nil
+  eq(ns.Stage.choose(1), false)
+end)

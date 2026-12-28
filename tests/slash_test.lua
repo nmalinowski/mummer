@@ -318,3 +318,13 @@ test("/mum <scene> is logged in the Activity view as the wheel's lines are", fun
   entries = ns.Log.entries()
   eq(#entries, 2); eq(entries[1].outcome, "cooldown", "newest first")
 end)
+
+test("Slash.testScene works even when ScenePage is not loaded", function()
+  local ns, scene = setup()
+  local saved = ns.ScenePage
+  ns.ScenePage = nil
+  printed()
+  ns.Slash.testScene(scene)
+  ns.ScenePage = saved
+  truthy(#printed() == 1)
+end)

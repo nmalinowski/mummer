@@ -77,7 +77,7 @@ function handlers.said(value, sender)
   -- Said before a move the director chose (a step back at the same moment): the move stands.
   if (tonumber(value.m) or 0) < session.move then return end
   -- A later actor's message cannot choose a branch for the director.
-  if session.isDirector and value.i > session.at then
+  if session.isDirector and value.i > session.at and session.routes then
     for i = session.at, value.i - 1 do
       if session.routes[i] then return end
     end
