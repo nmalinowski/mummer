@@ -4,9 +4,41 @@ Mummer gives your World of Warcraft character a voice. You write the lines your 
 
 It is for roleplayers who want their character to talk without typing every line, and who never want to hear the same line twice running or spam a busy fight. With MyRolePlay, Total RP 3, Kinship or XRP loaded, lines can use RP names and pronouns, and Mummer goes quiet while you are Out Of Character.
 
-New in 3.4.0: a full EllesmereUI-inspired menu overhaul. One window with a titlebar master switch, a 3-group left rail with live count badges, an Overview dashboard, a Scenes card grid, a Voice & Accent hub, Pacing slider panels, live Integrations status cards, and visual Profiles & Themes cards — in every theme.
+## What's new in 4.0.0
 
-## What's new in 3.4.0
+### Give someone a turn to answer
+
+Create an **Offer** scene that asks “Need a room?” and a **Price** scene that says “Two silver, {target.name}.” Open **Offer** and select **When**. Under **Conversation replies**, enter `how much`, select **Price** and click **Add reply**. Target a player and use `/mum Offer`. For two minutes after you speak, only that player can trigger the timed reply. Each player has a separate turn. A new scene spoken to that player replaces their turn.
+
+Uncheck **Only after this scene** before adding a rule to listen to everyone nearby. Existing rules keep this behavior. Replies match whole words in nearby speech, yells and emotes. The longest matching phrase gets the first chance. Allow 30 seconds between automatic replies to the same player. Outdoor public lines still wait for your input.
+
+Export the **whole voice** to share linked scenes. Import skips automatic replies unless you enable them. Single-scene exports omit links. Use **Delete** beside a rule to remove it.
+
+### Let the audience decide the ending
+
+Paste this into Stage and rehearse it as the judge. Let the audience make its case, then choose a scene on the prompter or type `/mumplay choose 2` for exile.
+
+```text
+JUDGE: How do you find the accused?
+[@choose Pardon / Exile]
+# Pardon
+JUDGE: You are free to go.
+[@go Finale]
+# Exile
+JUDGE: Leave the city by dawn.
+# Finale
+JUDGE: Court dismissed.
+```
+
+Give each destination a unique heading later in the script. Separate two to four choices with `/`. Use `[@go Finale]` to skip other branches or `[@end]` to finish immediately. The director needs 4.0 to run a branching play. Actors still confirm their own lines.
+
+### Tune your reactions
+
+- Under **I meet someone again**, set minimum previous meetings and full days apart. Zero leaves a filter off. Five previous meetings means the sixth encounter can qualify.
+- Add **Someone gestures at me** to a scene and clear **Mirror incoming gestures** to answer a wave with your own bow. Scripts keep their own emotes.
+- Click **Test** or use `/mum test <scene>` to sample an eligible line or read all script steps locally. Times are the earliest possible cues. Live targets, random choices and key presses can change the result. Commands appear as text only.
+
+## The Mummer window
 
 ### A rebuilt EllesmereUI-inspired menu
 
@@ -69,7 +101,7 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum voice <name>` | Switch to another voice; without a name, list them. |
 | `/mum pace quiet` | Choose a pacing preset: `quiet`, `moderate`, `chatty` or `custom`. |
 | `/mum log` | Print the last ten things Mummer did or did not say, and why. |
-| `/mum test <scene>` | Show the scene's next line in your own chat, without saying it. |
+| `/mum test <scene>` | Rehearse an eligible line or a complete script in your own chat. |
 | `/mum export` | Export the active voice as text; `/mum export <scene>` exports one scene. |
 | `/mum import` | Paste a voice or scene someone shared. |
 | `/mum link` | Link your current roleplay profile (MyRolePlay, Total RP 3, Kinship or XRP) to the active voice; `/mum link dismiss` carries on without linking. |
@@ -95,6 +127,7 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mumplay join`, `/mumplay leave` | Join the play someone in your group offers, or leave the one you are in. |
 | `/mumplay cue` | Have your line wait for your key press again after it was put away. |
 | `/mumplay places [seconds]` | Director: count down to curtain up (10 seconds unless you give a number). |
+| `/mumplay choose <number>` | Choose a branch as director, starting at 1. |
 | `/mumplay start`, `pause`, `back`, `skip`, `end` | Director: start or go on, pause, go back one row, skip one, or end the play. |
 
 Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel", "Say the waiting line", "Say a random line", "Show a quirk", "Do a random emote", "Search emotes", "Show or hide the play prompter", "Buff them back", "Ask my target for a buff" and "Favorite scene 1" to "Favorite scene 10". "Say the waiting line" also says your line in a play.

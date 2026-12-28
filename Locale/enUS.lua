@@ -1457,12 +1457,12 @@ L.SETUP_SKIP_TIP = "Close this without changing anything. /mum setup brings it b
 -- What's new.
 L.NEWS_TITLE = "What's new in Mummer %s"
 L.NEWS_BULLET = "-"
-L.NEWS_1 = "Plays together: stage a script for your party or raid, and each player says their own role's lines when their cue comes."
-L.NEWS_2 = "The Stage page keeps your plays. Paste a script: ROMEO: a line, /e for an emote, [a stage direction], # a scene."
-L.NEWS_3 = "Direct it: cast roles from your group, call places, pause, go back, skip or jump to a scene."
-L.NEWS_4 = "A prompter shows the line now and what comes next, with your own lines marked."
-L.NEWS_5 = "Perform in /say, /yell and /e for anyone nearby, rehearse privately in party chat, or try the Romeo and Juliet example."
-L.NEWS_6 = "/mumplay does it all from chat. Your scenes, scripts and moments work as before."
+L.NEWS_1 = "Under When, link a phrase to an answering scene. Listen to the player you addressed for two minutes or to everyone nearby."
+L.NEWS_2 = "Voice packs can share these replies. Choose whether to enable them when you import."
+L.NEWS_3 = "Write [@choose Pardon / Exile] in a play. The director picks a later scene on the prompter."
+L.NEWS_4 = "Give an old friend a special welcome based on previous meetings and days apart."
+L.NEWS_5 = "When someone waves, mirror them or keep your own gesture."
+L.NEWS_6 = "Use Test or /mum test to rehearse a full script in your own chat."
 L.NEWS_FOOT = "See this again any time with /mum news."
 L.NEWS_DONE = "Got it"
 
