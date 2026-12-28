@@ -53,6 +53,36 @@ end
 -- Rows
 ----------------------------------------------------------------------------------------------------
 
+guardedTest("When lets a gesture scene keep its own emote instead of echoing", function()
+  local ns, scene, W = page()
+  ns.Store.updateScene(scene.id, { emote = "BOW" })
+  moment(ns, scene, "social.gesture", { kind = "wave" })
+  truthy(visible(W.echo.frame))
+  eq(W.echo:get(), true)
+  click(W.echo.frame)
+  eq(scene.echoGesture, false)
+  local _, _, token = ns.Speaker.play(scene, { gesture = "wave" }, { hardware = true })
+  eq(token, "BOW")
+end)
+
+guardedTest("reunions require both prior meetings and whole days since the previous meeting", function()
+  local ns, scene, W, editor = page()
+  speakAtOnce(ns)
+  local m = moment(ns, scene, "social.meetAgain", { prior = 5, days = 30 }, { pinned = true, chance = 100, cooldown = 0 })
+  truthy(editor.open(m.id))
+  eq(editor.controls.prior.widget:get(), "5")
+  eq(editor.controls.days.widget:get(), "30")
+  editor.close()
+  local function visit(name, count, age)
+    ns.Store.char().memory[name .. "-TestRealm"] = { name = name, count = count, last = time() - age }
+    ns.Memory.meet(name .. "-TestRealm")
+    return #sent()
+  end
+  eq(visit("Ayla", 4, 30 * 86400), 0)
+  eq(visit("Cam", 5, 30 * 86400 - 1), 0)
+  eq(visit("Ren", 5, 30 * 86400), 1)
+end)
+
 test("the When section lists each moment of the scene as its sentence", function()
   local ns, scene, W = page()
   local other = ns.Store.addScene("Farewell")

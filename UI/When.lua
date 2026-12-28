@@ -344,8 +344,9 @@ local function layout(width)
   local y = rowH + gap
 
   local defs, spoke = availableTypes(), spokeRecently()
-  local used = 0
+  local used, gesture = 0, false
   for i, moment in ipairs(ns.Store.momentsFor(scene.id)) do
+    if moment.type == "social.gesture" then gesture = true end
     local row = rows[i] or newRow(i)
     y = y + layoutRow(row, moment, defs[moment.type], i, width, y, spoke[moment.id])
     used = i
@@ -361,6 +362,11 @@ local function layout(width)
     When.empty.frame:Hide()
     y = y - gap
   end
+  When.echo.frame:SetShown(gesture)
+  if gesture then
+    When.echo:set(scene.echoGesture)
+    y = y + gap + Page.flow(frame, { When.echo }, width, y + gap, gap)
+  end
   if ns.MomentEditor then ns.MomentEditor.place() end
   return y + gap
 end
@@ -373,6 +379,8 @@ local function build(parent)
     onClick = function() When.add() end })
   When.empty = UI.Label(frame, { text = L.WHEN_EMPTY, color = "muted", wrap = true })
   When.empty.frame:Hide()
+  When.echo = UI.Check(frame, { label = L.GESTURE_ECHO, tooltip = L.GESTURE_ECHO_TIP,
+    onChange = function(value) ns.Store.updateScene(sceneId, { echoGesture = value }) end })
   every(frame, DOTS_EVERY, function() When.updateDots() end, "When.tick")
   -- The window closing (or another view taking its place) keeps what was edited, as scrolling the
   -- row away does; Escape in the editor is the way to give it up.
