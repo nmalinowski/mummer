@@ -104,7 +104,7 @@ function Dialog:layout()
   -- The buttons, left to right, onto a new row when the next would not fit.
   local items = {}
   for _, button in ipairs(self:buttons()) do items[#items + 1] = { frame = button.frame } end
-  local buttonsHeight = ns.ScenePage.flow(panel, items, inner, 0, gap)
+  local buttonsHeight = ns.ScenePage.flow(self.buttonBar, items, inner, 0, gap)
   local below = gap + self.status.frame:GetHeight() + gap + buttonsHeight + pad
 
   local area = self.area
@@ -115,7 +115,10 @@ function Dialog:layout()
   self.status.frame:ClearAllPoints()
   self.status.frame:SetPoint("TOPLEFT", panel, "TOPLEFT", pad, -y)
   y = y + self.status.frame:GetHeight() + gap
-  y = y + ns.ScenePage.flow(panel, items, inner, y, gap) + pad
+  self.buttonBar:ClearAllPoints()
+  self.buttonBar:SetPoint("TOPLEFT", panel, "TOPLEFT", pad, -y)
+  self.buttonBar:SetSize(inner, math.max(1, buttonsHeight))
+  y = y + buttonsHeight + pad
   frame:SetSize(width, y)
   frame:ClearAllPoints()
   frame:SetPoint("CENTER", win, "CENTER", 0, 0)
@@ -153,7 +156,8 @@ local function newDialog(name, titleText)
   self.area.edit:SetMaxBytes(0)
   if self.area.edit.SetMaxLetters then self.area.edit:SetMaxLetters(0) end
   self.status = UI.Label(panel, { color = "muted", wrap = true })
-  self.close = UI.Button(panel, { text = L.CLOSE, kind = "plain", onClick = function() self:dismiss() end })
+  self.buttonBar = CreateFrame("Frame", nil, panel)
+  self.close = UI.Button(self.buttonBar, { text = L.CLOSE, kind = "plain", onClick = function() self:dismiss() end })
   self.order = { self.close }
   self.parts = function() return self:partList() end
   UI.onEscape(frame, function() self:dismiss() end)
@@ -208,7 +212,7 @@ end
 ----------------------------------------------------------------------------------------------------
 
 local function showButtons(dialog, plan)
-  dialog.replies:set(false)
+  if not plan then dialog.replies:set(false) end
   dialog.replies.frame:SetShown(plan ~= nil and plan.replies > 0)
   if plan then dialog.replies:setLabel(L("IMPORT_REPLIES", plan.replies)) end
   local clashes = clashCount(plan and plan.scenes)
@@ -318,16 +322,16 @@ end
 local function buildImport()
   local dialog = newDialog("MummerImportDialog", L.IMPORT_TITLE)
   Transfer.import = dialog
-  dialog.newVoice = UI.Button(dialog.panel.frame, { text = L.IMPORT_NEW_VOICE, kind = "primary", tooltip = L.IMPORT_NEW_VOICE_TIP,
+  dialog.newVoice = UI.Button(dialog.buttonBar, { text = L.IMPORT_NEW_VOICE, kind = "primary", tooltip = L.IMPORT_NEW_VOICE_TIP,
     onClick = function() Transfer.apply("newVoice") end })
-  dialog.merge = UI.Button(dialog.panel.frame, { text = L.IMPORT_MERGE, kind = "primary", tooltip = L.IMPORT_MERGE_TIP,
+  dialog.merge = UI.Button(dialog.buttonBar, { text = L.IMPORT_MERGE, kind = "primary", tooltip = L.IMPORT_MERGE_TIP,
     onClick = function() Transfer.apply("merge") end })
-  dialog.replace = UI.Button(dialog.panel.frame, { text = L.IMPORT_REPLACE, kind = "danger", tooltip = L.IMPORT_REPLACE_TIP,
+  dialog.replace = UI.Button(dialog.buttonBar, { text = L.IMPORT_REPLACE, kind = "danger", tooltip = L.IMPORT_REPLACE_TIP,
     onClick = function()
       local scenes = countText(dialog.clashes or 0, "COUNT_SCENE_ONE", "COUNT_SCENES")
       Transfer.lastConfirm = UI.Confirm(L("IMPORT_REPLACE_Q", scenes), L.IMPORT_REPLACE, function() Transfer.apply("replace") end)
     end })
-  dialog.replies = UI.Check(dialog.panel.frame, { label = L("IMPORT_REPLIES", 0), tooltip = L.IMPORT_REPLIES_TIP })
+  dialog.replies = UI.Check(dialog.buttonBar, { label = L("IMPORT_REPLIES", 0), tooltip = L.IMPORT_REPLIES_TIP })
   dialog.order = { dialog.replies, dialog.newVoice, dialog.merge, dialog.replace, dialog.close }
   -- Each change only notes the time: the text is read and checked once it has stayed the same
   -- for DEBOUNCE seconds (a long paste arrives in many pieces).
