@@ -104,7 +104,7 @@ function commands.log()
 end
 
 function Slash.testScene(scene, channelLabel, emoteLabel, ctx)
-  local name = ns.Schema.stripEscapes(scene.name, "double")
+  local name = ns.ScenePage.inert(scene.name)
   local channel = ns.Speaker.channelFor(scene)
   channel = channelLabel and channelLabel(channel) or channel
   local function show(text, emote)
@@ -116,7 +116,7 @@ function Slash.testScene(scene, channelLabel, emoteLabel, ctx)
   end
   if scene.script and #scene.script > 0 then
     for _, step in ipairs(ns.Speaker.previewScript(scene, ctx)) do
-      local body = step.command and ns.L("TEST_COMMAND", ns.Schema.stripEscapes(step.command, "double")) or step.text
+      local body = step.command and ns.L("TEST_COMMAND", ns.ScenePage.inert(step.command)) or step.text
       show(ns.L("TEST_STEP", step.at, body), step.emote)
     end
     return
