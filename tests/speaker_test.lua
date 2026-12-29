@@ -51,6 +51,19 @@ test("a moment while chat is closed logs it in Activity, once per run", function
   eq(#ns.Log.entries(), 1)
 end)
 
+test("only oversized lines need the chat splitter", function()
+  local ns, scene = setup({ emote = "WAVE" })
+  local split, calls = ns.Split.chunks, 0
+  ns.Split.chunks = function(...) calls = calls + 1; return split(...) end
+  eq(ns.Speaker.play(scene, {}, { hardware = true }), "said")
+  eq(#sent(), 2)
+  eq(ns.Speaker.sayPrepared(string.rep("x", 255), "SAY"), "said")
+  eq(calls, 0)
+  eq(ns.Speaker.sayPrepared(string.rep("x", 256), "SAY"), "said")
+  eq(calls, 1)
+  eq(#sent(), 3)
+end)
+
 test("AUTO picks instance, raid, party, then say", function()
   local ns, scene = setup({ channel = "AUTO" })
   eq(ns.Speaker.channelFor(scene), "SAY")

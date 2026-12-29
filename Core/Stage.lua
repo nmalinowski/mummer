@@ -319,12 +319,16 @@ function Stage.linesUntilMine()
   return nil
 end
 
+local function offerOpen(offer)
+  return GetTime() - offer.at <= OFFER_KEEP and ns.Comm.inGroup(offer.director)
+end
+
 -- The open offers, newest first, without the one the player is in. An old offer, or one whose
 -- director has left the group, is forgotten.
 function Stage.offers()
   local out = {}
   for id, offer in pairs(offers) do
-    if GetTime() - offer.at > OFFER_KEEP or not ns.Comm.inGroup(offer.director) then offers[id] = nil
+    if not offerOpen(offer) then offers[id] = nil
     elseif not (session and session.id == id) then out[#out + 1] = offer end
   end
   table.sort(out, function(a, b) return a.at > b.at end)
@@ -397,6 +401,7 @@ function Stage.join(offerId, wanted)
   local offer = offers[offerId]
   if not offer then return nil, L("STAGE_OFFER_GONE") end
   offers[offerId] = nil
+  if not offerOpen(offer) then return nil, L("STAGE_OFFER_GONE") end
   session = newSession({ id = offer.id, director = offer.director, name = offer.name, roles = offer.roles,
     count = offer.count, fingerprint = offer.fingerprint, private = offer.private })
   local kept = ns.Store.playByFingerprint(offer.fingerprint)
@@ -476,7 +481,7 @@ function Stage.places(seconds)
   dropHeld()
   local current, deadline = session, session.placesUntil
   broadcastState()
-  say(L("STAGE_PLACES_CHAT", session.name, seconds))
+  say(L("STAGE_PLACES_CHAT", session.name, placesLeft()))
   emit("places")
   ns.Client.after(seconds, function()
     if session == current and session.placesUntil == deadline and session.state == "places" then Stage.start() end

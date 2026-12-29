@@ -196,6 +196,8 @@ end
 function handlers.state(value, sender)
   local session = fromDirector(value, sender)
   if not session or (type(value.f) == "string" and value.f ~= session.fingerprint) then return end
+  -- A state sent before a director's move must not change the cast or release a pause either.
+  if (tonumber(value.m) or 0) < session.move then return end
   session.cast = readCast(value.ca)
   session.ready = readNames(value.rd)
   session.private = value.pv == true

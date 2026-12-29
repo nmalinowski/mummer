@@ -388,7 +388,16 @@ local playCommands = {
   leave = function() ns.Stage.leave() end,
   cue = function() if not ns.Stage.cueAgain() then say(ns.L("SLASH_PLAY_NO_CUE")) end end,
   choose = function(arg) return ns.Stage.choose(tonumber(arg)) end,
-  places = function(arg) return ns.Stage.places(tonumber(arg)) end,
+  places = function(arg)
+    if arg == "" then return ns.Stage.places() end
+    local seconds = tonumber(arg)
+    -- The countdown is shown with %d. A typo must not start a default countdown.
+    if not (seconds and seconds >= 0 and seconds <= 2147483647) then
+      say(ns.L("SLASH_PLAY_USAGE"))
+      return true
+    end
+    return ns.Stage.places(seconds)
+  end,
   start = function() return ns.Stage.start() end,
   pause = function() return ns.Stage.pause() end,
   back = function() return ns.Stage.back() end,

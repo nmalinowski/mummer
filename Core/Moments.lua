@@ -112,7 +112,7 @@ end
 -- Where the quiet-instances setting holds automatic lines back, in whereNow's words: "raid"
 -- means raid instances, "raidpvp" raids and battlegrounds too, "all" any instance at all.
 local QUIET_PLACES = { raid = { raid = true }, raidpvp = { raid = true, pvp = true } }
-local function quietHere()
+function Moments.quietHere()
   if not ns.Store.ready() then return false end
   local quiet = ns.Store.settings().quietInstances
   if quiet == "all" then return Moments.whereNow() ~= "world" end
@@ -127,7 +127,7 @@ local function heldBack(moment, scene, cooldown, priority, now)
     log(moment, "muted")
     return { outcome = "muted" }
   end
-  if quietHere() then
+  if Moments.quietHere() then
     log(moment, "quiet")
     return { outcome = "quiet" }
   end
@@ -516,12 +516,10 @@ end
 
 -- A held line must not outlive the state that chose it (Core/Prime.lua says the same): a line a
 -- moment primed outdoors or in housing is dropped when the player loads into a place that is quiet
--- now. One the player played from the wheel or /mum stays. (A prime only exists where chat needs a
--- hardware event, which is exactly where nowhere is quiet, so the loading screen is the one moment
--- the two meet.)
+-- now. One the player played from the wheel or /mum stays.
 ns.Client.listen("PLAYER_ENTERING_WORLD", function()
   enteredAt = GetTime()
-  if quietHere() and ns.Prime then ns.Prime.clear(true) end
+  if Moments.quietHere() and ns.Prime then ns.Prime.clear(true) end
 end)
 
 -- The timers belong to the active voice: they reset when another voice becomes active (a switch,
