@@ -214,7 +214,8 @@ local function sendLine(text, emote, channel, parts)
     end
     return "said"
   end
-  local chunks = (text ~= "" and ns.Split and ns.Split.chunks(text, MAX_TEXT)) or { text }
+  if #text <= MAX_TEXT or not ns.Split then return sendOne(text, emote, channel) end
+  local chunks = ns.Split.chunks(text, MAX_TEXT)
   if #chunks <= 1 then return sendOne(chunks[1] or text, emote, channel) end
   for i, chunk in ipairs(chunks) do
     local status = sendOne(chunk, i == 1 and emote or nil, channel)
@@ -608,6 +609,7 @@ local function playScript(scene, ctx, opts, partner)
     if not stillWanted(scene, opts) then return "expired" end
     if opts.fromMoment and ns.Stage.performing() then return "expired" end
     if opts.fromMoment and ns.Store.settings().muted then return "muted" end
+    if opts.fromMoment and ns.Moments.quietHere() then return "quiet" end
     if opts.icOnly then
       if ns.Moments and ns.Moments.paused() then return "paused" end
       if ns.Persona and not ns.Persona.isIC() then return "ooc" end
@@ -617,16 +619,15 @@ local function playScript(scene, ctx, opts, partner)
   -- hardware: the step goes out inside the key press or click that played the scene.
   local function sendStep(step, text, parts, heard, done, hardware)
     if ns.Client.chatLocked() then finish("locked", text) return end
+    -- A wait can carry this step into a quiet instance, even before it waits for a key.
+    local why = stopped()
+    if why then finish(why, text) return end
     if step.command then
-      local why = stopped()
-      if why then finish(why, text) return end
       Speaker.runCommand(step.command)
       done()
       return
     end
     local function now()
-      local why = stopped()
-      if why then finish(why, text) return end
       local result = sendLine(text, step.emote, channel, parts)
       if result == "blocked" then finish("blocked", text) return end
       anySent = true
@@ -637,9 +638,11 @@ local function playScript(scene, ctx, opts, partner)
     -- Public tongue lines also post to the hidden realm channel, which needs a hardware event even in instances.
     if RESTRICTED[channel] and not hardware and (ns.Client.chatNeedsHardware() or (parts and #parts > 0)) then
       -- A moment's later step never takes the place of a line the player is waiting to say.
-      if opts.fromMoment and (ns.Prime.heldByPlayer() or ns.Stage.performing()) then finish("expired", text) return end
+      if opts.fromMoment and ns.Prime.heldByPlayer() then finish("expired", text) return end
       ns.Prime.hold(function()
         if ns.Client.chatLocked() then finish("locked", text) return end
+        local reason = stopped()
+        if reason then finish(reason, text) return end
         now()
       end, function() finish("expired", text) end, { fromMoment = opts.fromMoment, text = text, scene = scene.name })
     else
@@ -743,6 +746,10 @@ function Speaker.play(scene, ctx, opts)
     ns.Prime.hold(function()
       if not stillWanted(scene, opts) then
         if onResult then onResult("expired", text) end
+        return
+      end
+      if opts.fromMoment and ns.Moments.quietHere() then
+        if onResult then onResult("quiet", text) end
         return
       end
       if ns.Client.chatLocked() then
