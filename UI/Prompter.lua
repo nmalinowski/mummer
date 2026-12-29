@@ -23,7 +23,7 @@ local DRAG_MIN = 3
 local P   -- the card's parts, once built
 local hidden = false          -- closed by the player until the next play or offer
 local offerRole               -- the role index chosen to ask for in the offer shown
-local ticker                  -- the once-a-second status refresh, running only while the card is up
+local ticker                  -- countdown or incoming script progress, only while the card is up
 
 local function script(frame, name, fn, label)
   frame:SetScript(name, Guard.wrap(fn, label))
@@ -168,6 +168,7 @@ local function offerOptions(offer)
 end
 
 local function paintOffer(offer)
+  if not P.offer or P.offer.id ~= offer.id then offerRole = nil end
   P.mode = "offer"
   P.offer = offer
   P.title:setText(inert(offer.name))
@@ -204,18 +205,25 @@ local START_TEXT = { playing = "STAGE_PAUSE", paused = "STAGE_GO_ON", ended = "S
 -- The director's buttons while the play can still change; From the top once it has ended.
 local function paintControls(session)
   local directing = session.isDirector and session.state ~= "ended"
-  local route = directing and session.state == "playing" and session.routes[session.at]
+  local route = directing and session.state == "playing" and session.routes and session.routes[session.at]
   for index, choice in ipairs(P.choices) do
     local at = route and #route > 1 and route[index]
     choice.frame:SetShown(at and true or false)
-    if at then choice:setText(inert(session.play.rows[at].t)) end
+    if at then
+      choice:setText(inert(session.play.rows[at].t))
+      UI.Tooltip.attach(choice.frame, choice.text)
+    end
   end
   P.places.frame:SetShown(directing and session.state == "casting" and not session.rehearsal)
   P.startPause.frame:SetShown(session.isDirector)
   P.startPause:setText(L[START_TEXT[session.state] or "STAGE_START"])
   P.back.frame:SetShown(directing)
   P.skip.frame:SetShown(directing)
-  P.scenes.frame:SetShown(directing and session.play ~= nil and #ns.Play.headings(session.play) > 1)
+  -- A director's copy is fixed for the session, even if the saved play is edited.
+  if directing and P.headingSession ~= session.id then
+    P.headings, P.headingSession = ns.Play.headings(session.play), session.id
+  end
+  P.scenes.frame:SetShown(directing and #P.headings > 1)
   P.cueAgain.frame:SetShown(session.dropped ~= nil and session.dropped == session.at and session.state == "playing")
   P.company.frame:Show()
   P.leave.frame:Show()
@@ -224,6 +232,7 @@ end
 
 local function paintSession(session)
   P.mode = "session"
+  P.offer = nil
   P.title:setText(inert(session.name))
   P.sub:setText(subText(session))
   P.offerText.frame:Hide(); P.offerRole.frame:Hide(); P.join.frame:Hide(); P.notNow.frame:Hide()
@@ -233,34 +242,30 @@ local function paintSession(session)
   paintControls(session)
 end
 
--- The places countdown and a play arriving piece by piece change what the card says each second.
--- The ticker runs only while the card is up: a tick that finds it hidden stops it, and paint()
--- starts it again on the next show, so a closed card costs no wakeups at all.
+local function stopTicker()
+  if ticker then ticker:Cancel(); ticker = nil end
+end
+
 local function tick()
-  if not P.frame:IsShown() then
-    if ticker then ticker:Cancel() end
-    ticker = nil
-    return
-  end
-  if P.mode ~= "session" then return end
   local session = ns.Stage.current()
-  if session and (session.state == "places" or not session.play) then
-    local before = P.status.frame:GetHeight()
-    P.status:setText(statusText(session))
-    if math.abs(P.status.frame:GetHeight() - before) > 0.01 then layout() end
-  end
+  if not session or not P.frame:IsShown() then stopTicker() return end
+  local before = P.status.frame:GetHeight()
+  P.status:setText(statusText(session))
+  if math.abs(P.status.frame:GetHeight() - before) > 0.01 then layout() end
 end
 
 local function paint()
   if not P then return end
   local session = ns.Stage.current()
   local offer = not session and ns.Stage.offers()[1] or nil
-  if hidden or not (session or offer) then P.frame:Hide() return end
+  if hidden or not (session or offer) then stopTicker(); P.frame:Hide() return end
   if session then paintSession(session) else paintOffer(offer) end
   layout()
   if not P.frame:IsShown() then place() end
   P.frame:Show()
-  if not ticker then ticker = ns.Client.every(1, tick) end
+  if session and (session.state == "places" or (session.state == "playing" and not session.play)) then
+    if not ticker then ticker = ns.Client.every(1, tick) end
+  else stopTicker() end
 end
 
 local function startPause()
@@ -274,9 +279,10 @@ local function scenesMenu()
   local session = ns.Stage.current()
   if not (session and session.play) then return end
   local items = {}
-  for _, heading in ipairs(ns.Play.headings(session.play)) do
+  local current = ns.Play.headingBefore(session.play, session.at)
+  for _, heading in ipairs(P.headings) do
     local index = heading.index
-    items[#items + 1] = { text = inert(heading.text), checked = ns.Play.headingBefore(session.play, session.at) == index,
+    items[#items + 1] = { text = inert(heading.text), checked = current == index,
       onClick = function() ns.Stage.jump(index) end }
   end
   UI.Menu.open(P.scenes.frame, items)
@@ -314,7 +320,7 @@ local function joinOffer()
   local wanted = offerRole and offer.roles[offerRole] or nil
   offerRole = nil
   local ok, err = ns.Stage.join(offer.id, wanted)
-  if not ok then print(err) end
+  if not ok then print(err); paint() end
 end
 
 local function buildOfferParts(frame)
@@ -373,6 +379,7 @@ end
 
 function Prompter.hide()
   hidden = true
+  stopTicker()
   if P then P.frame:Hide() end
 end
 
