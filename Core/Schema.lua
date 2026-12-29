@@ -1145,6 +1145,16 @@ end
 
 local PLACE_KINDS = { world = true, dungeon = true, raid = true, pvp = true }
 
+local function isCount(value)
+  return isNumber(value) and value >= 0 and value == math.floor(value)
+end
+
+local function repairCounts(ctx, counts)
+  for deed, count in pairs(counts) do
+    if not (isString(deed) and isCount(count)) then counts[deed] = nil; note(ctx, "type") end
+  end
+end
+
 local function repairCharDb(ctx, charDb)
   if not isTable(charDb) then
     if charDb ~= nil then note(ctx, "reset") end
@@ -1158,15 +1168,17 @@ local function repairCharDb(ctx, charDb)
   field(ctx, charDb, "grouped", isTable, {})        -- party or raid members already counted as met (Core/Memory)
   -- Goals (Core/Achievements.lua): counts of deeds, the goals reached, and this week's record.
   for _, key in ipairs({ "deeds", "goals" }) do field(ctx, charDb, key, isTable, {}) end
-  for deed, count in pairs(charDb.deeds) do
-    if not (isString(deed) and isNumber(count) and count >= 0) then charDb.deeds[deed] = nil; note(ctx, "type") end
-  end
+  repairCounts(ctx, charDb.deeds)
   for key, reached in pairs(charDb.goals) do
     if not (isString(key) and reached == true) then charDb.goals[key] = nil; note(ctx, "type") end
   end
   local week = charDb.week
   if week ~= nil and not (isTable(week) and isNumber(week.number) and isTable(week.counts)) then
     charDb.week = nil; note(ctx, "type")
+  elseif week then
+    repairCounts(ctx, week.counts)
+    field(ctx, week, "streak", isCount, 0)
+    field(ctx, week, "done", isBoolean, false)
   end
   -- The people each deed was done for or by, so a goal of 10 people counts ten people.
   field(ctx, charDb, "people", isTable, {})

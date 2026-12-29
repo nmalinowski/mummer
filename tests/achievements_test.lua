@@ -98,6 +98,20 @@ test("saved deeds, people and goals are repaired", function()
   eq(char.people.returned[5], nil)
 end)
 
+test("a damaged weekly record keeps valid progress and can count new deeds", function()
+  local ns = fresh()
+  local A = ns.Achievements
+  local week = { number = A.weekNumber(), counts = { plays = 2, asked = "bad", cured = -1 },
+    people = { received = { Bob = true } }, done = "false", streak = {} }
+  ns.Store.load({}, { week = week }, "Tester-TestRealm")
+  A.add("asked")
+  eq(A.weekCount("asked"), 1)
+  eq(A.weekCount("plays"), 2)
+  eq(A.weekCount("cured"), 0)
+  eq(A.streak(), 0)
+  truthy(week.people.received.Bob)
+end)
+
 test("streak includes the completed current week and handles a missing deed counter safely", function()
   local ns = loaded()
   local A = ns.Achievements
