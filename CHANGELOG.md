@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0.1
+
+- **Quiet instances.** Delayed automatic lines and emotes now respect quiet settings when you enter an instance. You can still play scenes manually.
+- **Weekly goals.** Mummer repairs damaged counts and streaks on login without losing valid progress.
+- **Stage.** Join now checks that the offer is still open and the director is still in your group. Late updates from before a director's move can no longer resume a paused play or change its cast.
+- **Countdowns.** Mistyped `/mumplay places` arguments no longer start a countdown. Fractional seconds display rounded up.
+- **Prompter.** Hover over a branch choice to read the full scene name. A new offer no longer inherits the role you selected for another play. Resuming a play without branch data no longer causes a Lua error.
+- **Performance.** Short messages skip chat splitting. The prompter reuses the scene list and refreshes every second only during a countdown or while waiting for a running play to load.
+
 ## 4.0.0
 
 - **Conversations.** Add and remove phrase replies under When. Timed replies listen to the player you addressed for two minutes. Voice packs carry the links, and you choose whether to import them.

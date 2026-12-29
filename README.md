@@ -16,7 +16,7 @@ Export the **whole voice** to share linked scenes. Import skips automatic replie
 
 ### Let the audience decide the ending
 
-Paste this into Stage and rehearse it as the judge. Let the audience make its case, then choose a scene on the prompter or type `/mumplay choose 2` for exile.
+Paste this into Stage and rehearse it as the judge. Let the audience make its case, then choose a scene on the prompter or type `/mumplay choose 2` for exile. Hover over a choice to read its full scene name.
 
 ```text
 JUDGE: How do you find the accused?
@@ -126,7 +126,7 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mumplay stage` | Open the Stage page: your plays, and the company of the play you are in. |
 | `/mumplay join`, `/mumplay leave` | Join the play someone in your group offers, or leave the one you are in. |
 | `/mumplay cue` | Have your line wait for your key press again after it was put away. |
-| `/mumplay places [seconds]` | Director: count down to curtain up (10 seconds unless you give a number). |
+| `/mumplay places [seconds]` | Directors can omit the number for a 10-second countdown or use `0` to start immediately. Invalid input leaves the play unchanged. |
 | `/mumplay choose <number>` | Choose a branch as director, starting at 1. |
 | `/mumplay start`, `pause`, `back`, `skip`, `end` | Director: start or go on, pause, go back one row, skip one, or end the play. |
 
