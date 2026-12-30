@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0.2
+
+- **Delayed lines.** Scripts stop if their group channel becomes unavailable. Waiting pet lines and scripts stop if the pet disappears or its name changes.
+- **Random commands.** A typo after `/mum random` now shows usage without saying a line.
+- **Wheel emotes.** When the game closes chat, the wheel and quick menus explain why an emote cannot play and leave Most used unchanged.
+- **Wheel controls.** If combat starts with the wheel open, Mummer waits until the game allows it to release the page keys. The wheel stays on screen when pages change, and hidden tabs no longer turn pages.
+- **Saved pages.** If a saved wheel page is missing, the remaining names stay with their slots.
+- **Performance.** The wheel skips suggestion checks on pages without enabled scenes and stops polling page keys during combat lockdown.
+
 ## 4.0.1
 
 - **Quiet instances.** Delayed automatic lines and emotes now respect quiet settings when you enter an instance. You can still play scenes manually.

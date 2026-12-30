@@ -114,7 +114,7 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mum setup` | Open the first-run setup again: personality, dialect and the wheel key. |
 | `/mum news` | Show what's new in this release again. |
 | `/mum starters` | Add any starter scene this voice doesn't have yet, such as the Local lore, Quirks, Critter and Corpse scenes new in 2.3.0. |
-| `/mum random` | Say a line from a scene picked at random; `/mum random emote` does a random emote instead. |
+| `/mum random` | Say a line from a random scene. Use `/mum random emote` for a random emote. Other arguments show usage without sending anything. |
 | `/mum quirk` | Play a line from the Quirks scene. |
 | `/mum last` | Open the line you said last in the editor, to fix or change it. |
 | `/mum theme <name>` | Choose a theme: `storybook`, `modern`, `blizzard`, `ellesmere` or `auto`. |
@@ -158,6 +158,8 @@ One download runs on all six: Retail (12.x), Mists of Pandaria Classic, Wrath of
 Outdoors, the game only lets an addon /say, /yell or /e straight from a key press or a mouse click; a moment is an event, which does not count. So when a moment fires outdoors with a Say, Yell or Emote scene (or a line that is only an emote such as /wave), Mummer holds the line for your next key press or click and sends it then, on its own channel and with its emote. If you do nothing it expires after 20 seconds, or up to 2 minutes if you choose (Settings, Speaking outdoors: how long, and whether only the "Say the waiting line" key sends it) and the Activity view says so. If the game blocks a line anyway, the Activity view says that too, and the scene's cooldown does not start.
 
 Inside dungeons and raids, and on Party, Raid and Instance channels, lines go out at once as they are. The context wheel and `/mum <scene>` are key presses themselves, so they say and yell aloud at once everywhere.
+
+If a script loses its group channel during a wait, it stops. This also applies to Auto. A waiting “My pet” line or script stops if the pet disappears or its name changes.
 
 ## How do plays work with other players?
 
