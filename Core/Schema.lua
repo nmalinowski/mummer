@@ -221,7 +221,7 @@ local function clamp(ctx, record, key, lo, hi)
   elseif value > hi then record[key] = hi; note(ctx, "range") end
 end
 
--- The values of the positive-integer keys of a table, in key order (tolerates holes).
+-- The values in positive-integer key order, and the original keys for parallel lists.
 local function array(source)
   local keys = {}
   for k in pairs(source) do
@@ -230,7 +230,7 @@ local function array(source)
   table.sort(keys)
   local out = {}
   for _, k in ipairs(keys) do out[#out + 1] = source[k] end
-  return out
+  return out, keys
 end
 
 local function sortedStringKeys(source)
@@ -513,7 +513,8 @@ local function repairWheel(ctx, voice, sceneIds)
   if voice.wheel ~= nil and not isTable(voice.wheel) then note(ctx, "type"); voice.wheel = nil end
   if voice.wheel == nil then voice.wheel = {} end
   local wheel = voice.wheel
-  local pages = list(ctx, wheel, "pages")
+  field(ctx, wheel, "pages", isTable, {})
+  local pages, indices = array(wheel.pages)
   local out = {}
   for i, page in ipairs(pages) do
     if i > WHEEL_PAGES then note(ctx, "wheel"); break end
@@ -544,7 +545,7 @@ local function repairWheel(ctx, voice, sceneIds)
   local names = {}
   if wheel.names ~= nil and not isTable(wheel.names) then note(ctx, "type") end
   for p = 1, #out do
-    local name = isTable(wheel.names) and wheel.names[p] or false
+    local name = isTable(wheel.names) and wheel.names[indices[p]] or false
     if isString(name) and Schema.trim(name) ~= "" then names[p] = Schema.cut(Schema.trim(name), MAX_PAGE_NAME)
     else names[p] = false end
   end
