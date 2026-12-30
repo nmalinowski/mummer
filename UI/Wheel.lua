@@ -492,8 +492,7 @@ end
 -- Keys 1-9
 ----------------------------------------------------------------------------------------------------
 
--- Never while InCombatLockdown(): override bindings are refused then. Combat beginning with the
--- wheel open clears them as PLAYER_REGEN_DISABLED arrives, before the lockdown starts. Where the
+-- Clear overrides when combat begins if still allowed, otherwise wait for combat to end. Where the
 -- game forbade them on this build the keys are left alone and pages turn with the mouse wheel.
 -- The keys the wheel itself is bound to: a number key among them is left alone, or its release
 -- would go to the page button and the wheel would never hear it let go.
@@ -511,6 +510,7 @@ end
 
 local function bindKeys()
   if bound or inCombat() or type(SetOverrideBindingClick) ~= "function" then return end
+  if type(ClearOverrideBindings) ~= "function" then return end
   if ns.Debug.isBlocked("SetOverrideBindingClick") then return end
   local own, any = wheelKeys(), false
   for n = 1, PAGE_KEYS do
@@ -548,7 +548,7 @@ local function unbindSoon()
     W.keyWatch = f
     f:Hide()
     script(f, "OnUpdate", function()
-      if open or not bound then f:Hide() return end
+      if open or not bound or inCombat() then f:Hide() return end
       if numberKeyHeld() then return end
       unbindKeys()
       if not bound then f:Hide() end
@@ -634,13 +634,7 @@ end
 
 local function play(slot)
   if type(slot) ~= "table" then return end
-  if slot.kind == "emote" then
-    if type(slot.token) == "string" and slot.token ~= "" then
-      ns.Client.emote(slot.token)
-      ns.Store.countUse("emote", slot.token)
-    end
-    return
-  end
+  if slot.kind == "emote" then return ns.Keys.playEmote(slot.token) end
   local scene = slot.kind == "scene" and ns.Store.scene(slot.id)
   if not scene then return end
   ns.Store.countUse("scene", scene.id)
@@ -735,9 +729,7 @@ end, "Mummer_Wheel")
 
 ns.Client.listen("PLAYER_ENTERING_WORLD", function() if open then Wheel.close() end end)
 ns.Client.listen("PLAYER_LEAVING_WORLD", function() if open then Wheel.close() end end)
-ns.Client.listen("PLAYER_REGEN_DISABLED", function()
-  if bound and type(ClearOverrideBindings) == "function" then ClearOverrideBindings(W.frame); bound = false end
-end)
+ns.Client.listen("PLAYER_REGEN_DISABLED", unbindKeys)
 ns.Client.listen("PLAYER_REGEN_ENABLED", function() if not open then unbindSoon() end end)
 
 ns.Bus.on("settings.changed", function(what)

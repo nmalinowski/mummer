@@ -170,6 +170,21 @@ test("an emote slot does the emote and says nothing; a switched-off or missing s
   eq(#sent(), 0)
 end)
 
+test("wheel emotes respect chat lockdown and only count a usable selection", function()
+  local ns = loaded()
+  ns.Store.setSlot(1, 1, { kind = "emote", token = "WAVE" })
+  down(); point(0)
+  WORLD.chatLockdown = true
+  up()
+  eq(#sent(), 0)
+  eq(ns.Store.usage().emotes.WAVE, nil)
+  eq(printed()[1], ns.L("KEYS_EMOTE_LOCKED"))
+  WORLD.chatLockdown = false
+  ns.Wheel.playSlot({ kind = "emote", token = "WAVE" })
+  eq(sent()[1].token, "WAVE")
+  eq(ns.Store.usage().emotes.WAVE, 1)
+end)
+
 test("two downs then one up plays once; up with no down plays nothing; not before the saved data", function()
   local ns = loaded()
   local a = scene(ns, "Greeting")
@@ -436,6 +451,23 @@ test("keys 1 to 9 jump to a page while open, never set or cleared in combat", fu
   up()
   WORLD.combat = false
   eq(MOCK.overrideInCombat, nil, "never touched while InCombatLockdown()")
+end)
+
+test("lockdown before the combat event defers key cleanup until combat and the key press end", function()
+  local ns = loaded()
+  ns.Store.addPage()
+  down()
+  WORLD.combat = true
+  fire("PLAYER_REGEN_DISABLED")
+  up(); tick(0)
+  eq(MOCK.overrideInCombat, nil, "tried to clear protected bindings")
+  truthy(not ns.Wheel.keyWatch or not visible(ns.Wheel.keyWatch), "polling during lockdown")
+  WORLD.combat, WORLD.keys = false, { ["2"] = true }
+  fire("PLAYER_REGEN_ENABLED"); tick(0)
+  truthy(MOCK.overrides["2"])
+  WORLD.keys = {}
+  tick(0)
+  eq(next(MOCK.overrides), nil)
 end)
 
 test("a wheel bound to a bare number key keeps that key, so it hears its own release", function()
