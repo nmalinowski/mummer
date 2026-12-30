@@ -66,6 +66,7 @@ local hovered = 0             -- what pick() last returned, kept between frames
 local PICK_AGAIN = 0.5        -- re-pick at least this often, in case the wheel moved under the pointer
 local hoverX, hoverY, hoverAt = 0, 0, -PICK_AGAIN   -- the pointer position and time of that pick
 local ringR = RING_R          -- the slots' radius as laid out now
+local pageCount = 0           -- the number of pages the tabs were laid out for
 local bodyW, bodyH, dotsY = 0, 0, 0
 local SLOT_LABEL_ROOM = SLOT_H - 2 * LABEL_INSET
 
@@ -246,11 +247,8 @@ local function paintHub()
 end
 
 local function paintTabs()
-  local n, shown = #pages(), tabsShown()
   for k, tab in ipairs(W.tabs) do
-    local on = shown and k <= n
-    tab:SetShown(on)
-    if on then
+    if tab:IsShown() then
       local here, pointed = k == W.page, selected == -k
       tab.border.thickness = pointed and THICK or THIN
       tab.border:setColors((here or pointed) and "accent" or "line", here and "sel" or "side")
@@ -286,7 +284,8 @@ end
 
 -- The slots' radius, the body's size and the page tabs' places: wider with the ring of tabs.
 local function layout()
-  ringR = tabsShown() and RING_R_TABS or RING_R
+  local shown = tabsShown()
+  ringR = shown and RING_R_TABS or RING_R
   dotsY = ringR + SLOT_H / 2 + 10
   bodyW, bodyH = 2 * (ringR + SLOT_W / 2), 2 * (dotsY + DOT)
   W.body:SetSize(bodyW, bodyH)
@@ -297,11 +296,13 @@ local function layout()
     slotFrame:ClearAllPoints()
     slotFrame:SetPoint("CENTER", W.body, "CENTER", math.sin(angle) * ringR, math.cos(angle) * ringR)
   end
-  local n = #pages()
+  pageCount = #pages()
   for k, tab in ipairs(W.tabs) do
     tab:ClearAllPoints()
-    if k <= n then
-      local angle = math.rad((k - 1) * 360 / n)
+    local on = shown and k <= pageCount
+    tab:SetShown(on)
+    if on then
+      local angle = math.rad((k - 1) * 360 / pageCount)
       tab:SetPoint("CENTER", W.body, "CENTER", math.sin(angle) * TAB_R, math.cos(angle) * TAB_R)
     end
   end
@@ -561,14 +562,12 @@ end
 -- Opening, choosing, closing
 ----------------------------------------------------------------------------------------------------
 
--- Center the wheel on the pointer, the whole of it kept on the screen.
-local function placeAtPointer()
+-- Keep the wheel on screen around the original press, even if the layout changes mid-gesture.
+local function placeAtPress()
   local body = W.body
   body:SetScale(ns.Store.settings().wheelScale or 1)
-  hoverAt = -PICK_AGAIN   -- the wheel moved: what the pointer is on is picked again on the next frame
   local scale = body:GetEffectiveScale()
-  local x, y = GetCursorPosition()
-  x, y = x / scale, y / scale
+  local x, y = pressX / scale, pressY / scale
   local ratio = UIParent:GetEffectiveScale() / scale
   local screenW, screenH = UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
   local halfW = bodyW / 2 + GLOW_PAD   -- the lit slot's glow included
@@ -579,6 +578,7 @@ local function placeAtPointer()
   if y < halfH then y = halfH end
   body:ClearAllPoints()
   body:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+  if open then selected, tabSince = pickNow(), 0 end
 end
 
 function Wheel.isOpen() return open end
@@ -612,7 +612,7 @@ function Wheel.open()
   setStaying(false)
   leftHub, swallowUp, tabSince = false, false, 0
   layout()
-  placeAtPointer()
+  placeAtPress()
   open, openedAt, sinceRank = true, GetTime(), 0
   W.frame:Show()
   loadSlots()
@@ -733,19 +733,17 @@ ns.Client.listen("PLAYER_REGEN_DISABLED", unbindKeys)
 ns.Client.listen("PLAYER_REGEN_ENABLED", function() if not open then unbindSoon() end end)
 
 ns.Bus.on("settings.changed", function(what)
-  -- The scale changed under the drawn wheel: its borders are snapped to whole pixels of the old
-  -- scale, so the wheel is painted again (as the wheelPageRing change below already does).
-  if what == "wheelScale" and open then placeAtPointer(); paintAll() end
-  if what == "reduceMotion" and open then W.art:focus(W.art.active) end
-end)
-ns.Bus.on("settings.changed", function(what)
-  if what == "wheelPageRing" and open then layout(); placeAtPointer(); paintAll() end
+  if not open then return end
+  if what == "wheelPageRing" then layout() end
+  if what == "wheelScale" or what == "wheelPageRing" then placeAtPress(); paintAll() end
+  if what == "reduceMotion" then W.art:focus(W.art.active) end
 end)
 ns.Bus.on("store.changed", function()
   if not open then return end
   local n = #pages()
   if W.page > n then W.page = n end
-  layout(); loadSlots(); rank(); paintAll()
+  if n ~= pageCount then layout(); placeAtPress() end
+  loadSlots(); rank(); paintAll()
 end)
 
 ns.Wheel = Wheel
