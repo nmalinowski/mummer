@@ -658,6 +658,61 @@ test("a party, raid or instance scene played outside that group says nothing and
   eq(auto.Speaker.play(auto.Store.scene("Greeting"), {}, { hardware = true }), "said", "AUTO falls back to say")
 end)
 
+test("a delayed script never sends to a lost group or falls back to public chat", function()
+  for _, case in ipairs({ { "PARTY", "group" }, { "RAID", "raid" }, { "INSTANCE", "instanceGroup" }, { "AUTO", "group" } }) do
+    local ns, scene = setup({ channel = case[1], cooldown = 30 })
+    ns.Store.updateScene(scene.id, { script = { { wait = 2, text = "Ready?", emote = "WAVE" } } })
+    WORLD[case[2]] = true
+    local result
+    eq(ns.Speaker.play(scene, {}, { onResult = function(r) result = r end }), "primed")
+    WORLD[case[2]] = false
+    advance(2)
+    eq(#sent(), 0, case[1])
+    eq(result, "nogroup")
+    eq(ns.Prime.pending(), false)
+    eq(ns.Speaker.scriptPlaying(), false)
+    eq(ns.Speaker.cooldownLeft(scene), 0)
+  end
+end)
+
+test("a finder chat script stops after leaving the instance group even with a home party", function()
+  local ns, scene = setup({ channel = "AUTO", cooldown = 30 })
+  ns.Store.updateScene(scene.id, { script = { { text = "First" }, { wait = 2, text = "Second" } } })
+  WORLD.instanceGroup, WORLD.group = true, true
+  local result
+  ns.Speaker.play(scene, {}, { onResult = function(r) result = r end })
+  eq(sent()[1].channel, "INSTANCE_CHAT")
+  WORLD.instanceGroup = false
+  advance(2)
+  eq(#sent(), 0)
+  eq(result, "said", "the first step was heard")
+  truthy(ns.Speaker.cooldownLeft(scene) > 0)
+end)
+
+test("a different pet does not speak a waiting line in the old pet's name", function()
+  local ns, scene = setup({ channel = "PET" })
+  WORLD.pet = { name = "Fang", guid = "Pet-0-1" }
+  eq(ns.Speaker.play(scene, {}), "primed")
+  WORLD.pet = { name = "Claw", guid = "Pet-0-2" }
+  ns.Prime.flush()
+  eq(#sent(), 0)
+end)
+
+test("a waiting pet line or script stops when the pet goes away", function()
+  for _, scripted in ipairs({ false, true }) do
+    local ns, scene = setup({ channel = "PET", cooldown = 30 })
+    if scripted then ns.Store.updateScene(scene.id, { script = { { text = "growls." } } }) end
+    WORLD.pet = { name = "Fang", guid = "Pet-0-1" }
+    local result
+    eq(ns.Speaker.play(scene, {}, { onResult = function(r) result = r end }), "primed")
+    WORLD.pet = nil
+    ns.Prime.flush()
+    eq(#sent(), 0)
+    eq(result, "nopet")
+    eq(ns.Speaker.cooldownLeft(scene), 0)
+  end
+end)
+
 test("muting leaves a scripted scene played from the wheel or /mum to go on, waiting for its key press", function()
   local ns = fresh()
   ns.Store.load({}, {}, "Aria-Realm")

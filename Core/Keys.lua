@@ -88,14 +88,17 @@ function Keys.favourite(n)
   return outcome
 end
 
+-- A specific emote chosen from the wheel, a quick menu or the emote search.
+function Keys.playEmote(token)
+  if type(token) ~= "string" or token == "" or emoteLocked() then return end
+  ns.Client.emote(token)
+  ns.Store.countUse("emote", token)
+end
+
 -- Open the emote search in the middle of the screen; the emote chosen is done at once.
 function Keys.emoteSearch()
   if not ns.Store.ready() or not ns.Pickers then return false end
-  return ns.Pickers.emote(nil, nil, function(token)
-    if not token or emoteLocked() then return end
-    ns.Client.emote(token)
-    ns.Store.countUse("emote", token)
-  end, nil, { fromKey = true })
+  return ns.Pickers.emote(nil, nil, Keys.playEmote, nil, { fromKey = true })
 end
 
 Mummer_RandomLine = ns.Guard.wrap(function() Keys.randomLine() end, "Mummer_RandomLine")

@@ -280,11 +280,13 @@ function commands.journal()
 end
 
 function commands.random(arg)
-  if arg:lower() == "emote" then
+  if arg == "" then
+    ns.Keys.randomLine()
+  elseif arg:lower() == "emote" then
     if ns.Keys.randomEmote() == nil then say(ns.L("KEYS_NO_EMOTE")) end
-    return
+  else
+    say(ns.L("SLASH_RANDOM_USAGE"))
   end
-  ns.Keys.randomLine()
 end
 
 function commands.last()

@@ -170,6 +170,21 @@ test("an emote slot does the emote and says nothing; a switched-off or missing s
   eq(#sent(), 0)
 end)
 
+test("wheel emotes respect chat lockdown and only count a usable selection", function()
+  local ns = loaded()
+  ns.Store.setSlot(1, 1, { kind = "emote", token = "WAVE" })
+  down(); point(0)
+  WORLD.chatLockdown = true
+  up()
+  eq(#sent(), 0)
+  eq(ns.Store.usage().emotes.WAVE, nil)
+  eq(printed()[1], ns.L("KEYS_EMOTE_LOCKED"))
+  WORLD.chatLockdown = false
+  ns.Wheel.playSlot({ kind = "emote", token = "WAVE" })
+  eq(sent()[1].token, "WAVE")
+  eq(ns.Store.usage().emotes.WAVE, 1)
+end)
+
 test("two downs then one up plays once; up with no down plays nothing; not before the saved data", function()
   local ns = loaded()
   local a = scene(ns, "Greeting")
@@ -237,6 +252,21 @@ test("opened in a screen corner the whole wheel stays on screen", function()
     truthy(within(ns.Wheel.body, UIParent))
     up()
   end
+end)
+
+test("the open wheel stays on screen and drops stale tabs when its layout changes", function()
+  local ns = loaded()
+  local W = ns.Wheel
+  mouseTo(2, 2); Mummer_Wheel("down")
+  ns.Store.addPage()
+  truthy(within(W.body, UIParent), "the page ring grew beyond the screen")
+  mouseTo(W.tabs[2]); tick(0.01)
+  eq(W.selected(), -2)
+  ns.Store.setSetting("wheelPageRing", false)
+  truthy(W.selected() >= 0, "the hidden tab is still selected")
+  tick(0.35)
+  eq(W.page, 1)
+  W.close()
 end)
 
 test("no slot labels overlap at scale 0.6 and 1.5 in each theme", function()
@@ -438,6 +468,23 @@ test("keys 1 to 9 jump to a page while open, never set or cleared in combat", fu
   eq(MOCK.overrideInCombat, nil, "never touched while InCombatLockdown()")
 end)
 
+test("lockdown before the combat event defers key cleanup until combat and the key press end", function()
+  local ns = loaded()
+  ns.Store.addPage()
+  down()
+  WORLD.combat = true
+  fire("PLAYER_REGEN_DISABLED")
+  up(); tick(0)
+  eq(MOCK.overrideInCombat, nil, "tried to clear protected bindings")
+  truthy(not ns.Wheel.keyWatch or not visible(ns.Wheel.keyWatch), "polling during lockdown")
+  WORLD.combat, WORLD.keys = false, { ["2"] = true }
+  fire("PLAYER_REGEN_ENABLED"); tick(0)
+  truthy(MOCK.overrides["2"])
+  WORLD.keys = {}
+  tick(0)
+  eq(next(MOCK.overrides), nil)
+end)
+
 test("a wheel bound to a bare number key keeps that key, so it hears its own release", function()
   local ns = loaded()
   ns.Store.addPage()
@@ -583,7 +630,9 @@ test("with several pages a ring of named tabs turns the page when pointed at for
   eq(W.selected(), -3)
   truthy(hasText(W.hub, "Battle"))
   eq(W.page, 1, "not yet")
-  tick(0.35)
+  tick(0.15)
+  ns.Store.setPageName(3, "Battles")
+  tick(0.15)
   eq(W.page, 3, "turned after a moment")
   up()
   eq(#sent(), 0, "letting go on a tab plays nothing")

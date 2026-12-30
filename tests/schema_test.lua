@@ -188,6 +188,21 @@ test("an 11-page wheel becomes 10 pages and short pages are padded", function()
   eq(pages[2][8], false)
 end)
 
+test("wheel page names follow their slots across holes in saved pages", function()
+  local ns = fresh()
+  local db = validDb()
+  local wheel = db.voices.v1.wheel
+  wheel.pages[3] = { { kind = "emote", token = "BOW" } }
+  wheel.names = { "First", "Missing", "  Last  " }
+  local saved, char = ns.Store.load(db, {}, "Aria-Realm")
+  eq(ns.Store.pageName(1), "First")
+  eq(ns.Store.pageName(2), "Last")
+  eq(wheel.pages[2][1].token, "BOW")
+  local _, _, notes = ns.Schema.repair(saved, char)
+  eq(#notes, 0)
+  eq(wheel.names[2], "Last")
+end)
+
 test("an empty or missing wheel gets one page", function()
   local ns = fresh()
   local out = ns.Schema.repair(voiceWith(nil, function(v) v.wheel = { pages = {} } end))

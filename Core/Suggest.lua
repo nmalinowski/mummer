@@ -53,13 +53,12 @@ end
 function Suggest.rank(page)
   if type(page) == "number" then page = ns.Store.voice().wheel.pages[page] end
   if type(page) ~= "table" then return nil, nil end
-  local state = Suggest.context()
-  state.tags = state   -- what a def's holds(filters, state) reads: state.tags.combat, or the flag itself
-  local scenes, pointsById, tagsById = {}, {}, {}
+  local scenes, pointsById, tagsById
   for index = 1, WHEEL_SLOTS do
     local slot = page[index]
     local scene = slot and slot.kind == "scene" and ns.Store.scene(slot.id)
     if scene and scene.enabled then
+      if not scenes then scenes, pointsById, tagsById = {}, {}, {} end
       scenes[index] = scene
       if not tagsById[scene.id] then
         local set = {}
@@ -69,19 +68,20 @@ function Suggest.rank(page)
       end
     end
   end
-  if next(tagsById) then
-    for _, moment in ipairs(ns.Store.voice().moments) do
-      local set = moment.enabled and tagsById[moment.sceneId]
-      if set then
-        local def = ns.Moments.def(moment.type)
-        if def then
-          if def.holds then
-            local ok, holds = pcall(def.holds, moment.filters, state)
-            if ok and holds then pointsById[moment.sceneId] = pointsById[moment.sceneId] + HOLDS_POINTS end
-          end
-          if def.tags then
-            for _, tag in ipairs(def.tags) do set[tag] = true end
-          end
+  if not scenes then return nil, nil end
+  local state = Suggest.context()
+  state.tags = state   -- what a def's holds(filters, state) reads: state.tags.combat, or the flag itself
+  for _, moment in ipairs(ns.Store.voice().moments) do
+    local set = moment.enabled and tagsById[moment.sceneId]
+    if set then
+      local def = ns.Moments.def(moment.type)
+      if def then
+        if def.holds then
+          local ok, holds = pcall(def.holds, moment.filters, state)
+          if ok and holds then pointsById[moment.sceneId] = pointsById[moment.sceneId] + HOLDS_POINTS end
+        end
+        if def.tags then
+          for _, tag in ipairs(def.tags) do set[tag] = true end
         end
       end
     end

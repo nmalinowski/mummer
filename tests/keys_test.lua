@@ -102,6 +102,17 @@ test("favorites toggle, and the recent list keeps the newest eight once each", f
   eq(ns.EmoteBook.mood("CRY"), "sad"); eq(ns.EmoteBook.mood("NOPE"), nil)
 end)
 
+test("a typo after /mum random prints usage without speaking", function()
+  local ns = load()
+  local scene = ns.Store.addScene("Mutter")
+  ns.Store.addLine(scene.id, "Hmm.")
+  SlashCmdList.MUMMER("random emtoe")
+  eq(#sent(), 0)
+  eq(printed()[1], ns.L("SLASH_RANDOM_USAGE"))
+  SlashCmdList.MUMMER("  RANDOM   Emote  ")
+  eq(#emotesSent(), 1)
+end)
+
 test("/mum random, /mum random emote and /mum quirk", function()
   local ns = load(true)
   SlashCmdList.MUMMER("random emote")

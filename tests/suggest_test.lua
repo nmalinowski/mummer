@@ -128,6 +128,17 @@ test("disabled scenes and disabled moments contribute nothing, and emotes are ne
   eq(ns.Suggest.rank(1), nil, "a disabled scene is skipped")
 end)
 
+test("pages without enabled scenes skip all context reads", function()
+  local ns = setup()
+  ns.Suggest.context = function() error("unexpected context read") end
+  eq(ns.Suggest.rank(1), nil)
+  ns.Store.setSlot(1, 1, { kind = "emote", token = "WAVE" })
+  local s = scene(ns, "Rest")
+  ns.Store.updateScene(s.id, { enabled = false })
+  place(ns, 1, 2, s)
+  eq(ns.Suggest.rank(1), nil)
+end)
+
 test("rank leaves the slots as they were and ignores out-of-character state", function()
   local ns = setup()
   local a, b = scene(ns, "A", { "combat" }), scene(ns, "B", { "combat" })

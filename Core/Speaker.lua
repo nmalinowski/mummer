@@ -78,7 +78,7 @@ end
 local function groupFits(channel)
   if channel == "PARTY" then return inGroup() end
   if channel == "RAID" then return IsInRaid and ns.Client.readable(IsInRaid()) and true or false end
-  if channel == "INSTANCE" then return inGroup(instanceCategory()) end
+  if channel == "INSTANCE" or channel == "INSTANCE_CHAT" then return inGroup(instanceCategory()) end
   return true
 end
 
@@ -544,13 +544,17 @@ end
 -- back by it.
 function Speaker.scriptPlaying() return next(scripts) ~= nil end
 
--- Whether the scene and whatever chose it still want a held or later line said: the scene is still
--- the active voice's and switched on, and opts.live (a moment's: it is still in the active voice
--- and switched on) still agrees.
-local function stillWanted(scene, opts)
-  if ns.Store.scene(scene.id) ~= scene or not scene.enabled then return false end
-  if opts.live and not opts.live() then return false end
-  return true
+-- A held line or later step must still belong to the active voice and its moment. Check the
+-- original destination: resolving AUTO again after leaving a group could turn private chat into Say.
+local function stopReason(scene, opts, channel, pet)
+  if ns.Store.scene(scene.id) ~= scene or not scene.enabled then return "expired" end
+  if opts.live and not opts.live() then return "expired" end
+  if not groupFits(channel) or ((channel == "PARTY" or channel == "RAID") and finderOnly()) then return "nogroup" end
+  if pet then
+    local current = ns.Client.petName()
+    if not current then return "nopet" end
+    if current ~= pet then return "expired" end
+  end
 end
 
 -- Seconds until the scene may speak again; 0 when it may.
@@ -577,7 +581,7 @@ end
 -- character, "locked"/"blocked" as in a single line). Once any step has been sent the script
 -- counts as said, however it ends: its opening must not be repeated as if it had never been heard.
 -- Every script counts as playing (Speaker.scriptPlaying) until it ends.
-local function playScript(scene, ctx, opts, partner)
+local function playScript(scene, ctx, opts, partner, pet)
   local steps = scene.script
   local channel = Speaker.channelFor(scene)
   local first = steps[1]
@@ -606,7 +610,8 @@ local function playScript(scene, ctx, opts, partner)
   end
   -- Why the script may not go on now, or nil.
   local function stopped()
-    if not stillWanted(scene, opts) then return "expired" end
+    local reason = stopReason(scene, opts, channel, pet)
+    if reason then return reason end
     if opts.fromMoment and ns.Stage.performing() then return "expired" end
     if opts.fromMoment and ns.Store.settings().muted then return "muted" end
     if opts.fromMoment and ns.Moments.quietHere() then return "quiet" end
@@ -693,7 +698,8 @@ function Speaker.play(scene, ctx, opts)
   if not opts.ignoreCooldown and Speaker.cooldownLeft(scene) > 0 then return "cooldown" end
   if not groupFits(scene.channel) then return "nogroup" end
   -- A pet scene with no pet out has nobody to speak for: nothing is sent, nor a line used up.
-  if scene.channel == "PET" and not ns.Client.petName() then return "nopet" end
+  local pet = scene.channel == "PET" and ns.Client.petName()
+  if scene.channel == "PET" and not pet then return "nopet" end
   -- Chat closed to addons for now (Retail 12, in an encounter or a match): nothing is sent, nor
   -- a line used up.
   if ns.Client.chatLocked() then return "locked" end
@@ -701,7 +707,7 @@ function Speaker.play(scene, ctx, opts)
   -- A scripted scene plays its steps instead of a rotating line (below, after the shared checks).
   local partner = ns.Replies.partner(scene, ctx)
   if type(scene.script) == "table" and #scene.script > 0 and not opts.noScript then
-    return playScript(scene, ctx, opts, partner)
+    return playScript(scene, ctx, opts, partner, pet)
   end
 
   local chosen, chosenText, chosenHeard, chosenParts
@@ -744,8 +750,9 @@ function Speaker.play(scene, ctx, opts)
     local onResult = opts.onResult
     how = "primed"
     ns.Prime.hold(function()
-      if not stillWanted(scene, opts) then
-        if onResult then onResult("expired", text) end
+      local reason = stopReason(scene, opts, channel, pet)
+      if reason then
+        if onResult then onResult(reason, text) end
         return
       end
       if opts.fromMoment and ns.Moments.quietHere() then
