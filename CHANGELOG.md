@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.3
+
+- **Stage cues.** A dismissed line stays put away when the cast updates. Cue again disappears if someone else takes the role. Restarting the play brings back the opening cue.
+- **Character names.** If the game hides your name, Stage asks you to try again instead of leaving a play half open. Unassigned rehearsal lines still advance on their own.
+- **Play commands.** Extra words after commands such as `/mumplay end` or `/mumplay skip` now show usage and leave the play alone. Places honors countdowns shorter than a second.
+- **Waiting lines.** Hover over a shortened line on the waiting card to read it in full. The card and prompter update their hints when you change the Speak key.
+- **Performance.** The prompter looks up your name once per scan of the cast or script. Stage skips chat sender lookups when it can follow the actor by addon messages.
+
 ## 4.0.2
 
 - **Delayed lines.** Scripts stop if their group channel becomes unavailable. Waiting pet lines and scripts stop if the pet disappears or its name changes.
