@@ -126,9 +126,9 @@ Install Mummer from [CurseForge](https://www.curseforge.com/wow/addons/mummer) o
 | `/mumplay stage` | Open the Stage page: your plays, and the company of the play you are in. |
 | `/mumplay join`, `/mumplay leave` | Join the play someone in your group offers, or leave the one you are in. |
 | `/mumplay cue` | Have your line wait for your key press again after it was put away. |
-| `/mumplay places [seconds]` | Directors can omit the number for a 10-second countdown or use `0` to start immediately. Invalid input leaves the play unchanged. |
+| `/mumplay places [seconds]` | Directors can omit the number for a 10-second countdown, use a fraction such as `0.5`, or use `0` to start immediately. Invalid input leaves the play unchanged. |
 | `/mumplay choose <number>` | Choose a branch as director, starting at 1. |
-| `/mumplay start`, `pause`, `back`, `skip`, `end` | Director: start or go on, pause, go back one row, skip one, or end the play. |
+| `/mumplay start`, `pause`, `back`, `skip`, `end` | Directors can start or resume, pause, go back one row, skip one, or end the play. Extra arguments show usage and leave the play unchanged. |
 
 Key bindings (Key Bindings, AddOns, Mummer): "Open Mummer", "Hold for the wheel", "Say the waiting line", "Say a random line", "Show a quirk", "Do a random emote", "Search emotes", "Show or hide the play prompter", "Buff them back", "Ask my target for a buff" and "Favorite scene 1" to "Favorite scene 10". "Say the waiting line" also says your line in a play.
 
@@ -161,9 +161,13 @@ Inside dungeons and raids, and on Party, Raid and Instance channels, lines go ou
 
 If a script loses its group channel during a wait, it stops. This also applies to Auto. A waiting “My pet” line or script stops if the pet disappears or its name changes.
 
+Hover over a shortened line on the waiting card to read the full text. If you change the "Say the waiting line" key, the card and prompter update while the line waits.
+
 ## How do plays work with other players?
 
 Every player in the play needs Mummer and must be in the director's party or raid: Mummer's copies talk to each other with addon messages, which the game sends only to a group, a guild or one player. The audience needs nothing: the lines themselves go out in /say, /yell and /e, so everyone nearby sees the play as ordinary chat. A private rehearsal sends them to party or raid chat instead, where only the cast sees them. The game also asks for a key press for every line an addon says outdoors, so a play can never run by itself: when your cue comes, your line waits on the prompter and the waiting line card until you click the card or press the "Say the waiting line" key, however long you take. Any other key or click leaves it waiting, so you can read it first and walk or turn the camera without saying it.
+
+If you dismiss your line, cast updates leave it put away. Click **Cue again** or type `/mumplay cue` to bring it back while the line is still yours.
 
 - **Where it works**: anywhere out in the world, in cities and in player housing. During a boss fight, a Mythic+ run or a rated match the game closes chat and addon messages to addons, so a play waits until it is over.
 - **Trial and veteran accounts** cannot send addon messages since 12.1.7. They can still join when the director casts them: the others follow them by hearing what they say.

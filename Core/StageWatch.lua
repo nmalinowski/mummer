@@ -39,10 +39,9 @@ local function heard(event, text, sender)
   local session = Core.session()
   if not session or session.state ~= "playing" or session.rehearsal or not session.play then return end
   if not PUBLIC[event] and not session.private then return end
-  local full = ns.Comm.fullName(sender)
-  if not full or full == Core.me() then return end
   local i = session.at
-  if Core.ownerOf(i) ~= full or session.ready[full] then return end
+  local owner = Core.ownerOf(i)
+  if not owner or session.ready[owner] or ns.Comm.fullName(sender) ~= owner or owner == Core.me() then return end
   local line = ns.Client.readString(text)
   if not line or not isTheLine(session.play.rows[i], event, line) then return end
   Core.setAt(i + 1, session.isDirector)

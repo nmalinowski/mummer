@@ -300,7 +300,12 @@ test("the waiting line card shows a pipe once, and a long line is never cut insi
   ns.Prime.clear()
   ns.Prime.hold(function() end, nil, { text = string.rep("a", 119) .. "||" .. string.rep("b", 10) })
   eq(C.text.text, string.rep("a", 119) .. "...", "the cut drops the pair it would split")
+  C.frame:GetScript("OnEnter")(C.frame)
+  truthy(GameTooltip.lines[1].text:find(ns.Prime.waiting(), 1, true), "hover shows the full line")
+  ns.Prime.hold(function() end, nil, { text = "Next" })
+  eq(GameTooltip.lines[1].text, ns.L.PRIME_CARD_TIP, "a replacement clears the previous preview")
   ns.Prime.clear()
+  eq(GameTooltip:IsShown(), false)
 end)
 
 test("a waiting line waits 20 seconds by default, and the card counts them down", function()

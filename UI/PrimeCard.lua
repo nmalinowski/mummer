@@ -78,6 +78,10 @@ local function place()
   else card.frame:SetPoint("TOP", UIParent, "TOP", 0, -DEFAULT_TOP) end
 end
 
+local function refreshHint()
+  if card and card.frame:IsShown() then card.hint:setText(hint()); layout() end
+end
+
 local function build()
   card = {}
   local frame = CreateFrame("Button", "MummerPrimeCard", UIParent)
@@ -120,7 +124,12 @@ local function build()
   card.left = UI.Label(frame, { font = "small", color = "muted", wrap = true })
   card.close = UI.IconButton(frame, { glyph = L.GLYPH_CLOSE, tooltip = L.PRIME_CARD_DROP_TIP,
     onClick = function() ns.Prime.clear() end })
-  UI.Tooltip.attach(frame, L.PRIME_CARD_TIP)
+  UI.Tooltip.attach(frame, function()
+    local text = ns.Prime.waiting()
+    if text and #text > TEXT_MAX then return text .. "\n\n" .. L.PRIME_CARD_TIP end
+    return L.PRIME_CARD_TIP
+  end)
+  ns.Client.listen("UPDATE_BINDINGS", refreshHint)
   UI.restyle(function() if card.frame:IsShown() then layout() end end)
 end
 
@@ -135,6 +144,7 @@ function PrimeCard.show(text, sceneName)
   layout()
   place()
   card.frame:Show()
+  if GameTooltip and GameTooltip:IsOwned(card.frame) then UI.Tooltip.show(card.frame) end
 end
 
 function PrimeCard.hide()
@@ -161,10 +171,7 @@ ns.Bus.on("prime.tick", function(seconds, kept)
   if (kept and true or false) ~= card.kept then card.kept = kept and true or false; layout() end
 end)
 ns.Bus.on("settings.changed", function(what)
-  if what == "speakKey" then
-    if card and card.frame:IsShown() then card.hint:setText(hint()); layout() end
-    return
-  end
+  if what == "speakKey" then refreshHint() return end
   if what ~= "primeCard" then return end
   if ns.Store.settings().primeCard == false then PrimeCard.hide()
   elseif ns.Prime.pending() then PrimeCard.show(ns.Prime.waiting()) end

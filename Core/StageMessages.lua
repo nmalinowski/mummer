@@ -169,7 +169,7 @@ local function takeState(session, value)
   if STATES[value.st] then session.state = value.st end
   session.placesUntil = session.state == "places" and type(value.pl) == "number" and GetTime() + value.pl or nil
   if session.state == before then return end
-  if before == "ended" then session.reachedEnd = false end
+  if before == "ended" then session.reachedEnd, session.dropped = false, nil end
   if session.state == "ended" and type(value.at) == "number" then session.reachedEnd = value.at > session.count end
   Core.bump()
   if session.state ~= "playing" then Core.dropHeld() end
