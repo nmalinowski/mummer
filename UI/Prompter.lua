@@ -38,7 +38,7 @@ local function shorten(text)
 end
 
 -- A row of the play as the prompter shows it.
-local function rowText(session, i)
+local function rowText(session, i, mine)
   local row = session.play.rows[i]
   if not row then return "" end
   if row.k == "h" then return L("STAGE_ROW_HEADING", inert(shorten(row.t))) end
@@ -46,7 +46,7 @@ local function rowText(session, i)
   local text = inert(shorten(row.t))
   if row.c == "EMOTE" then text = L("STAGE_ROW_EMOTE", text) elseif row.c == "YELL" then text = L("STAGE_ROW_YELL", text) end
   local line = L("STAGE_ROW_LINE", inert(ns.Stage.roleName(row.r)), text)
-  if ns.Stage.ownerOf(i) == ns.Comm.me() then line = L("STAGE_ROW_MINE", line) end
+  if mine then line = L("STAGE_ROW_MINE", line) end
   return line
 end
 
@@ -187,15 +187,17 @@ end
 
 local function paintRows(session)
   local first = session.at - BEFORE
+  local player = ns.Comm.me()
   local beyondBranch = false
   for n, label in ipairs(P.rows) do
     local i = first + n - 1
     local has = not beyondBranch and session.play and session.play.rows[i] ~= nil
     label.frame:SetShown(has)
     if has then
-      label:setText(rowText(session, i))
+      local mine = player and ns.Stage.ownerOf(i) == player
+      label:setText(rowText(session, i, mine))
       if i >= session.at and session.routes and session.routes[i] then beyondBranch = true end
-      label:setColor(i == session.at and (ns.Stage.ownerOf(i) == ns.Comm.me() and "accent" or "ink") or "muted")
+      label:setColor(i == session.at and (mine and "accent" or "ink") or "muted")
     end
   end
 end
@@ -367,6 +369,9 @@ local function build()
     onClick = function() Prompter.hide() end })
   buildOfferParts(frame)
   buildSessionParts(frame)
+  ns.Client.listen("UPDATE_BINDINGS", function()
+    if frame:IsShown() and ns.Prime.endless() then tick() end
+  end)
   UI.restyle(function() if P.frame:IsShown() then layout() end end)
 end
 
