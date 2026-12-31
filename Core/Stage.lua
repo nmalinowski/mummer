@@ -170,6 +170,7 @@ end
 local function finished()
   if not session then return end
   dropHeld()
+  session.dropped = nil
   session.state = "ended"
   bump()
   broadcastState()
@@ -261,10 +262,15 @@ cue = function()
     return
   end
   local owner = ownerOf(i)
-  if session.held and session.held ~= i then dropHeld() end
-  if session.held == i and owner ~= me() then dropHeld() end
-  if session.dropped == i and owner ~= me() then session.dropped = nil end
-  if owner == me() then hold(i)
+  local mine = owner and owner == me()
+  if session.held and (session.held ~= i or not mine) then dropHeld() end
+  -- A cast update is not a request to restore a line the player put away.
+  if session.dropped == i then
+    if mine then return end
+    session.dropped = nil
+    emit("cue")
+  end
+  if mine then hold(i)
   elseif owner == nil and session.rehearsal then moveOnAfter(readTime(row.t), i) end
 end
 
@@ -294,8 +300,9 @@ function Stage.placesLeft() return session and placesLeft() end
 function Stage.myRoles()
   local out = {}
   if not session then return out end
+  local player = me()
   for index, name in pairs(session.cast) do
-    if name == me() then out[#out + 1] = index end
+    if name == player then out[#out + 1] = index end
   end
   table.sort(out)
   return out
@@ -305,13 +312,14 @@ end
 -- none left.
 function Stage.linesUntilMine()
   if not session or not session.play then return nil end
+  local player = me()
   local count = 0
   local i = session.at
   while i <= #rows() do
     local route = session.routes and session.routes[i]
     if route and #route > 1 then return nil, true end
     if rows()[i].k == "l" then
-      if ownerOf(i) == me() then return count end
+      if player and ownerOf(i) == player then return count end
       count = count + 1
     end
     i = route and route[1] or i + 1
@@ -344,9 +352,9 @@ end
 -- Starting and leaving ---------------------------------------------------------------------------
 
 local sessionCount = 0
-local function newId()
+local function newId(player)
   sessionCount = sessionCount + 1
-  return (me() or "?") .. ":" .. math.floor(GetTime() * 10) .. ":" .. sessionCount
+  return player .. ":" .. math.floor(GetTime() * 10) .. ":" .. sessionCount
 end
 
 -- A session of the player's own, on a copy of a saved play (so editing it changes nothing here).
@@ -354,10 +362,12 @@ local function openOwn(playId, fields)
   if session then return nil, L("STAGE_ALREADY") end
   local saved = ns.Store.play(playId)
   if not saved then return nil, L("STAGE_PLAY_GONE") end
+  local player = me()
+  if not player then return nil, L("STAGE_NO_PLAYER") end
   local play = ns.Play.copy(saved)
   local routes, badRow = ns.Play.branches(play)
   if not routes then return nil, L("STAGE_BAD_BRANCH", badRow) end
-  fields.id, fields.director, fields.isDirector = newId(), me(), true
+  fields.id, fields.director, fields.isDirector = newId(player), player, true
   fields.tongue = ns.Store.settings().stageTongue
   fields.name, fields.play, fields.fingerprint = saved.name, play, ns.Play.fingerprint(play)
   session = newSession(fields)
@@ -375,7 +385,7 @@ function Stage.direct(playId, opts)
     session = nil
     return nil, L("STAGE_PLAY_TOO_BIG")
   end
-  session.ready[me()] = true
+  session.ready[session.director] = true
   if ns.Comm.groupChannel() then
     if not ns.Comm.canSend() then say(L("STAGE_CANNOT_SEND")) end
     sendOffer()
@@ -389,7 +399,7 @@ end
 function Stage.rehearse(playId, roleIndex)
   local opened, err = openOwn(playId, { rehearsal = true })
   if not opened then return nil, err end
-  if roleIndex and session.play.roles[roleIndex] then session.cast[roleIndex] = me() end
+  if roleIndex and session.play.roles[roleIndex] then session.cast[roleIndex] = session.director end
   emit("start")
   return true
 end
@@ -435,7 +445,8 @@ end
 -- Have the player's line wait for their key again after it was put away (out of character, another
 -- voice, or chat closed).
 function Stage.cueAgain()
-  if not session or session.state ~= "playing" or ownerOf(session.at) ~= me() then return false end
+  local owner = session and session.state == "playing" and ownerOf(session.at)
+  if not owner or owner ~= me() then return false end
   session.held, session.holdTag = nil, nil
   hold(session.at)
   return true
@@ -457,10 +468,7 @@ function Stage.cast(index, name)
   end
   broadcastState()
   emit("cast")
-  if session.state == "playing" then
-    if session.held and ownerOf(session.held) ~= me() then dropHeld() end
-    cue()
-  end
+  cue()
   return true
 end
 
