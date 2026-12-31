@@ -417,8 +417,11 @@ function Slash.handlePlay(message)
   local word, rest = message:match("^(%S+)%s*(.*)$")
   word = word:lower()
   local command = playCommands[word]
-  if not command then say(ns.L("SLASH_PLAY_USAGE")) return end
-  local ok = command(trim(rest))
+  if not command or (rest ~= "" and word ~= "places" and word ~= "choose") then
+    say(ns.L("SLASH_PLAY_USAGE"))
+    return
+  end
+  local ok = command(rest)
   if DIRECTOR_ONLY[word] and not ok then
     local current = ns.Stage.current()
     if current and current.isDirector then say(ns.L("SLASH_PLAY_NOT_NOW"))

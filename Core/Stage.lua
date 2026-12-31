@@ -474,7 +474,7 @@ end
 function Stage.places(seconds)
   if not directing() then return false end
   seconds = tonumber(seconds) or PLACES
-  if seconds < 1 then return Stage.start() end
+  if seconds <= 0 then return Stage.start() end
   session.state = "places"
   session.placesUntil = GetTime() + seconds
   bump()
