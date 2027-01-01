@@ -389,14 +389,14 @@ end
 
 -- Another addon's slash command that a scripted step may run: the SlashCmdList key whose SLASH_
 -- names hold the command's word, or nil. Only commands an addon registered count: Blizzard's own
--- (/run, /script, /logout and the rest) are secure variables, and Mummer's own /mum is left out so a
--- scene cannot start another. A client that cannot tell secure from not runs none.
+-- (/run, /script, /logout and the rest) are secure variables. A scene cannot start another scene or
+-- control a play. A client that cannot tell secure from not runs none.
 function Speaker.findCommand(text)
-  local word = type(text) == "string" and text:match("^/([%w_]+)")
+  local word = type(text) == "string" and text:match("^/([%w_]+)%f[%s%z]")
   if not word or type(SlashCmdList) ~= "table" or type(issecurevariable) ~= "function" then return nil end
   word = "/" .. word:lower()
   for key in pairs(SlashCmdList) do
-    if type(key) == "string" and key ~= "MUMMER" then
+    if type(key) == "string" and key ~= "MUMMER" and key ~= "MUMMERPLAY" then
       for i = 1, 20 do
         local name = rawget(_G, "SLASH_" .. key .. i)
         if type(name) ~= "string" then break end

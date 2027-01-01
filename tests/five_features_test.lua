@@ -634,8 +634,19 @@ test("a script step can run another addon's slash command, never the game's own 
   for _, text in ipairs(printed()) do if text:find("/run", 1, true) then said = true end end
   truthy(said, "the skipped step is named")
   eq(ns.Speaker.findCommand("/mum hello"), nil)
+  eq(ns.Speaker.findCommand("/MUMPLAY end"), nil)
+  eq(ns.Speaker.findCommand("/mummerplay skip"), nil)
   _G.issecurevariable = nil
   eq(ns.Speaker.findCommand("/db"), nil, "a client that cannot tell secure from not runs nothing")
+  SlashCmdList.DICEBAG, SlashCmdList.SCRIPT = nil, nil
+end)
+
+test("a partial slash command never runs the matching prefix without its arguments", function()
+  local ns = setup()
+  local ran = commands(ns)
+  eq(ns.Speaker.runCommand("/db-typo 20"), false)
+  eq(#ran, 0)
+  _G.issecurevariable = nil
   SlashCmdList.DICEBAG, SlashCmdList.SCRIPT = nil, nil
 end)
 
