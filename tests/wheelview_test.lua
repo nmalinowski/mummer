@@ -44,6 +44,21 @@ end
 -- Slots
 ----------------------------------------------------------------------------------------------------
 
+test("the slot tooltip shows the full name and keeps the editing hint after a change", function()
+  local ns = loaded()
+  local scene = ns.Store.addScene("Toast | for old friends at the tavern")
+  ns.Store.setSlot(1, 1, { kind = "scene", id = scene.id })
+  local V = wheelView(ns)
+  local slot = V.slots[1].frame
+  slot:GetScript("OnEnter")(slot)
+  truthy(GameTooltip.lines[1].text:find(ns.ScenePage.inert(scene.name), 1, true), "full scene name")
+  truthy(GameTooltip.lines[1].text:find(ns.L.WHEELVIEW_SLOT_TIP, 1, true))
+  ns.Store.setSlot(1, 1, false)
+  eq(GameTooltip.lines[1].text, ns.L.WHEELVIEW_SLOT_TIP)
+  slot:GetScript("OnLeave")(slot)
+  eq(GameTooltip:IsShown(), false)
+end)
+
 test("slots take a scene or an emote through Store.setSlot, Clear empties, a drag swaps, a deleted scene leaves it empty", function()
   local ns = loaded()
   local toast = assert(ns.Store.addScene("Toast"))
@@ -305,6 +320,49 @@ test("a question, menu, picker or drag left over from another voice does nothing
   ns.Window.close()
   eq(visible(V.lastConfirm.shade), false, "the question closes with the window")
   eq(#pages(ns), 3)
+end)
+
+test("a blocked keyboard call leaves Set key closed and the existing binding alone", function()
+  local ns = loaded()
+  local V = wheelView(ns)
+  SetBinding("F7", "MUMMER_WHEEL")
+  MOCK.forbidden = { SetPropagateKeyboardInput = true }
+  click(V.setKey.frame)
+  eq(V.capturing(), false)
+  eq(visible(V.catcher), false)
+  truthy(findText(V.frame, ns.L.WHEELVIEW_BIND_FAILED))
+  key("F8")
+  eq(GetBindingKey("MUMMER_WHEEL"), "F7")
+end)
+
+test("Clear key reports a refused unbind without saving", function()
+  local ns = loaded()
+  local V = wheelView(ns)
+  SetBinding("F7", "MUMMER_WHEEL")
+  MOCK.forbidden = { SetBinding = true }
+  click(V.clearKey.frame)
+  eq(GetBindingKey("MUMMER_WHEEL"), "F7")
+  eq(MOCK.savedBindings, nil)
+  truthy(findText(V.frame, ns.L.WHEELVIEW_BIND_FAILED))
+end)
+
+test("Clear key reports a blocked save", function()
+  local ns = loaded()
+  local V = wheelView(ns)
+  SetBinding("F7", "MUMMER_WHEEL")
+  MOCK.forbidden = { SaveBindings = true }
+  click(V.clearKey.frame)
+  truthy(findText(V.frame, ns.L.WHEELVIEW_SAVE_FAILED))
+end)
+
+test("Set key reports a blocked save even if the binding changed for this session", function()
+  local ns = loaded()
+  local V = wheelView(ns)
+  MOCK.forbidden = { SaveBindings = true }
+  click(V.setKey.frame)
+  key("F7")
+  eq(GetBindingKey("MUMMER_WHEEL"), "F7")
+  truthy(findText(V.frame, ns.L.WHEELVIEW_SAVE_FAILED))
 end)
 
 test("Set key binds the new key first: a refusal (nil or false) keeps the old key and saves nothing", function()
