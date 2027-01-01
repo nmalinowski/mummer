@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0.4
+
+- **Scene scripts.** Scripts can no longer run Mummer's play commands. Mummer skips a mistyped command such as `/dice-typo` without running `/dice` or saying it in chat.
+- **Waiting lines.** Empty script steps no longer ask for a key press. A script with every step skipped leaves the scene ready to play again.
+- **Most used.** Scenes on cooldown, blocked by chat restrictions or canceled before the first line no longer add to the count. A script counts once when it finishes.
+- **Wheel key.** If the game blocks keyboard capture, Set key stops listening. The editor tells you when it cannot change the key or save it for the next session.
+- **Wheel editor.** Hover over a slot to read its full scene name or emote command alongside the editing hint.
+- **Performance.** The wheel reads the pointer once per frame while it moves. The editor reuses slot details when counting slots and starting a drag.
+
 ## 4.0.3
 
 - **Stage cues.** A dismissed line stays put away when the cast updates. Cue again disappears if someone else takes the role. Restarting the play brings back the opening cue.
