@@ -347,17 +347,8 @@ end
 local function playScene(name)
   local scene = ns.Store.scene(name)
   if not scene then sayNoScene(name) return end
-  -- Logged as the wheel and the scene keys log theirs: a waiting line when it is said or expires.
-  local outcome, text = ns.Speaker.play(scene, {}, { hardware = true,
-    onResult = function(result, sentText) ns.Log.add({ outcome = result, sceneId = scene.id, text = sentText }) end })
-  if outcome ~= "primed" then
-    ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text,
-                 wait = outcome == "cooldown" and ns.Speaker.cooldownLeft(scene) or nil })
-  end
-  if outcome == "said" or outcome == "primed" then
-    ns.Store.countUse("scene", scene.id)   -- Most used (an action bar button runs this too)
-    return
-  end
+  local outcome = ns.Keys.playScene(scene)
+  if outcome == "said" or outcome == "primed" then return end
   local now = GetTime()
   if lastNotSaid and now - lastNotSaid < NO_SCENE_INTERVAL then return end
   lastNotSaid = now

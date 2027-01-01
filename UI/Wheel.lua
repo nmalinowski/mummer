@@ -138,9 +138,8 @@ end
 -- pointer is -(its page). Past that, the slot whose sector holds its angle, measured from the
 -- ring's center as drawn, so the slot the pointer is over is the slot chosen. On a wheel left open
 -- by a tap the hub is measured from the ring's center, where the player now points with a click.
-local function pick()
+local function pick(x, y)
   local scale = W.body:GetEffectiveScale()
-  local x, y = GetCursorPosition()
   local originX, originY = pressX, pressY
   if staying then
     local centerX, centerY = W.body:GetCenter()
@@ -165,10 +164,10 @@ local function pick()
 end
 
 -- pick() now, and remember it for the frames until the pointer moves again.
-local function pickNow()
-  local x, y = GetCursorPosition()
-  hoverX, hoverY, hoverAt = x, y, GetTime()
-  hovered = pick()
+local function pickNow(x, y, now)
+  if not x then x, y = GetCursorPosition() end
+  hoverX, hoverY, hoverAt = x, y, now or GetTime()
+  hovered = pick(x, y)
   return hovered
 end
 
@@ -458,7 +457,8 @@ local function build()
 
   script(f, "OnUpdate", function(_, elapsed)
     if not open then f:Hide() return end
-    if GetTime() - openedAt >= (staying and MAX_OPEN_STAYING or MAX_OPEN) then W.close() return end
+    local now = GetTime()
+    if now - openedAt >= (staying and MAX_OPEN_STAYING or MAX_OPEN) then W.close() return end
     sinceRank = sinceRank + (elapsed or 0)
     local changed = false
     if sinceRank >= REFRESH - FRAME_SLACK then
@@ -470,7 +470,7 @@ local function build()
     -- What the pointer is on only changes when it moves (or the wheel does): re-picking every
     -- frame would re-measure every tab and slot at frame rate for nothing.
     local x, y = GetCursorPosition()
-    if x ~= hoverX or y ~= hoverY or GetTime() - hoverAt >= PICK_AGAIN then pickNow() end
+    if x ~= hoverX or y ~= hoverY or now - hoverAt >= PICK_AGAIN then pickNow(x, y, now) end
     local pointed = hovered
     if pointed ~= 0 then leftHub = true end
     if pointed ~= selected then selected = pointed; tabSince = 0; changed = true end
@@ -617,7 +617,7 @@ function Wheel.open()
   W.frame:Show()
   loadSlots()
   rank()
-  selected = pickNow()
+  selected = pickNow(pressX, pressY, openedAt)
   paintAll()
   W.art:focus(W.art.active, true)
   bindKeys()
@@ -636,16 +636,7 @@ local function play(slot)
   if type(slot) ~= "table" then return end
   if slot.kind == "emote" then return ns.Keys.playEmote(slot.token) end
   local scene = slot.kind == "scene" and ns.Store.scene(slot.id)
-  if not scene then return end
-  ns.Store.countUse("scene", scene.id)
-  -- A scripted scene answers "primed" while its steps play (its first is said on this key press):
-  -- Activity hears how it ended, not that a key press is awaited.
-  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true, onResult = function(result, sentText)
-    ns.Log.add({ outcome = result, sceneId = scene.id, text = sentText })
-  end })
-  if outcome == "primed" then return end
-  local wait = outcome == "cooldown" and ns.Speaker.cooldownLeft(scene) or nil
-  ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text, wait = wait })
+  if scene then ns.Keys.playScene(scene) end
 end
 
 -- Play a slot ({ kind = "scene", id } or { kind = "emote", token }) as the wheel does, from a key
