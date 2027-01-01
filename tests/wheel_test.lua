@@ -315,6 +315,19 @@ end)
 -- Suggestions and the hub
 ----------------------------------------------------------------------------------------------------
 
+test("the wheel picks from one cursor reading per frame", function()
+  local ns = loaded()
+  down()
+  point(90)
+  local cursor, reads = GetCursorPosition, 0
+  GetCursorPosition = function() reads = reads + 1; return cursor() end
+  tick(0.01)
+  GetCursorPosition = cursor
+  eq(ns.Wheel.selected(), 3)
+  eq(reads, 1)
+  up()
+end)
+
 test("the lit slot follows a new target within 0.2 s and no slot moves", function()
   local ns = loaded()
   local friendly = scene(ns, "Greeting", { tags = { "friendlyTarget" } })
@@ -399,6 +412,7 @@ test("played outdoors from the wheel the line goes at once and the scene's coold
   down(); point(0); up()
   eq(#sent(), 0, "on cooldown")
   eq(ns.Log.entries()[1].outcome, "cooldown")
+  eq(ns.Store.usage().scenes[a.id], 1, "a cooldown does not count as a second play")
   advance(31)
   down(); point(0); up()
   eq(#sent(), 1)
@@ -587,6 +601,29 @@ test("a scripted scene played from the wheel is logged as said, not as waiting f
   newest = ns.Log.entries()[1]
   eq(newest and newest.outcome, "said")
   eq(newest.sceneId, story.id)
+  eq(ns.Store.usage().scenes[story.id], 1, "one play for the whole script")
+end)
+
+test("Most used skips a locked favorite", function()
+  local ns = loaded()
+  local story = scene(ns, "Story")
+  ns.Store.setSceneKey(1, story.id)
+  WORLD.chatLockdown = true
+  Mummer_SceneKey(1)
+  eq(ns.Log.entries()[1].outcome, "locked")
+  eq(ns.Store.usage().scenes[story.id], nil)
+end)
+
+test("Most used skips scripts canceled before their first line", function()
+  local ns = loaded()
+  local story = scene(ns, "Story")
+  ns.Store.updateScene(story.id, { script = { { wait = 1, text = "Once upon a time" } } })
+  SlashCmdList.MUMMER("Story")
+  advance(1)
+  truthy(ns.Prime.pending())
+  ns.Prime.clear()
+  eq(ns.Log.entries()[1].outcome, "expired")
+  eq(ns.Store.usage().scenes[story.id], nil)
 end)
 
 ----------------------------------------------------------------------------------------------------

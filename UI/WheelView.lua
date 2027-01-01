@@ -109,9 +109,9 @@ local function asSlot(info)
   return { kind = "emote", token = info.token, icon = info.icon }
 end
 
-local function filled(page)
+local function filled()
   local n = 0
-  for i = 1, SLOTS do if describe(page and page[i]) then n = n + 1 end end
+  for i = 1, SLOTS do if V.slots[i].info then n = n + 1 end end
   return n
 end
 
@@ -146,8 +146,10 @@ local function paintSlots()
   local page = currentPage() or {}
   V.art:populate(page)
   for i = 1, SLOTS do
-    V.slots[i].info = describe(page[i])
+    local slot = V.slots[i]
+    slot.info = describe(page[i])
     paintSlot(i)
+    if slot.hover and GameTooltip and GameTooltip:IsOwned(slot.frame) then UI.Tooltip.show(slot.frame) end
   end
 end
 
@@ -162,7 +164,7 @@ local function paintPages()
   end
   V.pageLabel:setText(L("WHEELVIEW_PAGE", V.page, n))
   V.hubTitle:SetText(ns.ScenePage.inert(ns.Store.pageName(V.page) or L("WHEEL_PAGE", V.page)))
-  V.hubText:SetText(countText(filled(currentPage()), "WHEELVIEW_SLOT_ONE", "WHEELVIEW_SLOTS"))
+  V.hubText:SetText(countText(filled(), "WHEELVIEW_SLOT_ONE", "WHEELVIEW_SLOTS"))
   V.prev:setEnabled(V.page > 1)
   V.next:setEnabled(V.page < n)
   V.addPage:setEnabled(n < MAX_PAGES)
@@ -386,7 +388,7 @@ local function buildSlot(i)
   f:RegisterForDrag("LeftButton")
   script(f, "OnClick", function() openMenu(i) end, "WheelView.slot")
   script(f, "OnDragStart", function()
-    if not describe((currentPage() or {})[i]) then return end   -- an empty slot has nothing to move
+    if not slot.info then return end   -- an empty slot has nothing to move
     UI.Menu.close()
     UI.Tooltip.hide(f)
     dragFrom, dropOn, dragVoice = i, nil, voiceKey()
@@ -401,7 +403,10 @@ local function buildSlot(i)
     if sameVoice and to and to ~= i then swap(i, to) end
     paintSlots()
   end, "WheelView.dragStop")
-  UI.Tooltip.attach(f, L.WHEELVIEW_SLOT_TIP)
+  UI.Tooltip.attach(f, function()
+    if slot.info then return ns.ScenePage.inert(slot.info.name) .. "\n\n" .. L.WHEELVIEW_SLOT_TIP end
+    return L.WHEELVIEW_SLOT_TIP
+  end)
   f:HookScript("OnEnter", Guard.wrap(function()
     slot.hover = true
     V.art:focus(i)
@@ -442,7 +447,7 @@ end
 
 local function askRemove()
   local page = V.page
-  local n = filled(pages()[page])
+  local n = filled()
   if n == 0 then removePage(page) return end
   V.lastConfirm = UI.Confirm(L("WHEELVIEW_REMOVE_Q", page, countText(n, "WHEELVIEW_SLOT_ONE", "WHEELVIEW_SLOTS")),
     L.WHEELVIEW_REMOVE_PAGE, forVoice(function() removePage(page) end))
@@ -471,9 +476,16 @@ local function setBinding(key, command)
   return ns.Debug.run("SetBinding", SetBinding, key, command)
 end
 
-local function saveBindings()
+-- Release the old wheel keys before saving. SaveBindings reports a block through an event.
+local function saveBindings(keys, keep)
+  for _, key in ipairs(keys) do
+    if key ~= keep and not setBinding(key) then setStatus(L.WHEELVIEW_BIND_FAILED) return false end
+  end
   local set = type(GetCurrentBindingSet) == "function" and GetCurrentBindingSet() or nil
+  local blocks = ns.Debug.blocks()
   ns.Debug.run("SaveBindings", SaveBindings, set or 2)   -- 2: the character's own bindings, where the client cannot say
+  if ns.Debug.blocks() ~= blocks then setStatus(L.WHEELVIEW_SAVE_FAILED) return false end
+  return true
 end
 
 -- The action a key does now, in words; nil when nothing or the wheel.
@@ -504,10 +516,7 @@ local function bind(key)
     setStatus(L.WHEELVIEW_BIND_FAILED)
     return
   end
-  for _, old in ipairs(keysNow()) do
-    if old ~= key then setBinding(old) end
-  end
-  saveBindings()
+  if not saveBindings(keysNow(), key) then return end
   setStatus(before and L("WHEELVIEW_REPLACED", ns.Client.bindingText(COMMAND) or key, before) or nil)
 end
 
@@ -522,10 +531,12 @@ local function startCapture()
   UI.Menu.close()
   local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
   if focus and focus.ClearFocus then focus:ClearFocus() end
+  -- Out of combat only: every key stops here, none goes on.
+  local blocks = ns.Debug.blocks()
+  ns.Debug.run("SetPropagateKeyboardInput", catcher.SetPropagateKeyboardInput, catcher, false)
+  if ns.Debug.blocks() ~= blocks then setStatus(L.WHEELVIEW_BIND_FAILED); paintAll() return end
   capturing = true
   catcher:Show()
-  -- Out of combat only: every key stops here, none goes on.
-  ns.Debug.run("SetPropagateKeyboardInput", catcher.SetPropagateKeyboardInput, catcher, false)
   catcher:EnableKeyboard(true)
   catcher:EnableMouse(true)
   setStatus(L.WHEELVIEW_CAPTURE)
@@ -570,12 +581,10 @@ end
 
 local function clearKey()
   if inCombat() then setStatus(L.WHEELVIEW_COMBAT); paintAll() return end
-  if not canBind() then return end
+  if not canBind() then setStatus(L.WHEELVIEW_BIND_FAILED); paintAll() return end
   local keys = keysNow()
   if #keys == 0 then return end
-  for _, key in ipairs(keys) do setBinding(key) end
-  saveBindings()
-  setStatus(nil)
+  if saveBindings(keys) then setStatus(nil) end
   paintAll()
 end
 

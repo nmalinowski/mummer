@@ -389,14 +389,14 @@ end
 
 -- Another addon's slash command that a scripted step may run: the SlashCmdList key whose SLASH_
 -- names hold the command's word, or nil. Only commands an addon registered count: Blizzard's own
--- (/run, /script, /logout and the rest) are secure variables, and Mummer's own /mum is left out so a
--- scene cannot start another. A client that cannot tell secure from not runs none.
+-- (/run, /script, /logout and the rest) are secure variables. A scene cannot start another scene or
+-- control a play. A client that cannot tell secure from not runs none.
 function Speaker.findCommand(text)
-  local word = type(text) == "string" and text:match("^/([%w_]+)")
+  local word = type(text) == "string" and text:match("^/([%w_]+)%f[%s%z]")
   if not word or type(SlashCmdList) ~= "table" or type(issecurevariable) ~= "function" then return nil end
   word = "/" .. word:lower()
   for key in pairs(SlashCmdList) do
-    if type(key) == "string" and key ~= "MUMMER" then
+    if type(key) == "string" and key ~= "MUMMER" and key ~= "MUMMERPLAY" then
       for i = 1, 20 do
         local name = rawget(_G, "SLASH_" .. key .. i)
         if type(name) ~= "string" then break end
@@ -414,7 +414,7 @@ end
 function Speaker.runCommand(text)
   local key = Speaker.findCommand(text)
   if not key then
-    print(ns.L("SCRIPT_COMMAND_REFUSED", (text:match("^(/[%w_]+)") or text)))
+    print(ns.L("SCRIPT_COMMAND_REFUSED", (text:match("^/%S+") or text)))
     return false
   end
   local args = text:match("^/[%w_]+%s+(.-)%s*$") or ""
@@ -445,9 +445,9 @@ function Speaker.parseScript(text)
         unplayable[#unplayable + 1] = "/" .. chat
       end
       local token = rest:match("^/([%w_]+)$")
-      local command = rest:match("^/[%w_]+%s+%S") and rest or (token and Speaker.findCommand(rest) and rest)
-      if command then
-        steps[#steps + 1] = { wait = wait, command = ns.Schema.cut(command, MAX_TEXT) }
+      -- A malformed command stays a command to refuse, never a line to send to chat.
+      if rest:match("^/[%w_]") and (not token or Speaker.findCommand(rest)) then
+        steps[#steps + 1] = { wait = wait, command = ns.Schema.cut(rest, MAX_TEXT) }
       elseif token then
         steps[#steps + 1] = { wait = wait, emote = token }
       elseif rest ~= "" then
@@ -591,7 +591,7 @@ local function playScript(scene, ctx, opts, partner, pet)
   local startedAt = GetTime()
   lastPlayed[scene.id] = startedAt
   local finished, returned, queued = false, false, nil
-  local anySent = false
+  local anySent, ranCommand = false, false
   local token = {}
   scripts[token] = true
   local function finish(result, text)
@@ -628,10 +628,11 @@ local function playScript(scene, ctx, opts, partner, pet)
     local why = stopped()
     if why then finish(why, text) return end
     if step.command then
-      Speaker.runCommand(step.command)
+      if Speaker.runCommand(step.command) then ranCommand = true end
       done()
       return
     end
+    if text == "" and not step.emote then done() return end
     local function now()
       local result = sendLine(text, step.emote, channel, parts)
       if result == "blocked" then finish("blocked", text) return end
@@ -656,7 +657,7 @@ local function playScript(scene, ctx, opts, partner, pet)
   end
   run = function(index)
     if finished then return end
-    if index > #steps then finish("said", firstText) return end
+    if index > #steps then finish((anySent or ranCommand) and "said" or "nolines", firstText) return end
     local why = stopped()
     if why then finish(why, firstText) return end
     local step = steps[index]

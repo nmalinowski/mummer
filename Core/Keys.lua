@@ -18,16 +18,16 @@ local function hasLine(scene)
   return #(scene.script or {}) > 0
 end
 
--- Logs how a scene's waiting line went, once it is said or expires.
-local function logResultOf(scene)
-  return function(result, sentText) ns.Log.add({ outcome = result, sceneId = scene.id, text = sentText }) end
-end
-
-local function play(scene)
-  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true, ignoreCooldown = true,
-    onResult = logResultOf(scene) })
-  if outcome == "primed" then return outcome end
-  ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text })
+-- A key, the wheel or /mum. A script reports its result once it ends. Whim keys ignore
+-- cooldowns and do not count toward Most used.
+function Keys.playScene(scene, whim)
+  local function record(result, text)
+    if result == "said" and not whim then ns.Store.countUse("scene", scene.id) end
+    local wait = result == "cooldown" and ns.Speaker.cooldownLeft(scene) or nil
+    ns.Log.add({ outcome = result, sceneId = scene.id, text = text, wait = wait })
+  end
+  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true, ignoreCooldown = whim, onResult = record })
+  if outcome ~= "primed" then record(outcome, text) end
   return outcome
 end
 
@@ -45,7 +45,7 @@ end
 function Keys.randomLine()
   local list = Keys.candidates()
   if #list == 0 then print(ns.L("KEYS_NO_SCENE")); return nil end
-  return play(list[ns.random(#list)])
+  return Keys.playScene(list[ns.random(#list)], true)
 end
 
 -- Play the Quirks scene. Returns the outcome, or nil when this voice has none.
@@ -53,7 +53,7 @@ function Keys.quirk()
   if not ns.Store.ready() then return nil end
   local scene = ns.Store.scene(Keys.QUIRK_SCENE)
   if not scene then print(ns.L("KEYS_NO_QUIRKS", Keys.QUIRK_SCENE)); return nil end
-  return play(scene)
+  return Keys.playScene(scene, true)
 end
 
 -- While the game has chat closed to addons an emote is not sent either: says so and returns true.
@@ -80,12 +80,7 @@ function Keys.favourite(n)
   local id = ns.Store.sceneKeys()[n]
   local scene = id and ns.Store.scene(id)
   if not scene then print(ns.L("KEYS_NO_FAVOURITE", n)); return nil end
-  ns.Store.countUse("scene", scene.id)
-  local outcome, text = ns.Speaker.play(scene, CTX, { hardware = true, onResult = logResultOf(scene) })
-  if outcome == "primed" then return outcome end
-  local wait = outcome == "cooldown" and ns.Speaker.cooldownLeft(scene) or nil
-  ns.Log.add({ outcome = outcome, sceneId = scene.id, text = text, wait = wait })
-  return outcome
+  return Keys.playScene(scene)
 end
 
 -- A specific emote chosen from the wheel, a quick menu or the emote search.
